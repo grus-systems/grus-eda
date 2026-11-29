@@ -217,10 +217,12 @@ pub struct IterStat {
     /// Deduped provisional `Collision`s recorded by this
     /// iteration's committed routes — the re-queue trigger: the
     /// canonical net×net set plus the directed wire→pin set (whose
-    /// `a` side alone is re-queued). Always 0 on the hard (last)
-    /// iteration, where foreign hits block instead of reporting, and
-    /// on every iteration under `OccMode::Disabled`, where recording
-    /// is skipped.
+    /// `a` side alone is re-queued). The scan covers every committed
+    /// paint class: tree edges, relaxed-via stubs/plates, attach
+    /// stubs and access vias, and closure fills. Always 0 on the
+    /// hard (last) iteration, where foreign hits block instead of
+    /// reporting, and on every iteration under `OccMode::Disabled`,
+    /// where recording is skipped.
     pub prov_collisions: u32,
 }
 
@@ -1214,12 +1216,13 @@ fn record_hits(
     }
 }
 
-/// One committed edge's commit-time collision scan, its parameters
-/// resolved at extraction (`edge_probe`) while the attempt's rebuilt
-/// `NetGraph`/`NetAdj` are still live — the commit pass replays these
-/// against live occupancy with no graph reference. Order mirrors the
-/// per-edge `record` sequence `edge_collisions` produced exactly.
-#[derive(Clone, Copy)]
+/// One committed paint's commit-time collision scan, its parameters
+/// resolved at extraction (`edge_probe`/`attach_probes`) while the
+/// attempt's rebuilt `NetGraph`/`NetAdj` are still live — the commit
+/// pass replays these against live occupancy with no graph
+/// reference. Order mirrors the per-edge `record` sequence
+/// `edge_collisions` produced exactly.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum EdgeProbe {
     /// `scan_wire(axis, l, ti, c, d)` then `record(l)` — the in-plane
     /// `g.edges` arm.
@@ -1231,8 +1234,8 @@ pub(crate) enum EdgeProbe {
         d: i32,
     },
     /// `scan_wire` + `exempt_obs(paint)` then `record(l)` — one
-    /// `scan_stub` leg of a relaxed via (committed metal on the
-    /// endpoint's layer).
+    /// `scan_stub` leg of a relaxed via or an attach stub (committed
+    /// metal on the endpoint's layer).
     Stub {
         axis: Axis,
         l: u8,
@@ -1242,8 +1245,15 @@ pub(crate) enum EdgeProbe {
         paint: RectDbu,
     },
     /// `scan_rect` per routing rect of the pair default then
-    /// `record(lid)` — a strict via edge or a relaxed via's head.
+    /// `record(lid)` — a strict via edge, a relaxed via's head, or an
+    /// attach arc's via plate.
     ViaFp { k: u8, x: i32, y: i32 },
+    /// `scan_rect` + `exempt_obs(paint)` then `record(l)` — an
+    /// arbitrary committed rect: a `close_self_spacing`/`close_voids`
+    /// fill. Mirrors `fill_admitted`'s occupancy sequence verbatim —
+    /// `rect_allowed` is a mask question probes never re-ask (the
+    /// fill already passed it at commit).
+    Rect { l: u8, r: RectDbu },
 }
 
 /// Resolves one used edge's commit-time collision scan into
@@ -1296,37 +1306,103 @@ fn edge_probe(
         // Stubs are committed metal — same miss class as in
         // `edge_cost`. `scan_stub`'s geometry is resolved per
         // endpoint leg, in the same (lower, upper) record order.
-        for (n, l) in [(rv.a, rv.lower), (rv.b, rv.lower + 1)] {
-            let (nx, ny) = node_xy(g, tracks, n);
-            let node = &g.nodes[n as usize];
-            let w2 = occ.halfw[l as usize];
-            if nx == rv.x {
-                if ny != rv.y {
-                    out.push(EdgeProbe::Stub {
-                        axis: Axis::Y,
-                        l,
-                        ti: node.ix,
-                        c: ny.min(rv.y),
-                        d: ny.max(rv.y),
-                        paint: RectDbu::new(nx - w2, ny.min(rv.y), nx + w2, ny.max(rv.y)),
-                    });
-                }
-            } else if ny == rv.y {
-                out.push(EdgeProbe::Stub {
-                    axis: Axis::X,
-                    l,
-                    ti: node.iy,
-                    c: nx.min(rv.x),
-                    d: nx.max(rv.x),
-                    paint: RectDbu::new(nx.min(rv.x), ny - w2, nx.max(rv.x), ny + w2),
-                });
-            }
+        for n in [rv.a, rv.b] {
+            stub_probe(g, tracks, occ, n, rv.x, rv.y, out);
         }
         out.push(EdgeProbe::ViaFp {
             k: rv.lower,
             x: rv.x,
             y: rv.y,
         });
+    }
+}
+
+/// Resolves one node→point stub leg into an `EdgeProbe::Stub` —
+/// `scan_stub`'s geometry verbatim, without the occupancy touch:
+/// node `n`'s position must share one coordinate with `(x, y)` (the
+/// relaxed-via position or an attach clamp point), and the stub is
+/// the single-axis interval between them on `n`'s own layer.
+fn stub_probe(
+    g: &NetGraph,
+    tracks: &[LayerTracks],
+    occ: &Occupancy,
+    n: u32,
+    x: i32,
+    y: i32,
+    out: &mut Vec<EdgeProbe>,
+) {
+    let (nx, ny) = node_xy(g, tracks, n);
+    let node = &g.nodes[n as usize];
+    let l = node.layer.0;
+    let w2 = occ.halfw[l as usize];
+    if nx == x {
+        if ny != y {
+            out.push(EdgeProbe::Stub {
+                axis: Axis::Y,
+                l,
+                ti: node.ix,
+                c: ny.min(y),
+                d: ny.max(y),
+                paint: RectDbu::new(nx - w2, ny.min(y), nx + w2, ny.max(y)),
+            });
+        }
+    } else if ny == y {
+        out.push(EdgeProbe::Stub {
+            axis: Axis::X,
+            l,
+            ti: node.iy,
+            c: nx.min(x),
+            d: nx.max(x),
+            paint: RectDbu::new(nx.min(x), ny - w2, nx.max(x), ny + w2),
+        });
+    }
+}
+
+/// Resolves the attach/closure paint committed after
+/// `ClosureResult::Done` into `EdgeProbe`s — `Proj` stubs through
+/// `stub_probe` at the same clamp point `try_pin_paint` hard-checked,
+/// `Access` arcs as `ViaFp` + upper stub (the via plate and stub
+/// scans `try_pin_paint` ran), and each accepted fill as `Rect`.
+/// Reads only surviving `elem` entries and `fills`: a `Reject` clears
+/// `elem[pin]` before this runs, so a rejected candidate leaves zero
+/// probes — and `stub_blocked` nets never reach here (`Failed`
+/// returns first).
+#[allow(clippy::too_many_arguments)]
+fn attach_probes(
+    db: &DesignDb,
+    tech: &TechDb,
+    g: &NetGraph,
+    topo: &NetTopo,
+    tracks: &[LayerTracks],
+    occ: &Occupancy,
+    elem: &[Option<AttachElem>],
+    fills: &[(LayerId, RectDbu)],
+    out: &mut Vec<EdgeProbe>,
+) {
+    for (pi, e) in elem.iter().enumerate() {
+        match *e {
+            Some(AttachElem::Proj(si, v)) => {
+                let pin = g.pin_nodes[pi].0;
+                let shapes = pin_shapes(db, tech, pin);
+                let &(_, r) = &shapes[si];
+                let (x, y) = node_xy(g, tracks, v);
+                let (cx, cy) = (x.clamp(r.xl, r.xh), y.clamp(r.yl, r.yh));
+                stub_probe(g, tracks, occ, v, cx, cy, out);
+            }
+            Some(AttachElem::Access(ai)) => {
+                let av = &topo.access[pi][ai];
+                out.push(EdgeProbe::ViaFp {
+                    k: av.lower,
+                    x: av.x,
+                    y: av.y,
+                });
+                stub_probe(g, tracks, occ, av.b, av.x, av.y, out);
+            }
+            _ => {}
+        }
+    }
+    for &(lid, r) in fills {
+        out.push(EdgeProbe::Rect { l: lid.0, r });
     }
 }
 
@@ -1379,6 +1455,12 @@ fn probe_collisions(
                     occ.scan_rect(lid.0, &shift, hits);
                     record_hits(*lid, hits, own, out, out_pins);
                 }
+            }
+            EdgeProbe::Rect { l, r } => {
+                hits.clear();
+                occ.scan_rect(l, &r, hits);
+                exempt_obs(cover, &r, hits, 0);
+                record_hits(LayerId(l), hits, own, out, out_pins);
             }
         }
     }
@@ -1948,8 +2030,12 @@ fn other_end(g: &NetGraph, relax: &[RelaxedVia], eidx: u32, v: u32) -> u32 {
 pub(crate) enum NetOutcome {
     /// Route, the commit-time collision `EdgeProbe`s, and the closure
     /// pass's named residuals (`self-spacing.md`, `residuals.md`).
-    /// The provisional-collision scan runs at commit time against
-    /// live occupancy (`route_nets_with_progress`), not at
+    /// The probes cover every committed paint class — `used_edges`
+    /// plus the surviving attach elements (`Proj` stubs, `Access`
+    /// via plates + upper stubs) and accepted closure fills — resolved
+    /// after `ClosureResult::Done` so a rejected candidate leaves
+    /// none. The provisional-collision scan runs at commit time
+    /// against live occupancy (`route_nets_with_progress`), not at
     /// extraction — under parallel search the extraction-time
     /// occupancy is the iteration-start snapshot, which cannot see
     /// same-iteration stale conflicts. The probes carry the scan
@@ -3107,6 +3193,7 @@ pub(crate) fn route_one_net(
     for &eidx in &run.used_edges {
         edge_probe(g, tracks, &adj.relax, occ, eidx, &mut probes);
     }
+    attach_probes(db, tech, g, topo, tracks, occ, &elem, &fills, &mut probes);
     NetOutcome::Routed(
         NetRoute {
             net: g.net,
@@ -6158,6 +6245,449 @@ mod tests {
                 bound_dbu2: 600_000,
             }]
         );
+    }
+
+    // --- Attach/closure probes (`drt-attach-probes`) --------------------
+
+    /// `stub_probe` resolves the same single-axis leg `scan_stub`
+    /// scans: node→point on one shared coordinate emits `Stub` with
+    /// the exact `(axis, l, ti, c, d, paint)`; a node sitting on the
+    /// point emits nothing.
+    #[test]
+    fn test_stub_probe() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = toy_occ(&tech);
+        // node0 = (ix 1, iy 1) → (1000, 1000); node1 = (2, 2) → (2000, 2000)
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 1,
+                    iy: 1,
+                },
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 2,
+                    iy: 2,
+                },
+            ],
+            edges: vec![],
+            via_edges: vec![],
+            pin_nodes: vec![],
+        };
+        let mut out = Vec::new();
+        // Vertical leg: shared x, y differs → Axis::Y on the x-track.
+        stub_probe(&g, &tracks, &occ, 0, 1000, 2000, &mut out);
+        assert_eq!(
+            out,
+            vec![EdgeProbe::Stub {
+                axis: Axis::Y,
+                l: 0,
+                ti: 1,
+                c: 1000,
+                d: 2000,
+                paint: RectDbu::new(930, 1000, 1070, 2000),
+            }]
+        );
+        // Horizontal leg on node1 → (1000, 2000): shared y.
+        out.clear();
+        stub_probe(&g, &tracks, &occ, 1, 1000, 2000, &mut out);
+        assert_eq!(
+            out,
+            vec![EdgeProbe::Stub {
+                axis: Axis::X,
+                l: 0,
+                ti: 2,
+                c: 1000,
+                d: 2000,
+                paint: RectDbu::new(1000, 1930, 2000, 2070),
+            }]
+        );
+        // Node on the point → no leg at all.
+        out.clear();
+        stub_probe(&g, &tracks, &occ, 0, 1000, 1000, &mut out);
+        assert!(out.is_empty());
+    }
+
+    /// `attach_probes` maps a surviving `Proj` element to the stub leg
+    /// `try_pin_paint` hard-checked — the clamp point of the node
+    /// position onto the shape rect — including the
+    /// node-inside-rect → zero-probe case; `Strict`/`None` emit
+    /// nothing.
+    #[test]
+    fn test_attach_probes_proj() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = toy_occ(&tech);
+        // node0 = (1000, 2000).
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![RouteNode {
+                layer: LayerId(0),
+                ix: 1,
+                iy: 2,
+            }],
+            edges: vec![],
+            via_edges: vec![],
+            pin_nodes: vec![(PinId(0), vec![]), (PinId(0), vec![]), (PinId(0), vec![])],
+        };
+        let mut db = DesignDb::new();
+        db.pin_names.push(db.strings.intern("p"));
+        db.pin_dirs.push(crate::interner::PinDir::Input);
+        db.pin_cells.push(None);
+        db.pin_macro_pins.push(None);
+        db.pin_lib_pins.push(None);
+        db.pin_nets.push(Some(NetId(0)));
+        db.pin_offset_x_dbu.push(0);
+        db.pin_offset_y_dbu.push(0);
+        db.pin_io_layer.push(None);
+        // si=0 clamps y to 1500 (stub leg); si=1 contains the node
+        // position (zero-length → no probe).
+        db.pin_io_rects.push(vec![
+            (LayerId(0), RectDbu::new(900, 500, 1100, 1500)),
+            (LayerId(0), RectDbu::new(900, 1900, 1100, 2100)),
+        ]);
+        db.pin_is_driver.push(false);
+        db.net_names.push(db.strings.intern("n1"));
+        db.net_pin_offsets = vec![0, 1];
+        db.net_pin_ids = vec![PinId(0)];
+        let topo = NetTopo {
+            attach: vec![],
+            projected: vec![],
+            attachable: vec![],
+            access: vec![],
+            cover: PinCover::new(),
+        };
+        let elem = vec![
+            Some(AttachElem::Proj(0, 0)),
+            Some(AttachElem::Proj(1, 0)),
+            Some(AttachElem::Strict),
+            None,
+        ];
+        let mut out = Vec::new();
+        attach_probes(
+            &db, &tech, &g, &topo, &tracks, &occ, &elem, &[], &mut out,
+        );
+        assert_eq!(
+            out,
+            vec![EdgeProbe::Stub {
+                axis: Axis::Y,
+                l: 0,
+                ti: 1,
+                c: 1500,
+                d: 2000,
+                paint: RectDbu::new(930, 1500, 1070, 2000),
+            }],
+            "only the clamped-leg candidate probes; the contained node \
+             and Strict/None emit nothing"
+        );
+    }
+
+    /// `attach_probes` maps a surviving `Access` element to the via
+    /// plate (`ViaFp` on `av.lower`) plus the upper stub on
+    /// `av.lower + 1` from node `av.b` — `b` sitting on the via
+    /// point leaves the plate alone.
+    #[test]
+    fn test_attach_probes_access() {
+        // Two layers so `av.lower + 1` resolves a real `halfw` slot.
+        let mut tech = TechDb::new();
+        for name in ["l0", "l1"] {
+            let sym = tech.strings.intern(name);
+            tech.routing_layers.push(RoutingLayer {
+                name: sym,
+                dir: LayerDir::Horizontal,
+                pitch_dbu: 340,
+                width_dbu: 140,
+                offset_dbu: 0,
+                pitch_x_dbu: 340,
+                pitch_y_dbu: 340,
+                offset_x_dbu: 0,
+                offset_y_dbu: 0,
+                tracks_x: vec![],
+                tracks_y: vec![],
+                res_per_sq: 0.0,
+                cap_per_sq_um: 0.0,
+                edge_cap_per_um: 0.0,
+                spacing_dbu: 140,
+                spacing_table: vec![],
+                area_dbu2: 0,
+                min_enclosed_area_dbu2: 0,
+            });
+        }
+        let tracks = vec![toy_tracks()[0].clone(), toy_tracks()[0].clone()];
+        let occ = Occupancy::new(&tech, &tracks);
+        // b = node on layer 1 at (ix 2, iy 1) → (2000, 1000).
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 0,
+                    iy: 0,
+                },
+                RouteNode {
+                    layer: LayerId(1),
+                    ix: 2,
+                    iy: 1,
+                },
+            ],
+            edges: vec![],
+            via_edges: vec![],
+            pin_nodes: vec![(PinId(0), vec![]), (PinId(0), vec![])],
+        };
+        let topo = NetTopo {
+            attach: vec![],
+            projected: vec![],
+            attachable: vec![],
+            access: vec![
+                vec![AccessVia {
+                    x: 2000,
+                    y: 1500,
+                    lower: 0,
+                    b: 1,
+                }],
+                vec![AccessVia {
+                    x: 2000,
+                    y: 1000,
+                    lower: 0,
+                    b: 1,
+                }],
+            ],
+            cover: PinCover::new(),
+        };
+        let db = DesignDb::new();
+        let elem = vec![Some(AttachElem::Access(0)), Some(AttachElem::Access(0))];
+        let mut out = Vec::new();
+        attach_probes(
+            &db, &tech, &g, &topo, &tracks, &occ, &elem, &[], &mut out,
+        );
+        assert_eq!(
+            out,
+            vec![
+                EdgeProbe::ViaFp {
+                    k: 0,
+                    x: 2000,
+                    y: 1500,
+                },
+                EdgeProbe::Stub {
+                    axis: Axis::Y,
+                    l: 1,
+                    ti: 2,
+                    c: 1000,
+                    d: 1500,
+                    paint: RectDbu::new(1930, 1000, 2070, 1500),
+                },
+                EdgeProbe::ViaFp {
+                    k: 0,
+                    x: 2000,
+                    y: 1000,
+                },
+            ],
+            "via plate then upper stub; the coincident-b case is ViaFp only"
+        );
+    }
+
+    /// `attach_probes` maps each accepted closure fill to `Rect` in
+    /// order; `Strict`/`None` elements emit nothing.
+    #[test]
+    fn test_attach_probes_fills_and_strict() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = toy_occ(&tech);
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![],
+            edges: vec![],
+            via_edges: vec![],
+            pin_nodes: vec![],
+        };
+        let topo = NetTopo {
+            attach: vec![],
+            projected: vec![],
+            attachable: vec![],
+            access: vec![],
+            cover: PinCover::new(),
+        };
+        let db = DesignDb::new();
+        let elem = vec![Some(AttachElem::Strict), None];
+        let fills = vec![
+            (LayerId(0), RectDbu::new(499, 930, 601, 1070)),
+            (LayerId(0), RectDbu::new(10, 20, 30, 40)),
+        ];
+        let mut out = Vec::new();
+        attach_probes(
+            &db, &tech, &g, &topo, &tracks, &occ, &elem, &fills, &mut out,
+        );
+        assert_eq!(
+            out,
+            vec![
+                EdgeProbe::Rect {
+                    l: 0,
+                    r: RectDbu::new(499, 930, 601, 1070),
+                },
+                EdgeProbe::Rect {
+                    l: 0,
+                    r: RectDbu::new(10, 20, 30, 40),
+                },
+            ]
+        );
+    }
+
+    /// Prove-it-red for the Reject arm: a projected pin's first
+    /// candidate paints a stub that merges into the tree piece and
+    /// faces a foreign-blocked notch — `close_self_spacing` Rejects
+    /// it, the pin retries a zero-length second shape, and the
+    /// committed `EdgeProbe`s carry only surviving paint: the other
+    /// projected pin's stub and the accepted fills, never the
+    /// rejected candidate's geometry.
+    #[test]
+    fn test_route_one_net_attach_probe_reject() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        // Nodes sorted (layer, ix, iy): the y=1000 chain 0-1-2-4 plus
+        // the y=2000 spur 2-3.
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode { layer: LayerId(0), ix: 0, iy: 1 },
+                RouteNode { layer: LayerId(0), ix: 1, iy: 1 },
+                RouteNode { layer: LayerId(0), ix: 2, iy: 1 },
+                RouteNode { layer: LayerId(0), ix: 2, iy: 2 },
+                RouteNode { layer: LayerId(0), ix: 3, iy: 1 },
+            ],
+            edges: vec![
+                crate::drt::graph::RouteEdge { a: 0, b: 1, axis: Axis::X },
+                crate::drt::graph::RouteEdge { a: 1, b: 2, axis: Axis::X },
+                crate::drt::graph::RouteEdge { a: 2, b: 4, axis: Axis::X },
+                crate::drt::graph::RouteEdge { a: 2, b: 3, axis: Axis::Y },
+            ],
+            via_edges: vec![],
+            pin_nodes: vec![
+                (PinId(0), vec![0]),
+                (PinId(1), vec![]),
+                (PinId(2), vec![4]),
+                (PinId(3), vec![]),
+            ],
+        };
+        let mut db = DesignDb::new();
+        for (name, driver) in [("drv", true), ("p", false), ("f", false), ("p3", false)] {
+            db.pin_names.push(db.strings.intern(name));
+            db.pin_dirs.push(crate::interner::PinDir::Input);
+            db.pin_cells.push(None);
+            db.pin_macro_pins.push(None);
+            db.pin_lib_pins.push(None);
+            db.pin_nets.push(Some(NetId(0)));
+            db.pin_offset_x_dbu.push(0);
+            db.pin_offset_y_dbu.push(0);
+            db.pin_io_layer.push(None);
+            db.pin_is_driver.push(driver);
+        }
+        // pin1 (projected): si=0's rect clamps node0's stub to
+        // [-500,0] — merges into the tree piece and faces pin2's
+        // [3100,3600] rect across a foreign-blocked 100 DBU gap;
+        // si=1 contains node0 → the clean retry paints nothing.
+        db.pin_io_rects.push(vec![
+            (LayerId(0), RectDbu::new(-800, 900, -500, 1100)),
+            (LayerId(0), RectDbu::new(-100, 900, 100, 1100)),
+        ]);
+        // pin2 (strict at node4): the facing rect plus a fillable
+        // same-net pair far to the right.
+        db.pin_io_rects.push(vec![
+            (LayerId(0), RectDbu::new(3100, 900, 3600, 1100)),
+            (LayerId(0), RectDbu::new(4000, 900, 4100, 1100)),
+            (LayerId(0), RectDbu::new(4200, 900, 4300, 1100)),
+        ]);
+        // pin3 (projected at node3 = (2000,2000)): one rect whose
+        // clamp gives the surviving horizontal stub [1800,2000].
+        db.pin_io_rects.push(vec![(
+            LayerId(0),
+            RectDbu::new(1700, 1900, 1800, 2100),
+        )]);
+        // driver pin: no shapes needed.
+        db.pin_io_rects.insert(0, vec![]);
+        // Reorder: pin_io_rects must parallel pin_names — rebuild in
+        // pin order (drv, p, f, p3).
+        db.net_names.push(db.strings.intern("n1"));
+        db.net_pin_offsets = vec![0, 4];
+        db.net_pin_ids = vec![PinId(0), PinId(1), PinId(2), PinId(3)];
+
+        let vias = ViaTable::default();
+        let mut occ = toy_occ(&tech);
+        // Foreign committed metal exactly filling the tree↔facing
+        // notch — every `try_fill` slab loses it to `fill_blocked`,
+        // and it sits beyond every stub's ±(w2+s) scan range.
+        occ.rasterize(
+            0,
+            &RectDbu::new(2999, 930, 3101, 1070),
+            Occupant::Net(9),
+            None,
+        );
+        let mask = HullMask::new(&db, &tech);
+        let topo = NetTopo {
+            attach: vec![vec![0], vec![0], vec![4], vec![3]],
+            projected: vec![false, true, false, true],
+            attachable: vec![true, true, true, true],
+            access: vec![vec![], vec![], vec![], vec![]],
+            cover: PinCover::new(),
+        };
+        let adj = NetAdj::new(&g, &topo, &tech, &tracks, &vias, &mask);
+        let outcome = route_one_net(
+            &db, &tech, &tracks, &g, &topo, &adj, &vias, &occ, &mask, 0, false,
+            OccMode::Enabled,
+        );
+        let NetOutcome::Routed(route, probes, res) = outcome else {
+            panic!("fixture must route");
+        };
+        // The surviving projected stub (pin3) probes; the rejected
+        // candidate's [-500,0] leg and every phantom of it do not.
+        let survivor = EdgeProbe::Stub {
+            axis: Axis::X,
+            l: 0,
+            ti: 2,
+            c: 1800,
+            d: 2000,
+            paint: RectDbu::new(1800, 1930, 2000, 2070),
+        };
+        let rejected = EdgeProbe::Stub {
+            axis: Axis::X,
+            l: 0,
+            ti: 1,
+            c: -500,
+            d: 0,
+            paint: RectDbu::new(-500, 930, 0, 1070),
+        };
+        assert!(probes.contains(&survivor), "{probes:?}");
+        assert!(!probes.contains(&rejected), "{probes:?}");
+        assert_eq!(
+            probes.iter().filter(|p| matches!(p, EdgeProbe::Stub { .. })).count(),
+            1,
+            "exactly one attach stub survives: {probes:?}"
+        );
+        // Accepted fills replay as `Rect` probes.
+        for &(l, r) in &route.fills {
+            assert!(
+                probes.contains(&EdgeProbe::Rect { l: l.0, r }),
+                "fill {r:?} has no Rect probe: {probes:?}"
+            );
+        }
+        assert!(!route.fills.is_empty(), "fixture must commit fills");
+        // The emitted wires carry the survivor's stub, not the
+        // rejected one's — `remove_paint` really ran.
+        assert!(route.wires.contains(&WireSeg {
+            layer: LayerId(0),
+            x1: 1800,
+            y1: 2000,
+            x2: 2000,
+            y2: 2000,
+        }));
+        assert!(!route
+            .wires
+            .iter()
+            .any(|w| w.y1 == 1000 && w.y2 == 1000 && w.x1 < 0));
+        // The blocked tree↔facing notch is named, not silent.
+        assert_eq!(res.notches.len(), 1, "{:?}", res.notches);
     }
 
     // --- Occupancy differential oracle ---------------------------------
