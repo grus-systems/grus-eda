@@ -1,14 +1,15 @@
 # E6 — Negotiated congestion in detailed routing (design proposal)
 
-**Status: proposal, not implemented — rev 3.** This document designs
+**Status: proposal, not implemented — rev 4.** This document designs
 the negotiation-side fix for the unrouted residue measured by
 `drt-unrouted-analysis` (v0.16.1) and the DRT scale baselines
-(`docs/results.md` 2026-11-28/29). Rev 1 and rev 2 were each reviewed
-by an external model (`subcon review`, gemini-4-hydrogen-high):
-rev 1 reject (3×S1 / 5×S2 / 1×S3), rev 2 reject (2×S1 / 3×S2 / 1×S3).
-Every finding was verified against the code and this revision
-incorporates them. It changes no behavior by itself; implementation
-lands as kurena tickets against this spec.
+(`docs/results.md` 2026-11-28/29). Revs 1–3 were each reviewed by an
+external model (`subcon review`, gemini-4-hydrogen-high): rev 1
+reject (3×S1 / 5×S2 / 1×S3), rev 2 reject (2×S1 / 3×S2 / 1×S3),
+rev 3 reject (1×S1 / 3×S2 / 2×S3). Every finding was verified
+against the code and this revision incorporates them. It changes
+no behavior by itself; implementation lands as kurena tickets
+against this spec.
 
 The current mechanism is documented in `docs/e6-drt.md` §7; this
 document only describes the delta.
@@ -125,7 +126,19 @@ ResKey { layer: u8, x_axis: bool, line_idx: u32, seg: i32 }
   pitch). `seg` is **`i32`**, computed with
   `coord.div_euclid(quantum)` — sky130 boundary tracks and unit
   tests produce negative coordinates (met1 `offset_y_dbu = 170`,
-  `w/2 + s` bands reach `-40`), and `u32` would wrap them.
+  `w/2 + s` bands reach `-40`), and `u32` would wrap them. Bucket
+  membership is **half-open**: a shape covering `[lo, hi]` claims
+  `lo.div_euclid(q) ..= (hi - 1).max(lo).div_euclid(q)` — matching
+  `Occupancy`'s strict-overlap rule, so shapes merely abutting at
+  a bucket boundary do not share a cell.
+- `shape_cells` always maps the **committed rect**, not the
+  `exempt_obs` paint: wires and stubs commit with ±`w/2` square
+  endcaps (`[c - w2, d + w2]` along the line, `[t - w2, t + w2]`
+  perpendicular — what `commit_route` rasterizes and `scan_wire`
+  probes), while `edge_cost`/`scan_stub`/`EdgeProbe::Stub` build
+  un-endcapped rects for the obs-exemption test only. Using the
+  un-endcapped rect would drop endcap cells from both reads and
+  writes.
 - One shape maps to a *set* of ResKeys exactly the way `rasterize`
   projects it: every track line inside the shape's `w/2 + s` band
   on both axes × the along-line bucket range of the shape's extent
@@ -149,23 +162,32 @@ struct ResHist {
 **Write side** (serial commit phase, inside
 `probe_collisions`/`record_hits` where `Hit`s and the committing
 shape's paint rect are both available): for every foreign `Hit`,
-the demanded cells are the ResKeys covered by **both** colliding
-shapes' occupancy projections —
+the demanded cells are the ResKeys covered by the two shapes'
+**spacing-expanded** projections —
 
 ```
-demand(h) = shape_cells(own_paint) ∩ shape_cells(hit_bbox(h))
+demand(h) = (shape_cells(own ⊕ s) ∩ shape_cells(foreign))
+          ∪ (shape_cells(own) ∩ shape_cells(foreign ⊕ s))
 ```
 
-`hit_bbox(&h)` already reconstructs the foreign mark's absolute
-bbox from `iv`/`perp`/`line` (marks store full shape extents, so
-this is the foreign *shape*, not just the scanned projection).
-The intersection is nonempty whenever a hit fired — band-overlap
-is the hit condition — for overlap collisions it is the shared
-core, and for `lo > hi` gap collisions it is the facing surfaces
-inside each other's spacing bands, so both cases are handled by
-construction. Because both parties' cells are charged, a
-re-routed foreign net pays history on *its own* track cells next
-iteration — symmetric pressure, no incumbent exemption. All
+where `⊕ s` expands the committed rect by the layer's spacing `s`
+(not `w/2 + s` — `shape_cells` adds that band itself for line
+lookup) and `foreign = hit_bbox(h)`. The expansion is required:
+bare `shape_cells(own) ∩ shape_cells(foreign)` is **empty on valid
+gap collisions** — e.g. two vias separated diagonally by less than
+`s` project onto disjoint track lines (pitch 340 vs `w/2 + s` 210
+bands), so their cell sets never intersect even though the hit
+fires. With `⊕ s`, nonemptiness follows from the hit condition
+itself: the scanned line always lies inside `own ⊕ (w/2 + 2s)`
+which is exactly `shape_cells(own ⊕ s)`'s line reach, the foreign
+mark's presence on that line puts it inside
+`shape_cells(foreign)`'s line set, and the along-line overlap that
+fired the hit guarantees a shared `seg` bucket. The two terms are
+the two directions of threat — foreign-occupied cells the
+committing shape's spacing zone reaches, and committing-shape
+cells the foreign spacing zone reaches — so a re-routed foreign
+net pays history on *its own* track cells next iteration:
+symmetric pressure, no incumbent exemption. All
 demand keys collect into a deterministic `BTreeSet<ResKey>` per
 iteration — deduped across hits, edges, and nets, so one contested
 cell costs one increment per iteration regardless of how many
@@ -184,11 +206,16 @@ RES_HIST_STEP · Σ_{distinct ResKey r ∈ shape_cells(edge)} res_hist[r]
 
 to **every** candidate edge in soft iterations — occupied or not.
 Concretely: `edge_cost` computes the covered ResKey set once per
-call (in-plane: the wire paint rect; via/relaxed: each via rect on
-its layer plus the `RelaxedVia` implied stub legs, whose rects
-`scan_stub` already derives) and adds the term **after**
+call (in-plane: the committed wire rect with square endcaps; via/
+relaxed: each via rect on its layer plus the `RelaxedVia` implied
+stub legs' committed rects) and adds the term **after**
 `hit_verdict` returns `Some` — blocked edges skip the lookup.
-`hit_verdict` itself is unchanged.
+The addition is gated on **`!hard && mode == OccMode::Enabled`**:
+the hard iteration ignores `res_hist` entirely (it is neither
+read nor updated there, §2.2), and `OccMode::Disabled` must not
+even compute the lookups — its early return inside `hit_verdict`
+does not cover `edge_cost`, so the gate must live here. `hard`
+and `mode` are already `edge_cost` parameters.
 This is the Pathfinder `base + hist` analog and is required,
 not optional: every `bad` net is ripped out of `occ` each soft
 iteration, so a resource contested purely among `bad` nets shows
@@ -305,6 +332,16 @@ Extend probe extraction so every committed non-edge paint emits
   run serially against live `occ` after the rip-up loop and emit
   `WireSeg`s, not `fills` — they never produce snapshot collisions.
 
+**Emission point matters**: attach/closure probes are built **after
+the `try_pin_paint`/`close_self_spacing` `'outer` loop reaches
+`ClosureResult::Done`**, from the surviving `elem[pi]` entries and
+the accepted fills — alongside the existing `run.used_edges` probe
+loop, not inside `try_pin_paint`. A candidate painted provisionally
+and then rejected by `close_self_spacing` (`ClosureResult::Reject`
+→ `remove_paint` + retry) must leave no probe behind, or
+`probe_collisions` records phantom collisions on metal that was
+never committed, corrupting both `prov` and `ResHist`.
+
 Without this, provisional attaches commit silently and mechanism B
 emits real violations — and today's soft-mode attach/closure
 overlaps (the §1.3 gap) stay invisible. This is a correctness fix
@@ -336,12 +373,27 @@ In **soft enabled** iterations:
   `(OCC_PENALTY + hist_net·HIST_STEP) · k_foreign +
   RES_HIST_STEP · Σ res_hist[shape_cells(candidate)]`, per-resource
   deduped.
-- **Ordering is lexicographic, not pure score**: all clean
-  candidates (`k_foreign = 0`) strictly precede all provisional
-  ones; within each class, order by score, ties keep the current
-  first-untried order. A clean candidate spanning history-priced
-  buckets can outscore a provisional one numerically — the
-  provisional flag dominates regardless (rev-2 S1).
+- **Candidates are pooled across both attach classes**: today
+  `try_pin_paint` runs the `Proj` loop then the `Access` loop with
+  an early return, so a provisional `Proj` candidate would beat a
+  clean `Access` one. v1 gathers every admissible untried `Proj`
+  (shape × in-tree attach node, `x == cx || y == cy`,
+  `mask.seg_allowed`) and `Access` (in-tree landing, untried arc)
+  candidate into one list ordered lexicographically by
+  `(k_foreign > 0, score, Proj-before-Access, original order)` —
+  clean strictly precedes provisional regardless of score (a clean
+  candidate spanning history-priced buckets can outscore a
+  provisional one numerically; the flag dominates), `Proj` wins
+  score ties to preserve today's preference, and the first
+  candidate whose paint survives `close_self_spacing` connects.
+- **Tried-set discipline**: only *immovable* refusals consume
+  tried entries — `Obs`/`ObsPin` hits insert `tried_proj`/
+  `tried_arc` as today. Foreign-hit candidates are evaluated
+  provisionally, not skipped, so they never consume a try by
+  scoring alone; a candidate whose paint is accepted and then
+  rejected by `close_self_spacing` (`ClosureResult::Reject`) does
+  consume its try so the retry advances to the next candidate —
+  otherwise the same candidate re-paints and re-Rejects forever.
 - `stub_blocked` now means "no candidate cleared even
   provisionally" — `Unattachable` keeps its meaning for true
   seals. **Recorded edge case**: a pin whose only candidate is
