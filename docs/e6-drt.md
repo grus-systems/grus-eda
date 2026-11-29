@@ -791,8 +791,11 @@ the unrouted pin census. Guide-absent io-pin-only nets
 verifier's step-E rule) are named in `unguided` rather than
 classified. `ProbeReport.elapsed` measures the probe itself.
 Measured decompositions and costs live in `docs/results.md` (gcd:
-80 nets / 93 pins = 54 `neg_attach_stub` + 35 `neg_wave` + 4
-`geom_pocket`; picorv32: 1,731 nets / 3,083 pins = 2,544
+80 nets / 93 pins = 53 `neg_attach_stub` + 36 `neg_wave` + 4
+`geom_pocket` after drt-attach-probes; picorv32, the v0.16.1
+pre-attach-probe measurement — the leg was not re-run for
+v0.16.2: 1,731 nets / 3,083
+pins = 2,544
 negotiation vs 539 geometric, led by `neg_attach_stub` 1,230 and
 `neg_wave` 1,206 with `geom_met3_bridge` 466 pins / 32 nets the
 dominant geometry — union census 142 pinned separately).
@@ -845,11 +848,16 @@ topology for the whole run. Rebuild is legal because `NetAdj`'s
 inputs — `relaxed_vias`, the member CSR, and the adjacency CSR —
 never read occupancy (only `attach`/`access`/`cover` do, and they
 stay in the kept topo). The commit-time stale-collision scan is
-likewise graph-free: extraction resolves each used edge's scan
-parameters into `EdgeProbe`s (wire/stub scan bands and via
-footprints), and `probe_collisions` replays them against live `occ`
-at commit in the same order `edge_collisions` scanned — identical
-collision sets. `GRUS_DRT_MEM` prints the structural split:
+likewise graph-free: extraction resolves every committed paint's
+scan parameters into `EdgeProbe`s — tree edges, relaxed-via stub
+legs and plates, attach paint (`Proj` stub legs via `stub_probe`,
+`Access` via footprints + upper stubs), and accepted
+`close_self_spacing`/`close_voids` fills (`EdgeProbe::Rect`) — and
+`probe_collisions` replays them against live `occ` at commit in the
+same order the per-edge scans ran. Attach/closure probes resolve
+after `ClosureResult::Done` from the surviving `elem` entries and
+accepted fills, so a `Reject`ed candidate leaves zero probes —
+identical collision sets. `GRUS_DRT_MEM` prints the structural split:
 `post_graphs`/`post_topos` capacity walks, per-iteration
 `attempt_hi` (the transient rebuild hi-water — measured on the
 snapshot arm and, since v0.15.1, on the serial hard arm too; the
@@ -1024,25 +1032,30 @@ antenna 0. `unrouted=80` — the golden's `ours_router.unrouted` is
 the pinned list; `notch_fills=343`, all residual vectors empty.
 Mechanisms: `kurena/tasks/e6-drt-e2e/design/`.
 
-**picorv32 outcome** (`v0.12.9`, numbers in `docs/results.md`):
-`lef_expressible` non-inherited rows are `li.3` ours=19 (4 sites —
-our li1 stub vs LEF-declared OBS li1 masked inside host hulls, the
-masked-layer class) and `met1.2` ours=146 (21 sites — same-net
-disjoint met1 edges < 0.14 µm inside pin-access clusters, all X3;
-the emit-time self-DRC sees 3 of them, the other 18 are
-intra-island concavities the island spacing subset cannot see —
-generation now runs with `--self-drc-tolerance 3` pinned in
-`generate_drt_ours.sh`, the subset-visible residual budget).
-Both pinned in `PINNED_LEF_RESIDUALS`. `magic_only` all inherited,
-`unclassified_fired` empty, antenna 106 net / 152 pin. Census:
-`routed=4728 unrouted=2016 unguided=67` (`irq[*]`/`pcpi_*`
-io-pin-only nets the guide never covers — the delegated reference
-shows the identical gap); `notch_fills=15236`, all residual vectors
-empty. `test_e2e_ours_reference_picorv32` runs the same joins; no
-determinism byte-compare test — the ~4.9 MB routed DEF stays
-gitignored; the `--verify` double-emit + `cmp` arm ran clean —
-`OURS-DETERMINISTIC` sha256 `505baea2f937702f` (byte-identical
-second emit, `docs/results.md`).
+**picorv32 outcome** (numbers in `docs/results.md`; golden
+regenerated at `v0.16.2` by drt-attach-probes — before that the
+committed golden was still the `v0.12.9` pin):
+`lef_expressible` non-inherited rows are `li.3` ours=19 (masked-layer
+class, unchanged) and `met1.2` ours=150 — same-net disjoint met1
+edges < 0.14 µm inside pin-access clusters, all X3; the emit-time
+self-DRC sees 3 of them (`_04161_`, `_02942_`, `_03041_`) and the
+run passes at the pinned `--self-drc-tolerance 3` budget
+(`TOLERATED`, findings=3 — at `v0.16.1` HEAD the same emit failed
+the gate at findings=6, the silent attach-paint overlaps this
+ticket's probes now reject). Both pinned in
+`PINNED_LEF_RESIDUALS`. `magic_only` all inherited,
+`unclassified_fired` empty, Magic `count_total`=8104, antenna
+115 net / 184 pin. Census: `routed=4607 unrouted=2137 unguided=67`
+(`irq[*]`/`pcpi_*` io-pin-only nets the guide never covers — the
+delegated reference shows the identical gap); `notch_fills=13828`,
+all residual vectors empty, `collisions=0`, wirelength
+126,512.73 µm. `test_e2e_ours_reference_picorv32` runs the same
+joins; no determinism byte-compare test — the ~5.3 MB routed DEF
+stays gitignored; the `v0.16.2` emit ran without `--verify` (a
+second ~46 min route was not spent), so determinism stays pinned by
+the serial/parallel identity tests and gcd's byte-compare test —
+the last clean `--verify` double-emit is the `v0.12.9` record
+(`OURS-DETERMINISTIC` sha256 `505baea2f937702f`, `docs/results.md`).
 
 **Test gate** (`tests/drt.rs`): `test_e2e_ours_reference_gcd` joins
 the golden to the `drc.reference.json` taxonomy — strict

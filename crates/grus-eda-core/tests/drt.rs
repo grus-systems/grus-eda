@@ -2367,8 +2367,14 @@ fn test_maze_pin_collision() {
 /// see the iteration-start snapshot rather than serial-interleave
 /// occupancy, so committed routes legitimately differ — identical
 /// across thread counts by the ordered-commit contract
-/// (`test_rayon_route_determinism`).
-const GCD_ROUTE_DIGEST: u64 = 0xef2b3ff70271a2e9;
+/// (`test_rayon_route_determinism`). Re-pinned again at
+/// drt-attach-probes: attach/closure paints now emit
+/// `EdgeProbe`s, so `prov_collisions` counts attach-stub/via/fill
+/// hits and the rip-up queue moves — routed geometry legitimately
+/// differs (`_141_`/`a_lt_b$in1[13]` route, `a_lt_b$in0[4]`/
+/// `req_msg[15]` drop out; the 80-net/93-pin unrouted census is
+/// unchanged).
+const GCD_ROUTE_DIGEST: u64 = 0xb5e6912dae8f0634;
 
 /// The connectivity census: every guided signal net either routes all
 /// member pins or lands in the unrouted report with every failed pin
@@ -2712,7 +2718,9 @@ fn test_unrouted_probe_gcd() {
     // same counts: 80 unrouted nets / 93 failed pins, all but four
     // negotiation (the `stub_outside_cover`-backed attach stubs and
     // the `Net`/`Pin`-evidenced wave deaths); no guide-absent io-only
-    // catch-alls.
+    // catch-alls. drt-attach-probes moved one pin's death from the
+    // attach stage to the wave stage (53/36 vs the pre-change
+    // 54/35) — same nets, same pins, different failure frontier.
     assert_eq!(rep.nets.len(), 80);
     assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 93);
     assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
@@ -2728,8 +2736,8 @@ fn test_unrouted_probe_gcd() {
         golden_unguided
     );
     let class_counts = rep.class_counts();
-    assert_eq!(class_counts["neg_attach_stub"], 54);
-    assert_eq!(class_counts["neg_wave"], 35);
+    assert_eq!(class_counts["neg_attach_stub"], 53);
+    assert_eq!(class_counts["neg_wave"], 36);
     assert_eq!(class_counts["geom_pocket"], 4);
     // Output-unchanged by construction, pinned anyway — the probe ran
     // against `&RouteDb` and cannot move the digest.
@@ -3843,7 +3851,7 @@ fn test_emit_unrouted_fixture() {
 /// = same-net disjoint met1 edges of one net's pin-access cluster
 /// < 0.14um (21 sites, all X3 — no cell-internal metal1 at any site).
 const PINNED_LEF_RESIDUALS: &[(&str, &str, i64)] =
-    &[("picorv32", "li.3", 19), ("picorv32", "met1.2", 146)];
+    &[("picorv32", "li.3", 19), ("picorv32", "met1.2", 150)];
 
 /// Magic's two built-in hierarchy-boundary messages — no tech-file
 /// rule id, so the deck's `classification` never covers them. Mirrors
