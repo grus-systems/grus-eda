@@ -23,7 +23,7 @@ use crate::interner::{LayerId, NetId, PinId};
 use crate::tech_db::{LayerDir, RectDbu, TechDb};
 use rayon::prelude::*;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use xxhash_rust::xxh3::xxh3_64;
 
@@ -34,6 +34,13 @@ pub const VIA_COST: u32 = 4;
 pub const OCC_PENALTY: u32 = 8;
 pub const HIST_STEP: u32 = 8;
 pub const MAX_ITERS: u32 = 8;
+/// Per-resource congestion-history price: `edge_cost` adds
+/// `RES_HIST_STEP · Σ res_hist[cell]` over an edge's committed cells
+/// on every non-blocked candidate in soft `OccMode::Enabled`
+/// iterations (`docs/e6-negotiation.md` §2).
+pub const RES_HIST_STEP: u32 = 8;
+/// Stored-value cap per `ResKey` — saturating, never wraps.
+pub const RES_HIST_CAP: u32 = 1 << 20;
 
 /// Whether committed foreign-net intervals price/block candidate
 /// edges. `Disabled` is the fail-proof knob (`docs/e6-drt.md` §7):
@@ -55,6 +62,10 @@ pub struct MazeConfig {
     /// Rayon pool size for the streamed attach pass and the rip-up
     /// search; `0` keeps rayon's default parallelism.
     pub threads: usize,
+    /// `ResHist` price per unit of stored per-cell demand
+    /// (`docs/e6-negotiation.md` §2); `0` disables the history
+    /// read/write entirely — the K2 sweep and step-off A/B knob.
+    pub res_hist_step: u32,
 }
 
 impl Default for MazeConfig {
@@ -63,6 +74,7 @@ impl Default for MazeConfig {
             occ: OccMode::Enabled,
             max_iters: MAX_ITERS,
             threads: 0,
+            res_hist_step: RES_HIST_STEP,
         }
     }
 }
@@ -732,6 +744,163 @@ impl Occupancy {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Per-resource congestion history (docs/e6-negotiation.md §2)
+// ---------------------------------------------------------------------------
+
+/// One occupancy-grid cell: a track line on `layer` — `x_axis` selects
+/// `lines_x`/`coords_x` (vertical lines), the same convention as
+/// `Mark`/`Hit` — plus the along-line `seg` bucket at
+/// `ResHist::quantum[layer]`. `seg` is `coord.div_euclid(q)` over
+/// half-open buckets `[b·q, (b+1)·q)`, so shapes merely abutting at a
+/// bucket boundary share no cell — `Occupancy`'s strict-overlap rule
+/// mirrored. `i32` throughout: sky130 offsets put track coordinates
+/// below 0 and `u32` would wrap them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct ResKey {
+    layer: u8,
+    x_axis: bool,
+    /// Dense slot into `coords_x[layer]`/`coords_y[layer]` — never a
+    /// coordinate (`Hit.line` is resolved through `partition_point`
+    /// only for the demand fallback).
+    line_idx: u32,
+    seg: i32,
+}
+
+/// Pathfinder-style per-resource demand store
+/// (`docs/e6-negotiation.md` §2, Mechanism A). `edge_cost` adds
+/// `step · Σ res_hist[cell]` over an edge's committed cells on every
+/// non-blocked candidate in soft `OccMode::Enabled` iterations; the
+/// serial commit phase bumps each contested cell once per soft
+/// iteration. Shared read-only `&` across the parallel snapshot
+/// search and mutated only by `route_prepared`'s serial tail — plain
+/// data, `Sync` like `&Occupancy`.
+#[derive(Default)]
+pub(crate) struct ResHist {
+    map: HashMap<ResKey, u32>,
+    /// Along-line bucket width per routing layer: the minimum
+    /// positive consecutive gap of the merged `tracks_x` +
+    /// `tracks_y` coordinate lists (the grid the router actually
+    /// walks — DEF `TRACKS` can override the LEF `PITCH` fields),
+    /// with the tech pitch as fallback and a floor of 1 DBU.
+    quantum: Vec<i32>,
+    /// Price per unit of stored demand; `0` disables both sides.
+    step: u32,
+}
+
+impl ResHist {
+    pub(crate) fn new(tech: &TechDb, tracks: &[LayerTracks], step: u32) -> Self {
+        let quantum = tech
+            .routing_layers
+            .iter()
+            .enumerate()
+            .map(|(l, rl)| {
+                let v: Vec<i32> = tracks
+                    .get(l)
+                    .map(|t| {
+                        let mut v = t.tracks_x.clone();
+                        v.extend_from_slice(&t.tracks_y);
+                        v.sort_unstable();
+                        v.dedup();
+                        v
+                    })
+                    .unwrap_or_default();
+                let mut q = i32::MAX;
+                for w in v.windows(2) {
+                    let d = w[1] - w[0];
+                    if d > 0 && d < q {
+                        q = d;
+                    }
+                }
+                if q == i32::MAX {
+                    rl.pitch_x_dbu.min(rl.pitch_y_dbu).max(1)
+                } else {
+                    q
+                }
+            })
+            .collect();
+        Self {
+            map: HashMap::new(),
+            quantum,
+            step,
+        }
+    }
+
+    /// Write-side gate: demand is collected from iteration 1 even
+    /// while the map is still empty.
+    fn enabled(&self) -> bool {
+        self.step > 0
+    }
+
+    /// Read-side gate: iteration 1 (empty map) and every `step = 0`
+    /// run skip cell enumeration and map lookups entirely.
+    fn pricing(&self) -> bool {
+        self.enabled() && !self.map.is_empty()
+    }
+
+    fn get(&self, k: &ResKey) -> u32 {
+        self.map.get(k).copied().unwrap_or(0)
+    }
+
+    /// +1 per demanded key per soft iteration, capped at
+    /// `RES_HIST_CAP` — dedup lives in the caller's `BTreeSet`, not
+    /// here.
+    fn apply(&mut self, demand: &BTreeSet<ResKey>) {
+        for k in demand {
+            let e = self.map.entry(*k).or_insert(0);
+            *e = (*e).saturating_add(1).min(RES_HIST_CAP);
+        }
+    }
+
+    /// The read-only mirror of `Occupancy::rasterize`: every `ResKey`
+    /// the committed rect `r` on `layer` projects onto — track lines
+    /// inside the strict `w/2 + s` band on both axes × half-open
+    /// along-line buckets of `[r.yl, r.yh]` (`x_axis`) / `[r.xl,
+    /// r.xh]` (`!x_axis`). One call emits no duplicates (line ×
+    /// bucket grid is unique by construction); callers dedup across
+    /// rects and hits. Committed rects only — wires/stubs with `±
+    /// w/2` square endcaps (`span_rect`), via rects as placed; never
+    /// the un-endcapped `exempt_obs` paint.
+    fn cells(&self, occ: &Occupancy, layer: u8, r: &RectDbu, out: &mut Vec<ResKey>) {
+        let l = layer as usize;
+        if l >= self.quantum.len() || l >= occ.coords_x.len() {
+            return;
+        }
+        let (w2, s) = (occ.halfw[l], occ.spc[l]);
+        let q = self.quantum[l];
+        // x_axis = true: vertical lines (`lines_x`/`coords_x`), the
+        // band predicate on x, buckets over the y extent —
+        // `rasterize`'s first arm verbatim minus the `Interval`.
+        let a = occ.coords_x[l].partition_point(|&t| t <= r.xl - w2 - s);
+        let b = occ.coords_x[l].partition_point(|&t| t < r.xh + w2 + s);
+        let (lo, hi) = (r.yl.div_euclid(q), (r.yh - 1).max(r.yl).div_euclid(q));
+        for i in a..b {
+            for seg in lo..=hi {
+                out.push(ResKey {
+                    layer,
+                    x_axis: true,
+                    line_idx: i as u32,
+                    seg,
+                });
+            }
+        }
+        // x_axis = false: horizontal lines, band on y, buckets over x.
+        let a = occ.coords_y[l].partition_point(|&t| t <= r.yl - w2 - s);
+        let b = occ.coords_y[l].partition_point(|&t| t < r.yh + w2 + s);
+        let (lo, hi) = (r.xl.div_euclid(q), (r.xh - 1).max(r.xl).div_euclid(q));
+        for i in a..b {
+            for seg in lo..=hi {
+                out.push(ResKey {
+                    layer,
+                    x_axis: false,
+                    line_idx: i as u32,
+                    seg,
+                });
+            }
+        }
+    }
+}
+
 /// Pre-marks every placed cell's macro `obs_rects` as `Obs` (the
 /// `drc::geom` source-4 convention: `{Placed, Fixed, Cover}` gate +
 /// `orient_rect` + translate, replicated for OBS only), every pin's
@@ -1029,6 +1198,13 @@ fn hit_verdict(hits: &[Hit], own: u32, hist: u32, hard: bool, mode: OccMode) -> 
 
 /// Total traversal cost of one edge in the unified index space
 /// (`< E` in-plane, `≥ E` via), or `None` when the edge is blocked.
+/// `res_hist`/`keys` carry the per-resource congestion history
+/// (`docs/e6-negotiation.md` §2): under `!hard &&
+/// OccMode::Enabled && res_hist.pricing()` every non-blocked
+/// candidate pays `step · Σ res_hist[cell]` over its committed
+/// cells — occupied or not — while iteration 1 (empty map), `step =
+/// 0`, `Disabled`, and hard mode skip enumeration entirely, and a
+/// `hit_verdict` block returns `None` before any map read.
 #[allow(clippy::too_many_arguments)]
 fn edge_cost(
     g: &NetGraph,
@@ -1044,8 +1220,12 @@ fn edge_cost(
     hard: bool,
     mode: OccMode,
     hits: &mut Vec<Hit>,
+    res_hist: &ResHist,
+    keys: &mut Vec<ResKey>,
 ) -> Option<u32> {
     hits.clear();
+    keys.clear();
+    let res_active = !hard && mode == OccMode::Enabled && res_hist.pricing();
     let e_plane = g.edges.len() as u32;
     let v_plane = e_plane + g.via_edges.len() as u32;
     let base;
@@ -1081,6 +1261,11 @@ fn edge_cost(
             Axis::Y => RectDbu::new(line - w2, c, line + w2, d),
         };
         exempt_obs(cover, &paint, hits, from);
+        if res_active {
+            // The committed rect — `span_rect`, the `± w/2` square
+            // endcap `commit_route` rasterizes — never `paint`.
+            res_hist.cells(occ, l, &span_rect(e.axis, w2, line, c, d), keys);
+        }
     } else {
         let (k, x, y) = if eidx < v_plane {
             let ve = &g.via_edges[(eidx - e_plane) as usize];
@@ -1094,6 +1279,14 @@ fn edge_cost(
             // nothing while colliding for real.
             scan_stub(g, tracks, occ, cover, rv.a, rv.lower, rv.x, rv.y, hits);
             scan_stub(g, tracks, occ, cover, rv.b, rv.lower + 1, rv.x, rv.y, hits);
+            if res_active {
+                // …and price their committed cells the same way.
+                for (n, l) in [(rv.a, rv.lower), (rv.b, rv.lower + 1)] {
+                    if let Some(r) = stub_committed_rect(g, tracks, occ, n, l, rv.x, rv.y) {
+                        res_hist.cells(occ, l, &r, keys);
+                    }
+                }
+            }
             (rv.lower, rv.x, rv.y)
         };
         let pair = &vias.pairs[k as usize];
@@ -1110,9 +1303,23 @@ fn edge_cost(
             let from = hits.len();
             occ.scan_rect(lid.0, &abs, hits);
             exempt_obs(cover, &abs, hits, from);
+            if res_active {
+                res_hist.cells(occ, lid.0, &abs, keys);
+            }
         }
     }
-    hit_verdict(hits, own, hist, hard, mode).map(|extra| base + extra)
+    let mut extra = hit_verdict(hits, own, hist, hard, mode)?;
+    if res_active {
+        // Distinct keys across the edge's committed rects — a
+        // relaxed via's stub and footprint can share cells.
+        keys.sort_unstable();
+        keys.dedup();
+        let sum = keys
+            .iter()
+            .fold(0u32, |a, k| a.saturating_add(res_hist.get(k)));
+        extra = extra.saturating_add(res_hist.step.saturating_mul(sum));
+    }
+    Some(base.saturating_add(extra))
 }
 
 /// Drops the hits added since `from` whose `Obs(c)` spacing does not
@@ -1172,24 +1379,126 @@ pub(crate) fn scan_stub(
     }
 }
 
+/// The committed rect of one `RelaxedVia` implied stub leg — node `n`
+/// on layer `l` connecting toward the via placement `(x, y)`. Returns
+/// the `± w/2` endcapped span `commit_route` rasterizes for the merged
+/// stub `WireSeg` — the same rect `span_rect` produces from the leg's
+/// `(axis, line, lo, hi)` — or `None` when no leg is drawn: the node
+/// sits on the via, or (defensively, `scan_stub` agrees) both
+/// coordinates differ.
+fn stub_committed_rect(
+    g: &NetGraph,
+    tracks: &[LayerTracks],
+    occ: &Occupancy,
+    n: u32,
+    l: u8,
+    x: i32,
+    y: i32,
+) -> Option<RectDbu> {
+    let (nx, ny) = node_xy(g, tracks, n);
+    if (nx == x) == (ny == y) {
+        return None;
+    }
+    let w2 = occ.halfw[l as usize];
+    Some(RectDbu::new(
+        nx.min(x) - w2,
+        ny.min(y) - w2,
+        nx.max(x) + w2,
+        ny.max(y) + w2,
+    ))
+}
+
+/// `ResHist::cells` collected into a `BTreeSet` — the set semantics
+/// `demand(h)`'s intersections need (~30 elements per call, trivial
+/// next to the scan itself).
+fn cells_sorted(hist: &ResHist, occ: &Occupancy, layer: u8, r: &RectDbu) -> BTreeSet<ResKey> {
+    let mut v = Vec::new();
+    hist.cells(occ, layer, r, &mut v);
+    v.into_iter().collect()
+}
+
+/// `r` expanded by the layer spacing `s` on all four sides — the
+/// `⊕ s` of `docs/e6-negotiation.md` §2.2 (`cells` adds the `w/2 + s`
+/// band itself; this is *not* `w/2 + s`).
+fn rect_expand_s(r: &RectDbu, s: i32) -> RectDbu {
+    RectDbu::new(r.xl - s, r.yl - s, r.xh + s, r.yh + s)
+}
+
+/// The demand fallback (`docs/e6-negotiation.md` §2.2's boundary
+/// case): `scan_rect`/`scan_wire` query lines with inclusive bounds
+/// while `rasterize`/`cells` use strict ones, so a hit on a track
+/// exactly at the window edge can empty both `demand(h)`
+/// intersections. Emits the hit's own scanned line — resolved through
+/// `partition_point` on `coords_*` — bucketed over the clamped
+/// `[min(lo,hi), max(lo,hi)]` extent (`lo > hi` gap hits included), so
+/// every foreign hit records ≥1 key. `Hit.x_axis`/`Hit.line` are used
+/// only here; keys otherwise come from shape geometry.
+fn fallback_line_keys(hist: &ResHist, occ: &Occupancy, h: &Hit) -> Vec<ResKey> {
+    let l = h.layer as usize;
+    if l >= hist.quantum.len() || l >= occ.coords_x.len() {
+        return Vec::new();
+    }
+    let coords = if h.x_axis {
+        &occ.coords_x[l]
+    } else {
+        &occ.coords_y[l]
+    };
+    let line_idx = coords.partition_point(|&t| t < h.line);
+    let q = hist.quantum[l];
+    let (a, b) = (h.lo.min(h.hi), h.lo.max(h.hi));
+    (a.div_euclid(q)..=(b - 1).max(a).div_euclid(q))
+        .map(|seg| ResKey {
+            layer: h.layer,
+            x_axis: h.x_axis,
+            line_idx: line_idx as u32,
+            seg,
+        })
+        .collect()
+}
+
+/// The write-side context `record_hits` needs beyond its collision
+/// outputs: the occupancy (per-layer geometry + spacing for `⊕ s`),
+/// the history store (the `enabled()` gate and `cells`), and the
+/// iteration's demand out-set — bundled so `record_hits` does not
+/// grow three parameters.
+struct ResCtx<'a> {
+    occ: &'a Occupancy,
+    hist: &'a ResHist,
+    demand: &'a mut BTreeSet<ResKey>,
+}
+
 /// Records every foreign spacing hit of one committed-edge scan as a
-/// provisional `Collision`. `Net` hits go to `out` deduped on
-/// `(a, b, layer, line, lo, hi)` — `a < b` canonically. `Pin` hits
-/// go to `out_pins` *directed* — `a` is always the committing (wire)
-/// net, `b` the pin's owning net: the wire is the only movable
-/// party, so `route_nets` re-queues `a` alone. `ObsPin` stays
-/// unrecorded (already a hard block — a hit means the edge was never
-/// committed, or a bug).
+/// provisional `Collision`, and — under `OccMode::Enabled` with a live
+/// `ResHist` — accumulates the hit's `demand(h)` cells into
+/// `rctx.demand` (`docs/e6-negotiation.md` §2.2). `Net` hits go to
+/// `out` deduped on `(a, b, layer, line, lo, hi)` — `a < b`
+/// canonically. `Pin` hits go to `out_pins` *directed* — `a` is
+/// always the committing (wire) net, `b` the pin's owning net: the
+/// wire is the only movable party, so `route_nets` re-queues `a`
+/// alone. `ObsPin` stays unrecorded (already a hard block — a hit
+/// means the edge was never committed, or a bug). `own_rect` is the
+/// committing probe's committed rect on `layer` — the `span_rect` of
+/// a wire/stub probe, the placed via rect of a `ViaFp` arm.
+#[allow(clippy::too_many_arguments)]
 fn record_hits(
     layer: LayerId,
     hits: &[Hit],
     own: NetId,
+    own_rect: RectDbu,
     out: &mut BTreeSet<Collision>,
     out_pins: &mut BTreeSet<Collision>,
+    rctx: &mut ResCtx<'_>,
 ) {
+    // The committing probe's cell sets, computed lazily on the first
+    // foreign hit — most probes record none.
+    let mut own_cells: Option<(BTreeSet<ResKey>, BTreeSet<ResKey>)> = None;
     for h in hits {
+        let m = match h.iv.who {
+            Occupant::Net(m) | Occupant::Pin(m) if m != own.0 => m,
+            _ => continue,
+        };
         match h.iv.who {
-            Occupant::Net(m) if m != own.0 => {
+            Occupant::Net(_) => {
                 out.insert(Collision {
                     a: NetId(own.0.min(m)),
                     b: NetId(own.0.max(m)),
@@ -1199,7 +1508,7 @@ fn record_hits(
                     hi: h.hi,
                 });
             }
-            Occupant::Pin(m) if m != own.0 => {
+            _ => {
                 out_pins.insert(Collision {
                     a: own,
                     b: NetId(m),
@@ -1209,8 +1518,31 @@ fn record_hits(
                     hi: h.hi,
                 });
             }
-            _ => {}
         }
+        if !rctx.hist.enabled() {
+            continue;
+        }
+        let s = rctx.occ.spc[h.layer as usize];
+        let (own_plain, own_spc) = own_cells.get_or_insert_with(|| {
+            (
+                cells_sorted(rctx.hist, rctx.occ, layer.0, &own_rect),
+                cells_sorted(rctx.hist, rctx.occ, layer.0, &rect_expand_s(&own_rect, s)),
+            )
+        });
+        let foreign = hit_bbox(h);
+        let f_plain = cells_sorted(rctx.hist, rctx.occ, h.layer, &foreign);
+        let f_spc = cells_sorted(rctx.hist, rctx.occ, h.layer, &rect_expand_s(&foreign, s));
+        // demand(h) = (own ⊕ s ∩ foreign) ∪ (own ∩ foreign ⊕ s) —
+        // symmetric pressure so a re-routed foreign net pays history
+        // on its own track cells too; the fallback covers hits whose
+        // line sits exactly at the strict window edge.
+        let mut d = BTreeSet::new();
+        d.extend(own_spc.intersection(&f_plain).copied());
+        d.extend(own_plain.intersection(&f_spc).copied());
+        if d.is_empty() {
+            d.extend(fallback_line_keys(rctx.hist, rctx.occ, h));
+        }
+        rctx.demand.extend(d);
     }
 }
 
@@ -1332,7 +1664,12 @@ fn edge_probe(
 
 /// Replays resolved `EdgeProbe`s against live occupancy at commit —
 /// the same scans `edge_collisions` ran, in the same order, so the
-/// provisional-collision sets are byte-identical.
+/// provisional-collision sets are byte-identical. Each probe's
+/// committed rect (`span_rect` for wire/stub arms — resolved through
+/// `coords_*`, never the un-endcapped `paint`; the placed via rect
+/// for `ViaFp`) feeds `record_hits`' `demand(h)` accumulation into
+/// `demand` — empty under `res.step == 0` or `OccMode::Disabled`
+/// (the caller never invokes this then).
 #[allow(clippy::too_many_arguments)]
 fn probe_collisions(
     occ: &Occupancy,
@@ -1343,13 +1680,31 @@ fn probe_collisions(
     out: &mut BTreeSet<Collision>,
     out_pins: &mut BTreeSet<Collision>,
     hits: &mut Vec<Hit>,
+    res: &ResHist,
+    demand: &mut BTreeSet<ResKey>,
 ) {
+    let mut rctx = ResCtx {
+        occ,
+        hist: res,
+        demand,
+    };
+    // The probe's line coordinate — `ti` indexes `coords_*` exactly
+    // like `scan_wire`'s window (`Axis::X` rides `coords_y`,
+    // `Axis::Y` `coords_x`).
+    let line_coord = |axis: Axis, l: u8, ti: u32| -> i32 {
+        let (coords, l) = match axis {
+            Axis::X => (&occ.coords_y, l),
+            Axis::Y => (&occ.coords_x, l),
+        };
+        coords[l as usize][ti as usize]
+    };
     for p in probes {
         match *p {
             EdgeProbe::Wire { axis, l, ti, c, d } => {
                 hits.clear();
                 occ.scan_wire(axis, l, ti, c, d, hits);
-                record_hits(LayerId(l), hits, own, out, out_pins);
+                let own_rect = span_rect(axis, occ.halfw[l as usize], line_coord(axis, l, ti), c, d);
+                record_hits(LayerId(l), hits, own, own_rect, out, out_pins, &mut rctx);
             }
             EdgeProbe::Stub {
                 axis,
@@ -1362,7 +1717,8 @@ fn probe_collisions(
                 hits.clear();
                 occ.scan_wire(axis, l, ti, c, d, hits);
                 exempt_obs(cover, &paint, hits, 0);
-                record_hits(LayerId(l), hits, own, out, out_pins);
+                let own_rect = span_rect(axis, occ.halfw[l as usize], line_coord(axis, l, ti), c, d);
+                record_hits(LayerId(l), hits, own, own_rect, out, out_pins, &mut rctx);
             }
             EdgeProbe::ViaFp { k, x, y } => {
                 let pair = &vias.pairs[k as usize];
@@ -1377,7 +1733,7 @@ fn probe_collisions(
                     let shift = RectDbu::new(x + r.xl, y + r.yl, x + r.xh, y + r.yh);
                     hits.clear();
                     occ.scan_rect(lid.0, &shift, hits);
-                    record_hits(*lid, hits, own, out, out_pins);
+                    record_hits(*lid, hits, own, shift, out, out_pins, &mut rctx);
                 }
             }
         }
@@ -2437,6 +2793,7 @@ impl<'t> NetRun<'t> {
         hist: u32,
         hard: bool,
         mode: OccMode,
+        res_hist: &ResHist,
     ) -> Option<usize> {
         let topo = self.topo;
         let adj = self.adj;
@@ -2477,6 +2834,7 @@ impl<'t> NetRun<'t> {
             pq.push(Reverse((self.hop[v as usize], v)));
         }
         let mut hits: Vec<Hit> = Vec::new();
+        let mut keys: Vec<ResKey> = Vec::new();
         let mut found = None;
         while let Some(Reverse((f, v))) = pq.pop() {
             let vi = v as usize;
@@ -2512,10 +2870,12 @@ impl<'t> NetRun<'t> {
                     hard,
                     mode,
                     &mut hits,
+                    res_hist,
+                    &mut keys,
                 ) else {
                     continue;
                 };
-                let nd = d + ec;
+                let nd = d.saturating_add(ec);
                 let ti = to as usize;
                 let cur = if self.dstamp[ti] == stamp {
                     self.dist[ti]
@@ -2571,6 +2931,7 @@ pub(crate) fn route_one_net(
     hist: u32,
     hard: bool,
     mode: OccMode,
+    res_hist: &ResHist,
 ) -> NetOutcome {
     let m = g.pin_nodes.len();
     let debug = std::env::var_os("DRT_DEBUG_NET")
@@ -2666,7 +3027,7 @@ pub(crate) fn route_one_net(
         .any(|(pi, &c)| !c && topo.attachable[pi])
     {
         if run
-            .extend_once(g, tracks, tech, vias, occ, g.net.0, hist, hard, mode)
+            .extend_once(g, tracks, tech, vias, occ, g.net.0, hist, hard, mode, res_hist)
             .is_none()
         {
             // Graph-only reachability from the tree — separates a
@@ -2796,6 +3157,7 @@ pub(crate) fn route_one_net(
                         }
                         let eidx = adj.adj_eidx[pos];
                         let mut hits = Vec::new();
+                        let mut keys = Vec::new();
                         if edge_cost(
                             g,
                             tracks,
@@ -2810,6 +3172,8 @@ pub(crate) fn route_one_net(
                             hard,
                             mode,
                             &mut hits,
+                            res_hist,
+                            &mut keys,
                         )
                         .is_some()
                         {
@@ -3986,7 +4350,13 @@ fn rect_bbox(rects: &[RectDbu]) -> RectDbu {
     b
 }
 
-/// A patch span `± w/2` — the same square-cap expansion wires get.
+/// A wire/stub span `± w/2` — the square-cap expansion
+/// `commit_route` rasterizes for a `WireSeg` on `line_t` spanning
+/// `[lo, hi]`. This is the single committed-rect formula the
+/// congestion-history read (`edge_cost`) and write
+/// (`probe_collisions`/`record_hits`) sides share, so `shape_cells`
+/// sees identical geometry on both — never the un-endcapped
+/// `exempt_obs` paint.
 fn span_rect(axis: Axis, w2: i32, line_t: i32, lo: i32, hi: i32) -> RectDbu {
     match axis {
         Axis::X => RectDbu::new(lo - w2, line_t - w2, hi + w2, line_t + w2),
@@ -4467,6 +4837,11 @@ fn route_prepared(
     let mut res_of: Vec<ClosureResiduals> = (0..n).map(|_| ClosureResiduals::default()).collect();
     let mut marks: Vec<Vec<Mark>> = vec![Vec::new(); n];
     let mut hist = vec![0u32; n];
+    // Per-resource congestion history (`docs/e6-negotiation.md` §2):
+    // read-only `&` inside the parallel snapshot search, mutated only
+    // by the serial commit tail below — accumulates across soft
+    // iterations like `hist`, never reset.
+    let mut res_hist = ResHist::new(tech, tracks, cfg.res_hist_step);
     let mut bad: Vec<usize> = (0..n).collect();
     let mut unrouted: Vec<UnroutedNet> = Vec::new();
     let mut iterations = 0u32;
@@ -4483,6 +4858,13 @@ fn route_prepared(
         let ti = std::time::Instant::now();
         let mut prov: BTreeSet<Collision> = BTreeSet::new();
         let mut prov_pins: BTreeSet<Collision> = BTreeSet::new();
+        // This soft iteration's contested `ResKey`s — collected by
+        // `probe_collisions` at commit, applied to `res_hist` once at
+        // iteration end. Stays empty under `OccMode::Disabled`
+        // (the commit loop never calls `probe_collisions`) and under
+        // `res_hist_step = 0` (`enabled()` false), so `apply` needs
+        // no extra gate.
+        let mut res_demand: BTreeSet<ResKey> = BTreeSet::new();
         let mut failed: Vec<(usize, UnroutedNet)> = Vec::new();
         let mut routed = 0u32;
         let mut search_el = std::time::Duration::ZERO;
@@ -4511,7 +4893,8 @@ fn route_prepared(
                     attempt_hi = attempt_hi.max(net_graph_bytes(&g) + net_adj_bytes(&adj));
                 }
                 match route_one_net(
-                    db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true, cfg.occ,
+                    db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true,
+                    cfg.occ, &res_hist,
                 ) {
                     NetOutcome::Routed(route, _probes, res) => {
                         routed += 1;
@@ -4573,8 +4956,8 @@ fn route_prepared(
                         let g = mk_graph(i, hull_scratch);
                         let adj = NetAdj::new(&g, &topos[i], tech, tracks, vias, hull);
                         let out = route_one_net(
-                            db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull,
-                            hist[i], false, cfg.occ,
+                            db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i],
+                            false, cfg.occ, &res_hist,
                         );
                         if timing {
                             let el = tn.elapsed();
@@ -4625,6 +5008,8 @@ fn route_prepared(
                                 &mut prov,
                                 &mut prov_pins,
                                 &mut hits,
+                                &res_hist,
+                                &mut res_demand,
                             );
                         }
                         commit_route(&mut occ, vias, &route, &mut marks[i]);
@@ -4675,6 +5060,10 @@ fn route_prepared(
             unrouted = failed.into_iter().map(|(_, u)| u).collect();
             break;
         }
+        // Soft iterations only: the hard iteration neither reads nor
+        // updates `res_hist` (its foreign hits block instead of
+        // reporting, so no demand exists to apply anyway).
+        res_hist.apply(&res_demand);
         // bad = unrouted ∪ both parties of every net×net provisional
         // collision ∪ the wire side only of every wire×pin one — a
         // pin's net is never re-queued on its own port being hit: the
@@ -5084,6 +5473,7 @@ mod tests {
     fn drt_search_inputs_are_sync_send() {
         fn assert_sync_send<T: Sync + Send>() {}
         assert_sync_send::<Occupancy>();
+        assert_sync_send::<ResHist>();
         assert_sync_send::<NetTopo>();
         assert_sync_send::<ViaTable>();
         assert_sync_send::<HullMask>();
@@ -5385,6 +5775,7 @@ mod tests {
         let adj = NetAdj::new(&g, &topo, &tech, &tracks, &vias, &mask);
         let outcome = route_one_net(
             &db, &tech, &tracks, &g, &topo, &adj, &vias, &occ, &mask, 0, false, cfg.occ,
+            &ResHist::default(),
         );
         let NetOutcome::Routed(route, _, _) = outcome else {
             panic!("square must route");
@@ -6656,5 +7047,386 @@ mod tests {
                 assert_hits_eq(&ha, &hb, &format!("seed {seed:#x} sweep rect l{layer}"));
             }
         }
+    }
+
+    // -----------------------------------------------------------------
+    // ResHist / shape_cells pins (drt-res-hist, tests.md §1)
+    // -----------------------------------------------------------------
+
+    /// `cells` must project a committed rect onto exactly the
+    /// `(x_axis, line_idx)` slots `rasterize` marks — the read and
+    /// write sides see the same grid by construction.
+    #[test]
+    fn test_shape_cells_buckets() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let mut occ = Occupancy::new(&tech, &tracks);
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        // Merged coords {0,1000,2000,3000} → quantum 1000.
+        assert_eq!(hist.quantum, vec![1000]);
+
+        let r = RectDbu::new(-500, -300, 2500, 1700);
+        let mut cells = Vec::new();
+        hist.cells(&occ, 0, &r, &mut cells);
+        assert!(!cells.is_empty());
+        // Line-window parity with rasterize, layer included.
+        let mut marks = Vec::new();
+        occ.rasterize(0, &r, Occupant::Net(7), Some(&mut marks));
+        let cell_lines: BTreeSet<(u8, bool, u32)> =
+            cells.iter().map(|k| (k.layer, k.x_axis, k.line_idx)).collect();
+        let mark_lines: BTreeSet<(u8, bool, u32)> =
+            marks.iter().map(|m| (m.layer, m.x_axis, m.line_idx)).collect();
+        assert_eq!(cell_lines, mark_lines, "cells/rasterize window parity");
+
+        // Half-open buckets at q = 1000: rects abutting at a bucket
+        // multiple share no seg; overlapping interiors share it.
+        // Same y band → identical !x_axis line sets, so the seg sets
+        // compare directly.
+        let segs_of = |xl: i32, xh: i32| -> BTreeSet<i32> {
+            let rr = RectDbu::new(xl, -300, xh, 1700);
+            let mut v = Vec::new();
+            hist.cells(&occ, 0, &rr, &mut v);
+            v.iter()
+                .filter(|k| !k.x_axis)
+                .map(|k| k.seg)
+                .collect::<BTreeSet<_>>()
+        };
+        let (a, b, c) = (segs_of(1000, 2000), segs_of(2000, 3000), segs_of(1500, 2500));
+        assert_eq!(a, BTreeSet::from([1]));
+        assert_eq!(b, BTreeSet::from([2]));
+        assert!(a.is_disjoint(&b), "abutting rects share no seg");
+        assert_eq!(a.intersection(&c).copied().collect::<Vec<_>>(), vec![1]);
+        assert_eq!(b.intersection(&c).copied().collect::<Vec<_>>(), vec![2]);
+
+        // Negative coordinates bucket via div_euclid: -1 → -1, not 0.
+        let neg = segs_of(-1, 500);
+        assert!(neg.contains(&-1), "negative coord must floor-bucket");
+        assert!(neg.contains(&0));
+
+        // Degenerate lo == hi extent still emits one seg per line.
+        let degen = segs_of(1500, 1500);
+        assert_eq!(degen, BTreeSet::from([1]));
+
+        // Non-routing layer index emits nothing.
+        let mut out = Vec::new();
+        hist.cells(&occ, 1, &r, &mut out);
+        assert!(out.is_empty(), "layer 1 is out of bounds on a 1-layer fixture");
+    }
+
+    /// The committed-rect discipline: `cells` on the `± w/2`
+    /// endcapped `span_rect` yields 7 keys; the un-endcapped
+    /// `exempt_obs` paint drops the two endcap buckets — callers must
+    /// pass committed rects.
+    #[test]
+    fn test_shape_cells_endcap() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = Occupancy::new(&tech, &tracks);
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        let key = |x_axis: bool, line_idx: u32, seg: i32| ResKey {
+            layer: 0,
+            x_axis,
+            line_idx,
+            seg,
+        };
+        let cells_of = |r: &RectDbu| -> BTreeSet<ResKey> {
+            let mut v = Vec::new();
+            hist.cells(&occ, 0, r, &mut v);
+            v.into_iter().collect()
+        };
+        // span_rect(Axis::X, w2=70, line=1000, lo=1000, hi=2000).
+        let committed = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        assert_eq!(committed, RectDbu::new(930, 930, 2070, 1070));
+        assert_eq!(
+            cells_of(&committed),
+            BTreeSet::from([
+                key(true, 1, 0),
+                key(true, 1, 1),
+                key(true, 2, 0),
+                key(true, 2, 1),
+                key(false, 1, 0),
+                key(false, 1, 1),
+                key(false, 1, 2),
+            ])
+        );
+        // The paint rect [1000,930,2000,1070] loses the endcap cells
+        // (false,1,0) and (false,1,2).
+        assert_eq!(
+            cells_of(&RectDbu::new(1000, 930, 2000, 1070)),
+            BTreeSet::from([
+                key(true, 1, 0),
+                key(true, 1, 1),
+                key(true, 2, 0),
+                key(true, 2, 1),
+                key(false, 1, 1),
+            ])
+        );
+    }
+
+    /// Write side: foreign hits accumulate `demand(h)` into a
+    /// deduplicated `BTreeSet`; `apply` bumps each key once per call
+    /// and saturates at `RES_HIST_CAP`.
+    #[test]
+    fn test_res_hist_demand_and_apply() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let mut occ = Occupancy::new(&tech, &tracks);
+        let mut hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        // Two foreign wires on the probe's line inside its spacing
+        // band — overlapping demand sets.
+        commit_wire(&mut occ, 2200, 2400, 1000);
+        commit_wire(&mut occ, 2150, 2350, 1000);
+        let own_rect = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        let mut hits = Vec::new();
+        occ.scan_wire(Axis::X, 0, 1, 1000, 2000, &mut hits);
+        assert_eq!(hits.len(), 2, "both foreign wires must hit");
+        let mut out = BTreeSet::new();
+        let mut out_pins = BTreeSet::new();
+        let mut demand = BTreeSet::new();
+        {
+            let mut rctx = ResCtx {
+                occ: &occ,
+                hist: &hist,
+                demand: &mut demand,
+            };
+            record_hits(
+                LayerId(0),
+                &hits,
+                NetId(9),
+                own_rect,
+                &mut out,
+                &mut out_pins,
+                &mut rctx,
+            );
+            // A second identical probe demands nothing new — dedup
+            // across hits, probes, and iterations.
+            record_hits(
+                LayerId(0),
+                &hits,
+                NetId(9),
+                own_rect,
+                &mut out,
+                &mut out_pins,
+                &mut rctx,
+            );
+        }
+        assert_eq!(out.len(), 2, "two distinct foreign collisions");
+        assert!(!demand.is_empty(), "foreign hits must demand cells");
+        let n = demand.len();
+        hist.apply(&demand);
+        assert!(demand.iter().all(|k| hist.get(k) == 1));
+        hist.apply(&demand);
+        assert!(demand.iter().all(|k| hist.get(k) == 2));
+        // Cap: at CAP stays; above CAP clamps down to it.
+        let k = *demand.iter().next().unwrap();
+        hist.map.insert(k, RES_HIST_CAP);
+        hist.apply(&demand);
+        assert_eq!(hist.get(&k), RES_HIST_CAP);
+        hist.map.insert(k, u32::MAX);
+        hist.apply(&demand);
+        assert_eq!(hist.get(&k), RES_HIST_CAP);
+        assert_eq!(demand.len(), n);
+    }
+
+    /// The window-edge fallback: hits whose cell intersections are
+    /// both empty still record their scanned line's bucketed keys —
+    /// including a `lo > hi` gap hit.
+    #[test]
+    fn test_res_hist_fallback() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = Occupancy::new(&tech, &tracks);
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        let key = |x_axis: bool, line_idx: u32, seg: i32| ResKey {
+            layer: 0,
+            x_axis,
+            line_idx,
+            seg,
+        };
+        let iv = |lo: i32, hi: i32, plo: i32, phi: i32| Interval {
+            lo,
+            hi,
+            perp_lo: plo,
+            perp_hi: phi,
+            who: Occupant::Net(7),
+        };
+        // Far-away foreign shapes: no cell intersection with the own
+        // rect [930,930,2070,1070] (or its ⊕s expansion) is possible.
+        let hits = vec![
+            // x_axis hit on vertical line x=2000 (idx 2), extent
+            // y ∈ [5000,6000] → seg 5.
+            Hit {
+                iv: iv(5000, 6000, 1900, 2100),
+                line: 2000,
+                layer: 0,
+                x_axis: true,
+                lo: 5000,
+                hi: 6000,
+            },
+            // y_axis gap hit on horizontal line y=1000 (idx 1):
+            // lo > hi encodes the empty overlap; the foreign bbox is
+            // x ∈ [8000,9000] → seg 8.
+            Hit {
+                iv: iv(8000, 9000, 1900, 2100),
+                line: 1000,
+                layer: 0,
+                x_axis: false,
+                lo: 9000,
+                hi: 8000,
+            },
+        ];
+        let own_rect = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        let mut out = BTreeSet::new();
+        let mut out_pins = BTreeSet::new();
+        let mut demand = BTreeSet::new();
+        let mut rctx = ResCtx {
+            occ: &occ,
+            hist: &hist,
+            demand: &mut demand,
+        };
+        record_hits(
+            LayerId(0),
+            &hits,
+            NetId(9),
+            own_rect,
+            &mut out,
+            &mut out_pins,
+            &mut rctx,
+        );
+        assert_eq!(
+            demand,
+            BTreeSet::from([key(true, 2, 5), key(false, 1, 8)]),
+            "fallback must emit exactly the scanned-line bucketed keys"
+        );
+    }
+
+    /// Read side, prove-it-red: an edge whose committed cells carry
+    /// history pays `step · Σ hist` on top of the verdict extra —
+    /// clean and occupied edges alike — while `hard`, `Disabled`,
+    /// and `step = 0` skip the term, and a blocked edge returns
+    /// `None` before any map read.
+    #[test]
+    fn test_edge_cost_res_hist() {
+        let (tech, tracks, g, vias, cover, occ, demand) = res_hist_fixture();
+        let cost = |occ: &Occupancy, res_hist: &ResHist, hard: bool, mode: OccMode| {
+            let mut hits = Vec::new();
+            let mut keys = Vec::new();
+            edge_cost(
+                &g, &tracks, &tech, &vias, occ, &[], &cover, 0, 0, 0, hard, mode, &mut hits,
+                res_hist, &mut keys,
+            )
+        };
+        // Seed: every cell the edge's committed rect covers, demand 1
+        // — 7 keys (see test_shape_cells_endcap's arithmetic).
+        assert_eq!(demand.len(), 7);
+        let mut res_hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        res_hist.apply(&demand);
+        // Clean edge: PREF_COST + step·Σhist = 1 + 8·7 = 57.
+        assert_eq!(cost(&occ, &res_hist, false, OccMode::Enabled), Some(57));
+        assert_eq!(
+            cost(&occ, &ResHist::default(), false, OccMode::Enabled),
+            Some(1)
+        );
+        // Hard mode and Disabled never read the store.
+        assert_eq!(cost(&occ, &res_hist, true, OccMode::Enabled), Some(1));
+        assert_eq!(cost(&occ, &res_hist, false, OccMode::Disabled), Some(1));
+        // Occupied edge: the foreign hit still prices OCC_PENALTY and
+        // the identical res term rides on top — 1 + 8 + 56 = 65.
+        let mut occ_hit = Occupancy::new(&tech, &tracks);
+        commit_wire(&mut occ_hit, 500, 600, 0);
+        assert_eq!(
+            cost(&occ_hit, &res_hist, false, OccMode::Enabled),
+            Some(65)
+        );
+        assert_eq!(
+            cost(&occ_hit, &ResHist::default(), false, OccMode::Enabled),
+            Some(9)
+        );
+        // Obs-blocked edge: `hit_verdict` returns None first — no
+        // cells are even consulted.
+        let mut occ_obs = Occupancy::new(&tech, &tracks);
+        occ_obs.rasterize(
+            0,
+            &RectDbu::new(400, -70, 600, 70),
+            Occupant::Obs(0),
+            None,
+        );
+        assert_eq!(cost(&occ_obs, &res_hist, false, OccMode::Enabled), None);
+    }
+
+    /// `step = 0` is inert on the read side even with a populated
+    /// map — `pricing()` gates enumeration, so the store's contents
+    /// cannot leak into costs.
+    #[test]
+    fn test_res_hist_step_zero_inert() {
+        let (tech, tracks, g, vias, cover, occ, demand) = res_hist_fixture();
+        let cost = |res_hist: &ResHist| {
+            let mut hits = Vec::new();
+            let mut keys = Vec::new();
+            edge_cost(
+                &g, &tracks, &tech, &vias, &occ, &[], &cover, 0, 0, 0, false, OccMode::Enabled,
+                &mut hits, res_hist, &mut keys,
+            )
+        };
+        let mut zero = ResHist::new(&tech, &tracks, 0);
+        assert!(!zero.enabled() && !zero.pricing());
+        zero.apply(&demand); // write side does not gate on step
+        assert!(!zero.pricing());
+        assert_eq!(cost(&zero), Some(1));
+        // Same demand at the real step prices — the gate is
+        // `pricing()`, not an empty map.
+        let mut live = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        live.apply(&demand);
+        assert_eq!(cost(&live), Some(57));
+    }
+
+    /// Shared fixture for the `edge_cost` pins: a two-node graph whose
+    /// single `Axis::X` edge spans tracks x 0→1000 on the y=0 line —
+    /// committed rect `[-70,-70,1070,70]`, 7 cells at quantum 1000.
+    fn res_hist_fixture() -> (
+        TechDb,
+        Vec<LayerTracks>,
+        NetGraph,
+        ViaTable,
+        PinCover,
+        Occupancy,
+        BTreeSet<ResKey>,
+    ) {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = Occupancy::new(&tech, &tracks);
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 0,
+                    iy: 0,
+                },
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 1,
+                    iy: 0,
+                },
+            ],
+            edges: vec![crate::drt::graph::RouteEdge {
+                a: 0,
+                b: 1,
+                axis: Axis::X,
+            }],
+            via_edges: vec![],
+            pin_nodes: vec![],
+        };
+        let vias = ViaTable {
+            candidates: Vec::new(),
+            pairs: vec![],
+            gaps: vec![],
+            unmatched: vec![],
+        };
+        let cover = PinCover::new();
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        let mut cells = Vec::new();
+        hist.cells(&occ, 0, &span_rect(Axis::X, 70, 0, 0, 1000), &mut cells);
+        (tech, tracks, g, vias, cover, occ, cells.into_iter().collect())
     }
 }

@@ -751,6 +751,14 @@ struct DrtArgs {
 
     #[arg(long, default_value_t = 8, help = "Maze rip-up iteration cap")]
     max_iters: u32,
+
+    #[arg(
+        long,
+        default_value_t = grus_eda_core::drt::maze::RES_HIST_STEP,
+        help = "Per-resource congestion-history price per demanded cell \
+                (0 disables the history read/write — the K2 sweep knob)"
+    )]
+    res_hist_step: u32,
 }
 
 /// Shared load path of the `congestion` and `route` arms: tech + placed DEF
@@ -2153,6 +2161,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     occ,
                     max_iters: args.max_iters,
                     threads,
+                    res_hist_step: args.res_hist_step,
                 },
                 Some(&mut sink),
             );
