@@ -1,15 +1,15 @@
 # E6 — Negotiated congestion in detailed routing (design proposal)
 
-**Status: proposal, not implemented — rev 4.** This document designs
+**Status: proposal, not implemented — rev 5.** This document designs
 the negotiation-side fix for the unrouted residue measured by
 `drt-unrouted-analysis` (v0.16.1) and the DRT scale baselines
-(`docs/results.md` 2026-11-28/29). Revs 1–3 were each reviewed by an
-external model (`subcon review`, gemini-4-hydrogen-high): rev 1
-reject (3×S1 / 5×S2 / 1×S3), rev 2 reject (2×S1 / 3×S2 / 1×S3),
-rev 3 reject (1×S1 / 3×S2 / 2×S3). Every finding was verified
-against the code and this revision incorporates them. It changes
-no behavior by itself; implementation lands as kurena tickets
-against this spec.
+(`docs/results.md` 2026-11-28/29). Revs 1–4 were each reviewed by an
+external model (`subcon review`, gemini-4-hydrogen-high): rev 1–3
+reject (9, 6, 6 findings), rev 4 **changes** (0×S1 / 1×S2 / 3×S3).
+Every finding was verified against the code and this revision
+incorporates them. It changes no behavior by itself; implementation
+lands as kurena tickets against this spec (`kurena/tasks/drt-attach-probes`,
+`drt-res-hist`, `drt-provisional-attach`).
 
 The current mechanism is documented in `docs/e6-drt.md` §7; this
 document only describes the delta.
@@ -193,7 +193,17 @@ iteration — deduped across hits, edges, and nets, so one contested
 cell costs one increment per iteration regardless of how many
 pairs hit it (fixes the rev-1/2 multi-`scan_rect` over-count).
 `Hit.x_axis`/`Hit.line` are not needed for keys at all; `layer`
-comes from the hit/paint.
+comes from the hit/paint — except for one boundary case: the
+`demand(h)` intersections are guaranteed nonempty by the hit
+condition *only when the scanned track line lies strictly inside
+`shape_cells(own ⊕ s)`'s line window*. `scan_rect` queries lines
+with **inclusive** bounds while `rasterize`/`shape_cells` use
+**strict** bounds, so a hit on a track exactly at the window edge
+can produce an empty intersection. For that case, `demand(h)`
+additionally unions the ResKeys on the hit's own scanned line
+(`Hit.line` coordinate → `line_idx` via `coords_*`
+`partition_point`, `Hit.x_axis` selects the array) covering the
+clamped along-overlap interval — every hit records ≥1 key.
 
 **Read side**: `edge_cost` computes `shape_cells` of the candidate's
 committed shape — the wire paint rect for in-plane edges, each via
@@ -212,10 +222,11 @@ stub legs' committed rects) and adds the term **after**
 `hit_verdict` returns `Some` — blocked edges skip the lookup.
 The addition is gated on **`!hard && mode == OccMode::Enabled`**:
 the hard iteration ignores `res_hist` entirely (it is neither
-read nor updated there, §2.2), and `OccMode::Disabled` must not
-even compute the lookups — its early return inside `hit_verdict`
-does not cover `edge_cost`, so the gate must live here. `hard`
-and `mode` are already `edge_cost` parameters.
+read nor updated there — see the hard-iteration rule below), and
+`OccMode::Disabled` must not even compute the lookups — its early
+return inside `hit_verdict` does not cover `edge_cost`, so the
+gate must live here. `hard` and `mode` are already `edge_cost`
+parameters.
 This is the Pathfinder `base + hist` analog and is required,
 not optional: every `bad` net is ripped out of `occ` each soft
 iteration, so a resource contested purely among `bad` nets shows
@@ -230,6 +241,14 @@ enumeration cost is proportional to edge length.
 today and **stays that way** — the resource term lives behind the
 same early return, preserving the fail-proof knob's byte-identity
 (§5.1).
+
+`RES_HIST_CAP` bounds the *stored per-cell* value; the per-edge sum
+multiplies it by the edge's cell count (a via covers ~10–30) and
+`extend_once` accumulates `d + ec` unchecked across a path. Worst
+case stays under `u32::MAX` at the initial constants
+(~30 × 32 × 2^20 ≈ 1e9), but cost accumulation switches to
+`saturating_add` as cheap insurance — a saturated cost only ever
+makes an edge less attractive, never a wrong route.
 
 ### 2.3 Cost formula
 
@@ -278,8 +297,9 @@ Mitigations, in order of preference:
    (earlier-in-`bad` nets win contests — deterministic but
    arbitrary), and *stranded victims* (a kept net is never
    re-evaluated even if its route is the problem — incumbency
-   bias). If A1 measurements show oscillation or victim-stranding
-   regressions, this is the escalation; it is a ~50-line change
+   bias). If Mechanism-A (K2-sweep) measurements show oscillation
+   or victim-stranding regressions, this is the escalation; it is
+   a ~50-line change
    in `route_prepared` plus tests, deliberately kept out of v1.
 3. Rejected alternative — sequential rip-up-and-reroute against
    live `occ`: restores pre-rayon semantics and forfeits the
@@ -387,8 +407,12 @@ In **soft enabled** iterations:
   score ties to preserve today's preference, and the first
   candidate whose paint survives `close_self_spacing` connects.
 - **Tried-set discipline**: only *immovable* refusals consume
-  tried entries — `Obs`/`ObsPin` hits insert `tried_proj`/
-  `tried_arc` as today. Foreign-hit candidates are evaluated
+  tried entries — `Obs`/`ObsPin` hits insert `tried_proj` and
+  `tried_arc`. (`tried_proj` insertion on immovable hits exists
+  today; `tried_arc` insertion on `Obs`/`ObsPin` is **new** —
+  today the Access loop only `continue`s on blocked hits and
+  `tried_arc` is populated solely on `ClosureResult::Reject`.)
+  Foreign-hit candidates are evaluated
   provisionally, not skipped, so they never consume a try by
   scoring alone; a candidate whose paint is accepted and then
   rejected by `close_self_spacing` (`ClosureResult::Reject`) does
@@ -506,7 +530,8 @@ Per AGENTS.md §2 — reference comparison and honest measurement:
 - Displacer rip-up (§2.4 fallback): victim-stranding bound — a
   kept net whose resources accumulate high `res_hist` never
   re-evaluates; acceptable as incumbency, or does it need a
-  periodic both-party rip? Decide from A1 measurements.
+  periodic both-party rip? Decide from the Mechanism-A (K2)
+  measurements.
 - `Collision`'s missing `x_axis` aliases two resources on one
   layer in the *report*; harmless for counts, noted for anyone
   keying off `RouteDb.collisions` later. The ResHist demand set
