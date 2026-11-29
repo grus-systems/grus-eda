@@ -1396,8 +1396,8 @@ fn test_via_edge_fixture() {
 // ---------------------------------------------------------------------------
 
 use grus_eda_core::drt::maze::{
-    FailKind, IterStat, MazeConfig, OccMode, RouteDb, RouteProgress, overlap_census, route_digest,
-    route_nets, route_nets_with_progress,
+    FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP, RouteDb, RouteProgress, overlap_census,
+    route_digest, route_nets, route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{ProbeNet, ProbePin, ProbeReport, RootCause, probe_unrouted};
 use grus_eda_core::drt::graph::RouteGraphs;
@@ -2359,16 +2359,24 @@ fn test_maze_pin_collision() {
     );
 }
 
-/// Recorded gcd route digest (`docs/results.md` `drt-rayon` entry):
-/// a `route_digest` drift means the routed geometry, the
-/// connectivity record, or the iteration stats changed — the pin for
-/// any router/occupancy data-structure rewrite. Re-pinned from
-/// `0x8a4768ab15bd4bd5` at drt-rayon: soft-iteration searches now
-/// see the iteration-start snapshot rather than serial-interleave
-/// occupancy, so committed routes legitimately differ — identical
-/// across thread counts by the ordered-commit contract
-/// (`test_rayon_route_determinism`).
-const GCD_ROUTE_DIGEST: u64 = 0xef2b3ff70271a2e9;
+/// Recorded gcd route digest: a `route_digest` drift means the
+/// routed geometry, the connectivity record, or the iteration stats
+/// changed — the pin for any router/occupancy data-structure rewrite.
+/// Re-pinned from `0xef2b3ff70271a2e9` at drt-res-hist: the
+/// per-resource congestion history legitimately reroutes soft
+/// iterations (gcd `routed=189 → 210`, `unrouted=80 → 59`), so the
+/// committed stream differs — identical across thread counts by the
+/// ordered-commit contract (`test_rayon_route_determinism`).
+const GCD_ROUTE_DIGEST: u64 = 0x6c1bd4af5d5ec508;
+
+/// The `OccMode::Disabled` leg's digest, captured on the pre-change
+/// tree (`drt-res-hist` tests.md §2): with occupancy off there are no
+/// foreign hits, the demand set stays empty, and `ResHist` is a no-op
+/// — so the Disabled route must remain byte-identical to the
+/// pre-mechanism build. A drift here means the write side leaked
+/// demand under `Disabled` or the read side priced a store it should
+/// never populate.
+const GCD_OCC_OFF_DIGEST: u64 = 0xb774792adf87d13e;
 
 /// The connectivity census: every guided signal net either routes all
 /// member pins or lands in the unrouted report with every failed pin
@@ -2709,12 +2717,12 @@ fn test_unrouted_probe_gcd() {
     probe_report_lines("gcd", &rep, db);
     assert_probe_coverage(&rep, db, r);
     // The measured decomposition — `docs/results.md` transcribes the
-    // same counts: 80 unrouted nets / 93 failed pins, all but four
-    // negotiation (the `stub_outside_cover`-backed attach stubs and
-    // the `Net`/`Pin`-evidenced wave deaths); no guide-absent io-only
-    // catch-alls.
-    assert_eq!(rep.nets.len(), 80);
-    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 93);
+    // same counts: 59 unrouted nets / 80 failed pins (drt-res-hist),
+    // all but four negotiation (the `stub_outside_cover`-backed attach
+    // stubs and the `Net`/`Pin`-evidenced wave deaths); no
+    // guide-absent io-only catch-alls.
+    assert_eq!(rep.nets.len(), 59);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 80);
     assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
     // `unguided` joins the golden `ours_router.unguided` by name
     // (gcd's golden list is empty).
@@ -2728,8 +2736,8 @@ fn test_unrouted_probe_gcd() {
         golden_unguided
     );
     let class_counts = rep.class_counts();
-    assert_eq!(class_counts["neg_attach_stub"], 54);
-    assert_eq!(class_counts["neg_wave"], 35);
+    assert_eq!(class_counts["neg_attach_stub"], 51);
+    assert_eq!(class_counts["neg_wave"], 25);
     assert_eq!(class_counts["geom_pocket"], 4);
     // Output-unchanged by construction, pinned anyway — the probe ran
     // against `&RouteDb` and cannot move the digest.
@@ -2947,9 +2955,46 @@ fn test_maze_occupancy() {
         route_digest(&on.route),
         route_digest(&off.route),
     );
+    assert_eq!(
+        route_digest(&off.route),
+        GCD_OCC_OFF_DIGEST,
+        "disabled-mode route drifted — ResHist must be a no-op without foreign hits"
+    );
     assert!(
         route_digest(&on.route) != route_digest(&off.route) || on_census != off_census,
         "disabling occupancy changed nothing — occupancy constrains no route"
+    );
+}
+
+/// Mechanism-A prove-it-red at route level (`drt-res-hist` tests.md
+/// §2): identical inputs, only `res_hist_step` differs — `8` is the
+/// production step, `0` disables the history term entirely
+/// (`pricing()` false). gcd's soft iterations have a nonzero
+/// prov-collision tail, so the accumulated history must move at
+/// least one routing decision and the digests must differ.
+#[test]
+fn test_res_hist_step_divergence() {
+    let leg = gcd_leg();
+    let route_with = |step: u32| {
+        route_nets(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &MazeConfig {
+                res_hist_step: step,
+                ..leg.cfg
+            },
+        )
+    };
+    let on = route_with(RES_HIST_STEP);
+    let off = route_with(0);
+    assert_ne!(
+        route_digest(&on),
+        route_digest(&off),
+        "res_hist_step 8 vs 0 produced identical routes — the history term is inert on gcd"
     );
 }
 
