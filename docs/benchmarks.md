@@ -159,6 +159,13 @@ unrouted count, and some census rows in the log are debug runs at
 `MazeConfig::default()` rather than gate configuration. Treat this section as
 scale markers, not a regression series.
 
+Scale baselines beyond picorv32 (2026-11-28/29, one detached rep each on
+different machines — scale markers only, not regression rows; full census in
+`docs/results.md`): aes unrouted 3,267/9,039 guided in ~21.6 min, ibex
+3,694/12,129 in ~63 min, jpeg 13,493/46,568 in ~30.5 h. All three hit the
+same negotiation fixed-point (`iter_prov` plateau) that picorv32 escapes —
+the dominant residual class is negotiation, not geometry.
+
 ## Source
 
 `docs/results.md` — entries current through 2026-11-27. Discrepancies or

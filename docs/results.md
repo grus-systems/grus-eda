@@ -11539,3 +11539,56 @@ reproduced exactly (`probe_ms` wall time aside: 228,257 vs
 including the `unguided` name-join (67) on its first real
 evaluation. Verify and clippy were re-run on the final tree
 after the re-pin — both clean.
+
+### 2026-11-29 — jpeg DRT scale baseline: negotiation fixed-point at 61K cells
+
+Largest design yet routed through `grus-eda drt` — jpeg (61,569
+instances, 46,568 guided signal nets), enabled by the committed
+`jpeg.guide` (487,999 lines, 12 MB, `generate_guide_ref.sh`). Same
+invocation and defaults as the aes/ibex baseline above; single
+detached rep on the M1 Pro MacBook Pro (8 cores, 16 GB). **Measurement
+only** — no reference comparison yet.
+
+| guided | routed | unrouted | collisions | route_ms | wall | peak RSS | self-DRC |
+|---|---|---|---|---|---|---|---|
+| 46,568 | 33,075 | **13,493 (29%)** | 186 | 109,729,497 (~30.5 h) | ~30.7 h | 2,446,278,656 B | 81 findings (met1.2 ×79, mcon.2 ×1, met1.6 ×1) |
+
+Unrouted per-pin census — the same blocker signature, met1 foreign
+`Net` metal dominant at ~5.5× picorv32's absolute count:
+
+| NoPath | Unattachable | blockers |
+|---|---|---|
+| 16,080 | 7,572 | `l1Net`=8,073, `l1Obs`=1,767, `l2Net`=1,325, `l1ObsPin`=176 |
+
+**Negotiation fixed-point confirmed at all scales.** `iter_prov`
+plateaus bit-identical across iterations 3–7 exactly as aes/ibex —
+now ~968 K deduped provisional collisions:
+
+| design | iter_prov tail | unrouted rate |
+|---|---|---|
+| picorv32 | 2,238 → 1,099 (converging) | 30% (1,731/6,744 after the guide-escape+rayon delta) |
+| aes | 680,430 ×5 identical | 36% |
+| ibex | 621,771 ×4 identical | 30% |
+| jpeg | 968,786 ×3 identical | 29% |
+
+`iter_progress` shows the same bad-set freeze: jpeg
+`46,568 → 42,053 → 41,402 → 41,346 → 41,343 → 41,342 → 41,342`
+— ~89 % of all nets stay collision-involved through the soft
+iterations and mass-fail in hard mode. The non-convergence is not
+aes/ibex-specific; it is the router's structural limit once net
+density crosses the percolation threshold the cost model cannot
+resolve.
+
+**Scale-specific observations.** (1) Wall time is dominated by the
+serial hard iteration on the unbuffered high-fanout cluster — the
+`bad`-set position ~37,000 carries `clk` (4,376 pins), `ena` (3,357),
+`_41211_` (2,149), and nine `fdct_zigzag.ddin[*]` nets (487–804 pins
+each) which consumed ~8,400 s alone in single-thread hard mode;
+earlier soft iterations ran these in parallel. (2) Peak RSS 2.33 GB
+at 46 K nets is the first measurement of the streamed-rebuild design
+at true jpeg scale — the pre-v0.15.1 architecture would have needed
+~7–10 GB by linear extrapolation of picorv32's 2.37 GB / 6.7 K nets,
+so the memory work holds. (3) `projected=0` (all pins attach strictly
+or fail) and `collisions=186` post-hoc are new census classes at this
+scale — worth a named look alongside the negotiation fix. (4)
+Determinism `--verify` not run (route cost alone is ~30 h).
