@@ -38,7 +38,7 @@ pub const MAX_ITERS: u32 = 8;
 /// `RES_HIST_STEP · Σ res_hist[cell]` over an edge's committed cells
 /// on every non-blocked candidate in soft `OccMode::Enabled`
 /// iterations (`docs/e6-negotiation.md` §2).
-pub const RES_HIST_STEP: u32 = 8;
+pub const RES_HIST_STEP: u32 = 4;
 /// Stored-value cap per `ResKey` — saturating, never wraps.
 pub const RES_HIST_CAP: u32 = 1 << 20;
 
@@ -1492,6 +1492,12 @@ fn record_hits(
     // The committing probe's cell sets, computed lazily on the first
     // foreign hit — most probes record none.
     let mut own_cells: Option<(BTreeSet<ResKey>, BTreeSet<ResKey>)> = None;
+    // Foreign committed rects recur across the hits of one scan (the
+    // same wire is met on several lines) — cache their cell sets for
+    // the call (`measurement.md` §5 fallback a: picorv32 `commit=`
+    // measured >2× base without it).
+    let mut fcache: HashMap<(u8, i32, i32, i32, i32), (BTreeSet<ResKey>, BTreeSet<ResKey>)> =
+        HashMap::new();
     for h in hits {
         let m = match h.iv.who {
             Occupant::Net(m) | Occupant::Pin(m) if m != own.0 => m,
@@ -1530,15 +1536,22 @@ fn record_hits(
             )
         });
         let foreign = hit_bbox(h);
-        let f_plain = cells_sorted(rctx.hist, rctx.occ, h.layer, &foreign);
-        let f_spc = cells_sorted(rctx.hist, rctx.occ, h.layer, &rect_expand_s(&foreign, s));
+        let f = fcache
+            .entry((h.layer, foreign.xl, foreign.yl, foreign.xh, foreign.yh))
+            .or_insert_with(|| {
+                (
+                    cells_sorted(rctx.hist, rctx.occ, h.layer, &foreign),
+                    cells_sorted(rctx.hist, rctx.occ, h.layer, &rect_expand_s(&foreign, s)),
+                )
+            });
+        let (f_plain, f_spc) = (&f.0, &f.1);
         // demand(h) = (own ⊕ s ∩ foreign) ∪ (own ∩ foreign ⊕ s) —
         // symmetric pressure so a re-routed foreign net pays history
         // on its own track cells too; the fallback covers hits whose
         // line sits exactly at the strict window edge.
         let mut d = BTreeSet::new();
-        d.extend(own_spc.intersection(&f_plain).copied());
-        d.extend(own_plain.intersection(&f_spc).copied());
+        d.extend(own_spc.intersection(f_plain).copied());
+        d.extend(own_plain.intersection(f_spc).copied());
         if d.is_empty() {
             d.extend(fallback_line_keys(rctx.hist, rctx.occ, h));
         }
@@ -7321,8 +7334,8 @@ mod tests {
         assert_eq!(demand.len(), 7);
         let mut res_hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
         res_hist.apply(&demand);
-        // Clean edge: PREF_COST + step·Σhist = 1 + 8·7 = 57.
-        assert_eq!(cost(&occ, &res_hist, false, OccMode::Enabled), Some(57));
+        // Clean edge: PREF_COST + step·Σhist = 1 + 4·7 = 29.
+        assert_eq!(cost(&occ, &res_hist, false, OccMode::Enabled), Some(29));
         assert_eq!(
             cost(&occ, &ResHist::default(), false, OccMode::Enabled),
             Some(1)
@@ -7331,12 +7344,12 @@ mod tests {
         assert_eq!(cost(&occ, &res_hist, true, OccMode::Enabled), Some(1));
         assert_eq!(cost(&occ, &res_hist, false, OccMode::Disabled), Some(1));
         // Occupied edge: the foreign hit still prices OCC_PENALTY and
-        // the identical res term rides on top — 1 + 8 + 56 = 65.
+        // the identical res term rides on top — 1 + 8 + 28 = 37.
         let mut occ_hit = Occupancy::new(&tech, &tracks);
         commit_wire(&mut occ_hit, 500, 600, 0);
         assert_eq!(
             cost(&occ_hit, &res_hist, false, OccMode::Enabled),
-            Some(65)
+            Some(37)
         );
         assert_eq!(
             cost(&occ_hit, &ResHist::default(), false, OccMode::Enabled),
@@ -7377,7 +7390,7 @@ mod tests {
         // `pricing()`, not an empty map.
         let mut live = ResHist::new(&tech, &tracks, RES_HIST_STEP);
         live.apply(&demand);
-        assert_eq!(cost(&live), Some(57));
+        assert_eq!(cost(&live), Some(29));
     }
 
     /// Shared fixture for the `edge_cost` pins: a two-node graph whose
