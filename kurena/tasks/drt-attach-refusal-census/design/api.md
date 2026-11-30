@@ -104,6 +104,14 @@ or a real map):
 pub struct AttachCrosstab {
     pub cells: BTreeMap<(&'static str, &'static str), usize>,
     pub refusal_skips: BTreeMap<(&'static str, &'static str), usize>,
+    /// (added at implementation) per-pin presence counts —
+    /// `(RootCause, skip token)` → number of refused pins whose
+    /// last-call histogram holds ≥1 of that skip. The acceptance's
+    /// "fraction of `neg_attach_stub` pins" needs a per-pin
+    /// denominator: `refusal_skips` sums per-candidate counts (a
+    /// pin's histogram may carry several reasons), this counts
+    /// pins.
+    pub refusal_pin_skips: BTreeMap<(&'static str, &'static str), usize>,
     pub census_missing: usize,
 }
 

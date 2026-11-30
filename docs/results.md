@@ -12161,3 +12161,177 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+### 2026-12-01 — drt-attach-refusal-census: per-pin attach-refusal attribution (measurement only)
+
+`drt-provisional-attach` proved Mechanism B inert on the measured
+designs (`prov_painted=0` — cleans always win the attach sort), so
+the `neg_attach_stub` residue's refusals resolve elsewhere. This
+task measures *where*: a per-pin attach census (`AttachCensus` —
+observational only, the per-pin counterpart of `AttachStats`;
+written by `try_pin_paint`/`route_one_net`, folded by
+`route_prepared` in `bad` order, returned beside `RouteDb` — never
+read by a routing decision, never serialized) records each member
+pin's LAST `try_pin_paint` outcome per attempt — attached elem
+kind, `reject_exhausted`, `empty` with a skip-reason histogram, or
+`not_attempted` — joined per-pin with the probe `RootCause` via
+`probe::attach_crosstab`. No version bump (unmerged branch,
+instrumentation + tests + docs only — same rationale as the
+design's honesty contract).
+
+**Headline: attach-side negotiation is exhausted for
+`neg_attach_stub` on both designs.** Every one of the class's pins
+refuses `empty` — gcd 53/53, picorv32 1,539/1,539 — with **zero**
+`reject_exhausted`, **zero** `not_attempted`, and a last-call skip
+histogram carrying exactly two reasons: `not_in_tree` (the attach
+candidate's node lies outside the routed tree — the wave never
+reached it) and `foreign_gate_off` (a foreign-`Net`/`Pin`-only
+refusal under the hard iteration's `prov_enabled=false`). Every
+other skip field — `tried`, `immovable`, `mask_skip`,
+`nonadjacent`, `layer_mismatch`, `no_arc`, `no_proj_window`,
+`no_access` — is **0 on both designs**, so the §3.2
+`close_self_spacing` fill-level edge case stays unexercised at
+scale and there is no `Obs`-sealed (immovable) population to feed
+an immovable-obs escape. The residue is therefore upstream of
+attach-candidate selection: tree/wave reach (`not_in_tree`, the
+dominant skip) plus hard-iter foreign-occupancy gating
+(`foreign_gate_off`) — the populations the already-named
+`e6-negotiation` follow-ups address (§2.4 displacer rip-up frees
+foreign marks; §3.4 attach-cost-aware wave steering grows the
+tree toward contested attach windows). No new attach-side
+mechanism is supported by the data.
+
+**Cross-tab** (`attach_crosstab` over the `u.failed` pin set —
+`census_missing == 0` and every joined record `hard == true` on
+both designs, asserted by the tests):
+
+| RootCause \ attach outcome | gcd | picorv32 |
+|---|---|---|
+| `neg_attach_stub` → `empty` | 53 | 1,539 |
+| `neg_attach_stub` → `reject_exhausted` | 0 | 0 |
+| `neg_attach_stub` → `not_attempted_*` | 0 | 0 |
+| `neg_wave` → `not_attempted_pre_attach` | 36 | 1,312 |
+| `neg_wave_obs_frontier` → `not_attempted_pre_attach` | 0 | 51 |
+| `neg_wave_unattributed` → `not_attempted_pre_attach` | 0 | 48 |
+| `geom_met3_bridge` → `not_attempted_pre_attach` | 0 | 466 |
+| `geom_pocket` → `not_attempted_pre_attach` | 4 | 73 |
+| **total `u.failed` pins** | **93** | **3,489** |
+
+The non-attach classes are uniformly `not_attempted_pre_attach` —
+their last attempt died before extraction (wave `NoPath`, empty
+region, seed failure), exactly the boundary the taxonomy predicts;
+no `neg_attach_stub` pin leaks into `not_attempted`, so the
+classifier/census boundary is clean.
+
+**`neg_attach_stub` skip-reason breakdown.** Two denominators,
+stated separately: `refusal_skips` sums per-candidate counts over
+the pins' last-call histograms; `refusal_pin_skips` counts pins
+whose histogram holds ≥1 of that skip (a pin's histogram may
+carry several reasons, so pin fractions need not sum to 100 %).
+
+| skip token | gcd summed | gcd pins | picorv32 summed | picorv32 pins |
+|---|---|---|---|---|
+| `not_in_tree` | 319 | 53/53 = 100 % | 9,213 | 1,503/1,539 = 97.7 % |
+| `foreign_gate_off` | 105 | 53/53 = 100 % | 3,099 | 1,539/1,539 = 100 % |
+| `tried` | 0 | 0 | 0 | 0 |
+| `immovable` | 0 | 0 | 0 | 0 |
+| `mask_skip` / `nonadjacent` / `layer_mismatch` / `no_arc` / `no_proj_window` / `no_access` | 0 | 0 | 0 | 0 |
+
+Per-candidate fractions of the summed skips: `not_in_tree`
+319/424 = 75.2 % (gcd), 9,213/12,312 = 74.8 % (picorv32);
+`foreign_gate_off` 105/424 = 24.8 % (gcd), 3,099/12,312 = 25.2 %
+(picorv32) — the same ~3:1 split on both designs. The 36
+picorv32 pins (2.3 %) whose histogram carries `foreign_gate_off`
+but **no** `not_in_tree` are the purest negotiation-residue
+subset: every last-call candidate was in-tree yet foreign-gated.
+
+**Interpretation caveats (honest denominators).** The census
+records the LAST attempt — for unrouted nets that is always the
+hard iteration (`hard == true`, `prov_enabled == false`, asserted
+per pin), so `foreign_gate_off` counts are the hard-iter gate-off
+population by construction and say nothing about soft-iter
+outcomes for the same pins (the census cannot see them). Mechanism
+B's `prov_painted=0` already bounds the soft side: no pin ever
+painted a provisional attach, so foreign-carrying candidates never
+won the sort on these designs — the gate-off skips are secondary
+candidates, not the binding constraint. `not_in_tree` is the
+larger half and is wave/tree-reach side: the attach node exists in
+the topology but the routed tree never grew to it.
+
+**gcd** (`test_unrouted_probe_gcd`, verify profile): route digest
+`GCD_ROUTE_DIGEST` unchanged, `iter_prov`/`iter_progress`
+literals unchanged, `GCD_OCC_OFF_DIGEST` holds
+(`test_maze_occupancy`); crosstab asserts pin the three cells and
+the `foreign_gate_off=105`/`not_in_tree=319`/`tried=0`/
+`immovable=0` skip sums.
+
+**picorv32** (`test_unrouted_probe_picorv32`, release `--ignored`,
+5,227.63 s wall — contended: several other kurena worktrees' picorv32
+legs ran concurrently; every deterministic count is exact): the
+probe decomposition matched the pinned literals exactly (2,137
+nets / 3,489 pins, class counts 1,539/1,312/466/73/51/48 —
+route-derived, so the unrouted population is unchanged), and the
+census joins with `census_missing=0`. The route *digest* itself was
+not recomputed this leg (the probe leg does not print it and
+`test_maze_determinism_picorv32` is a separate ~92 min ignored leg
+not run); byte-identity for picorv32 rests on the
+observational-only construction plus the gcd pins below. An
+earlier attempt at this leg was killed ~85 min in when its shell
+session ended (no output captured); the completed run above is the
+recorded one.
+
+**Byte-identity proof.** `generate_drt_ours.sh gcd` +
+`check_drt_ours.sh gcd` (committed-script legs): routed DEF
+**byte-identical** to the committed golden — OURS-SHA
+`9e58a68489b78a035cbe34496fb940ac4f34834bf6667f07e1644487fd9123ef`,
+empty `git diff` on `gcd.drt.ours.routed.def`;
+`gcd.drt.ours.reference.json` regenerated — diff is `route_ms`
+5651→12746 only (wall-clock under CPU contention, informational;
+every route-derived block identical, `grus_eda_version` stays
+0.17.1). `test_maze_determinism` now also asserts
+`leg.attach == route_fresh(leg).1` — the census is as
+deterministic as the route (serial `bad`-order fold). picorv32
+golden needs no regeneration: the unrouted population matched the
+pinned literals exactly and the census is observational-only by
+construction, so `picorv32.drt.ours.reference.json` still
+describes the same routed output (same deferral class as prior
+entries — the digest itself was not re-emitted this leg, named
+above).
+
+**What ran** (E0 rule 9): `cargo test --workspace --profile
+verify --no-fail-fast` — all green (587 lib + 43 drt + 18 drc +
+8 bin + 2 irdrop; incl. the 9 new `drt::maze::tests::
+test_*_census_*` pins, the gcd crosstab literal asserts, the
+`hard == true` sweep, and the census determinism assert);
+`cargo clippy --workspace --all-targets --profile verify --
+-D warnings` clean; prove-it-red — dropping the `immovable == 0`
+conjunct from `RejectExhausted` turned
+`test_route_one_net_census_mixed_stays_empty` red, and dropping
+the `foreign_gate_off` skip increment turned
+`test_try_pin_paint_census_gate_off` red (both reverted);
+`cargo test -p grus-eda-core --test drt --profile verify
+test_unrouted_probe_gcd -- --nocapture` (crosstab + skip prints);
+`cargo test --release -p grus-eda-core --test drt
+test_unrouted_probe_picorv32 -- --ignored --nocapture` (crosstab +
+skip prints, 5,227.63 s); `generate_drt_ours.sh gcd` +
+`check_drt_ours.sh gcd` committed-script legs.
+`test_rayon_route_determinism` gained the census-equality pin
+(threads=1 vs 8 vs repeat-8 `AttachCensus`es identical — the
+serial `bad`-order fold is thread-count independent), and
+`maze_determinism` asserts `leg.attach == route_fresh(leg).1`
+(run-to-run).
+
+**Residuals / follow-ups.** Attach-side negotiation is exhausted
+for `neg_attach_stub` — stated plainly per the verdict guide: no
+`reject_exhausted` (the §3.2 fill-level edge case is unexercised
+on both designs), no immovable-obs population, no
+mask/nonadjacent/layer/access-side candidate absence. The two
+live skip reasons are `not_in_tree` (tree/wave reach — the
+`e6-negotiation` §3.4 attach-cost-aware wave steering follow-up)
+and `foreign_gate_off` (hard-iter foreign-occupancy residue —
+the §2.4 displacer rip-up follow-up; Mechanism B already showed
+these candidates never win provisionally). Whether soft-iter
+states ever gave these pins a clean attach is unmeasurable by
+this census (last attempt is always hard) — a per-iteration
+census variant would be needed to answer it, and is not
+supported as a ticket by this data.
