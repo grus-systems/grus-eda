@@ -26,7 +26,7 @@ use grus_eda_core::pdn::{
     PdnMesh, PdnSolve, SolveOptions, VoltageRow, build_mesh, solve_pdn_net, voltage_rows,
     write_voltage_csv,
 };
-use grus_eda_core::power::estimate_power;
+use grus_eda_core::power::{PowerReport, estimate_power};
 use grus_eda_core::readers::{VcdActivity, load_liberty, load_tech_db, parse_def};
 use grus_eda_core::sta::{load_sdc, sta_pin_slews};
 use grus_eda_core::tech_db::TechDb;
@@ -92,10 +92,12 @@ struct LoadedDesign {
     tech_db: TechDb,
     design: DesignDb,
     ref_json: serde_json::Value,
+    report: PowerReport,
     cell_power_n7_w: Vec<f64>,
     n7_total_w: f64,
     cell_power_ref_w: Vec<f64>,
     feed_total_w: f64,
+    components: BTreeMap<String, (f64, f64, f64, f64)>,
     current_scale_v: f64,
 }
 
@@ -253,16 +255,42 @@ fn load_design(name: &str) -> LoadedDesign {
         "{name}: feed sum {feed_total_w} != inst_feed_total_w {expected_feed}"
     );
 
+    // The step-B per-instance component split published beside the feed:
+    // `name<TAB>internal<TAB>switching<TAB>leakage<TAB>total` per DEF
+    // component — the join target for the N7 gap decomposition.
+    let components_file = feed_block["components_file"].as_str().unwrap_or_else(|| {
+        panic!(
+            "{}: inst_power_feed.components_file missing — rerun \
+             tests/designs/generate_irdrop_ref.sh {name}",
+            ref_path.display()
+        )
+    });
+    let components = read_inst_power_components(&require(dir.join(components_file)))
+        .unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    assert_eq!(
+        components.len(),
+        n_cells,
+        "{name}: {components_file} holds {} rows for {n_cells} design cells",
+        components.len()
+    );
+    let components_total: f64 = components.values().map(|c| c.3).sum();
+    assert!(
+        (components_total - expected_feed).abs() <= 1e-12,
+        "{name}: components total {components_total} != inst_feed_total_w {expected_feed}"
+    );
+
     LoadedDesign {
         name: name.to_string(),
         dir,
         tech_db,
         design,
         ref_json,
+        report,
         cell_power_n7_w,
         n7_total_w,
         cell_power_ref_w,
         feed_total_w,
+        components,
         current_scale_v,
     }
 }
@@ -303,6 +331,47 @@ fn read_inst_power_tcl(path: &Path) -> Result<BTreeMap<String, f64>> {
         );
     }
     Ok(feed)
+}
+
+// ---------------------------------------------------------------------------
+// inst_power.components.tsv — the step-B per-instance component split
+// (`name<TAB>internal<TAB>switching<TAB>leakage<TAB>total`), published by
+// `generate_irdrop_ref.sh` step D for the N7 gap decomposition.
+// ---------------------------------------------------------------------------
+
+fn read_inst_power_components(
+    path: &Path,
+) -> Result<BTreeMap<String, (f64, f64, f64, f64)>> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("read {}", path.display()))?;
+    let mut components = BTreeMap::new();
+    for (ln, raw) in text.lines().enumerate() {
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let ctx = || format!("{}:{}", path.display(), ln + 1);
+        let fields: Vec<&str> = raw.split('\t').collect();
+        ensure!(
+            fields.len() == 5,
+            "{}: {} TSV fields != 5",
+            ctx(),
+            fields.len()
+        );
+        let mut vals = [0.0f64; 4];
+        for (i, f) in fields[1..].iter().enumerate() {
+            vals[i] = f.parse().with_context(ctx)?;
+            ensure!(vals[i].is_finite(), "{}: non-finite component", ctx());
+        }
+        ensure!(
+            components
+                .insert(fields[0].to_string(), (vals[0], vals[1], vals[2], vals[3]))
+                .is_none(),
+            "{}: duplicate instance {:?}",
+            ctx(),
+            fields[0]
+        );
+    }
+    Ok(components)
 }
 
 // ---------------------------------------------------------------------------
@@ -840,6 +909,114 @@ fn test_irdrop_reference_power_axis() {
                 s_rp.injected_power_w - s_n7.injected_power_w,
                 s_rp.injected_power_w - ref_power,
                 s_n7.injected_power_w - ref_power
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// N7 power-estimator gap decomposition (diagnostic)
+// ---------------------------------------------------------------------------
+
+/// Prints the ours-vs-OpenSTA `report_power` decomposition the N7
+/// power-gap ticket gates on: the group table (Sequential /
+/// Combinational / Clock × internal/switching/leakage/total), the
+/// `inst_feed_total_w` delta, and the top-10 per-instance divergences
+/// joined against the committed `inst_power.components.tsv`. Structural
+/// asserts only — this is a measurement instrument, not a gate; the
+/// group/component numbers land in docs/results.md verbatim.
+#[test]
+fn test_n7_power_decomposition() {
+    for design_name in ["gcd", "picorv32"] {
+        let ld = load_design(design_name);
+        let r = &ld.report;
+        let groups_json = &ld.ref_json["power_groups"];
+        assert!(
+            !groups_json.is_null(),
+            "{design_name}: reference JSON misses power_groups — rerun \
+             tests/designs/generate_irdrop_ref.sh {design_name}"
+        );
+
+        println!("== {design_name} N7 power decomposition ==");
+        println!(
+            "inst_feed_total_w: ours {:.6e} W vs OpenSTA {:.6e} W \
+             (delta {:+.3e}, {:+.1}%)",
+            ld.n7_total_w,
+            ld.feed_total_w,
+            ld.feed_total_w - ld.n7_total_w,
+            100.0 * (ld.feed_total_w - ld.n7_total_w) / ld.feed_total_w
+        );
+        println!(
+            "{:<14} | {:>11} {:>11} {:>11} {:>11} | {:>11} {:>11} {:>11} {:>11} | {:>11}",
+            "group", "o_int", "o_sw", "o_leak", "o_tot", "s_int", "s_sw", "s_leak", "s_tot", "d_tot"
+        );
+        let ours_row = |name: &str| -> (f64, f64, f64, f64) {
+            match name {
+                "total" => (r.internal_w, r.switching_w, r.leakage_w, r.total_w),
+                // Our report groups only Sequential/Combinational/Clock —
+                // Macro/Pad rows print as zero (the designs carry no
+                // macro/pad cells; OpenSTA's rows are ~0 too).
+                "Macro" | "Pad" => (0.0, 0.0, 0.0, 0.0),
+                _ => {
+                    let g = r
+                        .groups
+                        .iter()
+                        .find(|g| g.name == name)
+                        .unwrap_or_else(|| panic!("{design_name}: group {name} missing"));
+                    (g.internal_w, g.switching_w, g.leakage_w, g.internal_w + g.switching_w + g.leakage_w)
+                }
+            }
+        };
+        for name in ["Sequential", "Combinational", "Clock", "Macro", "Pad", "total"] {
+            let gj = &groups_json[name];
+            if gj.is_null() {
+                continue;
+            }
+            let (oi, os, ol, ot) = ours_row(name);
+            let (si, ss, sl, st) = (
+                gj["internal_w"].as_f64().unwrap_or(0.0),
+                gj["switching_w"].as_f64().unwrap_or(0.0),
+                gj["leakage_w"].as_f64().unwrap_or(0.0),
+                gj["total_w"].as_f64().unwrap_or(0.0),
+            );
+            println!(
+                "{:<14} | {:>11.4e} {:>11.4e} {:>11.4e} {:>11.4e} | {:>11.4e} {:>11.4e} {:>11.4e} {:>11.4e} | {:>+11.3e}",
+                name, oi, os, ol, ot, si, ss, sl, st, st - ot
+            );
+        }
+        println!(
+            "activity_origin_counts: {:?} | diagnostics: driven_nets_without_activity={} cyclic_budget_exceeded={}",
+            r.diagnostics.activity_origin_counts,
+            r.diagnostics.driven_nets_without_activity,
+            r.diagnostics.cyclic_budget_exceeded
+        );
+
+        // Top-10 per-instance |Δtotal| divergences, ours `instances`
+        // joined to the components TSV by DEF cell name.
+        let mut divs: Vec<(&str, f64, f64, f64, f64, f64)> = Vec::new();
+        for ip in &r.instances {
+            let Some(&(ci, cs, cl, ct)) = ld.components.get(&ip.instance) else {
+                panic!("{design_name}: instance {} missing from components TSV", ip.instance);
+            };
+            divs.push((
+                ip.instance.as_str(),
+                ip.total_w,
+                ct,
+                ip.internal_w - ci,
+                ip.switching_w - cs,
+                ip.leakage_w - cl,
+            ));
+        }
+        divs.sort_by(|a, b| (b.2 - b.1).abs().total_cmp(&(a.2 - a.1).abs()));
+        println!("top-10 per-instance |d_total| (ours vs OpenSTA components):");
+        println!(
+            "{:<28} | {:>11} {:>11} {:>11} | {:>10} {:>10} {:>10}",
+            "instance", "ours_tot", "sta_tot", "d_tot", "d_int", "d_sw", "d_leak"
+        );
+        for (name, ot, st, di, ds, dl) in divs.iter().take(10) {
+            println!(
+                "{:<28} | {:>11.4e} {:>11.4e} {:>+11.3e} | {:>+10.2e} {:>+10.2e} {:>+10.2e}",
+                name, ot, st, st - ot, di, ds, dl
             );
         }
     }

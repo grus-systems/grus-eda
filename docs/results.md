@@ -12161,3 +12161,40 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+## 2026-12-01 — N7 power gap: cyclic-cone propagation (n7-power-gap)
+
+`activity.rs::propagate` is now two phases: the Kahn pass (unchanged
+rules plus the measured sequential `ff` clip `d_Q = min(d_D, f_clk)`)
+then `cyclic_fixed_point` over the leftover candidates — groundedness
+fixpoint, ungrounded → `Unknown`, `{0,0}` init, Gauss-Seidel sweeps in
+comb-topological-then-sequential order, per-candidate eval budget, and
+a final sweep assigning `Propagated`. `Unknown` inputs now supply their
+stored `{0,0}` instead of tainting the gate — measured on picorv32
+(`_08242_/X` reports `propagated` while its `cpuregs[0]`-sourced `A0`
+is `unknown`), contradicting the earlier "OR-gate-through-{0,0}"
+assumption.
+
+**`inst_feed_total_w` (no annotation, `window_s = 1.0`)** — ours vs
+OpenSTA `report_power -instances` feed:
+
+| design | before | after | OpenSTA |
+|---|---|---|---|
+| gcd | 2.849576e-4 (−72.5 %) | 1.030454e-3 (**+0.5 %**) | 1.036152e-3 |
+| picorv32 | 8.127580e-3 (−43.5 %) | 1.689834e-2 (**+17.4 %**) | 1.439582e-2 |
+
+picorv32's cyclic cones do not reach the eps fixed point within the
+512-sweep cap — iterates ratchet toward the `f_clk` clip roughly
+linearly (measured |Δd|/d ~ 1e-4 per sweep sustained over 800+ sweeps),
+so the reported values are the sweep-512 iterates and overshoot
+OpenSTA. `origin_counts` after: gcd `propagated=233 unknown=0`;
+picorv32 `propagated=6539 unknown=64` (the 64 are the genuinely
+ungrounded `cpuregs[0]`/`_00098_`–`_00129_` autonomous hold loops —
+matching OpenSTA's `unknown` cones). `cyclic_budget_exceeded=0` on
+both. Microbenchmarks `mb`/`mbw`/`mba`/`mbs` goldens unchanged
+(`cargo test -p grus-eda-core --lib power`: 7/7 green).
+
+**Residual (named)**: picorv32-scale cyclic cones need a tighter
+converged value or a different iteration than sweep-capped
+Gauss-Seidel — the +17.4 % overshoot is unconverged-iterate inflation,
+not a closed residual. gcd's −72.5 % → +0.5 % is the closed case.

@@ -1,0 +1,93 @@
+VERSION 5.8 ;
+DIVIDERCHAR "/" ;
+BUSBITCHARS "[]" ;
+DESIGN mbs ;
+UNITS DISTANCE MICRONS 1000 ;
+DIEAREA ( 0 0 ) ( 10000 10000 ) ;
+ROW ROW_0 unithd 0 0 N DO 1 BY 1 STEP 460 0 ;
+TRACKS X 10 DO 10 STEP 1000 LAYER li1 ;
+TRACKS Y 10 DO 10 STEP 1000 LAYER li1 ;
+COMPONENTS 16 ;
+    - u_f0 sky130_fd_sc_hd__dfxtp_1 + PLACED ( 1000 1000 ) N ;
+    - u_xg sky130_fd_sc_hd__xor2_1 + PLACED ( 2000 1000 ) N ;
+    - u_f1 sky130_fd_sc_hd__dfxtp_1 + PLACED ( 1000 3000 ) N ;
+    - u_ag sky130_fd_sc_hd__and2_1 + PLACED ( 2000 3000 ) N ;
+    - u_f2 sky130_fd_sc_hd__dfxtp_1 + PLACED ( 1000 5000 ) N ;
+    - u_ti sky130_fd_sc_hd__inv_1 + PLACED ( 2000 5000 ) N ;
+    - u_f3 sky130_fd_sc_hd__dfxtp_1 + PLACED ( 1000 7000 ) N ;
+    - u_xh sky130_fd_sc_hd__and2_1 + PLACED ( 2000 7000 ) N ;
+    - u_f4 sky130_fd_sc_hd__dfxtp_1 + PLACED ( 4000 1000 ) N ;
+    - u_x4 sky130_fd_sc_hd__xor2_1 + PLACED ( 5000 1000 ) N ;
+    - u_f5 sky130_fd_sc_hd__dfxtp_1 + PLACED ( 4000 3000 ) N ;
+    - u_x5 sky130_fd_sc_hd__xor2_1 + PLACED ( 5000 3000 ) N ;
+    - u_fw sky130_fd_sc_hd__dfxtp_1 + PLACED ( 4000 5000 ) N ;
+    - u_fc sky130_fd_sc_hd__dfxtp_1 + PLACED ( 5000 5000 ) N ;
+    - u_fb sky130_fd_sc_hd__dfxtp_1 + PLACED ( 4000 7000 ) N ;
+    - u_buf sky130_fd_sc_hd__buf_1 + PLACED ( 5000 7000 ) N ;
+END COMPONENTS
+PINS 10 ;
+    - clk + NET clk + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 140 140 ) N ;
+    - a + NET a + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 140 280 ) N ;
+    - qg + NET n_qg + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 9860 1400 ) N ;
+    - qa + NET n_qa + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 9860 2800 ) N ;
+    - qt + NET n_qt + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 9860 4200 ) N ;
+    - q3 + NET n_q3 + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 9860 5600 ) N ;
+    - q4 + NET n_q4 + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 9860 7000 ) N ;
+    - q5 + NET n_q5 + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 9860 8400 ) N ;
+    - qw + NET n_qw + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 9860 9800 ) N ;
+    - qb + NET n_qb + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -140 -140 ) ( 140 140 )
+        + PLACED ( 9860 11200 ) N ;
+END PINS
+NETS 18 ;
+    - clk ( PIN clk ) ( u_f0 CLK ) ( u_f1 CLK ) ( u_f2 CLK ) ( u_f3 CLK )
+      ( u_f4 CLK ) ( u_f5 CLK ) ( u_fw CLK ) ( u_fc CLK ) ( u_fb CLK )
+      + USE SIGNAL ;
+    - a ( PIN a ) ( u_xg A ) ( u_ag A ) ( u_xh A ) ( u_x4 A ) ( u_x5 A )
+      + USE SIGNAL ;
+    - n_qg ( u_f0 Q ) ( PIN qg ) ( u_xg B ) ( u_xh B ) + USE SIGNAL ;
+    - n_dg ( u_xg X ) ( u_f0 D ) + USE SIGNAL ;
+    - n_qa ( u_f1 Q ) ( PIN qa ) ( u_ag B ) + USE SIGNAL ;
+    - n_da ( u_ag X ) ( u_f1 D ) + USE SIGNAL ;
+    - n_qt ( u_f2 Q ) ( PIN qt ) ( u_ti A ) + USE SIGNAL ;
+    - n_dt ( u_ti Y ) ( u_f2 D ) + USE SIGNAL ;
+    - n_q3 ( u_f3 Q ) ( PIN q3 ) + USE SIGNAL ;
+    - n_d3 ( u_xh X ) ( u_f3 D ) + USE SIGNAL ;
+    - n_q4 ( u_f4 Q ) ( PIN q4 ) ( u_x5 B ) + USE SIGNAL ;
+    - n_d4 ( u_x4 X ) ( u_f4 D ) + USE SIGNAL ;
+    - n_q5 ( u_f5 Q ) ( PIN q5 ) ( u_x4 B ) + USE SIGNAL ;
+    - n_d5 ( u_x5 X ) ( u_f5 D ) + USE SIGNAL ;
+    - n_qw ( u_fw Q ) ( u_fc D ) ( PIN qw ) + USE SIGNAL ;
+    - n_qc ( u_fc Q ) ( u_fw D ) + USE SIGNAL ;
+    - n_qb ( u_fb Q ) ( PIN qb ) ( u_buf A ) + USE SIGNAL ;
+    - n_db ( u_buf X ) ( u_fb D ) + USE SIGNAL ;
+END NETS
+END DESIGN

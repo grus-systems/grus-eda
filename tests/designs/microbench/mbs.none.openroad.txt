@@ -1,0 +1,68 @@
+unannotated    56
+ACTP clk 1.00000e+08 0.500 clock
+ACTP a 5.00000e+06 0.500 input
+ACTP qg 5.00000e+07 0.500 propagated
+ACTP qa 0.00000e+00 0.000 propagated
+ACTP qt 0.00000e+00 0.000 unknown
+ACTP q3 2.75000e+07 0.250 propagated
+ACTP q4 5.00000e+07 0.500 propagated
+ACTP q5 5.00000e+07 0.500 propagated
+ACTP qw 0.00000e+00 0.000 unknown
+ACTP qb 0.00000e+00 0.000 unknown
+ACTI u_f0/D 5.50000e+07 0.500 propagated
+ACTI u_f0/CLK 1.00000e+08 0.500 clock
+ACTI u_f0/Q 5.00000e+07 0.500 propagated
+ACTI u_xg/A 5.00000e+06 0.500 propagated
+ACTI u_xg/B 5.00000e+07 0.500 propagated
+ACTI u_xg/X 5.50000e+07 0.500 propagated
+ACTI u_f1/D 0.00000e+00 0.000 propagated
+ACTI u_f1/CLK 1.00000e+08 0.500 clock
+ACTI u_f1/Q 0.00000e+00 0.000 propagated
+ACTI u_ag/A 5.00000e+06 0.500 propagated
+ACTI u_ag/B 0.00000e+00 0.000 propagated
+ACTI u_ag/X 0.00000e+00 0.000 propagated
+ACTI u_f2/D 0.00000e+00 0.000 unknown
+ACTI u_f2/CLK 1.00000e+08 0.500 clock
+ACTI u_f2/Q 0.00000e+00 0.000 unknown
+ACTI u_ti/A 0.00000e+00 0.000 unknown
+ACTI u_ti/Y 0.00000e+00 0.000 unknown
+ACTI u_f3/D 2.75000e+07 0.250 propagated
+ACTI u_f3/CLK 1.00000e+08 0.500 clock
+ACTI u_f3/Q 2.75000e+07 0.250 propagated
+ACTI u_xh/A 5.00000e+06 0.500 propagated
+ACTI u_xh/B 5.00000e+07 0.500 propagated
+ACTI u_xh/X 2.75000e+07 0.250 propagated
+ACTI u_f4/D 5.50000e+07 0.500 propagated
+ACTI u_f4/CLK 1.00000e+08 0.500 clock
+ACTI u_f4/Q 5.00000e+07 0.500 propagated
+ACTI u_x4/A 5.00000e+06 0.500 propagated
+ACTI u_x4/B 5.00000e+07 0.500 propagated
+ACTI u_x4/X 5.50000e+07 0.500 propagated
+ACTI u_f5/D 5.50000e+07 0.500 propagated
+ACTI u_f5/CLK 1.00000e+08 0.500 clock
+ACTI u_f5/Q 5.00000e+07 0.500 propagated
+ACTI u_x5/A 5.00000e+06 0.500 propagated
+ACTI u_x5/B 5.00000e+07 0.500 propagated
+ACTI u_x5/X 5.50000e+07 0.500 propagated
+ACTI u_fw/D 0.00000e+00 0.000 unknown
+ACTI u_fw/CLK 1.00000e+08 0.500 clock
+ACTI u_fw/Q 0.00000e+00 0.000 unknown
+ACTI u_fc/D 0.00000e+00 0.000 unknown
+ACTI u_fc/CLK 1.00000e+08 0.500 clock
+ACTI u_fc/Q 0.00000e+00 0.000 unknown
+ACTI u_fb/D 0.00000e+00 0.000 unknown
+ACTI u_fb/CLK 1.00000e+08 0.500 clock
+ACTI u_fb/Q 0.00000e+00 0.000 unknown
+ACTI u_buf/A 0.00000e+00 0.000 unknown
+ACTI u_buf/X 0.00000e+00 0.000 unknown
+Group                    Internal    Switching      Leakage        Total
+                            Power        Power        Power        Power (Watts)
+------------------------------------------------------------------------
+Sequential           2.228117e-05 1.559955e-05 7.389712e-11 3.788079e-05  95.1%
+Combinational        1.446277e-06 5.242198e-07 1.988213e-11 1.970516e-06   4.9%
+Clock                0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00   0.0%
+Macro                0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00   0.0%
+Pad                  0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00   0.0%
+------------------------------------------------------------------------
+Total                2.372745e-05 1.612377e-05 9.377926e-11 3.985131e-05 100.0%
+                            59.5%        40.5%         0.0%

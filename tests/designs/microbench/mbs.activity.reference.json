@@ -1,0 +1,654 @@
+{
+  "sessions": {
+    "s_none": {
+      "activity": {
+        "a": {
+          "density": 5000000.0,
+          "prob": 0.5,
+          "source": "input"
+        },
+        "clk": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "q3": {
+          "density": 27500000.0,
+          "prob": 0.25,
+          "source": "propagated"
+        },
+        "q4": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "q5": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "qa": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "qb": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "qg": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "qt": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "qw": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_ag/A": {
+          "density": 5000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_ag/B": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "u_ag/X": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "u_buf/A": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_buf/X": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_f0/CLK": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f0/D": {
+          "density": 55000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f0/Q": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f1/CLK": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f1/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "u_f1/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "u_f2/CLK": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f2/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_f2/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_f3/CLK": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f3/D": {
+          "density": 27500000.0,
+          "prob": 0.25,
+          "source": "propagated"
+        },
+        "u_f3/Q": {
+          "density": 27500000.0,
+          "prob": 0.25,
+          "source": "propagated"
+        },
+        "u_f4/CLK": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f4/D": {
+          "density": 55000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f4/Q": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f5/CLK": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f5/D": {
+          "density": 55000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f5/Q": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_fb/CLK": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_fb/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fb/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fc/CLK": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_fc/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fc/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fw/CLK": {
+          "density": 100000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_fw/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fw/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_ti/A": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_ti/Y": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_x4/A": {
+          "density": 5000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x4/B": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x4/X": {
+          "density": 55000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x5/A": {
+          "density": 5000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x5/B": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x5/X": {
+          "density": 55000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xg/A": {
+          "density": 5000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xg/B": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xg/X": {
+          "density": 55000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xh/A": {
+          "density": 5000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xh/B": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xh/X": {
+          "density": 27500000.0,
+          "prob": 0.25,
+          "source": "propagated"
+        }
+      },
+      "annotation": {
+        "unannotated": 56
+      },
+      "power_groups": {
+        "Clock": {
+          "internal_w": 0.0,
+          "leakage_w": 0.0,
+          "switching_w": 0.0,
+          "total_w": 0.0
+        },
+        "Combinational": {
+          "internal_w": 1.446277e-06,
+          "leakage_w": 1.988213e-11,
+          "switching_w": 5.242198e-07,
+          "total_w": 1.970516e-06
+        },
+        "Macro": {
+          "internal_w": 0.0,
+          "leakage_w": 0.0,
+          "switching_w": 0.0,
+          "total_w": 0.0
+        },
+        "Pad": {
+          "internal_w": 0.0,
+          "leakage_w": 0.0,
+          "switching_w": 0.0,
+          "total_w": 0.0
+        },
+        "Sequential": {
+          "internal_w": 2.228117e-05,
+          "leakage_w": 7.389712e-11,
+          "switching_w": 1.559955e-05,
+          "total_w": 3.788079e-05
+        },
+        "total": {
+          "internal_w": 2.372745e-05,
+          "leakage_w": 9.377926e-11,
+          "switching_w": 1.612377e-05,
+          "total_w": 3.985131e-05
+        }
+      }
+    },
+    "s_p40": {
+      "activity": {
+        "a": {
+          "density": 2500000.0,
+          "prob": 0.5,
+          "source": "input"
+        },
+        "clk": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "q3": {
+          "density": 13750000.0,
+          "prob": 0.25,
+          "source": "propagated"
+        },
+        "q4": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "q5": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "qa": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "qb": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "qg": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "qt": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "qw": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_ag/A": {
+          "density": 2500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_ag/B": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "u_ag/X": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "u_buf/A": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_buf/X": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_f0/CLK": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f0/D": {
+          "density": 27500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f0/Q": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f1/CLK": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f1/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "u_f1/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "u_f2/CLK": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f2/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_f2/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_f3/CLK": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f3/D": {
+          "density": 13750000.0,
+          "prob": 0.25,
+          "source": "propagated"
+        },
+        "u_f3/Q": {
+          "density": 13750000.0,
+          "prob": 0.25,
+          "source": "propagated"
+        },
+        "u_f4/CLK": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f4/D": {
+          "density": 27500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f4/Q": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f5/CLK": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_f5/D": {
+          "density": 27500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_f5/Q": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_fb/CLK": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_fb/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fb/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fc/CLK": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_fc/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fc/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fw/CLK": {
+          "density": 50000000.0,
+          "prob": 0.5,
+          "source": "clock"
+        },
+        "u_fw/D": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_fw/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_ti/A": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_ti/Y": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "unknown"
+        },
+        "u_x4/A": {
+          "density": 2500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x4/B": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x4/X": {
+          "density": 27500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x5/A": {
+          "density": 2500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x5/B": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_x5/X": {
+          "density": 27500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xg/A": {
+          "density": 2500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xg/B": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xg/X": {
+          "density": 27500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xh/A": {
+          "density": 2500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xh/B": {
+          "density": 25000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "u_xh/X": {
+          "density": 13750000.0,
+          "prob": 0.25,
+          "source": "propagated"
+        }
+      },
+      "annotation": {
+        "unannotated": 56
+      },
+      "power_groups": {
+        "Clock": {
+          "internal_w": 0.0,
+          "leakage_w": 0.0,
+          "switching_w": 0.0,
+          "total_w": 0.0
+        },
+        "Combinational": {
+          "internal_w": 7.231383e-07,
+          "leakage_w": 1.988213e-11,
+          "switching_w": 2.621099e-07,
+          "total_w": 9.85268e-07
+        },
+        "Macro": {
+          "internal_w": 0.0,
+          "leakage_w": 0.0,
+          "switching_w": 0.0,
+          "total_w": 0.0
+        },
+        "Pad": {
+          "internal_w": 0.0,
+          "leakage_w": 0.0,
+          "switching_w": 0.0,
+          "total_w": 0.0
+        },
+        "Sequential": {
+          "internal_w": 1.114059e-05,
+          "leakage_w": 7.389712e-11,
+          "switching_w": 7.799773e-06,
+          "total_w": 1.894043e-05
+        },
+        "total": {
+          "internal_w": 1.186373e-05,
+          "leakage_w": 9.377926e-11,
+          "switching_w": 8.061884e-06,
+          "total_w": 1.99257e-05
+        }
+      }
+    }
+  }
+}

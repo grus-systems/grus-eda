@@ -92,6 +92,10 @@ pub struct PowerDiagnostics {
     pub saif_unmatched_scopes: usize,
     /// SAIF signal names matching no design net, port or pin (0 on the VCD path).
     pub saif_unmatched_signals: usize,
+    /// Cyclic-activity candidates whose per-candidate eval budget was
+    /// exhausted — mirrors `ActivityResolution::cyclic_budget_exceeded`.
+    /// Zero on the committed designs.
+    pub cyclic_budget_exceeded: usize,
 }
 
 /// Total power attribution for one design cell.
@@ -434,6 +438,7 @@ pub fn estimate_power(
             activity_origin_counts: resolution.origin_counts,
             dead_annotation_entries: resolution.dead_annotation_entries,
             dead_user_entries: resolution.dead_user_entries,
+            cyclic_budget_exceeded: resolution.cyclic_budget_exceeded,
             ..Default::default()
         },
     };
@@ -1391,6 +1396,219 @@ mod tests {
                     && a.eff_toggles == b.eff_toggles
                     && a.origin == b.origin,
                 "pins-vs-input_ports net {n} differs"
+            );
+        }
+    }
+
+    /// Sequential-cone golden (`mbs.def`): grounded sequential loops
+    /// (xor/and feedback through `dfxtp`), a converged-to-zero cone, an
+    /// autonomous toggle, a one-way dependent of a resolved loop, a
+    /// mutual-xor loop, ungrounded `Q→D` loops, and a buf loop. Every
+    /// expected value is the verbatim OpenSTA `get_property <pin>
+    /// activity` read emitted by the committed `generate_seqcone_ref.sh`
+    /// inside LibreLane 3.0.16 (`mbs.activity.reference.json`, sessions
+    /// `s_none`/`s_p40`). This test is red without the cyclic fixed
+    /// point — every cone lands `unknown` — and pins the measured rules:
+    /// `ff` outputs clip copied density at `f_clk`, converged `{0,0}` is
+    /// `propagated` not `unknown`, and ungrounded cones stay `unknown`.
+    #[test]
+    fn test_seqcone_activity_mbs_matches_opensta() {
+        let hd = sky130_hd();
+        let lib_path = require(hd.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib"));
+        let tlef_path = require(hd.join("techlef/sky130_fd_sc_hd__nom.tlef"));
+        let lef_path = require(hd.join("lef/sky130_fd_sc_hd.lef"));
+        let dir = design_dir("microbench");
+        let def_path = require(dir.join("mbs.def"));
+        let sdc_path = require(dir.join("mbs.sdc"));
+        let sdc_p40_path = require(dir.join("mbs_p40.sdc"));
+        let ref_path = require(dir.join("mbs.activity.reference.json"));
+
+        let lib = crate::readers::load_liberty(&lib_path).expect("liberty");
+        let mut interner = crate::interner::StringInterner::new();
+        let (tech_db, _report) =
+            crate::readers::load_tech_db(&tlef_path, &lef_path, &mut interner).expect("tech db");
+        let design = crate::readers::parse_def(&def_path, &tech_db, Some(&lib)).expect("def");
+        let sdc = crate::sta::load_sdc(&sdc_path).expect("sdc");
+        let sdc_p40 = crate::sta::load_sdc(&sdc_p40_path).expect("sdc p40");
+        let pin_slews = crate::sta::sta_pin_slews(&design, &lib, &sdc, None).expect("pin slews");
+        let pin_slews_p40 =
+            crate::sta::sta_pin_slews(&design, &lib, &sdc_p40, None).expect("pin slews p40");
+
+        let ref_json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&ref_path).expect("reference json"))
+                .expect("parse reference json");
+
+        // Golden keys are pins; our model resolves per net — the same
+        // pin→net mapping the mba test builds (port pins by name, cell
+        // pins by `cell/pin`).
+        let mut pin_net: std::collections::HashMap<String, NetId> =
+            std::collections::HashMap::new();
+        for &p in &design.io_pins {
+            if let Some(n) = design.pin_nets[p.0 as usize] {
+                let name = design.strings.resolve(design.pin_names[p.0 as usize]).to_string();
+                pin_net.insert(name, n);
+            }
+        }
+        for c in 0..design.num_cells() {
+            let cell = CellId(c as u32);
+            let cname = design.strings.resolve(design.cell_names[c]).to_string();
+            for &p in design.cell_pins(cell) {
+                if let Some(n) = design.pin_nets[p.0 as usize] {
+                    let pname = design.strings.resolve(design.pin_names[p.0 as usize]);
+                    pin_net.insert(format!("{cname}/{pname}"), n);
+                }
+            }
+        }
+
+        // Every session: strict {density, prob} on all 56 pins; the
+        // source label is strict for `unknown`/`input`/`clock` and takes
+        // the mba propagated-mapping for `propagated` (OpenSTA
+        // re-derives per pin — a cell input pin on the `a` net reports
+        // `propagated` where our per-net model says `input`).
+        let sessions: [(&str, &Sdc, &[PinSlew], &str); 2] = [
+            ("s_none", &sdc, &pin_slews, "mbs.sdc"),
+            ("s_p40", &sdc_p40, &pin_slews_p40, "mbs_p40.sdc"),
+        ];
+        for (sess, sess_sdc, sess_slews, _sdc_name) in &sessions {
+            let sess_json = &ref_json["sessions"][*sess];
+            let golden = sess_json["activity"].as_object().unwrap();
+            assert_eq!(golden.len(), 56, "{sess}: golden pin count");
+            let resolution = crate::activity::resolve_activity(
+                &design,
+                &lib,
+                sess_sdc,
+                &VcdActivity::default(),
+                &ActivityOverrides::default(),
+            );
+            assert_eq!(
+                resolution.cyclic_budget_exceeded, 0,
+                "{sess}: cyclic eval budget exhausted"
+            );
+            // Per-net origin split: 18 nets — clock, input, 10
+            // propagated (the grounded cones), 6 unknown (the
+            // ungrounded/non-convergent cones).
+            let counts: std::collections::BTreeMap<&str, usize> = resolution
+                .origin_counts
+                .iter()
+                .map(|(k, v)| (k.as_str(), *v))
+                .collect();
+            assert_eq!(
+                counts,
+                std::collections::BTreeMap::from([
+                    ("clock", 1),
+                    ("input", 1),
+                    ("propagated", 10),
+                    ("unknown", 6),
+                ]),
+                "{sess} origin_counts"
+            );
+            for (pin, g) in golden {
+                let net = *pin_net.get(pin.as_str())
+                    .unwrap_or_else(|| panic!("{sess}: golden pin {pin} has no design pin"));
+                let r = resolution.nets[net.0 as usize];
+                let d_golden = g["density"].as_f64().unwrap();
+                let d_ours = r.eff_toggles / resolution.window_s;
+                assert!(
+                    (d_ours - d_golden).abs() <= (d_golden.abs() * 1e-9).max(1.0),
+                    "{sess} {pin}: density ours {d_ours:e} vs golden {d_golden:e} (origin {})",
+                    r.origin.label()
+                );
+                let p_golden = g["prob"].as_f64().unwrap();
+                let p_ours = r
+                    .prob_one
+                    .unwrap_or_else(|| panic!("{sess} {pin}: prob_one is None"));
+                assert!(
+                    (p_ours - p_golden).abs() <= 1e-9,
+                    "{sess} {pin}: prob ours {p_ours} vs golden {p_golden} (origin {})",
+                    r.origin.label()
+                );
+                let label = r.origin.label();
+                match g["source"].as_str().unwrap() {
+                    "unknown" => assert_eq!(label, "unknown", "{sess} {pin}: source"),
+                    "input" | "clock" => {
+                        assert_eq!(label, g["source"].as_str().unwrap(), "{sess} {pin}: source")
+                    }
+                    "propagated" => assert!(
+                        ["propagated", "input", "clock", "annotated", "user"]
+                            .contains(&label),
+                        "{sess} {pin}: source {label} outside the propagated mapping"
+                    ),
+                    other => panic!("{sess} {pin}: unmapped golden source {other}"),
+                }
+            }
+
+            // report_power group totals vs the golden group table —
+            // same fill pass through estimate_power. Tolerances are the
+            // documented microbench bounds (fixture.md: ~2% groups,
+            // ~0.4% total; tightened only if the run earns it).
+            let report = estimate_power(
+                &design,
+                &lib,
+                sess_sdc,
+                None,
+                &VcdActivity::default(),
+                sess_slews,
+                &ActivityOverrides::default(),
+            );
+            let groups = &sess_json["power_groups"];
+            let check = |label: &str, ours: f64, golden: f64, rel: f64, abs_floor: f64| {
+                let bound = (golden.abs() * rel).max(abs_floor);
+                assert!(
+                    (ours - golden).abs() <= bound,
+                    "{sess} {label}: ours {ours:e} vs opensta {golden:e} \
+                     (|diff| {:.3e} > bound {bound:.3e})",
+                    (ours - golden).abs()
+                );
+            };
+            for name in ["Sequential", "Combinational", "Clock"] {
+                let g = report
+                    .groups
+                    .iter()
+                    .find(|g| g.name == name)
+                    .unwrap_or_else(|| panic!("{sess} group {name} missing"));
+                let r = &groups[name];
+                for (col, ours) in [
+                    ("internal_w", g.internal_w),
+                    ("switching_w", g.switching_w),
+                    ("leakage_w", g.leakage_w),
+                ] {
+                    check(
+                        &format!("{name} {col}"),
+                        ours,
+                        r[col].as_f64().unwrap(),
+                        0.02,
+                        1e-14,
+                    );
+                }
+            }
+            let t = &groups["total"];
+            check(
+                "total internal",
+                report.internal_w,
+                t["internal_w"].as_f64().unwrap(),
+                0.02,
+                1e-14,
+            );
+            check(
+                "total switching",
+                report.switching_w,
+                t["switching_w"].as_f64().unwrap(),
+                0.02,
+                1e-14,
+            );
+            check(
+                "total leakage",
+                report.leakage_w,
+                t["leakage_w"].as_f64().unwrap(),
+                0.02,
+                1e-14,
+            );
+            check(
+                "total",
+                report.total_w,
+                t["total_w"].as_f64().unwrap(),
+                0.004,
+                0.0,
             );
         }
     }
