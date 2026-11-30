@@ -8591,8 +8591,9 @@ picorv32 VGND:
 same `PdnMesh`, clamps, `current_scale_v`, and sink splitting; only the
 per-instance feed differs. `estimator = |V(refpwr) − V(n7)|`,
 `mesh = |V(refpwr) − V(golden)|`, `total = |V(n7) − V(golden)|`; feed
-totals: gcd N7 `2.849576e-4 W` vs feed `1.036152e-3 W` (+72.5 %),
-picorv32 `8.127580e-3 W` vs `1.439582e-2 W` (+43.5 %)):
+totals: gcd N7 `2.849576e-4 W` vs feed `1.036152e-3 W` (N7 −72.5 %
+below the feed), picorv32 `8.127580e-3 W` vs `1.439582e-2 W`
+(−43.5 %)):
 
 | design | net | axis | max \|dV\| | median \|dV\| | P99 \|dV\| | over strict |
 |---|---|---|---|---|---|---|
@@ -12168,33 +12169,124 @@ unchanged route digest means the unrouted input set is identical
 rules plus the measured sequential `ff` clip `d_Q = min(d_D, f_clk)`)
 then `cyclic_fixed_point` over the leftover candidates — groundedness
 fixpoint, ungrounded → `Unknown`, `{0,0}` init, Gauss-Seidel sweeps in
-comb-topological-then-sequential order, per-candidate eval budget, and
-a final sweep assigning `Propagated`. `Unknown` inputs now supply their
-stored `{0,0}` instead of tainting the gate — measured on picorv32
-(`_08242_/X` reports `propagated` while its `cpuregs[0]`-sourced `A0`
-is `unknown`), contradicting the earlier "OR-gate-through-{0,0}"
-assumption.
+comb-topological-then-sequential order capped at `CYCLIC_MAX_SWEEPS`,
+and a final labeling pass iterated to a fixed point that assigns
+`Propagated` only to candidates whose producer can still supply a
+value. `Unknown` inputs supply their stored `{0,0}` instead of
+tainting the gate — measured on picorv32 (`_08242_/X` reports
+`propagated` while its `cpuregs[0]`-sourced `A0` is `unknown`),
+contradicting the earlier "OR-gate-through-{0,0}" assumption.
 
-**`inst_feed_total_w` (no annotation, `window_s = 1.0`)** — ours vs
-OpenSTA `report_power -instances` feed:
+**Delta convention** (the `test_n7_power_decomposition` instrument):
+`delta = OpenSTA feed − ours`, `% = 100·delta/OpenSTA feed` —
+**positive % means ours is BELOW OpenSTA**.
 
-| design | before | after | OpenSTA |
+### BEFORE (parent commit `8469020`, `/tmp/grus-before-n7`)
+
+`inst_feed_total_w` (no annotation, `window_s = 1.0`):
+
+| design | ours (W) | OpenSTA feed (W) | delta (W) | delta |
+|---|---|---|---|---|
+| gcd | 2.849576e-4 | 1.036152e-3 | +7.512e-4 | **+72.5 %** |
+| picorv32 | 8.127580e-3 | 1.439582e-2 | +6.268e-3 | **+43.5 %** |
+
+Group split, ours vs the committed `power_groups` feed
+(`d_tot = s_tot − o_tot`):
+
+| design / group | ours tot (W) | OpenSTA tot (W) | d_tot (W) |
 |---|---|---|---|
-| gcd | 2.849576e-4 (−72.5 %) | 1.030454e-3 (**+0.5 %**) | 1.036152e-3 |
-| picorv32 | 8.127580e-3 (−43.5 %) | 1.689834e-2 (**+17.4 %**) | 1.439582e-2 |
+| gcd Sequential | 2.8477e-4 | 3.7633e-4 | +9.156e-5 |
+| gcd Combinational | 1.8893e-7 | 6.5982e-4 | +6.596e-4 |
+| gcd Clock | 0 | 1.879e-10 | +1.879e-10 |
+| picorv32 Sequential | 8.1210e-3 | 1.0141e-2 | +2.020e-3 |
+| picorv32 Combinational | 6.5838e-6 | 4.2543e-3 | +4.248e-3 |
+| picorv32 Clock | 0 | 1.121e-9 | +1.121e-9 |
 
-picorv32's cyclic cones do not reach the eps fixed point within the
-512-sweep cap — iterates ratchet toward the `f_clk` clip roughly
-linearly (measured |Δd|/d ~ 1e-4 per sweep sustained over 800+ sweeps),
-so the reported values are the sweep-512 iterates and overshoot
-OpenSTA. `origin_counts` after: gcd `propagated=233 unknown=0`;
-picorv32 `propagated=6539 unknown=64` (the 64 are the genuinely
-ungrounded `cpuregs[0]`/`_00098_`–`_00129_` autonomous hold loops —
-matching OpenSTA's `unknown` cones). `cyclic_budget_exceeded=0` on
-both. Microbenchmarks `mb`/`mbw`/`mba`/`mbs` goldens unchanged
-(`cargo test -p grus-eda-core --lib power`: 7/7 green).
+BEFORE switching was ~0 everywhere (unresolved cyclic cones carried
+leakage only); the entire gcd gap sat in Combinational and the
+picorv32 gap split Sequential/Combinational. Top per-instance
+divergences (ours `instances` vs the `inst_power.components.tsv`
+feed, `d = sta − ours`): gcd top-10 all `ours_tot ≈ 1e-12` (leakage
+floor) vs OpenSTA `2.06e-5`–`2.62e-5`, `d_tot ≈ +2.1e-5`–`+2.6e-5`
+each; picorv32 top-10 `ours_tot ≈ 5e-13`–`5.1e-6` vs `2.6e-5`–
+`3.0e-4`, led by `_09979_` `d_tot +2.966e-4`. Root cause:
+`propagate` was a single Kahn pass — every net downstream of a
+sequential feedback loop stayed `Default` → `Unknown {0,0}`.
 
-**Residual (named)**: picorv32-scale cyclic cones need a tighter
-converged value or a different iteration than sweep-capped
-Gauss-Seidel — the +17.4 % overshoot is unconverged-iterate inflation,
-not a closed residual. gcd's −72.5 % → +0.5 % is the closed case.
+### AFTER (this branch)
+
+| design | ours (W) | OpenSTA feed (W) | delta (W) | delta |
+|---|---|---|---|---|
+| gcd | 1.030454e-3 | 1.036152e-3 | +5.698e-6 | **+0.5 %** |
+| picorv32 | 1.689834e-2 | 1.439582e-2 | −2.503e-3 | **−17.4 %** |
+
+Group split AFTER (o = ours, s = OpenSTA feed; int/sw/leak in W):
+
+| design / group | ours int | ours sw | ours leak | ours tot | OpenSTA tot | d_tot |
+|---|---|---|---|---|---|---|
+| gcd Sequential | 3.3160e-4 | 4.2747e-5 | 3.0e-10 | 3.7434e-4 | 3.7633e-4 | +1.985e-6 |
+| gcd Combinational | 2.7163e-4 | 3.8448e-4 | 9.9e-10 | 6.5611e-4 | 6.5982e-4 | +3.713e-6 |
+| picorv32 Sequential | 8.7632e-3 | 1.9771e-3 | 1.4e-8 | 1.0740e-2 | 1.0141e-2 | −5.989e-4 |
+| picorv32 Combinational | 4.2384e-3 | 1.9195e-3 | 2.6e-8 | 6.1580e-3 | 4.2543e-3 | −1.904e-3 |
+
+`activity_origin_counts` AFTER: gcd `propagated=233` (`unknown=0`);
+picorv32 `propagated=6539 unknown=64` — the 64 are the genuinely
+ungrounded `cpuregs[0]`/`_00098_`–`_00129_` autonomous hold loops,
+matching OpenSTA's `unknown` cones. Diagnostics:
+`driven_nets_without_activity=64` (the same unknown nets),
+`cyclic_unconverged=0` gcd / `5922` picorv32. picorv32 AFTER
+top-10 per-instance divergences are now overshoots (`ours_tot ≫
+sta_tot`, e.g. `_05231_` ours `3.67e-5` vs `2.10e-6`, `d_tot
+−3.46e-5`) — the sweep-capped iterates below. Microbenchmarks
+`mb`/`mbw`/`mba`/`mbs` goldens unchanged (`cargo test -p
+grus-eda-core --lib power`: 6/6 green; `mbs` asserts
+`cyclic_unconverged == 0`). Runtime (debug build, this machine):
+`test_n7_power_decomposition` 41.5 s for both designs — the
+picorv32 cyclic phase dominates (~23 s standalone `grus-eda power`
+run, 512 sweeps × ~6.6k candidates); gcd converges in 34 sweeps.
+
+### E8 `irdrop.rs` gate, before → after
+
+`test_irdrop_matches_reference` worst-row deltas vs the embedded
+golden (`delta = ours − ref`):
+
+| design / rail | worst_drop before → after | worst_bounce before → after |
+|---|---|---|
+| gcd VPWR | −4.103e-4 → **−3.169e-5** | — |
+| gcd VGND | — | −3.340e-4 → **+6.036e-5** |
+| picorv32 VPWR | −3.498e-3 → **−1.839e-4** | — |
+| picorv32 VGND | — | −2.889e-3 → **−1.009e-4** |
+
+avg deltas: gcd drop −1.578e-4 → +3.398e-5, bounce −1.434e-4 →
++4.012e-5; picorv32 drop −1.023e-4 → +8.611e-5, bounce −9.410e-5 →
++8.425e-5. `power_delta` (injected-power axis): gcd −7.550e-4 →
+−9.546e-6, picorv32 −6.272e-3 → +2.498e-3. The
+`test_irdrop_reference_power_axis` estimator axis (max |refpwr −
+n7| per-pin) collapsed correspondingly: gcd 4.9e-4/5.3e-4 →
+4.3e-6/3.4e-6, picorv32 3.5e-3/3.1e-3 → 6.1e-4/7.5e-4. Both gates
+still pass; picorv32 VGND `over_strict` went 146 → 0 (the larger
+feed lands the bounce rows inside the strict bound — measured, not
+assumed).
+
+### Residual (named)
+
+picorv32's cyclic cones converge geometrically but too slowly for
+the 512-sweep cap: measured |Δd| decay ~1 %/64 sweeps sustained
+past sweep 19,000 (max_dd 4.3e3 at sweep 19,968, still falling),
+extrapolating to ~30k+ sweeps for the eps fixed point. A
+20,000-sweep experiment (eval budget unbounded, same code
+otherwise) is the decisive measurement: `total_w` rose to
+**1.9727e-2** — *higher* than the 512-sweep iterate (1.6898e-2)
+and further above OpenSTA (1.4396e-2, now −37 %). The iterates
+rise with sweep count, so the overshoot is a property of the
+iterated map's fixed point — the `min(d_D, f_clk)` clip ratchet —
+not merely cap truncation; the cap keeps the smaller (closer)
+iterate. Candidates still moving at the cap keep their last
+iterate labelled `Propagated` and are counted in
+`cyclic_unconverged` (5922 on picorv32, surfaced on CLI stderr and
+in `--json`). gcd's +72.5 % → +0.5 % is the closed case (34 sweeps
+to converge, `cyclic_unconverged=0`). Remaining named items: the
+64 genuinely ungrounded nets (matches OpenSTA's `unknown` cones —
+parity, not a gap), the picorv32 cyclic fixed-point overshoot
+above, zero-wire switching and state-weighted `when` leakage
+(residuals unchanged by this ticket).

@@ -92,10 +92,10 @@ pub struct PowerDiagnostics {
     pub saif_unmatched_scopes: usize,
     /// SAIF signal names matching no design net, port or pin (0 on the VCD path).
     pub saif_unmatched_signals: usize,
-    /// Cyclic-activity candidates whose per-candidate eval budget was
-    /// exhausted — mirrors `ActivityResolution::cyclic_budget_exceeded`.
-    /// Zero on the committed designs.
-    pub cyclic_budget_exceeded: usize,
+    /// Cyclic-activity candidates still changing at the sweep cap —
+    /// mirrors `ActivityResolution::cyclic_unconverged`; their
+    /// `Propagated` values are unconverged iterates. Zero on gcd/mbs.
+    pub cyclic_unconverged: usize,
 }
 
 /// Total power attribution for one design cell.
@@ -438,7 +438,7 @@ pub fn estimate_power(
             activity_origin_counts: resolution.origin_counts,
             dead_annotation_entries: resolution.dead_annotation_entries,
             dead_user_entries: resolution.dead_user_entries,
-            cyclic_budget_exceeded: resolution.cyclic_budget_exceeded,
+            cyclic_unconverged: resolution.cyclic_unconverged,
             ..Default::default()
         },
     };
@@ -1481,8 +1481,8 @@ mod tests {
                 &ActivityOverrides::default(),
             );
             assert_eq!(
-                resolution.cyclic_budget_exceeded, 0,
-                "{sess}: cyclic eval budget exhausted"
+                resolution.cyclic_unconverged, 0,
+                "{sess}: cyclic iteration unconverged"
             );
             // Per-net origin split: 18 nets — clock, input, 10
             // propagated (the grounded cones), 6 unknown (the

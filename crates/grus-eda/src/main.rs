@@ -1638,9 +1638,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 || d.conditional_power_blocks > 0
                 || d.saif_unmatched_scopes > 0
                 || d.saif_unmatched_signals > 0
+                || d.cyclic_unconverged > 0
             {
                 eprintln!(
-                    "power: {} cells without lib cell, {} driven nets unresolved by activity seeds, {} active nets without cell driver, {} internal-power lookups missing slew, {} unresolved related pins, {} conditional power blocks, {} unmatched SAIF scopes, {} unmatched SAIF signals",
+                    "power: {} cells without lib cell, {} driven nets unresolved by activity seeds, {} active nets without cell driver, {} internal-power lookups missing slew, {} unresolved related pins, {} conditional power blocks, {} unmatched SAIF scopes, {} unmatched SAIF signals, {} cyclic activity candidates unconverged at the sweep cap",
                     d.cells_without_lib_cell,
                     d.driven_nets_without_activity,
                     d.active_nets_without_cell_driver,
@@ -1649,6 +1650,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     d.conditional_power_blocks,
                     d.saif_unmatched_scopes,
                     d.saif_unmatched_signals,
+                    d.cyclic_unconverged,
                 );
             }
             if let Some(path) = &args.json {

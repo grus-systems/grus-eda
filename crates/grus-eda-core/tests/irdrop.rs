@@ -952,7 +952,7 @@ fn test_n7_power_decomposition() {
         );
         let ours_row = |name: &str| -> (f64, f64, f64, f64) {
             match name {
-                "total" => (r.internal_w, r.switching_w, r.leakage_w, r.total_w),
+                "Total" => (r.internal_w, r.switching_w, r.leakage_w, r.total_w),
                 // Our report groups only Sequential/Combinational/Clock —
                 // Macro/Pad rows print as zero (the designs carry no
                 // macro/pad cells; OpenSTA's rows are ~0 too).
@@ -967,7 +967,7 @@ fn test_n7_power_decomposition() {
                 }
             }
         };
-        for name in ["Sequential", "Combinational", "Clock", "Macro", "Pad", "total"] {
+        for name in ["Sequential", "Combinational", "Clock", "Macro", "Pad", "Total"] {
             let gj = &groups_json[name];
             if gj.is_null() {
                 continue;
@@ -985,10 +985,10 @@ fn test_n7_power_decomposition() {
             );
         }
         println!(
-            "activity_origin_counts: {:?} | diagnostics: driven_nets_without_activity={} cyclic_budget_exceeded={}",
+            "activity_origin_counts: {:?} | diagnostics: driven_nets_without_activity={} cyclic_unconverged={}",
             r.diagnostics.activity_origin_counts,
             r.diagnostics.driven_nets_without_activity,
-            r.diagnostics.cyclic_budget_exceeded
+            r.diagnostics.cyclic_unconverged
         );
 
         // Top-10 per-instance |Δtotal| divergences, ours `instances`

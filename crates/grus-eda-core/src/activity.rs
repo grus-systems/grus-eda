@@ -162,11 +162,12 @@ pub struct ActivityResolution {
     /// higher-precedence arm claims its net first — the pin *was*
     /// resolved (matching `annotation_net_of`'s contract).
     pub dead_user_entries: usize,
-    /// Cyclic-fixed-point candidates whose per-candidate eval budget
-    /// (`CYCLIC_EVAL_BUDGET`) was exhausted — each became `Unknown`.
-    /// Zero on the committed designs; a hit means the cap was set too
-    /// low, not that the design is exotic.
-    pub cyclic_budget_exceeded: usize,
+    /// Cyclic-fixed-point candidates still changing when
+    /// `CYCLIC_MAX_SWEEPS` hit — their `Propagated` values are
+    /// unconverged iterates (picorv32's deep cones converge
+    /// geometrically too slowly for the cap; docs/results.md N7).
+    /// Zero on gcd/mbs; nonzero is a named residual, not an error.
+    pub cyclic_unconverged: usize,
 }
 
 /// A combinational driver pin's parsed `function` with its
@@ -407,16 +408,18 @@ enum CandEval {
     Unresolvable,
 }
 
-/// Per-candidate evaluation budget for the cyclic fixed point. Convergent
-/// cones need O(cone_size × loop_laps); the cap sits ~10× above the
-/// measured maximum on the committed designs (docs/results.md). A hit
-/// means the cap was set too low, not that the design is exotic.
-const CYCLIC_EVAL_BUDGET: u32 = 4096;
 /// Sweep cap for the cyclic fixed point. Convergent cones finish in
-/// tens of sweeps (gcd: 34); cones whose iterates ratchet toward the
-/// `f_clk` clip linearly (picorv32's deep sequential logic) would need
-/// tens of thousands — the cap bounds runtime and the final sweep
-/// labels the last iterates `Propagated` (named residual).
+/// tens of sweeps (gcd: 34); picorv32's deep sequential cones converge
+/// geometrically but slowly and their iterates *rise* with sweep
+/// count — a 20,000-sweep run totalled 1.97e-2 W vs the 512-sweep
+/// 1.69e-2 W and OpenSTA's 1.44e-2 W (docs/results.md N7), so the
+/// overshoot is a fixed-point property of the iterated map, not cap
+/// truncation. The cap keeps the smaller (closer) iterate and bounds
+/// runtime; candidates still moving at the cap keep their last
+/// iterate labelled `Propagated` and are counted in
+/// `cyclic_unconverged` — unconverged iterates, not `unknown` cones
+/// (OpenSTA resolves these cones; zeroing them would discard real
+/// activity — measured).
 const CYCLIC_MAX_SWEEPS: usize = 512;
 
 /// One producer evaluation shared by the Kahn pass and the cyclic fixed
@@ -424,8 +427,12 @@ const CYCLIC_MAX_SWEEPS: usize = 512;
 /// phase: a `Default`-origin input then supplies its stored iterate iff it
 /// is itself a candidate that has not permanently failed — the measured
 /// "live iterate" rule (docs/results.md N7 `mbs` fixture). `None` is the
-/// strict Kahn rule: only resolved non-`Default`/non-`Unknown` origins
-/// supply. `prob_one: None` and `Unknown` block in both phases.
+/// strict Kahn rule: only resolved non-`Default` origins supply.
+/// `Unknown` supplies its stored `{0,0}` in both phases — OpenSTA
+/// propagates through unresolvable cones as zero-activity (measured:
+/// picorv32 `_08242_/X` reads `cpuregs[0]`-unknown `A0` yet reports
+/// `propagated`); only `prob_one: None` and non-viable `Default`
+/// inputs block.
 #[allow(clippy::too_many_arguments)]
 fn eval_producer(
     n: usize,
@@ -503,26 +510,31 @@ fn eval_producer(
 /// Phase 2 of propagation: the cyclic fixed point over `Default`
 /// candidates the Kahn pass could not resolve — members of and
 /// downstream of sequential feedback loops. Returns the number of
-/// candidates whose per-candidate eval budget was exhausted.
+/// candidates still changing when `CYCLIC_MAX_SWEEPS` hit
+/// (`cyclic_unconverged`).
 ///
 /// a. `grounded[n]`: some dependency path from `n` reaches a net whose
 ///    origin is not `Default` (a seed or a Kahn-`Propagated` net),
 ///    continuing only through leftover candidates — `Default` deps that
 ///    are not candidates (unresolvable/`function: None` producers, doomed
 ///    to `Unknown`) are neither exits nor continuations.
-/// b. Ungrounded leftovers become `Unknown {0,0}` immediately: they
-///    taint dependents through the normal eval-blocking rule, matching
-///    OpenSTA's unknown-cone semantics (autonomous toggle/`Q→D` loops).
+/// b. Ungrounded leftovers become `Unknown {0,0}` immediately: grounded
+///    cones read them as zero-activity inputs (the measured
+///    unknown-supplies-`{0,0}` rule), matching OpenSTA's
+///    unknown-cone semantics (autonomous toggle/`Q→D` loops).
 /// c. Grounded leftovers restart at `{0,0}` — "state starts unknown";
 ///    converged fixed points of the contracting maps involved are
 ///    init-independent (measured on `mbs`).
-/// d. Worklist iteration to a fixed point (see `propagate`); every
-///    iterating candidate keeps `origin: Default` so a cone touched by a
-///    late `Unknown` can never keep a stale label — `Propagated` is
-///    assigned only in the final sweep.
-/// e. Final sweep: every remaining `Default` candidate evaluates once
-///    more; success writes the value with `origin: Propagated`, failure
-///    stays `Default` for the post-pass `Unknown` fill.
+/// d. Gauss-Seidel sweeps to a fixed point or `CYCLIC_MAX_SWEEPS`;
+///    every iterating candidate keeps `origin: Default` so a cone
+///    touched by a late `Unknown` can never keep a stale label —
+///    `Propagated` is assigned only in the final labeling pass.
+/// e. Final labeling iterated to a fixed point: candidates whose
+///    producer can never supply a value (broken function or a
+///    `prob_none`/doomed `Default` input) stay `Default` for the
+///    post-pass `Unknown` fill; every survivor takes `Propagated`.
+///    Candidates still moving at the sweep cap keep their last
+///    iterate — counted in `cyclic_unconverged`.
 #[allow(clippy::too_many_arguments)]
 fn cyclic_fixed_point(
     comb_funcs: &[Option<CombFunc>],
@@ -599,10 +611,8 @@ fn cyclic_fixed_point(
     }
 
     let mut failed = vec![false; num_nets];
-    let mut evals = vec![0u32; num_nets];
-    let mut budget_exceeded = 0usize;
     // Gauss-Seidel sweeps over the grounded leftovers: in-place updates in
-    // `NetId` order, one eval per candidate per sweep, repeated until a
+    // sweep order, one eval per candidate per sweep, repeated until a
     // full sweep makes no change. A worklist that re-evaluates on every
     // input change does O(changes) evals per candidate on large cyclic
     // cones (measured >262k on gcd); sweeps bound that at one eval per
@@ -662,21 +672,12 @@ fn cyclic_fixed_point(
         }
     }
     let mut sweep = 0usize;
+    let mut unconverged = 0usize;
     loop {
         sweep += 1;
         let mut changes_this = 0usize;
         for &n in &order {
             if nets[n].origin != ActivityOrigin::Default || failed[n] {
-                continue;
-            }
-            evals[n] += 1;
-            if evals[n] > CYCLIC_EVAL_BUDGET {
-                nets[n] = ResolvedActivity {
-                    prob_one: Some(0.0),
-                    eff_toggles: 0.0,
-                    origin: ActivityOrigin::Unknown,
-                };
-                budget_exceeded += 1;
                 continue;
             }
             match eval_producer(
@@ -715,11 +716,12 @@ fn cyclic_fixed_point(
                     }
                 }
                 res @ (CandEval::Blocked | CandEval::Unresolvable) => {
-                    // Permanent: blockers (`Unknown`, `prob_none`, doomed
-                    // `Default` non-candidates) and broken functions are
-                    // static, so the candidate never re-evaluates. It stays
-                    // `Default` — excluded from `input_live` via `failed` —
-                    // and lands `Unknown` in the post-pass.
+                    // Permanent: blockers (`prob_none`, doomed
+                    // `Default` non-candidates, `failed` candidates) and
+                    // broken functions are static, so the candidate never
+                    // re-evaluates. It stays `Default` — excluded from
+                    // `input_live` via `failed` — and lands `Unknown` in
+                    // the post-pass.
                     failed[n] = true;
                     if matches!(res, CandEval::Unresolvable) && !unresolvable_counted[n] {
                         unresolvable_counted[n] = true;
@@ -728,15 +730,66 @@ fn cyclic_fixed_point(
                 }
             }
         }
-        if changes_this == 0 || sweep >= CYCLIC_MAX_SWEEPS {
+        if changes_this == 0 {
+            break;
+        }
+        if sweep >= CYCLIC_MAX_SWEEPS {
+            // Cap hit with live iterates: `changes_this` candidates were
+            // still moving — their stored values are unconverged
+            // iterates, counted for the diagnostic.
+            unconverged = changes_this;
             break;
         }
     }
-    // Final sweep: one last consistent read for every remaining
-    // `Default` candidate — successes take the `Propagated` label here,
-    // failures stay `Default` for the post-pass `Unknown` fill.
+
+    // Final labeling, iterated to a fixed point so no `Propagated` label
+    // survives on a cone that lands `Unknown`. A candidate is doomed iff
+    // its producer can never supply a value — a broken function, or an
+    // input that is `prob_one: None` or `Default`-and-(non-candidate or
+    // doomed). `failed` (sweep-loop permanent failures) seeds the set;
+    // `dependents` propagates the taint until stable. Doomed candidates
+    // keep `origin: Default` for the post-pass `Unknown` fill; every
+    // survivor evaluates once more and takes `Propagated`.
+    let mut doomed = failed.clone();
+    let mut dstack: Vec<usize> = Vec::new();
+    for n in 0..num_nets {
+        if is_candidate[n]
+            && nets[n].origin == ActivityOrigin::Default
+            && !doomed[n]
+            && matches!(
+                eval_producer(
+                    n,
+                    comb_funcs,
+                    seq_funcs,
+                    nets,
+                    window_s,
+                    seq_clip_eff,
+                    Some((is_candidate, doomed.as_slice())),
+                ),
+                CandEval::Blocked | CandEval::Unresolvable
+            )
+        {
+            doomed[n] = true;
+            dstack.push(n);
+        }
+    }
+    while let Some(n) = dstack.pop() {
+        for &m in &dependents[n] {
+            let mi = m.0 as usize;
+            if is_candidate[mi]
+                && nets[mi].origin == ActivityOrigin::Default
+                && !doomed[mi]
+            {
+                doomed[mi] = true;
+                dstack.push(mi);
+            }
+        }
+    }
     for n in 0..num_nets {
         if !(is_candidate[n] && nets[n].origin == ActivityOrigin::Default) {
+            continue;
+        }
+        if doomed[n] {
             continue;
         }
         if let CandEval::Ok {
@@ -749,7 +802,7 @@ fn cyclic_fixed_point(
             nets,
             window_s,
             seq_clip_eff,
-            Some((is_candidate, failed.as_slice())),
+            Some((is_candidate, doomed.as_slice())),
         ) {
             nets[n] = ResolvedActivity {
                 prob_one: Some(prob_one),
@@ -758,7 +811,7 @@ fn cyclic_fixed_point(
             };
         }
     }
-    budget_exceeded
+    unconverged
 }
 
 /// Unified propagation, two phases. Phase 1 is the Kahn pass over
@@ -766,7 +819,7 @@ fn cyclic_fixed_point(
 /// single-dependency nodes, so a resolved Q unblocks downstream
 /// combinational candidates in the same pass. Phase 2
 /// (`cyclic_fixed_point`) iterates the leftover cyclic candidates to a
-/// fixed point. Returns `cyclic_budget_exceeded`.
+/// fixed point. Returns `cyclic_unconverged`.
 #[allow(clippy::too_many_arguments)]
 fn propagate(
     comb_funcs: &[Option<CombFunc>],
@@ -1060,7 +1113,7 @@ pub fn resolve_activity(
         nets.push(resolved);
     }
 
-    let cyclic_budget_exceeded = propagate(
+    let cyclic_unconverged = propagate(
         &comb_funcs,
         &seq_funcs,
         &mut nets,
@@ -1097,6 +1150,6 @@ pub fn resolve_activity(
         unresolvable_functions,
         dead_annotation_entries,
         dead_user_entries,
-        cyclic_budget_exceeded,
+        cyclic_unconverged,
     }
 }

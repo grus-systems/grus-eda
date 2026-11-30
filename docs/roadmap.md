@@ -758,14 +758,18 @@ surface, from the first large-design run's feedback
 - Progress 2026-12-01 (ticket `n7-power-gap`): the estimator gap is
   materially reduced — two-phase activity propagation (Kahn +
   cyclic fixed-point sweeps, `ff` `min(d_D, f_clk)` clip,
-  unknown-inputs-supply-`{0,0}`) moved `inst_feed_total_w` from
-  −72.5 % to **+0.5 %** on gcd and −43.5 % to **+17.4 %** on
-  picorv32 vs OpenSTA's per-instance feed; gcd's residual is closed,
-  picorv32's remainder is named (512-sweep cap leaves deep cyclic
-  cones partially converged → overshoot). gcd E8 worst-drop deltas
-  shrank ~80× (−4.2e-4 → −5.3e-6 A total-current axis); the
-  `irdrop.rs` gate still passes both designs. See `docs/results.md`
-  2026-12-01.
+  unknown-inputs-supply-`{0,0}`) moved `inst_feed_total_w` (delta =
+  OpenSTA feed − ours) from +72.5 % to **+0.5 %** on gcd and +43.5 %
+  to **−17.4 %** on picorv32 vs OpenSTA's per-instance feed — ours
+  went from 72.5 %/43.5 % below OpenSTA to 0.5 % below / 17.4 %
+  above; gcd's residual is closed, picorv32's remainder is named
+  (cyclic iterates rise with sweep count — a 20k-sweep run totalled
+  1.97e-2 W vs OpenSTA 1.44e-2 W — so the overshoot is a
+  fixed-point property; the 512 cap keeps the smaller iterate and
+  counts 5922 `cyclic_unconverged`). gcd E8 worst-drop deltas shrank ~13×
+  (−4.103e-4 → −3.169e-5 V) and the VGND strict over-count went
+  146 → 0; the `irdrop.rs` gate still passes both designs. See
+  `docs/results.md` 2026-12-01.
 - Remaining: nothing structural — E8's engine is complete and its
   mesh/solver axis verified; tighter drop agreement tracks the N7
   estimator, not the solver.
