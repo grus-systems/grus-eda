@@ -2915,7 +2915,9 @@ fn prepare_sta<'a>(
     // capture-domain identity in both clock modes, and `ideal_par` supplies
     // parity wherever the propagated walk does not reach (ideal domains, and
     // pins behind cells `propagate_clock` cannot cross).
+    let t_cpar = crate::timing::phase("sta.prepare.clock.parity");
     let (ideal_par, clock_domain) = ideal_clock_parity(&cx, &levelized);
+    drop(t_cpar);
     let mut clock_parity = ideal_par.clone();
     let mut clock_state: Option<Vec<PinTimingState>> = None;
     let any_propagated = sdc.clocks.iter().any(|c| c.propagated);

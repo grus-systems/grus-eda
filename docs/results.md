@@ -12161,3 +12161,171 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+### 2026-12-01 — sta-scale-bench: `grus-eda sta` wall/RSS vs size on synthesized latch-heavy netlists
+
+Scale bound for the ~100k-cell STA target, measured on a new
+synthesized fixture family (`tests/designs/latchscale/`, kurena
+`sta-scale-bench`). Question: does wall stay ~linear in cells, go
+superlinear in latch count (the suspected latch-D borrow
+re-convergence hotspot), or land somewhere else — and is ~100k
+cells in range. Machine: Apple M4, 10 cores, 16 GB, macOS 27.2.1;
+binary `target/release/grus-eda` 0.17.2 (the only code change is a
++3-line `timing::phase("sta.prepare.clock.parity")` scope around
+`ideal_clock_parity` — generally useful visibility, version bump in
+the same change). **Contention caveat**: the box was running several
+other kurena worktrees' `cargo test`/`drt` jobs throughout
+(loadavg ~40–90 on 10 cores); every wall/`elapsed=` number below is
+contended, median-of-5 (s4: 3) with min–max shown — the min is the
+least-contended sample. Peak RSS is contention-insensitive. STA
+results were deterministic across reps (identical wns/tns/viol per
+size; `skipped: none`).
+
+**Fixture (Path A landed).** `latchpipe.v` is a feed-forward
+latch-pipeline array — `W` lanes x `D` stages, one transparent
+`always_latch` per stage over a 1–3-gate comb cone, acyclic by
+construction (the engine rejects cyclic latch logic). `gen_top.py`
+emits a scalar-port wrapper; `generate.sh` runs LibreLane 3.0.16
+`Yosys.Synthesis` then `grus-eda floorplan` + `grus-eda place`
+(legalized placement at 60% utilization target — an STA bench, not
+a P&R bench; provenance stated in `tests/designs/README.md`). The
+sky130 `latch_map.v` maps `$_DLATCH_{P,N}_` to `dlxtp_1`/`dlxtn_1`;
+lane parity alternates enable polarity so every size carries both.
+Census (`latchscale.counts.txt`, verified against the DEFs):
+
+| size | W x D | cells | latches (dlxtp+dlxtn) | nets | endpoints |
+|---|---|---|---|---|---|
+| s1 | 64 x 8 | 1,109 | 512 (256+256) | 1,174 | 576 |
+| s2 | 128 x 16 | 4,608 | 2,048 (1024+1024) | 4,737 | 2,176 |
+| s3 | 256 x 32 | 18,773 | 8,192 (4096+4096) | 19,030 | 8,448 |
+| s4 | 512 x 64 | 76,032 | 32,768 (16384+16384) | 76,545 | 33,280 |
+
+Endpoints = latch-D pins + the `W` output ports (e.g. s4:
+32,768 + 512 = 33,280). Latch share ~44% of cells at every size.
+Only `latchscale_s1.placed.def` (358 KB) is committed; s2–s4 DEFs
+are >1 MB and regenerate via `tests/designs/latchscale/generate.sh
+s<N>`.
+
+**s4 generation caveat (recorded, not hidden).** The 512x64 top as
+a *single* `latchpipe` instance never left the yosys AST frontend —
+>25 min inside `read_verilog` derive-mode generate unrolling
+(superlinear in per-module latch count; s3's 8,192-latch module
+took ~2 min total). The same lane/stage counts as 256 instances of
+`latchpipe #(.W(2))` (`gen_top.py`'s `inst_w` argument) synthesized
+in ~4 min; post-flatten it is the same feed-forward latch-array
+shape — cone patterns key on the per-instance lane index so they
+repeat every 2 lanes, immaterial for a scale bench. s4's legalized
+placement ended at the iteration limit with `final_overflow=0.0992`
+— all cells placed, residual overlap; irrelevant to STA but stated
+for provenance.
+
+**Measurement** (`kurena/tasks/sta-scale-bench/measure.sh`, log
+`sta-scale-final-20261201-002952.log`; zero-wire — no
+`--parasitics`/`--spef`; `GRUS_PHASE_TIMING=1`; warm Liberty cache;
+PDK at `~/.ciel/sky130A/libs.ref/sky130_fd_sc_hd`, tt_025C_1v80):
+
+| size | wall s med (min–max) | peak RSS MB med | STA elapsed ms med (min–max) |
+|---|---|---|---|
+| s1 | 0.36 (0.21–0.42) | 23.2 | 319 (176–398) |
+| s2 | 0.61 (0.49–0.77) | 33.3 | 581 (470–734) |
+| s3 | 1.83 (1.50–2.05) | 98.6 | 1,771 (1,408–1,974) |
+| s4 | 5.35 (4.89–6.06) | 325.0 | 4,943 (4,674–5,859) |
+
+Median phase split (ms; `GRUS_PHASE_TIMING` stderr report):
+
+| phase | s1 | s2 | s3 | s4 |
+|---|---|---|---|---|
+| sta.load.liberty / lef / def | 5.3 / 5.2 / 1.4 | 5.2 / 4.8 / 5.4 | 5.3 / 5.7 / 39.1 | 3.2 / 3.3 / 184.4 |
+| sta.prepare.graph+levels | 0.2 | 1.0 | 4.0 | 38.1 |
+| sta.prepare.clock.parity | 0.02 | 0.1 | 0.6 | 11.7 |
+| **sta.prepare.clock.slew** | **164.7** | **304.9** | **958.4** | **2,684.4** |
+| sta.prepare.clock.walk+seed | 0.3 | 1.5 | 7.4 | 23.3 |
+| sta.prepare.launch | 0.1 | 0.4 | 1.4 | 4.9 |
+| sta.eval.seeds | 0.04 | 0.4 | 1.7 | 2.4 |
+| **sta.eval.walk** | **141.5** | **364.0** | **882.4** | **2,389.5** |
+| sta.eval.endpoints(+pulse) | 0.5 | 2.0 | 8.3 | 24.6 |
+| sta.assemble | 0.1 | 0.2 | 0.7 | 1.3 |
+
+Untimed residue = wall − STA-elapsed − load phases = **5–35 ms
+(<1% of wall)** at every size — process spawn/arg parse/teardown;
+phase coverage is complete and no further instrumentation was
+needed (the `instrumentation.md` decision rule).
+
+**Where wall goes.** Two phases are ~all of it: `sta.eval.walk`
+(the levelized arrival/required-time eval) and
+`sta.prepare.clock.slew` (`propagate_slew` — a unified
+clock+data-arc slew pass over the whole levelized graph with an
+NLDM `driver_response` lookup per arc). The slew pass is *not*
+latch-triggered: it runs whenever `graph.pulse_width_checks` is
+non-empty, and every sky130 sequential cell carries
+`min_pulse_width` arcs — the run reports exactly one pulse-width
+check per latch (512 / 2,048 / 8,192 / 32,768; 0 violating), so any
+design with flops pays this too; latch density only scales it with
+graph size. `sta.load.def` is the only other size-sensitive term
+(DEF parse ~linear in file bytes: 1.4 ms at 0.36 MB → 184 ms at
+24.7 MB).
+
+**Borrowing-iteration evidence: structurally 1, confirmed
+x1.** Every run's phase report shows `sta.eval.seeds`,
+`sta.eval.walk`, `sta.eval.endpoints`, `sta.eval.endpoints.pulse`
+all `x1` — `eval_sta` is a single levelized pass in which each
+`latch_borrow` `D→Q` edge (~one per latch; 32,768 at s4) replays
+its borrow window inline (arrival clamped to the closing-edge cap,
+`analysis.rs` eval walk). There is no re-convergence loop to
+iterate — cyclic latch logic is rejected at levelization, so
+"iterations" in the OpenSTA sense do not exist in this engine.
+`run_sta_partitioned` (the only path that multiplies eval cost,
+once per launch-signature class) is not taken: one ideal clock, no
+exceptions/path delays/clock groups → 1 class. `sta.prepare.graph`
+(build_graph incl. the usefulness fixpoint — the only real
+iteration in prepare) stays small: 22.6 ms at s4. Borrow-arc work
+is therefore linear in latch count *by construction*, and the
+measured phase times show no superlinear term appearing.
+
+**Scaling law.** Log-log slope of STA elapsed vs size
+(median / min-of-reps): cells **0.66 / 0.78**, latches 0.67 / 0.79,
+nets 0.67 / 0.79, endpoints 0.69 / 0.81; peak RSS vs cells ~0.64.
+Wall is **linear-to-mildly-sublinear** in graph size across
+1k→76k cells — consistent with per-pin/per-arc work in two
+full-graph passes plus fixed per-run costs that inflate the small
+end; the sub-1.0 exponent is partly fixed-cost amortization and
+partly contention noise compressing ratios, so read it as a
+*range*, not a precise exponent. **No latch-superlinear term is
+observed** — the borrowing hotspot the ticket suspected does not
+exist in this engine.
+
+**~100k-cell extrapolation — EXTRAPOLATION, not measured.** Power
+fit `sta_ms ≈ 0.72·cells^0.78` (min-rep fit) predicts ~5.5 s at
+100k cells; an endpoints-linear model anchored on s3/s4
+(0.14–0.17 ms/endpoint, ~44k endpoints at 100k cells at this
+~44%-latch mix) predicts ~6–7 s; RSS fit predicts ~390 MB
+(~350–450 MB range). Same-scale sanity anchor: jpeg (61,569 cells)
+runs placement-RC STA in ~1.1–2.1 s in `docs/benchmarks.md` — not
+like-for-like (parasitic mode and binary vintage differ), but it
+bounds the expectation: 100k latch-heavy cells is a low-single-
+digit-second, few-hundred-MB STA run on this machine — **in
+range**, with the caveat that extrapolation is extrapolation.
+
+**Contention magnitude, honestly bounded.** An earlier same-binary
+smoke run on s3 (lighter load, ~23:55) reported `elapsed=586 ms`
+vs the matrix's 1,408–1,974 ms — contention inflates wall by up to
+~2.4x on this box, so treat the absolute walls above as upper
+bounds; RSS (96.9–101.1 MB both sessions) and every deterministic
+count are unaffected, and the *exponent* is far less sensitive to
+uniform slowdowns than the absolute times. A quiet-machine re-run
+would tighten the law but is not expected to change it.
+
+**What ran / not run.** Ran: `generate.sh s1`–`s4` (s4 via
+`inst_w=2`), `measure.sh` full matrix — 18 runs, all green,
+`skipped: none`, deterministic slacks. The committed
+`sta.prepare.clock.parity` scope is the only `crates/` change.
+Not run: SPEF leg (optional; zero-wire is the headline — an
+OpenROAD `estimate_parasitics` leg per size was judged
+minutes-to-hours of container work for marginal info), the dfxtp
+control DEF (phase evidence already attributes wall to generic
+passes; skipped without guilt per `measurement.md`), cold-cache
+leg (warm `.grus.cache`; lib parse is ~5 ms constant — immaterial
+at scale), `sample` profile (phase timers already localize wall;
+contention would corrupt a sample). A quiet-machine re-run would
+tighten the exponent but is not expected to change the qualitative
+law; contended legs are labeled as such.
