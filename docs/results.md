@@ -12161,3 +12161,166 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+### 2026-12-01 — cts-pin-balance: skew-gap decomposition (test-only instrument)
+
+`kurena/tasks/cts-pin-balance` commit 1 (`test:` only — no production
+behaviour, no version bump). Lands the acceptance-required attribution
+of the picorv32 skew gap **before** any balancing change
+(`design/diagnosis.md`, `design/tests.md`).
+
+**Instrument.** `crates/grus-eda-core/src/cts/delay.rs`
+(`#[cfg(test)] mod delay;`): `clock_pin_delays` replays
+`propagate_clock`'s RISE arrival hop-for-hop — same `sink_cap`,
+`NetRcTree::{elmore_ns,pi_model}`, `solve_dmp(RD_SCALE)`,
+`driver_waveform_slew`, `memo_table`, derate factors — and accumulates
+`(arrival, wire, cell, slew)` per pin, attributing each hop to wire
+(Elmore) or cell (arc delay). `cap_scale(pin)` multiplies cell-pin
+capacitance call-time (no parasitics rebuild) — the dummy-load
+what-if. `RD_SCALE`, `WIRE_SLEW_FACTOR`, `polarities`, `arc_legs`,
+`delay_tables` widened to `pub(crate)` in `sta/analysis.rs` so the
+replica shares the constants (a wrong replica `RD_SCALE` cannot drift
+silently — it is the same value STA uses; fail-proof perturbed the
+replica's *call*, see below).
+
+**Validation gate — replay vs `arrival_max[RISE]`.** All four trees
+reproduce STA bitwise (`max |diff| = 0.000e0 ns`, assert ε = 1e-5 ns):
+
+| Tree | Pins replayed | max \|replay − STA\| |
+|---|---|---|
+| gcd ours (`run_cts` → emitted DEF) | 35 | 0.000e0 ns |
+| gcd reference (`gcd.cts.def`) | 35 | 0.000e0 ns |
+| picorv32 ours | 1,597 | 0.000e0 ns |
+| picorv32 reference (`picorv32.cts.def`) | 1,597 | 0.000e0 ns |
+
+The instrument is exact on *both* buffer sets and on the reference's
+dummy loads — the attribution below is measured, not modeled.
+(`lat = seed + W + C` reconstruct residual ≤ 1.2e-7 ns, f32
+association only.)
+
+**Decomposition** (`test_cts_skew_decomposition_{gcd,picorv32}`,
+verbatim `--nocapture` output; ours↔ref join by `inst.pin` name is
+total — 35/35 and 1,597/1,597):
+
+```
+== gcd pin-balance decomposition: 35 sinks joined, visited nets ours=7 ref=6, dummy pins 3, dummy cells(ref) 3
+  reconstruct |arrival - (wire+cell)| max 2.980e-8 ns
+  spreads (ps): A(ours)=2.150 B(ourW+refND_C)=4.181 C(refND_W+ourC)=2.308 D(refND)=4.226 S_r(ref)=1.354
+  gap G=A-S_r=0.796 ps = (A-D)+(D-S_r) = -2.076 + 2.872 ps; D-S_r(dummy)=2.872 ps
+  A-D both orderings: wire-first (A-C)+(C-D)=-0.158+-1.918; cell-first (A-B)+(B-D)=-2.031+-0.045; interaction B-C=1.873 ps
+  ours min: _398_/CLK W=0.8243 C=303.1111 arrival=0.303935 slew=0.0493 ns dummy=false
+  ours max: _387_/CLK W=1.0003 C=305.0853 arrival=0.306086 slew=0.0514 ns dummy=false
+  ref  min: _402_/CLK W=0.8407 C=312.5787 arrival=0.313419 slew=0.0484 ns dummy=false
+  ref  max: _410_/CLK W=1.1071 C=313.6665 arrival=0.314774 slew=0.0495 ns dummy=false
+  per-pin |Δ| ours-ref: W max 0.274 ps mean 0.078 ps | C max 9.590 ps mean 8.971 ps
+== picorv32 pin-balance decomposition: 1597 sinks joined, visited nets ours=231 ref=198, dummy pins 56, dummy cells(ref) 56
+  reconstruct |arrival - (wire+cell)| max 1.192e-7 ns
+  spreads (ps): A(ours)=70.563 B(ourW+refND_C)=41.691 C(refND_W+ourC)=68.953 D(refND)=40.006 S_r(ref)=36.037
+  gap G=A-S_r=34.526 ps = (A-D)+(D-S_r) = 30.557 + 3.968 ps; D-S_r(dummy)=3.968 ps
+  A-D both orderings: wire-first (A-C)+(C-D)=1.610+28.947; cell-first (A-B)+(B-D)=28.872+1.685; interaction B-C=-27.262 ps
+  ours min: _10318_/CLK W=13.8777 C=717.6299 arrival=0.731508 slew=0.0484 ns dummy=false
+  ours max: _11337_/CLK W=13.5776 C=788.4931 arrival=0.802071 slew=0.0635 ns dummy=false
+  ref  min: _11404_/CLK W=14.1813 C=743.4894 arrival=0.757671 slew=0.0389 ns dummy=false
+  ref  max: _10848_/CLK W=13.7271 C=779.9810 arrival=0.793708 slew=0.0671 ns dummy=false
+  per-pin |Δ| ours-ref: W max 4.340 ps mean 1.473 ps | C max 59.365 ps mean 29.616 ps
+```
+
+(`S_r` = 36.037 ps is the engine-side spread of the reference tree —
+the same 36.037 the e5-cts-e2e entry recorded; the 36.209 ps
+criterion number is the reference report's latency-fields spread, the
+named ~0.17 ps definition gap. `G` here is therefore 34.526 ps vs the
+criterion's 34.35 ps — same residual, instrument axis.)
+
+**picorv32 reading.** `G = 34.5 ps` splits as `A−D = +30.6 ps`
+(structural, dummy-free comparison) `+ D−S_r = +4.0 ps` (the
+reference's 56 dummy loads narrow *its* spread by ~4 ps — real but
+minor). Inside `A−D` the two telescoping orderings agree:
+
+- wire-first: wire-on-our-cells **1.6 ps** + cell-on-ref-wire **28.9 ps**
+- cell-first: cell-on-our-wire **28.9 ps** + wire-on-ref-cells **1.7 ps**
+- interaction `B−C = −27.3 ps` — large and negative: `W` and `C`
+  co-vary per pin, so mismatched hybrids collapse (our W + ref C →
+  41.7 ps) while matched ones stay high (ref W + our C → 69.0 ps).
+
+**The dominant term is the cell-delay sum `C`, not wire and not
+dummies.** Per-pin |ΔC| ours−ref: max 59.4 ps, mean 29.6 ps; |ΔW|:
+max 4.3 ps, mean 1.5 ps. Our tree is depth-4-uniform (230 buffers:
+229 `clkbuf_8` + 1 `clkbuf_16`) vs reference (197 subnets: 129
+`clkbuf_16` + 68 `clkbuf_8` + 56 dummies) — we built the same depth
+out of *weaker* buffers whose arc delay varies more with load/slew,
+so `C` spreads ~71 ps ours vs ~36 ps ref. The extreme-pin story is
+both-tailed: our min `_10318_/CLK` lands 26.2 ps *below* ref min
+(`_11404_/CLK`) while our max `_11337_/CLK` sits 8.4 ps *above* ref
+max (`_10848_/CLK`). Slew at the extremes differs too (ours
+0.048–0.064 ns vs ref 0.039–0.067 ns) — consistent with the
+load-dependent delay mechanism.
+
+**gcd reading (instrument sanity, not picorv32-tuned).** `G = 0.80 ps`,
+already inside the bound. `D−S_r = +2.87 ps`: gcd's 3 reference dummy
+loads narrow its spread ~2.9 ps — the same mechanism, smaller scale.
+`A−D = −2.08 ps`: our dummy-free structure is already *tighter* than
+the reference-minus-dummies, so on gcd the dummies are the whole
+reference advantage. All |terms| ≤ 2.9 ps — noise floor vs picorv32's
+30 ps structural term.
+
+**Dummy census cross-check.** Pins flagged by the `outfan ≤ 1` rule
+(buffer-shaped cell, output unconnected or on a ≤1-pin net) on the
+reference walks: picorv32 **56 pins = 56 `dummy_loads` cells** in
+`picorv32.cts.reference.json`; gcd **3 = 3**. Each dummy cell
+contributes exactly its input pin — the census is exact.
+
+**Operator set for commit 2** (per `design/balancing.md`'s
+term→operator table — implement only what is indicted):
+
+- **buffer resize — primary.** The cell-delay term (~28.9 ps, both
+  orderings) is buffer arc delay under load/slew; our `clkbuf_8`-heavy
+  build vs the reference's `clkbuf_16`-heavy one is the named
+  mechanism. Swap buffer macros toward stronger `buf_list` members
+  where pin layouts allow, measured per pass.
+- **dummy insert — secondary, fast tail.** `D−S_r` indicts only ~4 ps
+  *of the reference's* advantage, but our min tail sits 26 ps below
+  ref min with no dummies at all — bounded dummy inserts on fast leaf
+  nets (`clkbuf_1`-class, overshoot-estimated per `balancing.md`) are
+  the cheap operator for that half of the gap.
+- **sink reparent — held in reserve.** Wire term is ~1.6 ps; reparent
+  reshapes a sink's leaf-hop cell delay too, so it stays in the menu
+  but is implemented only if the post-pass measurement still indicts
+  per-pin leaf variation.
+- **construction change — fallback only** per the balancing.md ladder.
+
+**Fail-proof** (AGENTS §7.7, run and reverted): (a) replica
+`solve_dmp(&pi, RD_SCALE * 2.0, …)` → gcd validation red at max diff
+2.47e-4 ns (`_393_/CLK`); `RD_SCALE * 1.02` stayed green at 9.7e-6 ns
+— the DMP term is weakly sensitive, ε = 1e-5 is the right gate, not
+looser. (b) `cap_scale = 0` applied to *non-dummy* pins in the
+`ref_nd` walk → picorv32 `D−S_r` moved +3.968 → **−9.653 ps** (and
+`D` 40.006 → 26.384 ps): the what-if path is live and the sign flip
+is exactly what zeroing real sink caps must do.
+
+**Runtime.** Both decomposition tests: 19.6 s wall (debug profile,
+two `run_cts`+STA pairs, six `clock_pin_delays` walks, two DEF
+re-parses). The four validation tests: 21.6 s. Test-only cost; no
+production path touched.
+
+**Fixture SHAs** (sha256, first 16 hex; PDK `sky130_fd_sc_hd`
+tlef/lef/lib from `PDK_ROOT` unchanged):
+
+| File | SHA-256[0:16] |
+|---|---|
+| `gcd/gcd.placed.def` | `50ab8811113c264e` |
+| `gcd/gcd.cts.sdc` | `adb137385d39b618` |
+| `gcd/gcd.cts.def` | `325a95488237b04f` |
+| `gcd/gcd.cts.reference.json` | `5672f4918d242fbc` |
+| `gcd/gcd.cts.sta.reference.json` | `3fcc79a272ea6ccf` |
+| `picorv32/picorv32.placed.def` | `538df08e67d287c8` |
+| `picorv32/picorv32.cts.sdc` | `8cec2422f81224fb` |
+| `picorv32/picorv32.cts.def` | `59556c0c7a4da5e4` |
+| `picorv32/picorv32.cts.reference.json` | `85cb7fa2005fdc9d` |
+| `picorv32/picorv32.cts.sta.reference.json` | `9f923ee3f8313a6f` |
+
+**What ran**: `cargo test -p grus-eda-core --lib
+cts::tests::test_cts_delay_breakdown` (4/4 green, max diff 0.0),
+`cts::tests::test_cts_skew_decomposition` (2/2 green, output above),
+`cargo clippy --workspace --all-targets -- -D warnings` clean. picorv32
+fixtures were present (gitignored, regenerable via
+`generate_cts_{ours,ref}.sh`); `require()` fails loudly if absent.

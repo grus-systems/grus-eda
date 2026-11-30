@@ -19,9 +19,12 @@ pub const FALL: usize = 1;
 /// Converts the table's delay-vs-load slope into the driver resistance of the DMP ramp model.
 /// Fitted (`3.01 x delay_slope`, CV 12% across shielded `picorv32` arcs; `docs/history/e35/01-rd-and-wave-slew.md`
 /// Section 5) and paired with `driver_waveform_slew`; the single-pole value `1/ln 2` is much worse.
-const RD_SCALE: f64 = 3.0;
+/// `pub(crate)` for the cts delay breakdown, which replays the same arithmetic.
+pub(crate) const RD_SCALE: f64 = 3.0;
 
-const WIRE_SLEW_FACTOR: f32 = std::f32::consts::LN_2 * 2.0;
+/// Wire Elmore → slew degradation factor (`ln 2 * 2`, OpenSTA's wire slew model).
+/// `pub(crate)` for the cts delay breakdown.
+pub(crate) const WIRE_SLEW_FACTOR: f32 = std::f32::consts::LN_2 * 2.0;
 
 /// Combinational arc between two pins of one cell instance.
 #[derive(Clone, Copy, Debug)]
@@ -2396,7 +2399,8 @@ fn ideal_clock_parity(
     (par, dom)
 }
 
-fn polarities(sense: TimingSense) -> &'static [(usize, usize)] {
+/// `pub(crate)` for the cts delay breakdown's arc-leg replay.
+pub(crate) fn polarities(sense: TimingSense) -> &'static [(usize, usize)] {
     match sense {
         TimingSense::PositiveUnate => &[(RISE, RISE), (FALL, FALL)],
         TimingSense::NegativeUnate => &[(RISE, FALL), (FALL, RISE)],
@@ -2411,7 +2415,8 @@ fn polarities(sense: TimingSense) -> &'static [(usize, usize)] {
 /// `negative_unate` on the source fall — and produces *both* output
 /// transitions (`Z1`/`0Z` merge into dst rise, `Z0`/`1Z` into dst fall). The
 /// delay/transition tables are looked up by dst polarity like any other arc.
-fn arc_legs(arc: &crate::lib_db::LibTimingArc) -> &'static [(usize, usize)] {
+/// `pub(crate)` for the cts delay breakdown's arc-leg replay.
+pub(crate) fn arc_legs(arc: &crate::lib_db::LibTimingArc) -> &'static [(usize, usize)] {
     match arc.timing_type {
         TimingType::ThreeStateEnable | TimingType::ThreeStateDisable => {
             match arc.timing_sense {
@@ -2424,7 +2429,8 @@ fn arc_legs(arc: &crate::lib_db::LibTimingArc) -> &'static [(usize, usize)] {
     }
 }
 
-fn delay_tables(
+/// `pub(crate)` for the cts delay breakdown's driver-response replay.
+pub(crate) fn delay_tables(
     arc: &crate::lib_db::LibTimingArc,
     dst_pol: usize,
 ) -> (Option<&NldmTable>, Option<&NldmTable>) {
