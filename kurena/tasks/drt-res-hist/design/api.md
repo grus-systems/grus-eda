@@ -1,146 +1,118 @@
-# api — signatures and plumbing
+# api — signatures and plumbing (as-built)
 
 Everything lives in `crates/grus-eda-core/src/drt/maze.rs` except the
-two propagation touches (`probe.rs`, `main.rs`). Function names and
-surrounding code are as of the ticket's base commit.
+propagation touches (`probe.rs`, `main.rs`). This file records the
+checkpoint `0686813` signatures; line numbers move, names do not.
 
-## 1. New types (maze.rs, beside `Occupancy`/`Mark`)
+## 1. Types and constants (maze.rs)
 
 ```rust
+pub const RES_HIST_STEP: u32 = 4;      // K2 sweep pick; CLI/MazeConfig default
+pub const RES_HIST_CAP:  u32 = 1 << 20;
+
 pub(crate) struct ResKey { layer: u8, x_axis: bool, line_idx: u32, seg: i32 }
 pub(crate) struct ResHist { map: HashMap<ResKey, u32>, quantum: Vec<i32>, step: u32 }
 
 impl ResHist {
     pub(crate) fn new(tech: &TechDb, tracks: &[LayerTracks], step: u32) -> Self;
-    pub(crate) fn default_empty() -> Self;          // or derive Default
-    pub(crate) fn enabled(&self) -> bool;           // step > 0
-    pub(crate) fn pricing(&self) -> bool;           // enabled && !map.is_empty()
-    pub(crate) fn cells(&self, occ: &Occupancy, layer: u8, r: &RectDbu,
-                        out: &mut Vec<ResKey>);     // model.md §3
-    pub(crate) fn get(&self, k: &ResKey) -> u32;
-    pub(crate) fn apply(&mut self, demand: &BTreeSet<ResKey>); // bump each, capped
+    fn enabled(&self) -> bool;    // step > 0 — write-side gate
+    fn pricing(&self) -> bool;    // enabled && !map.is_empty() — read-side gate
+    fn get(&self, k: &ResKey) -> u32;
+    fn apply(&mut self, demand: &BTreeSet<ResKey>);
+    fn cells(&self, occ: &Occupancy, layer: u8, r: &RectDbu,
+             out: &mut Vec<ResKey>);
 }
 ```
 
-`quantum` is computed in `new` from `tracks` + `tech.routing_layers`
-(model.md §2). `ResKey`/`ResHist` are `pub(crate)` — nothing outside
-the crate constructs them; `drt.rs` needs no re-export (its `pub use`
-list already exposes only what `probe.rs`/tests/drt.rs touch, and
-neither does).
+`ResHist` is `#[derive(Default)]`: `step = 0`, empty map/quantum —
+probe and unit-test call sites pass `&ResHist::default()` and cost
+nothing. `quantum` is computed in `new` from `tracks` +
+`tech.routing_layers` (`model.md` §2). `ResKey`/`ResHist` are
+`pub(crate)`; nothing outside the crate constructs them.
 
-New consts beside the existing cost block (maze.rs ~line 31):
-
-```rust
-pub const RES_HIST_STEP: u32 = 8;      // MazeConfig default; K2 sweep baseline
-pub const RES_HIST_CAP:  u32 = 1 << 20;
-```
+`MazeConfig` gained `pub res_hist_step: u32` (`Default =
+RES_HIST_STEP`); `..MazeConfig::default()` literals are unaffected and
+the one full literal in `main.rs` names the field. `grus-eda drt`
+gained `--res-hist-step` (`default_value_t = RES_HIST_STEP`, `0`
+disables) for the K2 sweep and step-off A/B.
 
 ## 2. Read side — `edge_cost`
 
-Current signature (maze.rs ~1033):
+As-built signature:
 
 ```rust
 fn edge_cost(
-    g: &NetGraph, tracks: &[LayerTracks], occ: &Occupancy,
-    own: NetId, eidx: usize, n: u32, hard: bool, mode: OccMode,
-    hist: &[u32], hits: &mut Vec<Hit>,
+    g: &NetGraph, tracks: &[LayerTracks], tech: &TechDb, vias: &ViaTable,
+    occ: &Occupancy, relax: &[RelaxedVia], cover: &PinCover,
+    eidx: u32, own: u32, hist: u32, hard: bool, mode: OccMode,
+    hits: &mut Vec<Hit>, res_hist: &ResHist, keys: &mut Vec<ResKey>,
 ) -> Option<u32>
 ```
 
-Gains `res_hist: &ResHist` and a scratch `keys: &mut Vec<ResKey>`
-(cleared beside `hits.clear()` at the top — one allocation reused
-across the whole `extend_once` wave, same discipline as `hits`).
+Body:
 
-Body changes:
+1. `hits.clear(); keys.clear();`
+2. `let res_active = !hard && mode == OccMode::Enabled &&
+   res_hist.pricing();`
+3. **In-plane arm**: after `commit_rect = span_rect(axis, w2, line,
+   c, d)` is known, `if res_active { res_hist.cells(occ, l,
+   &commit_rect, keys); }` — the committed rect, never `paint`.
+4. **Via arm**: for relaxed vias, `scan_stub` runs first, then
+   `if res_active` emits cells for both implied stub legs via
+   `stub_committed_rect`; for every `(dl, r)` in `vcand.rects`
+   filtered to `DrcLayer::Routing`, `cells(occ, lid.0, &abs, keys)`
+   after `abs` is computed.
+5. `let mut extra = hit_verdict(hits, own, hist, hard, mode)?;` — a
+   `None` verdict returns before any `res_hist.get`.
+6. `if res_active`: `keys.sort_unstable(); keys.dedup();` then
+   `extra = extra.saturating_add(res_hist.step.saturating_mul(
+   keys.iter().fold(0u32, |a, k| a.saturating_add(res_hist.get(k)))));`
+7. `Some(base.saturating_add(extra))`.
 
-1. Up front: `let res_active = !hard && mode == OccMode::Enabled
-   && res_hist.pricing();`
-2. In the **in-plane arm**, after `commit_rect =
-   span_rect(axis, w2, line, c, d)` is known (before or after the
-   `scan_wire` call — the rect is already computed there): if
-   `res_active`, `res_hist.cells(occ, l, &commit_rect, keys)`.
-3. In the **via arm**, per `(dl, r)` in `vcand.rects` after `abs` is
-   computed: `cells(occ, lid.0, &abs, keys)` for
-   `DrcLayer::Routing` layers (the loop already filters — keep the
-   same `if let`/`match` guard). In the **relaxed-via** arm, before
-   the footprint loop, emit cells for both implied stub legs —
-   resolved committed rects via the stub helper (§4).
-4. After `hit_verdict(hits, own, hist, hard, mode)` returns:
-   `None` → return `None` unchanged (**blocked edges skip the
-   lookup** — enumeration already happened eagerly; only the map
-   reads/sum are skipped, per spec §2.2's wording).
-   `Some(extra)` → if `res_active`: `keys.sort_unstable();
-   keys.dedup();` then
-   `let sum = keys.iter().fold(0u32, |a, k|
-       a.saturating_add(res_hist.get(k)));`
-   `extra = extra.saturating_add(
-       res_hist.step.saturating_mul(sum));`
-   Return `Some(base.saturating_add(extra))` — and the caller's
-   `d + ec` accumulation becomes `saturating_add` (model.md §6).
+Iteration 1 (`map` empty), `step = 0`, `Disabled`, and `hard` all
+leave `res_active` false, so those paths skip cell enumeration and
+map reads entirely. Blocked edges may have enumerated cells eagerly
+but perform no lookups — the spec's "blocked edges skip the lookup".
 
-   Restructure the tail from `.map(|extra| base.saturating_add(extra))`
-   to a `match`/`let Some(extra) = ... else return None` — the term
-   needs the verdict's `Some` payload before deciding.
+## 3. Search plumbing
 
-`hist: &[u32]` stays — the per-net term is unchanged; the res term is
-additive.
-
-## 3. Search plumbing — `NetRun::extend_once` / `route_one_net`
-
-- `extend_once(..., hist: &[u32], hard: bool, mode: OccMode,
-  res_hist: &ResHist, ...)`: declares `let mut keys =
-  Vec::new();` beside `hits`, passes `res_hist` + `&mut keys` to
-  every `edge_cost` call.
-- `route_one_net(..., occ: &Occupancy, mask, hist: &[u32], hard:
-  bool, mode: OccMode, res_hist: &ResHist) -> NetOutcome`: passes
-  through to `extend_once`; the blocker-diagnosis `edge_cost` call
-  (~line 2799) gets `res_hist` and a local `keys` vec. Hard arm and
-  `Disabled` callers pass `&res_hist` too — the gate inside
-  `edge_cost` makes it a no-op; no `Option` plumbing.
+- `NetRun::extend_once(..., hist: u32, hard: bool, mode: OccMode,
+  res_hist: &ResHist)` declares `let mut hits = Vec::new(); let mut
+  keys = Vec::new();` once per wave and passes both to every
+  `edge_cost` call; `nd` accumulation is `d.saturating_add(ec)`.
+- `route_one_net(..., occ: &Occupancy, mask, hist: u32, hard: bool,
+  mode: OccMode, res_hist: &ResHist) -> NetOutcome` passes through;
+  the blocker-diagnosis `edge_cost` call gets `res_hist` and a local
+  `keys` vec.
 - Callers:
-  - `route_prepared` soft arm: `&res_hist` (the live map — read-only
-    inside `par_iter`, mutated only after the join, same discipline
-    as the `occ` snapshot).
-  - `route_prepared` hard arm: `&res_hist` (gate `!hard` makes it
-    inert — spec: hard neither reads nor updates).
-  - `probe.rs` `probe_net`: `&ResHist::default()` — probe occupancy
-    has no negotiable marks and `probe_collisions` isn't reached on
-    that path's demand side; keeps probe output byte-identical.
-  - maze.rs internal `route_one_net` tests (~line 5386+):
-    `&ResHist::default()`.
+  - `route_prepared` soft arm: `route_one_net(..., false, cfg.occ,
+    &res_hist)` inside `bad.par_iter()` — `&ResHist` is read-only
+    across the snapshot, same discipline as `&Occupancy`.
+  - `route_prepared` hard arm: `route_one_net(..., true, cfg.occ,
+    &res_hist)` — the `!hard` gate makes the store inert.
+  - `probe.rs` `probe_net`: `&ResHist::default()`.
+  - maze.rs internal `route_one_net` tests: `&ResHist::default()`.
 
-## 4. Committed-rect helpers (shared by both sides)
+## 4. Committed-rect helpers
 
-Two small helpers keep read/write geometry identical — the §2.1
-invariant ("store and cost see the same committed shape") lives in
-one place each:
-
-```rust
-/// Committed span rect for a wire/stub on layer `l`: the ±w/2
-/// square-endcap rect `commit_route` rasterizes.
-fn committed_span(axis: Axis, w2: i32, line_t: i32, lo: i32, hi: i32)
-    -> RectDbu   // == span_rect (already exists — reuse, do not fork)
-
-/// Committed rect of a RelaxedVia implied stub leg: node `n` on
-/// layer `l` connecting toward via placement (x, y). Returns the
-/// ±w2 endcapped span, or None when the node sits on the via
-/// (nx == x && ny == y — no leg is drawn).
-fn stub_committed_rect(g: &NetGraph, tracks: &[LayerTracks],
-    occ: &Occupancy, n: u32, l: LayerId, x: i32, y: i32) -> Option<RectDbu>
-```
-
-`stub_committed_rect` resolves `g.nodes[n]` → `(nx, ny)` via
-`node_xy`, then emits `span_rect`-equivalent on the axis where the
-node differs from the via placement — `commit_route` merges these
-legs into `WireSeg`s and rasterizes each with `±hw`, so the per-leg
-rect is `RectDbu(min(nx,x)-w2, min(ny,y)-w2, max(nx,x)+w2,
-max(ny,y)+w2)` when exactly one coordinate differs. Used by
-`edge_cost`'s relaxed arm for cells; `probe_collisions`' `Stub` arm
-uses the same formula from the probe's `(axis, ti, c, d)` fields —
-both reduce to `span_rect`, which is the single formula
-`commit_route` applies to merged `WireSeg`s, so they agree by
-construction. Write the doc-comment stating that invariant on
-`span_rect`.
+- `span_rect(axis, w2, line, lo, hi) -> RectDbu` — the existing
+  ±`w/2` square-endcap rect `commit_route` rasterizes; reused, not
+  forked.
+- `stub_committed_rect(g, tracks, occ, n, l, x, y) -> Option<RectDbu>`
+  — the committed rect of one `RelaxedVia` implied stub leg; `None`
+  when the node sits on the via (or, defensively, both coordinates
+  differ). Used by `edge_cost`'s relaxed arm for cells;
+  `EdgeProbe::Stub` resolves the same geometry from `(axis, ti, c,
+  d)` through `line_coord` + `span_rect`, so read and write sides
+  agree by construction.
+- `cells_sorted(hist, occ, layer, r) -> BTreeSet<ResKey>` —
+  `ResHist::cells` into a set for `demand(h)` intersections.
+- `rect_expand_s(r, s) -> RectDbu` — the `⊕ s` expansion (spacing
+  only, not `w/2 + s`).
+- `fallback_line_keys(hist, occ, h) -> Vec<ResKey>` — the §2.2
+  boundary fallback (`model.md` §5).
+- `ResCtx<'a> { occ, hist, demand }` — bundles the three borrows so
+  `record_hits` does not grow three parameters.
 
 ## 5. Write side — `probe_collisions` / `record_hits` / `route_prepared`
 
@@ -149,116 +121,71 @@ fn probe_collisions(
     occ: &Occupancy, vias: &ViaTable, cover: &PinCover,
     probes: &[EdgeProbe], own: NetId,
     out: &mut BTreeSet<Collision>, out_pins: &mut BTreeSet<Collision>,
-    hits: &mut Vec<Hit>,
-    res: &ResHist, demand: &mut BTreeSet<ResKey>,   // NEW
+    hits: &mut Vec<Hit>, res: &ResHist, demand: &mut BTreeSet<ResKey>,
 );
-```
-
-- Builds `let mut rctx = ResCtx { occ, hist: res, demand };` once per
-  call (private struct bundling the three borrows so `record_hits`
-  doesn't grow three params).
-- Per arm, computes `own_rect: RectDbu` = the committed rect of that
-  probe (§4 helpers — `Wire`/`Stub` via `span_rect`, `ViaFp` per
-  `(dl, r)` rect), and passes it to `record_hits`.
-
-`record_hits` takes no `occ` today — `ResCtx` carries all three
-(`occ` for `cells`/`spc`, `hist` for `enabled()`, `demand` out):
-
-```rust
-struct ResCtx<'a> { occ: &'a Occupancy, hist: &'a ResHist,
-                    demand: &'a mut BTreeSet<ResKey> }
 
 fn record_hits(
-    layer: LayerId, hits: &[Hit], own: NetId,
-    own_rect: RectDbu,            // NEW — committed rect on `layer`
+    layer: LayerId, hits: &[Hit], own: NetId, own_rect: RectDbu,
     out: &mut BTreeSet<Collision>, out_pins: &mut BTreeSet<Collision>,
-    rctx: &mut ResCtx<'_>,        // NEW
+    rctx: &mut ResCtx<'_>,
 );
 ```
 
-Inside the foreign-hit arm (`m != own.0`, both `Net` and `Pin`
-variants — demand is computed for **every** foreign hit, not only
-`prov`-counted ones; `Collision` still only counts spacing
-collisions — spec §2.2 "per foreign hit"), when
+`probe_collisions` builds `ResCtx` once per call. Per arm it computes
+`own_rect` — `span_rect` for `Wire`/`Stub`, the placed via rect for
+`ViaFp` — and passes it to `record_hits`.
+
+Inside `record_hits`, for every foreign `Net`/`Pin` hit (both the
+`prov` and `prov_pins` variants — demand is computed for **every**
+foreign hit, not only spacing-collision-counted ones) when
 `rctx.hist.enabled()`:
 
 ```rust
-// per record_hits call, lazy:
-let own_cells  = cells_sorted(own_rect);            // BTreeSet
-let own_s_cells = cells_sorted(own_rect ⊕ s);       // expand by occ.spc[layer]
-for h in foreign_hits {
-    let foreign  = hit_bbox(h);                      // RectDbu
-    let f_cells  = cells_sorted(foreign);
-    let f_s_cells = cells_sorted(foreign ⊕ s);
-    let mut d = BTreeSet::new();
-    d.extend(own_s_cells.intersection(&f_cells));
-    d.extend(own_cells.intersection(&f_s_cells));
-    if d.is_empty() { d.extend(fallback_line_keys(h)); }  // model.md §5
-    demand.extend(d);
-}
+let s = rctx.occ.spc[h.layer as usize];
+let (own_plain, own_spc) = own_cells.get_or_insert_with(|| (
+    cells_sorted(hist, occ, layer.0, &own_rect),
+    cells_sorted(hist, occ, layer.0, &rect_expand_s(&own_rect, s)),
+));
+let foreign = hit_bbox(h);
+let f = fcache.entry((h.layer, foreign.xl, foreign.yl, foreign.xh, foreign.yh))
+    .or_insert_with(|| (
+        cells_sorted(hist, occ, h.layer, &foreign),
+        cells_sorted(hist, occ, h.layer, &rect_expand_s(&foreign, s)),
+    ));
+let mut d = BTreeSet::new();
+d.extend(own_spc.intersection(&f.0).copied());
+d.extend(own_plain.intersection(&f.1).copied());
+if d.is_empty() { d.extend(fallback_line_keys(hist, occ, h)); }
+rctx.demand.extend(d);
 ```
 
-`cells_sorted` = `ResHist::cells` into a `Vec` then `BTreeSet::from_iter`
-(the intersection needs set semantics; ~30 elements per call, allocs
-are trivial vs the scan itself). `own_*` cells are computed **once
-per `record_hits` call** (the committing probe's rect is fixed for
-the call); `foreign` cells recompute per hit — same bbox repeats
-across lines of one `scan_rect` and across iterations, so a
-`HashMap<(i32,i32,i32,i32), (BTreeSet,BTreeSet)>` cache *inside* one
-`record_hits` call is the named cheap win if `GRUS_DRT_TIMING`'s
-`commit=` line regresses; a route-level persistent cache (keyed
-`(layer, rect)` — owner-agnostic) is the named bigger win, deferred
-until measured (`measurement.md` §5). Do not implement either
-preemptively.
+`own_cells` is lazy (most probes record no foreign hit); `fcache` is
+per `record_hits` call — the implemented `measurement.md` §5
+fallback (a). `route_prepared` declares `res_demand` inside the
+iteration loop, passes `&res_hist` + `&mut res_demand` to
+`probe_collisions` only under `cfg.occ == OccMode::Enabled`, and
+after `iter_stats.push` + the `if hard { break }` runs
+`res_hist.apply(&res_demand)` — soft iterations only, no extra gate
+(the set is empty under `Disabled`/`step = 0`).
 
-`fallback_line_keys(h)`: model.md §5 — resolve `h.line` through
-`partition_point` on `coords_{x|y}[h.layer]`, bucket the clamped
-`[min(h.lo,h.hi), max(h.lo,h.hi)]` interval at `quantum[h.layer]`.
+## 6. Files outside the spec's `## Files` (as landed)
 
-`route_prepared` soft arm:
-
-```rust
-let mut res_hist = ResHist::new(tech, tracks, cfg.res_hist_step);
-// per soft iteration, beside prov/prov_pins:
-let mut res_demand = BTreeSet::new();
-// commit loop passes &res_hist + &mut res_demand to probe_collisions
-// ... after iter_stats.push, inside the !hard path:
-res_hist.apply(&res_demand);
-```
-
-Placement: after `iter_stats.push(...)`, after the
-`if hard { ...; break; }` block — soft iterations only. Under
-`OccMode::Disabled` `probe_collisions` is never called so
-`res_demand` stays empty and `apply` is a no-op; under `step = 0`
-`enabled()` is false so demand is never collected. No extra gate
-needed — the emptiness invariant carries it.
-
-`MazeConfig` gains `pub res_hist_step: u32` (Default =
-`RES_HIST_STEP`); all `..MazeConfig::default()` literals are
-unaffected; the one full literal in `main.rs` gains the field.
-
-## 6. Files outside the spec's `## Files` (justified)
-
-- `crates/grus-eda-core/src/drt/probe.rs` — `route_one_net` gains a
-  parameter; probe path must pass one. `&ResHist::default()` is the
-  semantically correct value (no negotiation pricing in probes).
-- `crates/grus-eda/src/main.rs` — the `MazeConfig` full literal must
-  name the new field; `--res-hist-step` CLI arg is required for the
-  K2 sweep legs, which run through `grus-eda drt` like every prior
-  measurement (`--occ`/`--max-iters` precedent). Without it the sweep
-  would mean four const-patching rebuilds.
-- `Cargo.toml` — workspace version bump per AGENTS §5 (pub
-  `MazeConfig` field → minor).
+- `crates/grus-eda-core/src/drt/probe.rs` — `route_one_net` gained a
+  parameter; the probe path passes `&ResHist::default()`.
+- `crates/grus-eda/src/main.rs` — the `MazeConfig` full literal names
+  `res_hist_step`; `--res-hist-step` is the K2 sweep knob.
+- `Cargo.toml` / `Cargo.lock` — workspace `0.16.1 → 0.17.0` for the
+  pub `MazeConfig` field.
+- `tests/designs/gcd/gcd.drt.ours.{reference.json,routed.def}` —
+  regenerated via the committed scripts because the route digest
+  moves by design.
 
 ## 7. What does NOT change
 
-- `Occupancy` fields/methods — `cells` reads `coords_*`, `halfw`,
-  `spc` and re-implements the `partition_point` windows (duplicating
-  ~6 lines of bounds math is deliberate: `rasterize` writes
-  `Interval`s into a `BTreeMap` for hit detection; `cells` emits
-  `ResKey`s for history — sharing a helper would couple two
-  lifecycles for no real dedup).
+- `Occupancy` fields/methods — `cells` re-implements the
+  `partition_point` windows deliberately (it emits `ResKey`s for
+  history; `rasterize` writes `Interval`s for hit detection).
 - `hit_verdict`, `scan_wire`, `scan_rect`, `scan_stub`, `probe_net`,
-  `route_nests`, `RouteDb`/`NetRoute`/`WireSeg` — untouched.
-- `route_digest` coverage — `ResHist` is router-internal state, not
-  route output; digest formula unchanged.
+  `route_nests`, `RouteDb`/`NetRoute`/`WireSeg`, `route_digest`
+  coverage — `ResHist` is router-internal state, not route output.
+- Hard-mode blocking semantics and `OccMode::Disabled` byte-identity.

@@ -1,60 +1,61 @@
-# docs — record spec for the implementation commits
+# docs — record spec for the continuation
 
-## `docs/results.md` — dated entry
+The 2026-11-30 `drt-res-hist` entry in `docs/results.md`, the
+`docs/e6-drt.md` §7 paragraph, and the `docs/status.md` line are
+already written at checkpoint `0686813`. This file says what may still
+need to change — and what must not be rewritten.
 
-Format per recent entries (`### YYYY-MM-DD — drt-res-hist: <desc>
-(v0.17.0)`):
+## `docs/results.md` — do not rewrite the measurement entry
 
-- **Machine-context block** — same fields the `drt-scale-memory`
-  revision-2 entry required (host, rustc, profile, thread count) —
-  copy the block format verbatim from the most recent drt entry.
-- **What ran**: literal `grus-eda drt` invocations (flags including
-  `--res-hist-step`), designs, thread counts, which legs were
-  detached vs suite-run. Name every leg actually executed; anything
-  not run is named as not run.
-- **Plateau table**: `iter_stats.prov_collisions` full series +
-  tail-3, before vs after, gcd + picorv32 (`measurement.md` §1).
-  State monotone/rising verdict explicitly — a rising tail triggers
-  the §2.4 escalation note.
-- **K2 sweep table**: step ∈ {4,8,16,32} × {unrouted, route_ms,
-  prov tail} per design + chosen value + one-line rationale.
-- **Default-config record**: unrouted, route_ms, peak RSS (method
-  named), `commit=` elapsed before/after (`measurement.md` §3).
-- **Determinism**: the thread-count digest pair.
-- **Honest residuals**: picorv32 golden regen status; any sweep leg
-  that couldn't run; `MAX_ITERS` left at 8 unless K2 evidence forced
-  a recorded change (spec: record, don't silently change).
+The dated entry already records: plateau before/after, the gcd K2
+sweep table and the step-4 pick, the picorv32 base leg + infeasible
+step-4 leg, the `fcache` fallback, the default-config record,
+determinism, goldens, and the named picorv32 deferral. Treat it as
+immutable measurement history.
+
+Allowed additions only:
+
+- A short **verify addendum** if Step 1–3 of `steps.md` fixes
+  something that changes a recorded claim (name the fix and the new
+  run; do not silently edit the table).
+- A **ship-posture decision paragraph** after the card decides
+  `decision.md` §1 — chosen option, one-line rationale, and any
+  contingent step-0 re-capture numbers if disabled-by-default was
+  chosen.
+
+Never remove or soften the picorv32 infeasibility record or the §2.4
+trigger note.
 
 ## `docs/e6-drt.md`
 
-- §7 cost table: add the res-hist term row/footnote —
-  `+ RES_HIST_STEP · Σ res_hist[distinct ResKey]` on every
-  `hit_verdict == Some` edge under `OccMode::Enabled`, soft iters
-  only; `RES_HIST_STEP = 8`, `RES_HIST_CAP = 1<<20`.
-- §7 or the negotiation subsection: short paragraph describing
-  Mechanism A as implemented — `ResKey`/`ResHist`/`shape_cells`
-  pointer to `maze.rs`, demand(h) write side in the serial commit
-  phase, `--res-hist-step` knob. Cross-reference
-  `docs/e6-negotiation.md` §2 (keep it the spec of record; this doc
-  describes what the code does).
-- Occupancy/cell section if one exists: one line noting `ResHist`
-  re-implements the `rasterize` window math for keys (model.md §3
-  is the design rationale — docs get the *what*, design docs keep
-  the *why*).
+§7 already describes Mechanism A as implemented (`RES_HIST_STEP = 4`,
+`RES_HIST_CAP = 1 << 20`, `--res-hist-step`). Update only if the card
+changes the shipped default:
+
+- Keep step 4 → no change needed; optionally add the ship-posture
+  decision pointer to `docs/results.md`.
+- Disabled-by-default → the cost-table row and paragraph must say the
+  shipped default is `0` (mechanism inert unless `--res-hist-step N`
+  is passed), while `4` remains the recorded K2 sweep pick for opt-in.
+  Keep the formula and gating text unchanged — the mechanism is the
+  same, only the default differs.
 
 ## `docs/status.md`
 
-- E6 row: update the router status line — Mechanism A landed, version
-  token 0.17.0, plateau outcome in one clause (e.g. "res-hist
-  negotiation active; prov tail X→Y on gcd/picorv32"), unresolved
-  residuals named (picorv32 golden staleness if still deferred,
-  displacer fallback status).
+The E6 row already names Mechanism A at v0.17.0, the gcd unrouted
+improvement, the rising prov tail / §2.4 trigger, and the picorv32
+infeasibility + deferred golden. Update only if the card changes the
+posture:
 
-## `docs/e6-negotiation.md` (optional, decide at implementation)
+- Keep step 4 → likely no change; the residuals are already named.
+- Disabled-by-default → rewrite the clause to "mechanism landed
+  opt-in (`--res-hist-step`), default off pending picorv32-scale
+  viability" and keep the §2.4/displacer follow-up named.
 
-The proposal's header says "Status: proposal, not implemented". If
-the convention is to flip mechanism status on landing, update §2's
-status line to implemented-at-v0.17.0 with a pointer to results.md —
-small, keeps spec-of-record honest. If sibling mechanisms stay
-"proposal" until all land, leave it. Either is defensible; pick one
-and say which in the commit message.
+## `docs/e6-negotiation.md`
+
+Stays "proposal, not implemented" — decided at the checkpoint because
+Mechanisms B/C (`drt-attach-probes`, `drt-provisional-attach`) are
+sibling tickets not yet landed; flipping the shared header now would
+misstate them. The §2.4 displacer remains proposal scope; this ticket
+only names it as the escalation follow-up.
