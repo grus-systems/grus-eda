@@ -1,170 +1,139 @@
-# tests — pins, prove-it-red, regression surface
+# tests — pins, prove-it-red, regression surface (rev 2: as-built + delta)
 
-Unit pins live in `maze.rs` `mod tests` (the `test_try_pin_paint_*` /
-`test_route_one_net`-adjacent convention); integration pins in
-`crates/grus-eda-core/tests/drt.rs`. Design-time line numbers drift;
-fixture/helper names are the anchors.
+Rev-2 status: **all pins below landed in wip `189d6f8`** and the
+prove-it-red flips were performed and recorded in the
+`docs/results.md` entry. The only new test work is §4b — pinning
+the picorv32 census literals that rev-1 left unpinned. Design-time
+line numbers drift; anchors are function/test names.
 
-## 1. `try_pin_paint`-level pins (`attach_fx` / `fx_paint`)
+As-built layout note: the crosstab assertions live **inside**
+`test_unrouted_probe_gcd` / `test_unrouted_probe_picorv32` (rev-1
+sketched a separate `test_attach_census_gcd`) — the shared leg
+already routes once, so the census join is free. `attach_crosstab_
+lines(name, rep, census)` is the shared print+invariant helper
+(`tests/drt.rs` ~L2718): prints `cells`, `refusal_skips`,
+`refusal_pin_skips`, `census_missing`; asserts `census_missing ==
+0`, cells sum to the `u.failed` pin total, and every joined record
+has `hard == true`.
 
-`fx_paint` gains a `census: &mut AttachAttemptCensus` param (tests
-create `AttachAttemptCensus::default()` per call — the map is the
-assertion surface: `census[&PinId(0)]`).
+## 1. `try_pin_paint`-level pins — LANDED (`maze.rs` mod tests)
 
-- **`test_try_pin_paint_census_attached`** — baseline
-  `attach_fx(true)`, both nodes in-tree: returns `Some` → outcome
-  `Attached { kind: Proj|Access (the fixture's winner), provisional:
-  false }`, `consumed_reject == consumed_immovable == 0`.
-- **`test_try_pin_paint_census_empty_immovable`** — `attach_fx(false)`
-  (no access arcs) with an `Obs`/`ObsPin` mark across the Proj
-  stub's scan window → `None` → `Refused(Empty)` with
-  `skips.immovable == 1`, `tally.immovable == 1`; assert the §4
-  invariant `skips.tried + skips.immovable == consumed_reject +
-  consumed_immovable` (here `0 + 1 == 0 + 1`).
-- **`test_try_pin_paint_census_gate_off`** — `attach_fx(false)`
-  (Proj candidate only — `attach_fx(true)`'s Access arc would
-  survive as a clean fallback) with one foreign `Net(7)` mark
-  across the Proj stub's scan window (the window
-  `test_try_pin_paint_provisional_gate` already uses):
-  - `hard = true` (and separately `hard = false,
-    OccMode::Disabled`) → `Refused(Empty)` with
-    `skips.foreign_gate_off == 1`, `consumed_* == 0` — the
-    hard-iter/`Disabled` population, distinguished from soft-iter
-    gate-off only via the record's `hard`/`prov_enabled` fields
-    (asserted at `route_one_net`/`route_prepared` level, §2).
-  - `hard = false, OccMode::Enabled` → pools provisionally →
-    `Attached { kind: Proj, provisional: true }`.
-- **`test_try_pin_paint_census_tried`** — after an `Immovable`
-  consume, a second `fx_paint` call with the same tried sets →
-  `Refused(Empty)` with `skips.tried == 1`, `skips.immovable == 0`
-  (fresh), `tally.immovable == 1` — pins the `tried` bucket and
-  the cross-call consume accounting.
+`fx_paint` takes `census: &mut AttachAttemptCensus`; assertions read
+`census[&PinId(0)]` via `fx_tally`:
 
-## 2. `route_one_net`-level pins
+- `test_try_pin_paint_census_attached` (~L7811) — `Attached`,
+  `consumed_* == 0`.
+- `test_try_pin_paint_census_empty_immovable` (~L7845) —
+  `Refused(Empty)`, `skips.immovable == 1`, §4 invariant.
+- `test_try_pin_paint_census_gate_off` (~L7880) — hard/`Disabled`
+  gate-off vs soft-iter provisional attach.
+- `test_try_pin_paint_census_tried` (~L7938) — `skips.tried` bucket
+  + cross-call consume accounting.
 
-- **`test_route_one_net_census_not_attempted`** — reuse an existing
-  pre-extraction `Failed` fixture (the `!attachable` toy fixture
-  ~L6063 and/or a wave-death fixture): every member pin's outcome
-  is `NotAttempted` — `NoAttachWindow` where `topo.attachable`
-  false, `PreAttachFailure` where true; `consumed_* == 0`.
-- **`test_route_one_net_census_reject_exhausted`** — a fixture
-  whose pin's candidates *all* die via `ClosureResult::Reject` →
-  `NetOutcome::Failed` with `stub_blocked` → `Refused(
-  RejectExhausted)`, `consumed_reject > 0`, `consumed_immovable
-  == 0`. **Fixture search first**: the self-spacing `Reject`
-  fixture (~L7248) drives `close_self_spacing` directly, and the
-  provisional e2e (~L7951) ends `Routed` — check whether any
-  existing `route_one_net` fixture already yields `stub_blocked`
-  via Reject before building new geometry; if none, extend the
-  Reject fixture into a full `route_one_net` drive or construct
-  the minimal net (single attach candidate whose paint forms a
-  self-notch `try_fill` cannot close). Record the fixture cost in
-  the commit message either way.
-- **`test_route_one_net_census_mixed_stays_empty`** — the
-  prove-it-red partner: a pin with ≥1 immovable-consumed candidate
-  AND ≥1 reject-consumed candidate → `Refused(Empty)`, NOT
-  `RejectExhausted` (the `immovable == 0` conjunct). Same fixture
-  family as above; may share construction with parameterization.
-- **`test_route_one_net_census_last_wins`** — reuse the ~L7346
-  fixture (pin3's first candidate `Reject`s, second survives →
-  `Routed`): pin3's record is `Attached` with
-  `consumed_reject == 1`, `consumed_immovable == 0` — pins
-  last-call-wins and Reject-provenance on a surviving pin.
-- **Iter-context fields** — the `hard`/`Disabled` loop already in
-  `test_provisional_attach_records_collision` (~L8076) gains
-  census asserts: under `hard`/`Disabled` the refused pin's record
-  equivalent (attempt-local here) shows `foreign_gate_off` skips —
-  at `route_one_net` level assert the tally/outcome kind; the
-  `hard`/`prov_enabled` record fields themselves are pinned at
-  `route_prepared` level (§3).
+## 2. `route_one_net`-level pins — LANDED
 
-## 3. `route_prepared`-level pin
+- `test_route_one_net_census_not_attempted` (~L7975).
+- `test_route_one_net_census_reject_exhausted` (~L8032).
+- `test_route_one_net_census_mixed_stays_empty` (~L8088) — the
+  `immovable == 0` conjunct pin (prove-it-red target).
+- `test_route_one_net_census_last_wins` (~L8131).
 
-- **`test_route_prepared_attach_census`** — the `square_graph`
-  fixture pattern (`test_min_area_patch_in_route_nets` ~L6509):
-  `route_prepared` returns `(route_db, census)`; assert the
-  census covers every `pin_nodes` member pin, outcomes are
-  `Attached`, and record fields are coherent — under
-  `MazeConfig::default()` (`max_iters = MAX_ITERS = 8`, `occ =
-  Enabled`) the square routes on iter 1 which is *soft*
-  (`it=1 < cap=8`), so `iter == 1`, `hard == false`,
-  `prov_enabled == true`.
-- **Fold/last-wins across attempts** — if a cheap multi-iteration
-  fixture exists (rip-up re-queue), assert the later attempt's
-  record overwrites; otherwise the merge is a plain
-  `BTreeMap::insert` and coverage is pinned by the integration
-  tests — note the choice in the commit.
+## 3. `route_prepared` + integration pins — LANDED
 
-## 4. `tests/drt.rs` integration pins
+- `test_route_prepared_attach_census` (`maze.rs` ~L8175) — coverage,
+  `Attached{Strict}`, `iter == 1`, `hard == false`,
+  `prov_enabled == true` on the square fixture. (Rev-1's optional
+  multi-attempt fold pin was not built — the merge is a plain
+  `BTreeMap::insert` and last-wins is covered by the integration
+  literals; noted here per rev-1's "note the choice" clause.)
+- `test_unrouted_probe_gcd` — crosstab literals pinned:
+  `cells.len() == 3`, `neg_attach_stub×empty = 53`,
+  `neg_wave×not_attempted_pre_attach = 36`,
+  `geom_pocket×not_attempted_pre_attach = 4`,
+  `refusal_skips` `foreign_gate_off = 105` / `not_in_tree = 319` /
+  `tried = 0` / `immovable = 0`.
+- `test_unrouted_probe_picorv32` — join + invariants only (§4b
+  adds the literals).
+- `test_maze_determinism` — `leg.attach == route_fresh(leg).1`.
+- `test_rayon_route_determinism` — threads 1/8/repeat-8
+  `AttachCensus` equality.
 
-- **`RoutedLeg.attach: AttachCensus`** — `shared_leg` switches
-  `route_nets` → `route_nests_with_progress(…, None)` and stores
-  `graphs`-free third tuple element. `route_fresh` unchanged
-  (`route_nets` → `RouteDb`); the census test does its own fresh
-  `route_nests_with_progress` for the determinism compare.
-- **`attach_census_lines(name, rep, census, db)`** — print helper
-  beside `probe_report_lines`: the `cells` cross-tab
-  (`{cause} × {outcome} = n`), the `refusal_skips` breakdown
-  (`{cause} × {skip} = n`), `census_missing`, and per-`neg_attach_stub`
-  reason fractions — the exact text `docs/results.md` transcribes.
-- **`test_attach_census_gcd`** (new, non-ignored):
-  ```rust
-  let leg = gcd_leg();
-  let rep = probe_unrouted(&leg.db, &leg.tech, &leg.tracks,
-      &leg.join, LOADED_OPTS, &leg.vias, &leg.route, 0);
-  let ct = attach_crosstab(&rep, &leg.attach);
-  ```
-  Asserts:
-  - `ct.census_missing == 0` — coverage invariant.
-  - Every `u.failed` pin's `leg.attach.pins[pin].hard == true`
-    (unrouted nets' last attempt is always the hard iter).
-  - `ct.cells` values sum to the `u.failed` pin total (93 on gcd);
-    `neg_attach_stub` row pinned to **measured literals** (fill
-    after step 3 of `steps.md`, same convention as the probe class
-    counts).
-  - `route_digest(&leg.route) == GCD_ROUTE_DIGEST` (unchanged —
-    the census cannot move it).
-  - Determinism: a fresh `route_nests_with_progress` on leg inputs
-    yields `census2 == leg.attach` (`AttachCensus: PartialEq`).
-  - Prints via `attach_census_lines`.
-- **`test_unrouted_probe_picorv32`** (ignored): after the existing
-  asserts, add the same join + print + `census_missing == 0` +
-  `hard`-flag sweep + `neg_attach_stub` row literals (measured).
-  The shared leg already routes once — the census is free.
-- **`test_rayon_route_determinism`** — extend its `route` closure
-  to `route_nests_with_progress` and assert the three runs'
-  `AttachCensus`es are equal (thread-count invariance pin; gcd is
-  seconds, three extra routes are cheap — or fold into the census
-  test if runtime matters; pick one, don't duplicate).
+## 4b. NEW — picorv32 census literal pins (the only remaining test work)
 
-## 5. Prove-it-red checklist (E0 rule 7)
+In `test_unrouted_probe_picorv32`, change the bare
+`attach_crosstab_lines("picorv32", &rep, &leg.attach);` to bind the
+tab (`let xt = …`) and add asserts using the values recorded in the
+2026-12-01 `docs/results.md` entry (transcribed from the completed
+5,227.63 s leg — **do not re-run the leg**; these literals are a
+regression pin for future routing changes, not a re-measurement):
 
-- **Refusal-kind boundary**: flip `tally.reject > 0 &&
-  tally.immovable == 0` to `tally.reject > 0` → the mixed fixture
-  (§2) must go red (`RejectExhausted` where `Empty` expected).
-  Record the flip in the commit message.
-- **Skip attribution**: misattribute one skip site (e.g. count
-  `foreign_gate_off` skips as `mask_skip`) → the §1 histogram
-  asserts go red.
-- **Last-wins**: make the merge first-wins (`entry().or_insert`)
-  → the multi-attempt/integration literal pins go red (if a
-  cheap fixture exists; else the unit-level overwrite is
-  self-evident and noted).
-- **Coverage**: skip the eager `NotAttempted` mark →
-  `census_missing > 0` on pre-extraction-failure nets → §2
-  `NotAttempted` pin and the integration `census_missing == 0`
-  assert go red.
+```rust
+assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
+assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 1539);
+assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 1312);
+assert_eq!(
+    xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
+    51
+);
+assert_eq!(
+    xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
+    48
+);
+assert_eq!(
+    xt.cells[&("geom_met3_bridge", "not_attempted_pre_attach")],
+    466
+);
+assert_eq!(xt.cells[&("geom_pocket", "not_attempted_pre_attach")], 73);
+assert_eq!(
+    xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
+    9213
+);
+assert_eq!(
+    xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
+    3099
+);
+assert_eq!(
+    xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
+    1503
+);
+assert_eq!(
+    xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
+    1539
+);
+assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
+assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
+```
+
+Consistency check before committing: the six cell values sum to
+3,489 = the pinned `u.failed` total (already asserted in the same
+test); `cells.len() == 6` matches the entry's cross-tab rows.
+If any literal disagrees with what the implementer can derive
+from the entry, the entry wins — fix the literal, not the entry,
+and say so in the commit message. The test is `#[ignore]`d, so a
+wrong literal cannot break `cargo test --workspace --profile
+verify`; it surfaces only on the next deliberate picorv32 run.
+
+Commit: `test: Pin picorv32 attach-census literals from the
+recorded leg` — explicit path `crates/grus-eda-core/tests/drt.rs`.
+
+## 5. Prove-it-red — DONE (recorded, no re-run needed)
+
+Per the entry's "What ran": dropping the `immovable == 0`
+conjunct turned `test_route_one_net_census_mixed_stays_empty` red;
+dropping the `foreign_gate_off` increment turned
+`test_try_pin_paint_census_gate_off` red; both reverted. Re-do
+only if Phase B of `steps.md` forces a census-logic code change.
 
 ## 6. Regression surface — verify, don't re-derive
 
-Must stay green unchanged (observational diff):
+Must stay green unchanged (all confirmed green at planning-time
+`cargo test -p grus-eda-core --profile verify`; workspace gate is
+Phase B):
 
 - `GCD_ROUTE_DIGEST`, `GCD_OCC_OFF_DIGEST`,
-  `test_rayon_route_determinism` RouteDb asserts,
-  `test_maze_determinism`, `test_maze_occupancy`,
-  `test_res_hist_step_divergence`, e2e DEF determinism,
-  `test_unrouted_probe_gcd` literals, `test_maze_census` counts.
-- picorv32 ignored-leg literals: unchanged; only the census join
-  is added.
-- Goldens: `generate_drt_ours.sh gcd` + `check_drt_ours.sh gcd`
-  must produce an empty `git diff`.
+  `test_rayon_route_determinism`, `test_maze_determinism`,
+  `test_maze_occupancy`, `test_res_hist_step_divergence`, e2e DEF
+  determinism, `test_unrouted_probe_gcd`, `test_maze_census`.
+- picorv32 ignored-leg literals: unchanged; §4b adds census pins.
+- Goldens: committed state already reflects the run (DEF
+  byte-identical; json `route_ms`-only diff) — no re-run.

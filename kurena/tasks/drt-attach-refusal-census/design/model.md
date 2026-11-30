@@ -1,5 +1,12 @@
 # model — per-pin attach census
 
+> **Rev-2 status: as-built.** Wip checkpoint `189d6f8` implements this
+> model; this document remains the design-of-record for the census
+> mechanics. Resume plan and remaining work: `overview.md` /
+> `steps.md`. One as-built addition beyond the text below:
+> `AttachCrosstab.refusal_pin_skips` (`probe.rs`) — the per-pin
+> presence counts the `api.md`/`docs.md` fraction denominators need.
+
 All changes in `crates/grus-eda-core/src/drt/maze.rs` unless noted.
 Design-time line numbers (`try_pin_paint` L3837–4123, `'outer` loop
 L3500–3565, `route_one_net` L3078–3629+, `route_prepared`

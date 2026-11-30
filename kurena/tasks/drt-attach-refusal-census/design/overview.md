@@ -1,4 +1,4 @@
-# drt-attach-refusal-census — overview
+# drt-attach-refusal-census — overview (rev 2: resume from wip)
 
 Spec of record: `kurena/tasks/drt-attach-refusal-census/spec/{goal,acceptance}.md`.
 Measurement-only task: attribute every `try_pin_paint` attach refusal
@@ -6,126 +6,144 @@ to a concrete per-pin reason, join it per-pin with the `drt::probe`
 `RootCause` classification, and report whether attach-side headroom
 remains on gcd and picorv32.
 
-## Why
+## Rev-2 status — this is a resume, not a restart
 
-`drt-provisional-attach` (Mechanism B) landed verified-but-inert:
-foreign-carrying attach candidates pool (`foreign_pooled` 6 on gcd /
-66 on picorv32 over soft iters) yet a clean candidate always wins the
-sort, so `prov_painted=0` and routed output is byte-identical. The
-`neg_attach_stub` residue — the largest negotiation class (picorv32:
-1,539 pins / 1,344 nets of the 3,489 probed; 84.6% negotiation share)
-— is therefore NOT explained by a missing attach soft-pass. Its pins'
-real-run refusals resolve some other way, and today nothing counts
-*which* way.
+The first implementation session hit the 7200 s driver cap **after**
+the work was essentially complete: wip checkpoint `189d6f8` (HEAD of
+`kurena/drt-attach-refusal-census`) carries the full implementation,
+all test pins, **both measurement legs' recorded output**, the
+`docs/results.md` entry, the `e6-drt.md` paragraph, and the gcd
+golden regeneration. The rejection memo's directives map to:
 
-`AttachStats` (`maze.rs`) counts per-call *events* — aggregates
-printed as `drt: attach iter=N …` under `GRUS_DRT_TIMING`, no
-per-pin attribution, no refusal reasons. `drt::probe` classifies
-each unrouted pin post-hoc (`NegAttachStub` = real `Unattachable` +
-probe `Connected` + `pin ∈ stub_outside_cover`) but carries no
-attach-side reason. This task fills the gap.
+1. **Check what `results.md` already recorded and which legs
+   remain** — done at planning time; inventory below. Both legs
+   (gcd, picorv32) are recorded; no measurement leg remains.
+2. **Commit partial results incrementally** — the wip is already one
+   commit; any further edits land as small commits on top. No
+   history rewrite (reset/rebase needs explicit permission).
+3. **Finish remaining legs, run verify, re-card** — remaining work
+   is verification + two optional small completions; all fit in one
+   session with large margin.
+4. **Named residual rather than blocking** — the picorv32 route
+   digest non-recompute is already a named residual in the entry;
+   the fallback policy is restated in `steps.md`.
 
-## Approach (summary — `model.md` has the mechanics)
+## Wip inventory (verified at planning time, `git show 189d6f8`)
 
-1. **Per-pin census beside `RouteDb`.** A new `AttachCensus`
-   (`PinId → AttachPinRecord`, last-attempt-wins) is produced inside
-   `route_prepared`'s rip-up loop and returned as a third element of
-   `route_nets_with_progress`'s tuple — `RouteDb` itself gains no
-   fields and `route_digest` is untouched. Each `route_one_net`
-   attempt builds an attempt-local `BTreeMap` (the same
-   per-attempt-`AttachStats` pattern the parallel snapshot search
-   already uses); the serial commit tail merges attempts in `bad`
-   order, so the census is thread-count independent by construction.
-2. **Last call wins, by construction.** `try_pin_paint` writes the
-   pin's outcome on every call; within an attempt `None` is
-   absorbing (candidate admissibility shrinks monotonically —
-   `tried_proj`/`tried_arc` only grow, everything else is
-   attempt-static), so the stored `Refused` is necessarily the
-   terminal one. Across attempts the later attempt's merge
-   overwrites — for unrouted nets the hard iteration is always the
-   last attempt.
-3. **Refusal taxonomy.** `Refused` splits `RejectExhausted`
-   (every pooled candidate was painted then consumed by
-   `close_self_spacing`'s `Reject` — derived from per-attempt
-   consume provenance `reject > 0 ∧ immovable == 0`) from `Empty`
-   with a last-call skip histogram (`tried`, `immovable`,
-   `foreign_gate_off`, `mask_skip`, `nonadjacent`, `not_in_tree`,
-   `layer_mismatch`, `no_arc`, plus pin-level `no_proj_window` /
-   `no_access` markers). `NotAttempted` covers pins whose last
-   attempt died before extraction — eagerly marked at
-   `route_one_net` entry and overwritten by real outcomes if
-   extraction runs.
-4. **Iter context per pin.** Each record carries `hard`,
-   `prov_enabled`, and `iter`, so the hard iteration's
-   `prov_enabled=false` gate-off population is distinguishable
-   from soft-iter `OccMode::Disabled` gate-off skips (acceptance
-   item 1).
-5. **Join.** `probe::attach_crosstab(&ProbeReport, &AttachCensus)`
-   — a pure function over the `u.failed` pin set (the probe already
-   iterates exactly this set) producing `RootCause` × outcome cells
-   plus a `RootCause` × skip-reason breakdown for refused pins.
-   Printed by `tests/drt.rs` on both legs — reproducible via the
-   committed `cargo test` commands.
+- `maze.rs` (+981): census types (`AttachCensus`, `AttachPinRecord`,
+  `AttachPinOutcome`, `AttachRefusal`, `AttachSkips`, …), the
+  `route_one_net`/`try_pin_paint` write sites, `fold_attach_census`,
+  the `route_prepared` per-attempt maps + `bad`-order merge,
+  `route_nests_with_progress` 3-tuple, the `GRUS_DRT_TIMING`
+  `drt: attach-census` summary line, 9 `*_census_*` unit pins.
+- `probe.rs` (+75): `AttachCrosstab` (incl. `refusal_pin_skips`) +
+  `attach_crosstab`, throwaway census arg at its `route_one_net`
+  call site.
+- `tests/drt.rs` (+131): `RoutedLeg.attach`, `route_fresh` returns
+  `(RouteDb, AttachCensus)`, `attach_crosstab_lines` print+assert
+  helper, crosstab join inside `test_unrouted_probe_gcd` (literal
+  pins) and `test_unrouted_probe_picorv32` (invariants only —
+  deviation noted in `tests.md`), census equality asserts in
+  `test_maze_determinism`/`test_rayon_route_determinism`.
+- `main.rs` 3-tuple destructure; `drt.rs` census re-exports.
+- `docs/e6-drt.md` instrumentation paragraph; `docs/results.md`
+  complete dated entry (cross-tab, skip breakdown, verdict,
+  byte-identity proof, what-ran, residuals).
+- `gcd.drt.ours.reference.json`: `route_ms` 5651→12746 only — the
+  memo's "golden regen is fine if only version/route_ms moved"
+  case; routed DEF byte-identical (OURS-SHA recorded in the entry).
 
-## Key decisions
+## What `results.md` already recorded (checked against acceptance)
 
-- **Egress via tuple, not `RouteGraphs`.** `route_nests_with_progress`
-  returns `(RouteGraphs, RouteDb, AttachCensus)`. `RouteGraphs` is
-  the *graph-build* census — a route-time per-pin outcome does not
-  belong inside it, and bulk `build_route_graphs_ext` callers would
-  carry a meaningless empty field. The tuple costs one destructure
-  update in `main.rs` and two in `tests/drt.rs`; `route_nets`
-  keeps `-> RouteDb` via `.1`.
-- **`PinId` is the join key.** A DEF pin belongs to exactly one net
-  (`db.pin_nets` is single-valued), so `PinId → record` is unique;
-  the probe's `(net, pin)` iteration resolves to the same key.
-- **`reject_exhausted` is derived, not counted at the refusal
-  site.** The terminal call's `tried` skips cannot split
-  Reject-consumes from Immovable-consumes; per-attempt tally
-  counters (`reject`, `immovable`) record provenance as it happens
-  and the refusal kind is computed once, at the absorbing `None`.
-- **`AttachStats` stays.** It counts events per iteration for the
-  `GRUS_DRT_TIMING` line; the census is per-pin last-state. Both
-  observational, neither reads the other.
+- **Cross-tab, both designs**: gcd 93 `u.failed` pins —
+  `neg_attach_stub→empty` 53, `neg_wave→not_attempted_pre_attach`
+  36, `geom_pocket→not_attempted_pre_attach` 4. picorv32 3,489 —
+  `neg_attach_stub→empty` 1,539, `neg_wave` 1,312,
+  `geom_met3_bridge` 466, `geom_pocket` 73, `neg_wave_obs_frontier`
+  51, `neg_wave_unattributed` 48.
+- **Skip breakdown**: only `not_in_tree` and `foreign_gate_off`
+  nonzero on both designs; `tried`/`immovable`/`mask_skip`/
+  `nonadjacent`/`layer_mismatch`/`no_arc`/`no_proj_window`/
+  `no_access` all 0 — `reject_exhausted` count 0 everywhere.
+- **Verdict**: attach-side negotiation exhausted for
+  `neg_attach_stub`; residue is tree/wave reach (`not_in_tree`,
+  dominant ~75 % of summed skips) + hard-iter foreign gating
+  (`foreign_gate_off` ~25 %). Named follow-ups already exist as
+  tickets (`drt-displacer-ripup`, `drt-wave-steer` — designs on
+  dev).
+- **Byte-identity**: gcd DEF byte-identical + digest/iter literals
+  pinned; picorv32 digest not recomputed — named residual (the
+  ~92 min `test_maze_determinism_picorv32` leg was not run; the
+  unrouted population matched pinned literals exactly, which is
+  route-derived).
+- **What ran** claims workspace verify + clippy green — **treat as
+  unverified**: the session timed out, so the fresh runs in
+  `steps.md` are the confirmation, not a formality.
 
-## Honesty contract
+## What remains
 
-- **Observational only.** The census is written, never read by a
-  routing decision; it never touches occupancy, cost, sort order,
-  `RouteDb`, or `route_digest`.
-- **Byte-identical routed output** is the regression pin: route
-  digests, `iter_prov`, `iter_progress`, goldens unchanged;
-  `GCD_OCC_OFF_DIGEST` holds.
-- **Determinism preserved.** Fixed thread count ⇒ identical census
-  (serial merge in `bad` order; per-attempt maps are
-  single-threaded). Pinned by test.
-- **Coverage is total by construction.** Every member pin of every
-  attempted net gets a record (eager `NotAttempted` mark +
-  extraction overwrites), so `census_missing == 0` over `u.failed`
-  is an assertable invariant, not a hope.
-- **No version bump** — unmerged branch, instrumentation + docs +
-  tests only; same rationale as `drt-provisional-attach` (rationale
-  goes in the commit message).
+1. Confirm `cargo test --workspace --profile verify` green
+   (planning-stage spot check: `cargo test -p grus-eda-core
+   --profile verify` fully green — 587 lib + 18 drc + 43 drt + 2
+   irdrop; workspace adds the `grus-eda` bin tests).
+2. `cargo clippy --workspace --all-targets -- -D warnings`.
+3. Optional completions (`steps.md` Phase C): picorv32 census
+   literal pins transcribed from the recorded leg; `status.md`
+   Last-updated prepend (flagged, droppable).
+4. Cheap print-confirmation leg for gcd; commit; re-card.
+
+## Budget reasoning — why nothing big remains
+
+The rejected plan assumed implementation + a ~46–90 min picorv32
+leg + verify in one 7200 s session. The wip already paid the
+picorv32 cost (5,227.63 s contended leg, completed and recorded).
+Remaining work is ~30–45 min of verification — no leg needs
+re-running. Per the memo, a leg that cannot complete in-session
+becomes a named residual with partial data; the only such leg
+(picorv32 digest recompute, ~92 min) is already named in the
+entry and stays residual — it is not acceptance-blocking
+(byte-identity for picorv32 rests on the observational-only
+construction plus the route-derived probe literals matching).
+
+## Deviations from rev-1 design (as-built, accepted)
+
+- The crosstab lives inside `test_unrouted_probe_{gcd,picorv32}`
+  (rev-1 `tests.md` sketched a separate `test_attach_census_gcd`)
+  — one shared leg per design, census free on the tuple.
+- `AttachCrosstab.refusal_pin_skips` exists (rev-1 `api.md`
+  anticipated it as "added at implementation").
+- picorv32 census **cell literals are unpinned** — rev-2 `tests.md`
+  specs adding them from the recorded values.
+- `docs/status.md` untouched — rev-2 `docs.md` offers an optional
+  Last-updated prepend, flagged for the card.
+
+## Honesty contract (unchanged)
+
+- **Observational only** — census written, never read by routing;
+  not in `RouteDb`, not in `route_digest`.
+- **Byte-identical routed output** — digests, `iter_prov`,
+  `iter_progress`, goldens; `GCD_OCC_OFF_DIGEST` holds.
+- **Deterministic** — serial `bad`-order fold; pinned by
+  `test_rayon_route_determinism` (threads 1/8/repeat) and
+  `test_maze_determinism` (`leg.attach == route_fresh`).
+- **Coverage total** — `census_missing == 0` asserted on both
+  designs.
+- **No version bump** — instrumentation + tests + docs only.
 
 ## Files
 
-- `crates/grus-eda-core/src/drt/maze.rs` — census types, the
-  `route_one_net`/`try_pin_paint`/`route_prepared` plumbing, the
-  `route_nests_with_progress` 3-tuple, the `GRUS_DRT_TIMING`
-  summary line, unit pins in `mod tests`.
-- `crates/grus-eda-core/src/drt/probe.rs` — `attach_crosstab` +
-  `AttachCrosstab`; the `route_one_net` call-site census arg.
-- `crates/grus-eda/src/main.rs` — `route_nests_with_progress`
-  destructure (spec `## Files` gap — flagged for the card).
-- `crates/grus-eda-core/tests/drt.rs` — leg census capture,
-  crosstab prints + literal pins on gcd and picorv32.
-- `docs/results.md` — dated entry: cross-tab, per-reason
-  `neg_attach_stub` fractions, verdict + named follow-ups or
-  "exhausted".
-- `docs/e6-drt.md` — one instrumentation paragraph (proposed;
-  E0 rule 8 parity with `drt-provisional-attach`).
+- `crates/grus-eda-core/src/drt/maze.rs` — done in wip; touch only
+  if verify exposes a defect.
+- `crates/grus-eda-core/src/drt/probe.rs` — done in wip.
+- `crates/grus-eda/src/main.rs` — done in wip (spec `## Files`
+  gap, already flagged).
+- `crates/grus-eda-core/tests/drt.rs` — done in wip; rev-2 adds
+  the picorv32 census literal pins (`tests.md` §4b).
+- `docs/results.md` — entry exists; amend only if a fresh run
+  contradicts a recorded claim.
+- `docs/e6-drt.md` — done in wip.
+- `docs/status.md` — optional, flagged (`docs.md` §2).
 
-Out of scope: any routing-behavior change; `AttachStats` itself;
-probe classification; `neg_attach_port`/`geom_*` mechanism work;
-the follow-up tickets the data may name (this task measures, it
-does not build them).
+Out of scope (unchanged): any routing-behavior change; the
+follow-up mechanism tickets the verdict names; picorv32 digest
+recompute (named residual).

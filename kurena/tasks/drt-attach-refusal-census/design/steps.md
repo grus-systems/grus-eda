@@ -1,107 +1,112 @@
-# steps — implementation order, verification, commits
+# steps — resume from wip `189d6f8`
 
-Two commits: (1) census instrumentation + unit/integration pins,
-(2) measurement legs + `docs/results.md` entry. No BEFORE baseline
-exists — the census is new; the census legs run once, post-change,
-and the byte-identity pins (`GCD_ROUTE_DIGEST`,
-`GCD_OCC_OFF_DIGEST`, `iter_prov`/`iter_progress` literals, goldens)
-are the "nothing moved" proof.
+Rev-2: the implementation and both measurement legs are already
+committed in the wip checkpoint. This plan is verification-first;
+every phase is ordered so a timeout loses nothing — each edit is
+committed the moment it lands.
 
-Preconditions: clean tree except `kurena/tasks/drt-attach-refusal-census/`;
-record `git rev-parse HEAD` and `git status` in the first commit
-message context if the branch moved. Do not reset, rebase, or
-`git add -A`.
+Preconditions: `git log --oneline -3` shows `189d6f8 kurena: wip
+checkpoint` at/near HEAD on `kurena/drt-attach-refusal-census`;
+`git status` clean. **Do not** reset, rebase, amend, or
+`git add -A`; new work goes in new commits on top of the wip.
 
-## Step 1 — Types + plumbing (commit 1a, may fold into 1)
+Budget: the whole plan is ~30–45 min of wall time (verify dominates).
+The 7200 s cap is not a constraint for anything below — and nothing
+below re-runs a picorv32 leg.
 
-1. `maze.rs`: census types per `model.md` §1 — `AttachCensus`,
-   `AttachPinRecord`, `AttachPinOutcome`, `AttachElemKind`,
-   `AttachRefusal`, `AttachAbsent`, `AttachSkips` (+ `name()` /
-   `counts()`), `pub(crate) AttachAttemptCensus` alias +
-   `AttachPinTally`, private `fold_attach_census`.
-2. `route_one_net`: new `census` param; eager `NotAttempted` mark
-   after `let m`; `Reject`-arm `reject` increments.
-3. `try_pin_paint`: new `census` param; `tally` fetch; skip-site
-   splits + histogram increments; outcome writes on all three
-   return paths; `tally.immovable` increments at both
-   `Immovable` arms.
-4. `route_prepared`: `attach_census` map; hard arm + soft arm
-   per-attempt maps + folds; `(RouteDb, AttachCensus)` return;
-   `GRUS_DRT_TIMING` summary line.
-5. `route_nests_with_progress` → 3-tuple; `route_nets` `.1`;
-   `main.rs` destructure; `route_prepared` test caller
-   destructure; `probe.rs` import + throwaway arg.
-6. `maze.rs` `mod tests` call sites (~L6181, ~L7346, ~L8013,
-   ~L8078) + `fx_paint` census param — mechanical.
-7. `cargo test --workspace --profile verify` — expect **zero**
-   digest/literal/golden movement; any move is a bug.
-8. `cargo clippy --workspace --all-targets -- -D warnings`.
+## Phase A — state assessment (~2 min)
 
-## Step 2 — Unit + integration pins (commit 1b or same commit)
+1. Confirm HEAD/tree per preconditions; `cargo check --workspace
+   --all-targets` (expect clean — verified at planning).
+2. Read the tail of the `drt-attach-refusal-census` entry in
+   `docs/results.md` — confirm it ends with the **Residuals /
+   follow-ups** paragraph (i.e., the entry was fully written before
+   the timeout, not truncated). If truncated, complete it from the
+   recorded tables before anything else and commit.
 
-Per `tests.md`:
+## Phase B — acceptance verify (~25 min, run first so a defect
+## surfaces early)
 
-9. `maze.rs` unit pins: `try_pin_paint`-level outcome/histogram
-   pins via `fx_paint`; `route_one_net`-level `NotAttempted` /
-   `RejectExhausted` / last-wins pins; the
-   `skips.tried + skips.immovable == consumed_*` invariant assert.
-10. `tests/drt.rs`: `RoutedLeg.attach` via
-    `route_nests_with_progress`; `test_attach_census_gcd` (crosstab
-    print + coverage/`hard`-flag/neg_attach_stub literal asserts);
-    `test_unrouted_probe_picorv32` extended with the same join
-    (ignored leg).
-11. Prove-it-red per `tests.md` §5 — record the flip in the commit
-    message (E0 rule 7).
-12. Re-run step 7–8.
+3. `cargo test --workspace --profile verify` — must be green. This
+   is the acceptance gate; the entry's "What ran" claim is treated
+   as unverified until this passes.
+   - Planning-stage evidence it will pass:
+     `cargo test -p grus-eda-core --profile verify` ran green at
+     planning time (587 lib + 18 drc + 43 drt + 2 irdrop; the 4
+     ignored legs incl. both picorv32 legs stay ignored).
+   - If a census-related test fails: fix the code, commit the fix
+     immediately, re-run the failing scope, then the full gate.
+4. `cargo clippy --workspace --all-targets -- -D warnings` — clean.
+   (The entry recorded the `--profile verify` variant; run the
+   acceptance form. If it flags pre-existing unrelated lints,
+   check whether they reproduce on the merge-base before touching
+   them — do not widen scope.)
 
-Commit message(s): conventional (`feat:`/`chore:` per repo log),
-explicit paths, agent trailer; note "no `Cargo.toml` bump —
-unmerged branch, instrumentation + tests only, no functional
-change" (same rationale as `drt-provisional-attach`).
+## Phase C — optional completions (each its own commit; skip any
+## that threaten the session budget — they are not acceptance items)
 
-## Step 3 — Measurement legs
+5. **picorv32 census literal pins** (`tests.md` §4b): add the
+   recorded cell/skip asserts to `test_unrouted_probe_picorv32`.
+   Values are transcribed from the committed `results.md` entry —
+   do **not** re-run the leg to "confirm" (87 min contended; the
+   literals guard future regressions, they do not re-measure).
+   Commit as `test:` with explicit path.
+6. **`docs/status.md` Last-updated prepend** (`docs.md` §2):
+   optional convention parity; one paragraph, flagged for the
+   card. Drop it if the diff feels disproportionate.
 
-13. **gcd** (foreground, fast):
-    `GRUS_DRT_TIMING=1 cargo test --profile verify -p grus-eda-core
-    --test drt test_attach_census_gcd -- --nocapture` — capture the
-    crosstab + skip-breakdown prints and the `drt: attach-census`
-    summary line. Also `test_maze_census` for the digest/iter
-    literals (should be untouched).
-14. **picorv32** (hours — detached, release):
-    `cargo test --release -p grus-eda-core --test drt
-    test_unrouted_probe_picorv32 -- --ignored --nocapture` with
-    `GRUS_DRT_TIMING=1` — the shared leg routes once (~46 min),
-    probe ~4 min; the crosstab prints at the end. One leg is
-    enough unless the design needs A/B.
-15. Cross-checks before writing results:
-    - `census_missing == 0` on both designs.
-    - every joined record `hard == true` (unrouted nets' last
-      attempt is always the hard iter).
-    - `prov_committed == 0` still (Mechanism B inert — the
-      `drt: attach` lines confirm).
-    - gcd/picorv32 `neg_attach_stub` row fractions sum to the row
-      total; per-reason fractions computed for `docs.md`.
+Commit Phase C edits **immediately** — do not batch them behind
+Phase D.
 
-## Step 4 — Docs (commit 2)
+## Phase D — print confirmation (~2 min)
 
-16. `docs/results.md` dated entry per `docs.md` — cross-tab,
-    per-reason `neg_attach_stub` fractions, explicit verdict +
-    named follow-up ticket(s) or "exhausted".
-17. `docs/e6-drt.md` — the instrumentation paragraph (if kept).
-18. `tests/drt.rs` doc comments — update the probe-test comments
-    to reference the census join where they discuss
-    `neg_attach_stub`.
-19. Commit 2: `docs:` — explicit paths.
+7. `cargo test -p grus-eda-core --test drt --profile verify
+   test_unrouted_probe_gcd -- --nocapture` — the `== gcd attach
+   crosstab ==` block must reproduce the entry's numbers (53/36/4
+   cells; `foreign_gate_off=105`, `not_in_tree=319`, `tried=0`,
+   `immovable=0`). If any number moved, a routing input changed —
+   stop and investigate before carding; do not edit the entry to
+   match.
 
-## Step 5 — Final verify
+## Phase E — close out
 
-20. `cargo test --workspace --profile verify`
-21. `cargo clippy --workspace --all-targets -- -D warnings`
-22. `tests/designs/generate_drt_ours.sh gcd` +
-    `check_drt_ours.sh gcd` — expect empty `git diff`; record the
-    run in `docs/results.md` "What ran".
+8. `git status` clean; every change committed with explicit paths
+   and the agent trailer. Conventional subjects (`test:`, `docs:`,
+   `fix:` as applicable).
+9. If `docs/results.md` needs a "What ran" touch-up (e.g., the
+   fresh verify counts differ from the recorded claim, or Phase C
+   added pins), amend the entry in the same commit as the change
+   it describes — never a separate docs-only commit for a
+   contradiction fix.
+10. Re-card. The card presents: wip implementation + verification
+    evidence + the named residuals already in the entry.
 
-`max_verify_attempts = 3` bounds the self-fix loop. Triage:
-implementation bug → fix code; stale literal → cannot happen
-(route is byte-identical — a moved literal IS a bug); environment
-→ report.
+## Explicitly NOT doing
+
+- **No picorv32 leg re-run.** The probe leg (~50–90 min) and
+  `test_maze_determinism_picorv32` (~92 min, two routes) do not fit
+  safely beside verify+clippy, and the data is already recorded.
+  The digest residual stays named in `results.md` — per the memo,
+  a leg that cannot complete in-session is a named residual, not a
+  blocker.
+- **No golden leg re-run.** `generate_drt_ours.sh gcd` +
+  `check_drt_ours.sh gcd` were already run and recorded
+  (byte-identical DEF, `route_ms`-only json diff). Re-running only
+  rewrites `route_ms` wall-clock noise into the committed json.
+- **No prove-it-red re-run.** Already performed and recorded in
+  the entry (the `immovable == 0` conjunct flip and the
+  `foreign_gate_off` increment drop both went red, reverted). Only
+  re-do it if Phase B forces a code change to the census logic.
+- **No version bump, no `Cargo.toml`/`Cargo.lock` touch** —
+  unchanged rationale (instrumentation + tests + docs on an
+  unmerged branch).
+- **No history rewrite** of the wip checkpoint.
+
+## Fallback — if verify cannot complete in-session
+
+Commit whatever Phase C edits exist plus a `docs/results.md`
+amendment naming the unrun gate as a residual (which command,
+where it stopped, partial output if any), then card anyway. The
+memo's rule: partial measurement results committed incrementally +
+named residual beats blocking forever. Do **not** mark acceptance
+items done that were not run.

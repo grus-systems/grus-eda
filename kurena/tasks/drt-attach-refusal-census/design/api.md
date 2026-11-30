@@ -1,5 +1,10 @@
 # api — public surface
 
+> **Rev-2 status: as-built.** Wip checkpoint `189d6f8` implements
+> this surface (incl. the anticipated `refusal_pin_skips` field);
+> this document remains the API record. Resume plan: `overview.md` /
+> `steps.md`.
+
 All new public types live in `crates/grus-eda-core/src/drt/maze.rs`
 next to `AttachStats` (shape and field docs in `model.md` §1 — not
 repeated here). `AttachAttemptCensus`/`AttachPinTally` are
