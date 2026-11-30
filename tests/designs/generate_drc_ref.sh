@@ -34,7 +34,12 @@
 #     antenna / magic_only / unclassified by the rule-id classifier in
 #     step E), the DRT report count, the antenna count, and the
 #     sanity-control block. Every value is script-emitted; nothing is
-#     hand-written.
+#     hand-written. Step E additionally emits the sidecar
+#     <design>.drc.regions.json: the same `drc listall why` bbox
+#     fragments retained per why, converted Magic units -> DEF DBU
+#     (x5 for sky130: lambda 0.005 um vs UNITS DISTANCE MICRONS 1000)
+#     and filtered to whys whose first_paren_id is an implemented
+#     (lef_expressible) rule id. The golden JSON is untouched.
 #
 # No LibreLane flow is re-run on the golden path (only the optional
 # step-B DRT-report regeneration routes). Input-DEF preference order for
@@ -570,8 +575,9 @@ def parse_magic(log_path):
     declared = int(m.group(1))
     if len(items) != declared:
         fail(f"{log_path}: {len(items)} DRCREF-WHY items != declared {declared}")
-    bbox_re = re.compile(r"\{-?\d+ -?\d+ -?\d+ -?\d+\}")
+    bbox_re = re.compile(r"\{(-?\d+) (-?\d+) (-?\d+) (-?\d+)\}")
     per_rule = {}
+    why_regions = {}
     i = 0
     while i < len(items):
         if items[i].startswith("{"):
@@ -579,14 +585,16 @@ def parse_magic(log_path):
         why = items[i]
         if i + 1 >= len(items) or not items[i + 1].startswith("{"):
             fail(f"{log_path}: why {why!r} not followed by a bbox list")
-        nb = len(bbox_re.findall(items[i + 1]))
-        if nb == 0:
+        coords = [tuple(int(v) for v in m) for m in bbox_re.findall(items[i + 1])]
+        if not coords:
             fail(f"{log_path}: empty bbox list after why {why!r}")
-        per_rule[why] = per_rule.get(why, 0) + nb
+        per_rule[why] = per_rule.get(why, 0) + len(coords)
+        why_regions.setdefault(why, []).extend(coords)
         i += 2
     out["whys"] = [w for w in items if not w.startswith("{")]
     out["listall_items"] = len(items)
     out["per_rule"] = per_rule
+    out["why_regions"] = why_regions
     out["bbox_total"] = sum(per_rule.values())
     out["total"] = out["printed_total"]
     # The two totals differ by construction (merged regions vs bbox
@@ -751,6 +759,68 @@ def classify(name):
 classification = {n: classify(n) for n in names}
 stmt_classification = collections.Counter(classify(n) for n in names)
 uniq_classification = collections.Counter(classification.values())
+
+# ---------- regions artifact ----------
+# `drc listall why` emits per-why bbox *fragments* in Magic internal
+# units (lambda grid). sky130 lambda is 0.005 um while the DEF is
+# UNITS DISTANCE MICRONS 1000 (1 DBU = 1 nm), so Magic units x5 =
+# DEF DBU — the factor recorded in the artifact as data. Only whys
+# whose first_paren_id (the same join magic_per_rule uses) is an
+# implemented lef_expressible rule id are kept: magic_only geometry
+# (nwell etc., ~11k fragments on picorv32) stays count-only in the
+# golden. The `out` dict below is untouched — the golden must
+# byte-reproduce.
+def first_paren_id(key):
+    # Replica of drc::report::first_paren_id: last `(...)`, first
+    # alphanumeric/`.` token.
+    i = key.rfind("(")
+    if i < 0:
+        return None
+    for tok in re.split(r"[^0-9A-Za-z.]+", key[i:]):
+        if tok:
+            return tok
+    return None
+
+impl_ids = {first_paren_id(n) for n in names
+            if classification[n] == "lef_expressible"} - {None}
+MAGIC_UNIT_TO_DBU = 5
+
+# Plausibility bound for the unit conversion: every converted
+# coordinate must stay within the DEF's own coordinate range (with a
+# generous factor — this catches a wrong-factor class of bug, not a
+# precision issue). DEF point coordinates are the `( x y )` pairs.
+def_text = open(def_abs).read()
+def_coords = [abs(int(v)) for m in
+              re.finditer(r"\(\s*(-?\d+)\s+(-?\d+)\s*\)", def_text)
+              for v in m.groups()]
+coord_bound = max(def_coords) * 4 if def_coords else 0
+
+regions_doc = {
+    "design": design,
+    "image": "ghcr.io/librelane/librelane:3.0.16",
+    "input_def": def_rel,
+    "magic_unit_to_dbu": MAGIC_UNIT_TO_DBU,
+    "filtered_to": "lef_expressible rule ids (first_paren_id of golden magic_rules_checked.names classified lef_expressible)",
+}
+for run_name, parsed in (("clean", clean), ("sanity_control", broken)):
+    sect = {}
+    for why in sorted(parsed["why_regions"]):
+        if first_paren_id(why) not in impl_ids:
+            continue
+        frags = []
+        for (x1, y1, x2, y2) in parsed["why_regions"][why]:
+            box = [c * MAGIC_UNIT_TO_DBU for c in (x1, y1, x2, y2)]
+            if any(abs(c) > coord_bound for c in box):
+                fail(f"{run_name} why {why!r}: converted bbox {box} "
+                     f"exceeds DEF coordinate bound {coord_bound}")
+            frags.append(box)
+        sect[why] = frags
+    regions_doc[run_name] = sect
+regions_path = f"{outdir}/{design}.drc.regions.json"
+with open(regions_path, "w") as fp:
+    json.dump(regions_doc, fp, indent=2)
+    fp.write("\n")
+print(f"Wrote {regions_path}")
 
 # ---------- sanity control ----------
 mutation = json.load(open(f"{run}/mutation.json"))

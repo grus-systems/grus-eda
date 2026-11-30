@@ -506,3 +506,139 @@ both designs) while we report the offending rect pairs — nonzero,
 never asserted equal to 3. A `drc listall` bbox-level comparison is
 the compatible next step; findings already emit `[xl,yl,xh,yh]` DBU
 per shape for exactly that.
+
+# E7 follow-up (`e7-magic-bbox`): bbox-level comparison vs Magic error regions
+
+§18 named the unit mismatch; this section lands the region-level
+comparison. `drc::report::regions` merges findings (ours) and `drc
+listall` bbox fragments (Magic) into error regions under one
+documented connectivity rule and joins them per rule. Finding-level
+output, the 50-rule gate and the goldens are unchanged — regions are
+a reporting surface.
+
+## 19. Error regions — merge semantics
+
+`regions::merge(&SubsetReport)` groups each `RuleOutcome`'s
+`findings` into spatially-connected regions:
+
+- **Node** = one `Finding`; its geometry set is `Finding.bboxes`
+  (1 rect for width/enclosure/area/hole, 2 for spacing pairs).
+- **Edge** between findings `i`, `j` iff *any* member bbox of `i`
+  touches *any* member bbox of `j` — a spacing finding whose two
+  shapes bridge two otherwise-disjoint clusters merges them, because
+  the violation involves both shapes.
+- **Touch** = closed-box intersection on both axes
+  (`a.xl <= b.xh && b.xl <= a.xh && a.yl <= b.yh && b.yl <= a.yh`) —
+  edge and corner contact count, the same convention the spacing
+  family's connectivity islands and `drc::union`'s component merge
+  use ("closed touch regardless of net"). No inflation, no tolerance:
+  integer-exact DBU.
+- **Region** = one connected component (union-find over findings).
+  `ErrorRegion.bbox` is the union of *all* member findings' *all*
+  bboxes; `ErrorRegion.findings` is the ascending member-index list.
+- **Net-agnostic and per-rule**: merge is purely spatial within one
+  `RuleOutcome`, matching Magic's per-`why` grouping; no cross-rule
+  merge.
+- **Deterministic**: regions emit sorted by
+  `(xl, yl, xh, yh, first member index)` — a total order, so output
+  is input-order independent. Cost is O(n²·k²) per rule with k ≤ 2
+  member rects; n is single digits on every committed fixture, so a
+  sweep would be unjustified complexity for a reporting path.
+
+What this does *not* do: no bbox inflation (Magic's true region
+boundary semantics on error polygons are not exactly recoverable
+from bboxes — exact contact is the documented approximation), no
+change to `Finding`/`RuleOutcome`/`SubsetReport`, no CLI surface.
+
+## 20. Magic side — `drc listall` fragments and units
+
+`drc listall why` does **not** emit Magic's final error regions: it
+emits per-`why` bbox *fragments* in Magic internal units (lambda
+grid). Two consequences, both measured:
+
+- **Units**: sky130 lambda is 0.005 µm while routed DEFs are
+  `UNITS DISTANCE MICRONS 1000` (1 DBU = 1 nm), so Magic units ×5 =
+  DEF DBU — the factor the DRT entries in `docs/results.md` already
+  established and re-verified against the met2 probe geometry. The
+  factor is sky130-specific; the artifact records it as data
+  (`"magic_unit_to_dbu": 5`).
+- **Fragments ≠ regions**: on the sanity control Magic reports
+  `met2.2` = **3** fragments while `drc count total` grows by **+2**
+  on both designs — `drc count` merges touch-connected fragments
+  into regions. We apply the *same* connectivity predicate (§19) to
+  the fragment list, making the comparison symmetric: both sides are
+  "connected components of touching bboxes within a rule". Magic's
+  true region formation may use polygon connectivity rather than
+  bbox contact — inferred from the +2-vs-3 observation, not from
+  Magic source; the residual risk is named here and in
+  `docs/results.md`.
+
+The reference surface is the sidecar artifact
+`tests/designs/<d>/<d>.drc.regions.json`, emitted by
+`generate_drc_ref.sh` step E next to the untouched golden:
+`{design, image, input_def, magic_unit_to_dbu, clean, sanity_control,
+filtered_to}` where each run section maps verbatim rendered `why`
+strings to `[[x1,y1,x2,y2], ...]` in DBU. Sections are filtered to
+whys whose `first_paren_id` is an implemented (`lef_expressible`)
+rule id — picorv32's nwell fragments alone are ~11 k bboxes of
+`magic_only` noise the checker never claims; those stay count-only
+in the golden. On clean designs every implemented rule is absent, so
+`"clean": {}` — the explicit empty object is the evidence.
+
+The composite-paren caveat is inherited from `magic_deltas`:
+`(met4.3 - via3.4)` / `(met5.3 - via4.4)` are shared by
+`lef_expressible` and `magic_only` MiM names, so `first_paren_id`
+attribution can mis-assign a MiM variant's fragments to our rule —
+same join, same caveat, not re-solved here.
+
+## 21. Region-level join
+
+`regions::compare(&SubsetReport, &artifact, run)` produces a
+`RegionReport` — one `RegionDelta` per implemented rule (all 50,
+zeros included, `SubsetReport.rules` order) plus
+`unclaimed_whys` (artifact whys whose `first_paren_id` claimed no
+rule, with fragment counts — the `MagicDelta::unclaimed` bookkeeping
+role):
+
+| field | meaning |
+|---|---|
+| `ours_regions` | our merged region count |
+| `magic_fragments` | raw `listall` fragment count — cross-checked == golden `magic_per_rule` / `sanity_control.magic_per_rule` |
+| `magic_regions` | Magic fragments after the same connectivity merge |
+| `matched` | greedy one-to-one pairs with IoU > 0 |
+| `ours_only` / `magic_only` | unmatched region bboxes — the residual classes |
+| `iou_min/mean/max` | IoU over matched pairs (`None` when matched == 0) |
+
+Matching is greedy max-IoU: candidate pairs sort by
+`(-iou, our_idx, magic_idx)` and assign one-to-one. Region counts
+per rule are tiny (0–few) and the statistic is a similarity signal,
+not an assignment problem — a documented simplification, not hidden.
+
+**Residual classes** (every unmatched region falls in exactly one;
+observed ones are named in `docs/results.md`):
+
+- **false_positive** — `ours_only`: our finding where Magic reports
+  nothing.
+- **missed_violation** — `magic_only`: Magic region with no ours —
+  the dangerous class, a checker blind spot.
+- **split_vs_merge** — count delta for the *same* physical
+  violation: our findings merge where Magic's regions stay disjoint
+  (or vice versa). Diagnosed by checking whether the unmatched
+  bboxes touch/overlap the matched counterpart — overlap means a
+  merge-semantics gap, not a detection gap.
+- **partial_overlap** — `matched` with low IoU: both sides see the
+  violation but paint different geometry. Expected and structural —
+  our bbox is *offending geometry* (the metal rects), Magic's is
+  *violation space* (the gap/edge region); they are different objects
+  by design. Reported, never asserted away.
+- **attribution** — regions present on both sides but joined to
+  different rule ids (composite-paren caveat).
+
+**Gate posture** (decision rule fixed before looking at data): if
+`ours_only` and `magic_only` are both empty on every exercised rule
+and run, region-level agreement may be cited alongside finding
+counts; if any residual class appears, it is named with root cause
+and the finding-level gate remains the sole authoritative surface —
+the region comparison stays reporting-only until the residual is
+resolved or explicitly accepted. The measured outcome is recorded in
+`docs/results.md`.

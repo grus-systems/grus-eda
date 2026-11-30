@@ -12161,3 +12161,108 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+### 2026-11-30 — e7-magic-bbox: bbox-level join of our findings vs Magic error regions (v0.17.2)
+
+`drc::report::regions` lands the comparison §18 of `docs/e7-drc.md`
+named as the next step: findings merge into per-rule error regions
+(closed-box touch connectivity, union-find — identical predicate on
+both sides) and join against Magic `drc listall` bbox fragments at
+bbox level. The finding-level gate, goldens and `Finding`/
+`RuleOutcome`/`SubsetReport` are unchanged — regions are additive
+reporting. Reference surface: new sidecar
+`tests/designs/<d>/<d>.drc.regions.json` emitted by
+`generate_drc_ref.sh` step E (×5 Magic-units→DBU, filtered to
+`lef_expressible` `first_paren_id`s; golden `out` dict untouched).
+
+**Region table — `clean` run, both designs:** all 50 rules
+`ours_regions=0 magic_fragments=0 magic_regions=0 matched=0`,
+`unclaimed_whys` empty. The artifact's `"clean": {}` sections are
+the committed evidence.
+
+**Region table — `sanity_control` run (the only nonzero surface),
+met2.2 row, measured 2026-11-30:**
+
+| design | ours_reg | magic_frag | magic_reg | matched | IoU | ours_only | magic_only |
+|---|---|---|---|---|---|---|---|
+| gcd | 1 | 3 | 2 | 1 | 0.03983 | 0 | 1 — `(10450,48610,10560,49020)` |
+| picorv32 | 1 | 3 | 2 | 1 | 0.13011 | 0 | 1 — `(387190,162850,387300,163260)` |
+
+Our region bboxes (union of the finding's two wire rects):
+gcd `(10280,48380,10590,53280)`, picorv32
+`(387020,162620,387330,164120)` — each `findings=[0]`, the single
+spacing pair the probe produces. Magic's 3 fragments merge to 2
+regions under the same predicate — reproducing the `drc count
+total` **+2** delta on both designs (the merge.md evidence,
+confirmed on the artifact, not just the transcript). Greedy
+max-IoU matches our region to the larger Magic region; the second
+Magic region is `magic_only` and lies *inside* our region bbox —
+same physical violation.
+
+**Residual classes observed:**
+
+- **split_vs_merge** — `ours_regions` 1 vs `magic_regions` 2 for the
+  same violation. Root cause: our spacing finding is one node whose
+  region bbox unions both full-length wire rects; Magic's two
+  violation-space regions are disjoint. `magic_only` ⊂ our region
+  bbox ⇒ merge-semantics granularity difference, not a detection
+  gap (`matched > 0` proves the overlap).
+- **partial_overlap** — matched IoU 0.0398 / 0.1301, structural by
+  design: our bbox is *offending geometry* (the host wire is ~4.9 µm
+  long, inflating the union), Magic's is the *local violation area*.
+  Reported, not asserted away.
+- **false_positive / missed_violation / attribution** — none
+  observed (`ours_only` empty everywhere; `unclaimed_whys` empty).
+
+**Gate posture** (the pre-registered `join.md` decision rule):
+residual classes appeared ⇒ named above with root cause; the
+finding-level `magic_per_rule` gate remains the sole authoritative
+surface and the region comparison is reporting-only. This is the
+expected second-branch landing — nonzero coverage is limited to
+`met2.2` on the committed mutation fixture.
+
+**Golden drift, named not smoothed:** rerunning the committed
+`generate_drc_ref.sh` today emits
+`drt_reference_json_violations: 0` where the committed goldens carry
+`null` — step E reads `<d>.drt.reference.json`'s
+`variants[].drc_violations`, a field added to the DRT goldens after
+the DRC goldens were last emitted. Pre-existing script behavior,
+unrelated to this change (the `out` dict is untouched); the two
+`*.drc.reference.json` were restored to HEAD so goldens stay
+byte-identical. A future DRC-golden regen will pick up the `0` —
+expected, not a regression.
+
+**Fail-proof (E0 rule 7):** `boxes_touch` flipped to strict overlap
+(`<` on all four axes) turned 4 unit tests red
+(`test_boxes_touch`, `test_components_connectivity`,
+`test_merge_regions`, `test_compare_pools_whys_per_rule` — the
+edge/corner-contact cases) and was reverted. The integration test
+stayed green under the break — the real met2.2 fragments overlap
+with *positive area*, not edge-only contact, so closed-vs-strict is
+indistinguishable on this fixture (the design predicted integration
+red; the actual geometry does not exercise the edge case — named,
+not hidden). Unit coverage is what pins the predicate.
+
+**What ran** (E0 rules 9/10): `tests/designs/generate_drc_ref.sh
+gcd tests/designs/gcd/gcd.routed.def` and `... picorv32
+.../picorv32.routed.def` — the committed script run as written,
+full steps A–E inside `ghcr.io/librelane/librelane:3.0.16` via
+Colima Docker (picorv32's gitignored routed DEF was already seeded
+in the worktree). Phase seconds from each `runs/drc/runtime.json`:
+gcd `drt_regen=10 magic_clean=0 magic_broken=1` (SECONDS-granularity,
+container-side); picorv32 `antenna=31 magic_clean=12
+magic_broken=12`. `git diff` on both `*.drc.reference.json` empty
+after restore (see drift note); `git status` shows only the two new
+`*.drc.regions.json`. `cargo test -p grus-eda-core --test drc
+test_regions` — 3 tests green in 201.69 s (debug test profile,
+picorv32 DEF parsed repeatedly); `cargo test -p grus-eda-core --lib
+drc::report::regions` — 10 unit tests, 0.01 s. `cargo clippy
+--workspace --all-targets -- -D warnings` clean. `cargo test
+--workspace --profile verify` — all green (8 bin + 588 lib + 21
+drc incl. the 3 new `test_regions_*` + 43 drt/4 ignored + 2
+irdrop; the drt leg's 3,883 s wall is host contention — concurrent
+kurena worktrees saturated the machine — no failures).
+**Not run:** non-`met2.2` rules at
+nonzero counts remain unexercised (no committed fixture — named
+future work); `magic_only` region geometry stays count-only by
+design.

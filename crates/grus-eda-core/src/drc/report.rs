@@ -15,6 +15,8 @@ use crate::interner::{StringInterner, SymbolId};
 use crate::tech_db::{RectDbu, TechDb};
 use serde::Serialize;
 
+pub mod regions;
+
 /// Which family produced an outcome — grouping only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
