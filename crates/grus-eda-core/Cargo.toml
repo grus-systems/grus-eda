@@ -1,0 +1,28 @@
+[package]
+name = "grus-eda-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Physical-design engine core for the open sky130 PDK: LEF/DEF/SPEF/Liberty/SDC readers, analytical placement, static timing analysis, global/detailed routing, and a LEF-expressible DRC subset."
+readme = "README.md"
+keywords = ["eda", "asic", "physical-design", "sta", "lef"]
+categories = ["hardware-support", "parser-implementations"]
+
+[dependencies]
+anyhow = { workspace = true }
+bincode = { workspace = true }
+fast-float2 = { workspace = true }
+libc = { workspace = true }
+memmap2 = { workspace = true }
+nalgebra-sparse = { workspace = true }
+rayon = { workspace = true }
+rustfft = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+xxhash-rust = { workspace = true }
+
+[[bench]]
+name = "liberty_cache"
+harness = false
