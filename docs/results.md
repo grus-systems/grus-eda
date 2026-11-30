@@ -12165,22 +12165,26 @@ unchanged route digest means the unrouted input set is identical
 ### 2026-12-01 — sta-latch-parasitic: latch-borrow + `dlclkp` ICG + SPEF fixture (v0.17.2)
 
 `sta_edge/latch_parasitic` lands the latch-heavy fixture the stage
-needed: 14 latches of five `dlx*`/`dlr*` shapes on two pipes (8 on a
-`dlclkp` ICG-gated `gclk_net`, 5 on the ungated `clk_trunk`), a
-`dfrtn` sink on `CLK_N`, `RESET_B` endpoints, a `Q_N`-driven capture
-flop, and a full propagated-clock SDC. `latch_parasitic.spef` is a
-hand-written IEEE 1481 covering every net with a 0.1 pF coupling cap
-on `d_la3` aggressed by `gclk_net`. Golden emitted by the committed
-`generate_ref.sh` in `zero_wire` and `spef` modes (25 endpoints,
-21 OpenSTA pulse rows; `wns_max` −0.311 / −0.695, 3 setup + 0 hold
-violations both modes).
+needed: 13 latches (5 `dlxtn` + 5 `dlxtp` + `dlxbn` + `dlrtp` +
+`dlrbp`) on two pipes (8 on a `dlclkp` ICG-gated `gclk_net`, 5 on the
+ungated `clk_trunk`), a `dfrtn` sink on `CLK_N`, `RESET_B` endpoints,
+a `Q_N`-driven capture flop, and a full propagated-clock SDC.
+`latch_parasitic.spef` is a hand-written IEEE 1481 covering every net
+with a 0.1 pF coupling cap on `d_la3` aggressed by `gclk_net`. Golden
+emitted by the committed `generate_ref.sh` in `zero_wire` and `spef`
+modes (25 endpoints, 21 OpenSTA pulse rows; `wns_max` −0.311 / −0.695,
+3 setup + 0 hold violations both modes; clock period 3.4 ns).
 
 **What runs strict.** `test_sta_edge_latch_parasitic_icg_latches_spef`
 passes: `dlclkp` resolves to a Liberty cell (`unmapped_cells`,
 `unmodelled_latch_cells`, `cell_driven_clock_nets` all 0, no dropped
-latch arcs), the latch-D census holds, `u_icg/GATE` is an endpoint,
-and the coupling cap moves `u_la3/D` `max_arr` ~0.3 ns on our side
-matching the golden's `spef`−`zero_wire` delta in sign.
+latch arcs, `recognized_check_arcs` exactly `{Clear: 3, MinPulseWidth:
+3, Preset: 1}` on both modes), the latch-D census holds, `u_icg/GATE`
+is an endpoint, and the coupling cap moves `u_la3/D` `max_arr`
+**+1.227 ns ours / +0.624 ns OpenSTA** spef-minus-zero-wire — nonzero
+on both tools, same sign (ours ~2x because the victim is itself a
+borrow-launch endpoint inside the residual; the earlier "~0.3 ns"
+figure was wrong).
 
 **Endpoint-check fix that landed.** The fixture exposed that the
 setup side of a latch check was evaluated only at `arrival_max`,
@@ -12227,3 +12231,59 @@ pinned container (byte-stable `latch_parasitic.reference.json`);
 `u_lb1.Q` 2.89 slack +1.04) pinned the endpoint-vs-propagation split.
 The propagation-side borrow-launch model is the follow-up ticket —
 it needs per-launch-event arrival state, not just the two extremes.
+
+**Revision 2 (review follow-up, same date).** Human review accepted
+the borrow-launch residual and asked for an active gate plus the
+measurement records; the strict tests stay `#[ignore]`d.
+
+- **`eval_setup` min-extreme slew pairing — kept, zero fixture
+  delta.** The latch `arrival_min` setup re-check reused `late_time`
+  evaluated at `slew_max`/clock `slew_max` while the hold side pairs
+  `arrival_min` with `slew_min`/`clk_state.slew_min`. `eval_setup`
+  now takes the constraint time per call: the `arrival_max` call keeps
+  `(slew_max, clk slew_max)`, the latch `arrival_min` call uses
+  `(slew_min, clk slew_min)` on the same `late` table. Re-ran the
+  fixture both modes: the serialized report is **byte-identical** —
+  per-endpoint min-side deltas all 0.000000 ns on every latch-D
+  endpoint. `late_time` only binds in the past-cap branch
+  (`req = min(arrival, closing_max)`), where the `arrival_max` eval
+  always wins on this fixture, so the pairing fix is a no-op here but
+  removes the extreme-mismatch for slew-sensitive constraint tables.
+  `cargo test -p grus-eda-core --lib sta::` — 207 passed, 0
+  regressions. Strict `failures` counts re-measured: still **27
+  zero_wire / 101 spef**.
+- **`test_sta_edge_latch_parasitic_golden_subset` (new, active).**
+  Per mode: endpoint pin-*set* equality with the golden (25 pins —
+  catches endpoint loss/gain by identity) plus a named
+  `(endpoint, field-set)` subset at `GATE_TOL` (arr/req/slack rel
+  0.02 + abs 0.02 ns; slew rel 0.10 + abs 0.01 ns — ~4-20x the strict
+  floor; observed worst residual ~4.6 ps slew `y_b` spef / ~3.2 ps
+  arr `y_n` spef). `ZERO_WIRE_FULL` asserts all 8 fields on 13 pins,
+  `SPEF_FULL` on 9, `MAX_ONLY` (`u_lb2/D`, `u_lc3/D` — setup side
+  matches, min side is residual) on the 4 `max_*` fields. The lists
+  are the measured STRICT-tolerance agreement set re-derived after
+  the eval_setup change (it moved nothing). `wns_*`/`tns_*`,
+  violation counts and `pulse_width` rows are not asserted — inside
+  the residual. Proven to fail: renaming `u_icg` -> `u_icg_x` in DEF
+  + SPEF turns the pin-set assert red (`u_icg_x/GATE` vs
+  `u_icg/GATE`); restored byte-identical.
+- **`recognized_check_arcs` asserted exactly** in the dedicated
+  structural test: `{Clear: 3, MinPulseWidth: 3, Preset: 1}` on both
+  modes — deferred arcs OpenSTA does not row either.
+- **Borrow-window census (golden, both modes identical):** period
+  **3.4 ns**; 13 latch-D endpoints — 5 borrow-saturated
+  (`max_slack == 0`: `u_lb0`, `u_lb2`, `u_lc0`, `u_lc2`, `u_lc3`),
+  2 past the cap (`u_la3/D` −0.141/−0.695, `u_lc4/D`
+  −0.311/−0.476 zero-wire/spef), 6 positive.
+- **Cost.** `sta.eval.walk` runs **x1** in both modes — there is no
+  latch-D re-convergence iteration; borrowing resolves inline in the
+  levelized walk (`D -> Q` cycles are rejected outright). That is the
+  "borrowing iteration count" the acceptance asks for. Release-build
+  wall time (`GRUS_PHASE_TIMING=1 cargo run --release -p grus-eda --
+  sta --lib <tt_025C_1v80.lib> --tlef <nom.tlef> --lef
+  <sky130_fd_sc_hd.lef> --def latch_parasitic.def --sdc
+  propagated.sdc [--spef latch_parasitic.spef] --json ...`): ~10-20 ms
+  per CLI invocation warm-cache on a loaded machine, dominated by the
+  PDK lib/lef parse; the STA phase itself reports `elapsed` 0.14 ms
+  zero-wire / 2.99 ms spef, `sta.eval.walk` 0.01-0.04 ms / 1.1-2.2 ms
+  (x1 both).

@@ -488,11 +488,12 @@ reference tool), write the rule in `docs/` before the code, record every compari
   verified strict on `sta_edge/non_dlxtn_latch` (all 3 endpoints reached) — and `sta_edge/latch_borrow`
   exercises all 8 latch cells (`dlxtn`/`dlxtp`/`dlrb*`/`dlrt*`/`dlxb*`) with `D -> Q` time borrowing,
   strict PASS ideal and propagated (31 endpoints each).
-- `sta_edge/latch_parasitic` (v0.17.2) stresses the borrow path harder: 14 latches on two pipes,
+- `sta_edge/latch_parasitic` (v0.17.2) stresses the borrow path harder: 13 latches on two pipes,
   one behind a `dlclkp` ICG, a full propagated-clock SDC, and an SPEF coupling cap. Its structural
-  test runs strict, but the two `compare_sta_edge` golden tests are `#[ignore]`d on a named
-  residual — see `docs/results.md` 2026-12-01 for the latch-Q borrow-launch propagation divergence
-  and the pulse-width row-count gap it exposed.
+  test and the `..._golden_subset` gate (endpoint pin-set equality plus a named agreeing-endpoint
+  subset at documented bounds) run active, but the two `compare_sta_edge` golden tests are
+  `#[ignore]`d on a named residual — see `docs/results.md` 2026-12-01 for the latch-Q
+  borrow-launch propagation divergence and the pulse-width row-count gap it exposed.
 
 ## 6. Reproducing the Test Inputs
 

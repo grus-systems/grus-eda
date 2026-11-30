@@ -7354,10 +7354,16 @@ fn collect_endpoints(
             // arrival too, each extreme against the window its own launch
             // parity selects (measured `latch_parasitic`: an `en`-launched
             // arrival ~1.4 ns vs a latch-Q launch ~2.9 ns at `u_lb2/D`).
+            // `late_time` is the setup (late) constraint evaluated at the
+            // arrival's own slew extreme: `arrival_max` pairs with `slew_max`
+            // on both the data pin and the check-edge clock slew, the latch
+            // `arrival_min` re-check with `slew_min` — the same pairing the
+            // hold side applies to `early_time` below.
             let eval_setup = |arrival: f32,
                               par: u8,
                               dom: u8,
-                              crpr: u8|
+                              crpr: u8,
+                              late_time: f32|
              -> Option<(f32, f32, f32)> {
                 let mut pick: Option<(f32, f32, f32)> = None;
                 for d in 0..8usize {
@@ -7466,18 +7472,32 @@ fn collect_endpoints(
                 }
                 pick
             };
-            let mut max_pick = eval_setup(s.arrival_max[pol], max_mask, max_dom, s.crpr_max[pol]);
+            let mut max_pick = eval_setup(
+                s.arrival_max[pol],
+                max_mask,
+                max_dom,
+                s.crpr_max[pol],
+                late_time,
+            );
             if check.latch
-                && let Some(c) =
-                    eval_setup(s.arrival_min[pol], min_mask, min_dom, s.crpr_min[pol])
+                && let Some(c) = eval_setup(
+                    s.arrival_min[pol],
+                    min_mask,
+                    min_dom,
+                    s.crpr_min[pol],
+                    eval_nldm_constraint(late_table, s.slew_min[pol], clk_state.slew_min[edge])
+                        * sdc.derate(true, DERATE_CHECK, false, check_transition(late)),
+                )
                 && max_pick.is_none_or(|(_, _, sl)| c.2 < sl)
             {
                 max_pick = Some(c);
             }
             let (arr_max, req_max, slack_max) = max_pick.unwrap();
-            // The hold (early) constraint pairs with the capture clock's early slew; the
-            // setup (late) constraint uses the late slew. Under the ideal clock both are
-            // the seeded transition and identical.
+            // The hold (early) constraint pairs with the capture clock's early slew;
+            // the setup (late) constraint pairs with the slew extreme of the arrival
+            // it scores — `slew_max` for `arrival_max`, `slew_min` for the latch
+            // `arrival_min` re-check above. Under the ideal clock both are the seeded
+            // transition and identical.
             let early_time =
                 eval_nldm_constraint(early_table, s.slew_min[pol], clk_state.slew_min[edge])
                     * sdc.derate(false, DERATE_CHECK, false, check_transition(early));
@@ -13288,23 +13308,27 @@ mod tests {
         );
     }
 
-    /// Latch-dominant fixture (14 latches of five `dlx*`/`dlr*` shapes on two
-    /// pipes, one `dlclkp` ICG gating pipe A) with no parasitics: most latch-D
-    /// endpoints land inside the borrow window (slack 0), `u_la3/D` and
-    /// `u_lc4/D` arrive past the borrow cap, and `u_fb0/D` violates on the
-    /// ungated trunk. The `dlclkp` `CLK -> GCLK` arc propagates the gated clock
-    /// without landing in `unmapped_cells`.
+    /// Latch-dominant fixture (13 latches — 5 `dlxtn` + 5 `dlxtp` + `dlxbn` +
+    /// `dlrtp` + `dlrbp` — on two pipes, one `dlclkp` ICG gating pipe A) with
+    /// no parasitics: most latch-D endpoints land inside the borrow window
+    /// (slack 0), `u_la3/D` and `u_lc4/D` arrive past the borrow cap, and
+    /// `u_fb0/D` violates on the ungated trunk. The `dlclkp` `CLK -> GCLK`
+    /// arc propagates the gated clock without landing in `unmapped_cells`.
     ///
     /// `#[ignore]`d: the endpoint *check* now matches OpenSTA on the
     /// single-window latch-D endpoints (the setup side evaluates the earliest
     /// arrival extreme too — `u_lb2/D`, `u_lc3/D` max rows agree), but the
-    /// latch-Q *launch* propagation still diverges: our borrow edge emits
-    /// `min(D_arr, open + pulse - unc - setup) + clk2q` while OpenSTA scores
-    /// each startpoint path against its own "time given to startpoint", so
-    /// chained latch-D arrivals (`u_la2/D`, `u_la3/D`, `u_lb3/D`, `u_lc4/D`)
-    /// and every latch-Q-fed FF endpoint land late. `pulse_width` also emits
-    /// one extra row (22 vs 21). Named residual — see `docs/results.md`
-    /// 2026-12-01 `latch_parasitic` entry.
+    /// latch-Q *launch* propagation still diverges: our borrow edge clamps
+    /// one arrival extreme to one window's cap
+    /// (`min(D_arr, open + pulse - unc - setup) + clk2q`) while OpenSTA
+    /// scores each startpoint path against its own "time given to
+    /// startpoint", so chained latch-D arrivals (`u_la2/D`, `u_la3/D`,
+    /// `u_lb3/D`, `u_lc4/D`) and every latch-Q-fed FF endpoint land ~2x
+    /// late. `PinTimingState` keeps only `arrival_{max,min}` per polarity,
+    /// so intermediate-window launch events are invisible — the fix needs
+    /// per-launch-event arrival state (follow-up ticket). `pulse_width`
+    /// also emits one extra row (22 vs 21). Named residual — see
+    /// `docs/results.md` 2026-12-01 `latch_parasitic` entry.
     #[test]
     #[ignore = "latch-Q borrow-launch propagation diverges from OpenSTA (docs/results.md)"]
     fn test_sta_edge_latch_parasitic_zero_wire() {
@@ -13320,8 +13344,10 @@ mod tests {
 
     /// Same fixture under `latch_parasitic.spef`: hand-written IEEE 1481
     /// parasitics on every net plus a 0.1 pF coupling cap on `d_la3` aggressed
-    /// by `gclk_net`. The coupling pushes `u_la3/D` well past its borrow cap
-    /// (`max_arr` moves ~0.3 ns vs the zero-wire run on both tools).
+    /// by `gclk_net`. The coupling pushes `u_la3/D` well past its borrow cap —
+    /// `max_arr` moves +1.227 ns ours / +0.624 ns OpenSTA spef-minus-zero-wire
+    /// (ours ~2x because the victim is itself a borrow-launch endpoint inside
+    /// the residual; nonzero on both tools, same sign).
     ///
     /// `#[ignore]`d for the same named residual as the zero-wire twin —
     /// plus a SPEF-mode slew divergence on the propagated gated clock
@@ -13404,6 +13430,22 @@ mod tests {
                 report.endpoints.iter().any(|e| e.pin == "u_icg/GATE"),
                 "{name}: u_icg/GATE enable check missing from endpoints"
             );
+            // Deferred check arcs OpenSTA does not row either: async
+            // clear/preset on the dlrt*/dlrb* latches and min_pulse_width
+            // arcs off the clock network. Exact-count equality is the honest
+            // assert — a new deferred arc fails loudly and must be named.
+            let want_checks: BTreeMap<String, usize> = [
+                ("Clear".to_string(), 3),
+                ("MinPulseWidth".to_string(), 3),
+                ("Preset".to_string(), 1),
+            ]
+            .into_iter()
+            .collect();
+            assert_eq!(
+                skipped.recognized_check_arcs, want_checks,
+                "{name}: deferred check arcs (async clear/preset on the \
+                 dlrt*/dlrb* latches; min_pulse_width arcs off the clock network)"
+            );
         }
 
         // Borrowing is the common case, not an edge case: the golden's
@@ -13464,6 +13506,176 @@ mod tests {
             ours_delta.signum() == golden_delta.signum() && golden_delta.abs() > 0.02,
             "golden coupling delta {golden_delta} disagrees with ours {ours_delta}"
         );
+    }
+
+    /// Active gate for the parts of `latch_parasitic` that DO agree with
+    /// OpenSTA while the strict `compare_sta_edge` twins stay `#[ignore]`d on
+    /// the named latch-Q borrow-launch residual: per mode the endpoint pin
+    /// *set* must equal the golden's (identity, not just cardinality), and a
+    /// named `(endpoint, field-set)` subset verified to match today is
+    /// asserted at `GATE_TOL`. `wns_*`/`tns_*`, violation counts and
+    /// `pulse_width` rows are deliberately NOT asserted — they sit inside
+    /// the residual and stay with the ignored strict tests.
+    #[test]
+    fn test_sta_edge_latch_parasitic_golden_subset() {
+        /// Endpoints verified to match OpenSTA on the zero_wire golden —
+        /// everything outside this list plus MAX_ONLY is inside the named
+        /// latch-Q borrow-launch residual (docs/results.md 2026-12-01).
+        const ZERO_WIRE_FULL: &[&str] = &[
+            "u_fb0/RESET_B",
+            "u_ffn/D",
+            "u_icg/GATE",
+            "u_la0/D",
+            "u_la1/D",
+            "u_lb1/D",
+            "u_lc1/D",
+            "u_lc3/RESET_B",
+            "u_lc4/RESET_B",
+            "y_a",
+            "y_b",
+            "y_c",
+            "y_n",
+        ];
+        const SPEF_FULL: &[&str] = &[
+            "u_fb0/RESET_B",
+            "u_ffn/D",
+            "u_icg/GATE",
+            "u_lc0/D",
+            "u_lc1/D",
+            "u_lc3/RESET_B",
+            "u_lc4/RESET_B",
+            "y_b",
+            "y_n",
+        ];
+        /// Setup side matches on both modes; min side is residual.
+        const MAX_ONLY: &[&str] = &["u_lb2/D", "u_lc3/D"];
+        /// Gate bounds, ~4-20x the strict floor: arr/req/slack rel 0.02 +
+        /// abs 0.02 ns, slew rel 0.10 + abs 0.01 ns. Observed worst residual
+        /// on the asserted subset ~4.6 ps slew (`y_b` spef) / ~3.2 ps arr
+        /// (`y_n` spef) — the gate catches gross regressions (endpoint loss,
+        /// propagated-clock breakage, borrow-model collapse), not ps drift.
+        const GATE_ARR_REL: f64 = 0.02;
+        const GATE_ARR_ABS_NS: f64 = 0.02;
+        const GATE_SLEW_REL: f64 = 0.10;
+        const GATE_SLEW_ABS_NS: f64 = 0.01;
+        const ALL_FIELDS: &[&str] = &[
+            "max_arr_ns",
+            "max_req_ns",
+            "max_slack_ns",
+            "max_slew_ns",
+            "min_arr_ns",
+            "min_req_ns",
+            "min_slack_ns",
+            "min_slew_ns",
+        ];
+        const MAX_FIELDS: &[&str] = &[
+            "max_arr_ns",
+            "max_req_ns",
+            "max_slack_ns",
+            "max_slew_ns",
+        ];
+
+        let lib_dir = sky130_hd();
+        let case_dir = design_dir("sta_edge").join("latch_parasitic");
+
+        let lib =
+            load_liberty(&lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib")).expect("Liberty");
+        let mut interner = StringInterner::new();
+        let tech = load_tech_db(
+            &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
+            &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
+            &mut interner,
+        )
+        .expect("LEF")
+        .0;
+        let design = parse_def(
+            &design_dir("sta_edge").join("latch_parasitic/latch_parasitic.def"),
+            &tech,
+            Some(&lib),
+        )
+        .expect("DEF");
+        let sdc = load_sdc(&case_dir.join("propagated.sdc")).expect("SDC");
+        let spef_doc = crate::readers::load_spef(&case_dir.join("latch_parasitic.spef"))
+            .expect("SPEF");
+        let parasitics = crate::sta::spef_parasitics(&design, &spef_doc).expect("SPEF parasitics");
+
+        let (report_zero, _, _) =
+            run_sta_detail(&design, &lib, &sdc, None, false, 0).expect("STA zero-wire");
+        let (report_spef, _, _) =
+            run_sta_detail(&design, &lib, &sdc, Some(&parasitics), false, 0).expect("STA spef");
+
+        let reference: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(case_dir.join("latch_parasitic.reference.json"))
+                .expect("golden file"),
+        )
+        .expect("golden JSON");
+
+        for (name, report, full) in [
+            ("zero_wire", &report_zero, ZERO_WIRE_FULL),
+            ("spef", &report_spef, SPEF_FULL),
+        ] {
+            let ref_endpoints = reference[name]["endpoints"]
+                .as_array()
+                .expect("golden endpoints");
+            let mut ours_pins: Vec<&str> =
+                report.endpoints.iter().map(|e| e.pin.as_str()).collect();
+            ours_pins.sort_unstable();
+            let mut ref_pins: Vec<&str> = ref_endpoints
+                .iter()
+                .map(|e| e["pin"].as_str().unwrap())
+                .collect();
+            ref_pins.sort_unstable();
+            assert_eq!(
+                ours_pins, ref_pins,
+                "{name}: endpoint pin set differs from the golden"
+            );
+
+            let ours_field = |pin: &str, field: &str| -> f32 {
+                let ep = report
+                    .endpoints
+                    .iter()
+                    .find(|e| e.pin == pin)
+                    .unwrap_or_else(|| panic!("{name}: endpoint {pin} missing"));
+                let value = match field {
+                    "max_arr_ns" => ep.max_arr_ns,
+                    "max_req_ns" => ep.max_req_ns,
+                    "max_slack_ns" => ep.max_slack_ns,
+                    "max_slew_ns" => ep.max_slew_ns,
+                    "min_arr_ns" => ep.min_arr_ns,
+                    "min_req_ns" => ep.min_req_ns,
+                    "min_slack_ns" => ep.min_slack_ns,
+                    "min_slew_ns" => ep.min_slew_ns,
+                    _ => unreachable!("field {field}"),
+                };
+                value.unwrap_or_else(|| panic!("{name}: {pin}.{field} is null"))
+            };
+            let check_pin = |pin: &str, fields: &[&str]| {
+                let ref_ep = ref_endpoints
+                    .iter()
+                    .find(|e| e["pin"] == pin)
+                    .unwrap_or_else(|| panic!("{name}: golden endpoint {pin} missing"));
+                for field in fields {
+                    let ours = ours_field(pin, field);
+                    let want = ref_ep[*field].as_f64().unwrap();
+                    let (rel, abs) = if field.ends_with("slew_ns") {
+                        (GATE_SLEW_REL, GATE_SLEW_ABS_NS)
+                    } else {
+                        (GATE_ARR_REL, GATE_ARR_ABS_NS)
+                    };
+                    let (ok, _) = within_tolerance(ours, want, rel, abs);
+                    assert!(
+                        ok,
+                        "{name}: {pin}.{field} ours={ours} ref={want} outside GATE_TOL"
+                    );
+                }
+            };
+            for pin in full {
+                check_pin(pin, ALL_FIELDS);
+            }
+            for pin in MAX_ONLY {
+                check_pin(pin, MAX_FIELDS);
+            }
+        }
     }
 
     struct ReproSweepRow {
