@@ -16,11 +16,11 @@
 
 use crate::design_db::{DesignDb, PlacementStatus};
 use crate::drc::geom::expand_via;
-use crate::drc::union::{rect_minus, union_area, union_perimeter};
+use crate::drc::union::{rect_covered, rect_minus, union_area, union_perimeter};
 use crate::drc::{DrcLayer, LayerShapes, ShapeRect, ShapeSrc};
 use crate::interner::{LayerId, NetId, PinDir, PinId};
 use crate::tech_db::{AntennaLayer, AntennaPwl, AntennaRule, RectDbu, TechDb};
-use anyhow::Result;
+use anyhow::{Result, bail};
 use std::collections::BTreeSet;
 
 /// One stack element — a routing layer or a cut layer, in LEF order.
@@ -65,7 +65,7 @@ fn stack_elems(tech: &TechDb) -> Vec<Elem> {
 /// `getPwlFactor` — empty → `default`; one point → constant; else
 /// linear interpolation, past the last point extrapolating with the
 /// last segment's slope.
-fn pwl_factor(pwl: &AntennaPwl, x: f64, default: f64) -> f64 {
+fn pwl_factor(pwl: &[(f64, f64)], x: f64, default: f64) -> f64 {
     let n = pwl.len();
     if n == 0 {
         return default;
@@ -324,7 +324,10 @@ pub struct AntennaReport {
 /// lists in deterministic (first-member index) order — the same
 /// `for_each_pair_within(1)` merge `union::components` applies to the
 /// DRC shape DB.
-fn components_of(rects: &[RectDbu]) -> Vec<Vec<RectDbu>> {
+fn components_of(
+    rects: &[RectDbu],
+    mut census: Option<&mut AntennaCensus>,
+) -> Vec<Vec<RectDbu>> {
     let shapes: Vec<ShapeRect> = rects
         .iter()
         .map(|&rect| ShapeRect {
@@ -335,6 +338,26 @@ fn components_of(rects: &[RectDbu]) -> Vec<Vec<RectDbu>> {
         })
         .collect();
     let ls = LayerShapes::from_rects(shapes);
+    if let Some(c) = census.as_mut() {
+        // `within(1)` pairs are exactly the closed-touch merge
+        // candidates — all land in one component by construction.
+        // Corner-only contact (both axes touch at a point) is the
+        // gtl-divergence surface the census sizes.
+        let c: &mut AntennaCensus = c;
+        ls.for_each_pair_within(1, |a, b| {
+            let (ra, rb) = (ls.rects[a as usize].rect, ls.rects[b as usize].rect);
+            // `within(1)` guarantees per-axis separation <= 0, so a
+            // non-point axis is a strict overlap. XOR of the two
+            // point tests separates edge touch from corner touch.
+            let x_point = ra.xh == rb.xl || rb.xh == ra.xl;
+            let y_point = ra.yh == rb.yl || rb.yh == ra.yl;
+            if x_point && y_point {
+                c.corner_touch_pairs += 1;
+            } else if x_point != y_point {
+                c.edge_touch_pairs += 1;
+            }
+        });
+    }
     crate::drc::union::components(&ls)
         .members
         .iter()
@@ -342,8 +365,103 @@ fn components_of(rects: &[RectDbu]) -> Vec<Vec<RectDbu>> {
         .collect()
 }
 
+/// Diagnostic counters for the residual-risk census (tests.md §21–23).
+/// Computed only when requested — `check` passes `None` throughout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AntennaCensus {
+    /// (iterm, element) merges past the first contributing node — the
+    /// pinned `NodeInfo::operator+=` first-node quirk fired.
+    pub multi_node_iterm_layers: usize,
+    /// Same-element rect pairs touching only at a corner point — the
+    /// surface where rect-union merge semantics could diverge from
+    /// gtl's polygon merge.
+    pub corner_touch_pairs: usize,
+    /// Same-element rect pairs sharing exactly one edge — merges
+    /// cleanly under both semantics; counted for completeness.
+    pub edge_touch_pairs: usize,
+    /// Pin boxes strictly interior to the pre-subtraction union —
+    /// polygon-hole forming (perimeter divergence risk vs gtl).
+    pub interior_pin_boxes: usize,
+}
+
+/// `check` plus the residual-risk census — same pipeline, extra
+/// per-node/pair accounting.
+pub fn check_census(db: &DesignDb, tech: &TechDb) -> Result<(AntennaReport, AntennaCensus)> {
+    let mut census = AntennaCensus::default();
+    let report = run(db, tech, Some(&mut census))?;
+    Ok((report, census))
+}
+
 /// Runs the antenna check over every routed non-special net.
 pub fn check(db: &DesignDb, tech: &TechDb) -> Result<AntennaReport> {
+    run(db, tech, None)
+}
+
+fn run(db: &DesignDb, tech: &TechDb, mut census: Option<&mut AntennaCensus>) -> Result<AntennaReport> {
+    // lef.md unmodeled policy: any `ANTENNA*` keyword outside the
+    // modeled grammar makes the antenna data incomplete — refuse
+    // loudly rather than approximate. Layer-scope keywords also live
+    // in `AntennaRule::unmodeled`; both are checked so a `TechDb`
+    // whose flat list predates the field still refuses. Pin-scope
+    // partial/MAX lists are parsed but unread by the pinned
+    // `calculateAreas` — non-empty means unmodeled rule terms.
+    let mut unmodeled: Vec<String> = tech
+        .antenna_unmodeled
+        .iter()
+        .map(|&s| tech.strings.resolve(s).to_string())
+        .collect();
+    for rule in tech
+        .routing_layers
+        .iter()
+        .filter_map(|l| l.antenna.as_ref())
+        .chain(tech.cut_layers.iter().filter_map(|c| c.antenna.as_ref()))
+    {
+        for &s in &rule.unmodeled {
+            let name = tech.strings.resolve(s).to_string();
+            if !unmodeled.contains(&name) {
+                unmodeled.push(name);
+            }
+        }
+    }
+    for mp in &tech.macro_pins {
+        let unused = !mp.antenna.partial_metal_area.is_empty()
+            || !mp.antenna.partial_metal_side_area.is_empty()
+            || !mp.antenna.partial_cut_area.is_empty()
+            || !mp.antenna.max_area_car.is_empty()
+            || !mp.antenna.max_side_area_car.is_empty()
+            || !mp.antenna.max_cut_car.is_empty();
+        if unused {
+            let name = tech.strings.resolve(mp.name).to_string();
+            let msg = format!("pin {name} carries partial/MAX antenna terms");
+            if !unmodeled.contains(&msg) {
+                unmodeled.push(msg);
+            }
+        }
+    }
+    if !unmodeled.is_empty() {
+        unmodeled.sort();
+        bail!(
+            "antenna check refused: unmodeled LEF antenna data present: {}",
+            unmodeled.join(", ")
+        );
+    }
+
+    // model.md I-A2: every recorded cut must resolve to a routing
+    // layer — `stack_elems` would silently drop `above >= R`.
+    for cut in &tech.cut_layers {
+        if cut.above.0 as usize >= tech.routing_layers.len() {
+            bail!(
+                "antenna: cut layer {} has `above` index {} but only {} routing layers exist",
+                tech.strings.resolve(cut.name),
+                cut.above.0,
+                tech.routing_layers.len()
+            );
+        }
+    }
+    if tech.routing_layers.is_empty() {
+        bail!("antenna: tech has no routing layers — nothing to check");
+    }
+
     let elems = stack_elems(tech);
     let e = elems.len();
     // Element position lookups.
@@ -464,6 +582,37 @@ pub fn check(db: &DesignDb, tech: &TechDb) -> Result<AntennaReport> {
                 }
             }
             if !subs.is_empty() {
+                if let Some(c) = census.as_mut() {
+                    // Hole census: the box inflated by 1 DBU must be
+                    // covered by the pre-subtraction union — a
+                    // sufficient condition for a polygon hole.
+                    let mut bb: Option<RectDbu> = None;
+                    for r in &elem_rects[pos] {
+                        bb = Some(match bb {
+                            None => *r,
+                            Some(b) => RectDbu::new(
+                                b.xl.min(r.xl),
+                                b.yl.min(r.yl),
+                                b.xh.max(r.xh),
+                                b.yh.max(r.yh),
+                            ),
+                        });
+                    }
+                    if let Some(b) = bb {
+                        for &s in &subs {
+                            let inf =
+                                RectDbu::new(s.xl - 1, s.yl - 1, s.xh + 1, s.yh + 1);
+                            if inf.xl >= b.xl
+                                && inf.yl >= b.yl
+                                && inf.xh <= b.xh
+                                && inf.yh <= b.yh
+                                && rect_covered(&elem_rects[pos], &inf)
+                            {
+                                c.interior_pin_boxes += 1;
+                            }
+                        }
+                    }
+                }
                 elem_rects[pos] = rect_minus(std::mem::take(&mut elem_rects[pos]), &subs);
             }
         }
@@ -473,7 +622,7 @@ pub fn check(db: &DesignDb, tech: &TechDb) -> Result<AntennaReport> {
         let mut next_id = 0u32;
         for rects in &elem_rects {
             let mut ns = Vec::new();
-            for comp in components_of(rects) {
+            for comp in components_of(rects, census.as_deref_mut()) {
                 ns.push(Node {
                     id: next_id,
                     rects: comp,
@@ -514,13 +663,18 @@ pub fn check(db: &DesignDb, tech: &TechDb) -> Result<AntennaReport> {
             if !elems[pos].is_cut() {
                 continue;
             }
-            let (Some(lp), Some(up)) = (pos.checked_sub(1), pos.checked_add(1)) else {
+            // A cut at the top of the stack has no upper neighbor but
+            // still contributes lower adjacency (model.md §stack).
+            let Some(lp) = pos.checked_sub(1) else {
                 continue;
             };
+            let up = pos.checked_add(1).filter(|&u| u < e);
             // A cut's lower/upper neighbors are the adjacent stack
             // elements; any element's nodes may be probed.
             let mut lower_hits: Vec<Vec<u32>> = vec![Vec::new(); nodes[pos].len()];
-            let mut upper_hits: Vec<Vec<u32>> = vec![Vec::new(); nodes[up].len()];
+            let mut upper_hits: Vec<Vec<u32>> = up
+                .map(|u| vec![Vec::new(); nodes[u].len()])
+                .unwrap_or_default();
             for (ni, node) in nodes[pos].iter().enumerate() {
                 for (li, lnode) in nodes[lp].iter().enumerate() {
                     if node
@@ -531,21 +685,25 @@ pub fn check(db: &DesignDb, tech: &TechDb) -> Result<AntennaReport> {
                         lower_hits[ni].push(li as u32);
                     }
                 }
-                for (ui, unode) in nodes[up].iter().enumerate() {
-                    if node
-                        .rects
-                        .iter()
-                        .any(|&a| unode.rects.iter().any(|&b| rects_touch(a, b)))
-                    {
-                        upper_hits[ui].push(ni as u32);
+                if let Some(u) = up {
+                    for (ui, unode) in nodes[u].iter().enumerate() {
+                        if node
+                            .rects
+                            .iter()
+                            .any(|&a| unode.rects.iter().any(|&b| rects_touch(a, b)))
+                        {
+                            upper_hits[ui].push(ni as u32);
+                        }
                     }
                 }
             }
             for (ni, hits) in lower_hits.into_iter().enumerate() {
                 nodes[pos][ni].low_adj.extend(hits);
             }
-            for (ui, hits) in upper_hits.into_iter().enumerate() {
-                nodes[up][ui].low_adj.extend(hits);
+            if let Some(u) = up {
+                for (ui, hits) in upper_hits.into_iter().enumerate() {
+                    nodes[u][ui].low_adj.extend(hits);
+                }
             }
         }
 
@@ -653,7 +811,12 @@ pub fn check(db: &DesignDb, tech: &TechDb) -> Result<AntennaReport> {
                     }
                     let slot = &mut gate_info[ii as usize][pos];
                     match slot {
-                        Some(acc) => *acc += info,
+                        Some(acc) => {
+                            *acc += info;
+                            if let Some(c) = census.as_mut() {
+                                c.multi_node_iterm_layers += 1;
+                            }
+                        }
                         None => *slot = Some(info),
                     }
                 }
@@ -796,8 +959,8 @@ pub fn check(db: &DesignDb, tech: &TechDb) -> Result<AntennaReport> {
 mod tests {
     use super::*;
     use crate::interner::StringInterner;
-    use crate::readers::def::parse_def;
-    use crate::readers::lef::load_tech_db;
+    use crate::readers::def::{parse_def, parse_def_bytes};
+    use crate::readers::lef::{load_tech_db, parse_lef_bytes};
     use crate::test_support::{design_dir, require, sky130_hd};
 
     fn sky130_tech() -> (TechDb, StringInterner) {
@@ -934,6 +1097,445 @@ mod tests {
         assert_eq!(ours.len(), want.len(), "violating net count");
         for (o, w) in ours.iter().zip(want.iter()) {
             assert_eq!(o, w, "antenna_per_net mismatch");
+        }
+    }
+
+    // --- Synthetic fixtures (tests.md §6–15) -------------------------
+    //
+    // Stack: li1 / mcon / met1 / via12 / met2 — `stack_elems` order
+    // [li1(0), mcon(1), met1(2), via12(3), met2(4)]. met1 is 0.14 µm
+    // wide × 0.3 µm thick; DEF wires inflate the path bbox by half the
+    // LEF width on every side.
+
+    const ANT_LEF: &str = r#"
+VERSION 5.8 ;
+UNITS
+  DATABASE MICRONS 1000 ;
+END UNITS
+SITE unithd
+  CLASS CORE ;
+  SIZE 1.0 BY 1.0 ;
+END unithd
+LAYER li1
+  TYPE ROUTING ;
+  DIRECTION VERTICAL ;
+  PITCH 0.5 ;
+  WIDTH 0.17 ;
+  THICKNESS 0.2 ;
+  ANTENNADIFFSIDEAREARATIO 75.0 ;
+END li1
+LAYER mcon
+  TYPE CUT ;
+  WIDTH 0.15 ;
+  RESISTANCE 1.0 ;
+  ANTENNADIFFAREARATIO 4.0 ;
+END mcon
+LAYER met1
+  TYPE ROUTING ;
+  DIRECTION HORIZONTAL ;
+  PITCH 0.5 ;
+  WIDTH 0.14 ;
+  THICKNESS 0.3 ;
+  ANTENNASIDEAREARATIO 5.0 ;
+  ANTENNADIFFSIDEAREARATIO PWL ( ( 0 400 ) ( 100 400 ) ) ;
+  ANTENNAAREAMINUSDIFF 0.5 ;
+  ANTENNAGATEPLUSDIFF PWL ( ( 0 0.0 ) ( 10 1.0 ) ) ;
+  ANTENNAAREADIFFREDUCEPWL PWL ( ( 0 1.0 ) ( 10 0.5 ) ) ;
+END met1
+LAYER via12
+  TYPE CUT ;
+  WIDTH 0.15 ;
+  ANTENNADIFFAREARATIO 6.0 ;
+END via12
+LAYER met2
+  TYPE ROUTING ;
+  DIRECTION VERTICAL ;
+  PITCH 0.5 ;
+  WIDTH 0.14 ;
+  THICKNESS 0.3 ;
+  ANTENNASIDEAREARATIO 5.0 ;
+  ANTENNADIFFSIDEAREARATIO PWL ( ( 0 400 ) ( 100 400 ) ) ;
+END met2
+VIA stack_a
+  LAYER met1 ;
+    RECT -0.07 -0.07 0.07 0.07 ;
+  LAYER via12 ;
+    RECT -0.07 -0.07 0.07 0.07 ;
+  LAYER met2 ;
+    RECT -0.07 -0.07 0.07 0.07 ;
+END stack_a
+MACRO buf
+  CLASS CORE ;
+  SIZE 2.0 BY 2.0 ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER met1 ;
+        RECT 0.05 0.975 0.15 1.025 ;
+    END
+    ANTENNAGATEAREA 1.0 ;
+  END A
+  PIN B
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER met1 ;
+        RECT 0.0 0.9 0.2 1.1 ;
+    END
+    ANTENNAGATEAREA 2.0 ;
+  END B
+  PIN Y
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER met1 ;
+        RECT 0.0 0.9 0.2 1.1 ;
+    END
+    ANTENNADIFFAREA 2.0 ;
+  END Y
+  PIN D
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER met2 ;
+        RECT 0.4 1.9 0.6 2.1 ;
+    END
+    ANTENNAGATEAREA 1.5 ;
+  END D
+END buf
+END LIBRARY
+"#;
+
+    fn ant_db(lef: &str, def: &str) -> (DesignDb, TechDb) {
+        let mut interner = StringInterner::new();
+        let mut tech = TechDb::new();
+        parse_lef_bytes(lef.as_bytes(), &mut tech, &mut interner)
+            .expect("antenna LEF must parse");
+        tech.strings = interner.clone();
+        tech.rebuild_maps();
+        let db = parse_def_bytes(def.as_bytes(), &tech, None).expect("antenna DEF must parse");
+        (db, tech)
+    }
+
+    fn ant_def(body: &str) -> String {
+        format!(
+            "VERSION 5.8 ;\nDIVIDERCHAR \"/\" ;\nBUSBITCHARS \"[]\" ;\nDESIGN top ;\nUNITS DISTANCE MICRONS 1000 ;\nDIEAREA ( 0 0 ) ( 10000 10000 ) ;\nROW ROW_0 unithd 0 0 N DO 10 BY 1 STEP 1000 1000 ;\n{body}\nEND DESIGN\n"
+        )
+    }
+
+    fn met1_layer() -> AntennaLayer {
+        AntennaLayer::Routing(LayerId(1))
+    }
+
+    fn approx(a: f64, b: f64) {
+        assert!((a - b).abs() < 1e-6, "{a} != {b}");
+    }
+
+    /// tests.md §6: one met1 wire + one input pin, pin rect strictly
+    /// interior → polygon hole. Hand-computed: wire (430,1930)–
+    /// (1570,2070) = 159600 − hole 5000 = 154600 DBU² = 0.1546 µm²;
+    /// perimeter 2560 + 600 = 3160? — no: outer 2·(1140+140)=2560,
+    /// hole 2·(100+50)=300 → 2860 → side 2860·0.3/1000 = 0.858.
+    #[test]
+    fn antenna_single_wire_single_gate() {
+        let def = ant_def(
+            "COMPONENTS 1 ;\n- uA buf + PLACED ( 1000 1000 ) N ;\nEND COMPONENTS\nNETS 1 ;\n- n1 ( uA A ) + USE SIGNAL\n  + ROUTED met1 ( 500 2000 ) ( 1500 2000 ) ;\nEND NETS",
+        );
+        let (db, tech) = ant_db(ANT_LEF, &def);
+        let (report, census) = check_census(&db, &tech).expect("antenna census");
+        // The strictly-interior pin box is the hole-forming case the
+        // census exists to count.
+        assert_eq!(census.interior_pin_boxes, 1);
+        assert_eq!(report.violating_nets, 0);
+        assert_eq!(report.nets.len(), 1);
+        let net = &report.nets[0];
+        assert_eq!(net.pins.len(), 1);
+        let pin = &net.pins[0];
+        assert_eq!(pin.label, "uA/A (buf)");
+        assert!(!pin.violated);
+        assert_eq!(pin.layers.len(), 1, "only met1 carries gate_info");
+        let row = &pin.layers[0];
+        assert_eq!(row.layer, met1_layer());
+        assert!(row.has_rule);
+        // iterm_diff_area == 0 → plain branch of calculate_par; PAR's
+        // plain ratio is undeclared → diff branch of ratio_check with
+        // required 0.
+        approx(row.par.actual, 0.1546);
+        approx(row.par.required, 0.0);
+        approx(row.psr.as_ref().unwrap().actual, 0.858);
+        approx(row.psr.as_ref().unwrap().required, 5.0);
+        approx(row.car.actual, 0.1546);
+        approx(row.csr.as_ref().unwrap().actual, 0.858);
+        assert!(!row.par.violated && !row.car.violated);
+        assert!(!row.psr.as_ref().unwrap().violated);
+        assert!(!row.csr.as_ref().unwrap().violated);
+    }
+
+    /// tests.md §7: met1 wire → via → met2 wire feeding one gate.
+    /// CAR accumulates routing pars only (met2.car = par_met1 +
+    /// par_met2 = 0.5942, the via's 0.0196 stays in the cut chain);
+    /// CSR likewise side-only. Via cut node area 140·140 = 0.0196.
+    #[test]
+    fn antenna_via_chain_two_car_chains() {
+        let def = ant_def(
+            "COMPONENTS 1 ;\n- uA buf + PLACED ( 1000 1000 ) N ;\nEND COMPONENTS\nNETS 1 ;\n- n1 ( uA A ) + USE SIGNAL\n  + ROUTED met1 ( 500 2000 ) ( 2500 2000 )\n  NEW met1 ( 2500 2000 ) stack_a\n  + ROUTED met2 ( 2500 2000 ) ( 2500 4000 ) ;\nEND NETS",
+        );
+        let (db, tech) = ant_db(ANT_LEF, &def);
+        let report = check(&db, &tech).expect("antenna check");
+        assert_eq!(report.violating_nets, 0);
+        let pin = &report.nets[0].pins[0];
+        assert_eq!(pin.layers.len(), 3, "met1 + via12 + met2 rows");
+        assert_eq!(pin.layers[0].layer, met1_layer());
+        assert_eq!(pin.layers[1].layer, AntennaLayer::Cut(1));
+        assert_eq!(pin.layers[2].layer, AntennaLayer::Routing(LayerId(2)));
+        assert!(pin.layers[1].psr.is_none() && pin.layers[1].csr.is_none());
+
+        // met1: 2140·140 − 5000 hole = 294600 → 0.2946; side
+        // (4560 + 300)·0.3/1000 = 1.458.
+        approx(pin.layers[0].par.actual, 0.2946);
+        approx(pin.layers[0].psr.as_ref().unwrap().actual, 1.458);
+        // via12: 140·140 = 19600 → 0.0196, gate_area 1.0.
+        approx(pin.layers[1].par.actual, 0.0196);
+        approx(pin.layers[1].car.actual, 0.0196);
+        // met2: wire 140·2140 = 299600 → 0.2996 (via rect inside);
+        // side 4560·0.3/1000 = 1.368. car = 0.2946 + 0.2996.
+        approx(pin.layers[2].par.actual, 0.2996);
+        approx(pin.layers[2].psr.as_ref().unwrap().actual, 1.368);
+        approx(pin.layers[2].car.actual, 0.5942);
+        approx(pin.layers[2].csr.as_ref().unwrap().actual, 2.826);
+        approx(pin.layers[2].car.required, 0.0);
+    }
+
+    /// tests.md §8+§9: pin B's 200×200 box covers the wire's full
+    /// height → subtraction splits met1 into two disjoint nodes; both
+    /// attach. `+=` sums area/side but keeps the FIRST node's
+    /// iterm_gate_area (2.0, not 4.0) — par = 0.8316/2.0 = 0.4158.
+    #[test]
+    fn antenna_pin_split_and_first_node_quirk() {
+        let def = ant_def(
+            "COMPONENTS 1 ;\n- uA buf + PLACED ( 3000 1000 ) N ;\nEND COMPONENTS\nNETS 1 ;\n- n1 ( uA B ) + USE SIGNAL\n  + ROUTED met1 ( 0 2000 ) ( 6000 2000 ) ;\nEND NETS",
+        );
+        let (db, tech) = ant_db(ANT_LEF, &def);
+        let (report, census) = check_census(&db, &tech).expect("antenna census");
+        assert_eq!(census.multi_node_iterm_layers, 1, "one += merge");
+        let pin = &report.nets[0].pins[0];
+        assert_eq!(pin.label, "uA/B (buf)");
+        assert_eq!(pin.layers.len(), 1);
+        let row = &pin.layers[0];
+        // Nodes: (−70,1930)–(3000,2070) = 429800 and
+        // (3200,1930)–(6070,2070) = 401800 → 831600 → 0.8316;
+        // perimeters 6420 + 6020 = 12440 → side 3.732.
+        approx(row.par.actual, 0.4158);
+        approx(row.psr.as_ref().unwrap().actual, 1.866);
+        // If gate_area had summed (4.0) par would be 0.2079 — the
+        // first-node quirk keeps it at 2.0.
+    }
+
+    /// tests.md §10+§11: pin D lives on met2 (top routing). Its probes
+    /// span via12/met2 only; the DSU walk gates via12 (self member of
+    /// pin_nbrs) and met2, but met1 — geometrically connected below —
+    /// is processed before the unions exist and gets NO gate_info row.
+    /// The top-layer pin also never pops (no routing above met2).
+    #[test]
+    fn antenna_top_pin_walk_order_attachment() {
+        let def = ant_def(
+            "COMPONENTS 1 ;\n- uA buf + PLACED ( 2000 1000 ) N ;\nEND COMPONENTS\nNETS 1 ;\n- n1 ( uA D ) + USE SIGNAL\n  + ROUTED met1 ( 500 2000 ) ( 2500 2000 ) ( 2500 3000 )\n  NEW met1 ( 2500 3000 ) stack_a\n  + ROUTED met2 ( 2500 2900 ) ( 2500 4000 ) ;\nEND NETS",
+        );
+        let (db, tech) = ant_db(ANT_LEF, &def);
+        let report = check(&db, &tech).expect("antenna check");
+        let pin = &report.nets[0].pins[0];
+        assert_eq!(pin.label, "uA/D (buf)");
+        let layers: Vec<AntennaLayer> = pin.layers.iter().map(|r| r.layer).collect();
+        assert_eq!(
+            layers,
+            vec![AntennaLayer::Cut(1), AntennaLayer::Routing(LayerId(2))],
+            "via12 + met2 only — met1 must not see the upper pin"
+        );
+        // met2 splits into 9800 + 135800 = 145600 → 0.1456; side
+        // (420 + 2220)·0.3/1000 = 0.792; gate_area 1.5 first-node only.
+        let met2 = &pin.layers[1];
+        approx(met2.par.actual, 0.0970667);
+        approx(met2.psr.as_ref().unwrap().actual, 0.528);
+        approx(pin.layers[0].par.actual, 0.0130667); // via12: 0.0196/1.5
+    }
+
+    /// tests.md §12: output pin Y shares the left node with input A —
+    /// its diff_area makes iterm_diff_area = 2.0 → diff-PWL branch
+    /// with minus/plus/reduce factors on the synthetic met1 rule.
+    /// diff_par = (0.3548·0.9 − 0.5·2.0)/(1.0 + 0.2·2.0) = −0.4862;
+    /// diff_psr = (1.716·0.9 − 1.0)/1.4 ≈ 0.388857 vs required 400.
+    #[test]
+    fn antenna_diff_area_branch_factors() {
+        let def = ant_def(
+            "COMPONENTS 2 ;\n- uA buf + PLACED ( 1000 1000 ) N ;\n- uB buf + PLACED ( 3000 1000 ) N ;\nEND COMPONENTS\nNETS 1 ;\n- n1 ( uA A ) ( uB Y ) + USE SIGNAL\n  + ROUTED met1 ( 500 2000 ) ( 4500 2000 ) ;\nEND NETS",
+        );
+        let (db, tech) = ant_db(ANT_LEF, &def);
+        let report = check(&db, &tech).expect("antenna check");
+        let net = &report.nets[0];
+        assert_eq!(net.pins.len(), 2, "output iterm retained, empty layers");
+        assert_eq!(net.pins[0].label, "uA/A (buf)");
+        assert!(net.pins[1].layers.is_empty());
+        let row = &net.pins[0].layers[0];
+        assert_eq!(row.layer, met1_layer());
+        // Left node only: (430,1930)–(3000,2070) = 359800 − 5000 hole
+        // = 354800 → 0.3548; perim 5420 + 300 = 5720 → side 1.716.
+        approx(row.par.actual, -0.4862);
+        approx(row.psr.as_ref().unwrap().actual, 0.3888571);
+        approx(row.psr.as_ref().unwrap().required, 400.0);
+        approx(row.car.actual, -0.4862);
+        approx(row.csr.as_ref().unwrap().actual, 0.3888571);
+        assert!(!net.violated);
+    }
+
+    /// tests.md §13: `getPwlFactor` edges — empty → default, one
+    /// point → constant, interior interpolation, last-slope
+    /// extrapolation in BOTH directions (the pinned loop leaves
+    /// (i1, r1) at the last point).
+    #[test]
+    fn antenna_pwl_factor_edges() {
+        assert_eq!(pwl_factor(&[], 5.0, 1.0), 1.0);
+        assert_eq!(pwl_factor(&[(0.0, 4.0)], 9.0, 0.0), 4.0);
+        let pwl = vec![(0.0, 10.0), (10.0, 20.0)];
+        approx(pwl_factor(&pwl, 5.0, 0.0), 15.0);
+        approx(pwl_factor(&pwl, 20.0, 0.0), 30.0);
+        approx(pwl_factor(&pwl, -5.0, 0.0), 5.0);
+    }
+
+    /// tests.md §14: net violation iff ≥1 pin violation; unrouted
+    /// nets are skipped entirely (`wire == nullptr` analog).
+    #[test]
+    fn antenna_counting_and_unrouted_skip() {
+        // Wire long enough that met1 PSR (5.658 > 5.0) violates;
+        // n2 has no routing → absent from the report.
+        let def = ant_def(
+            "COMPONENTS 1 ;\n- uA buf + PLACED ( 1000 1000 ) N ;\nEND COMPONENTS\nNETS 2 ;\n- n1 ( uA A ) + USE SIGNAL\n  + ROUTED met1 ( 0 2000 ) ( 9000 2000 ) ;\n- n2 ( uA B ) + USE SIGNAL ;\nEND NETS",
+        );
+        let (db, tech) = ant_db(ANT_LEF, &def);
+        let report = check(&db, &tech).expect("antenna check");
+        assert_eq!(report.nets.len(), 1, "unrouted n2 skipped");
+        assert_eq!(report.violating_nets, 1);
+        assert_eq!(report.violating_pins, 1);
+        let pin = &report.nets[0].pins[0];
+        assert!(pin.violated);
+        let met1 = pin.layers.iter().find(|r| r.layer == met1_layer()).unwrap();
+        assert!(met1.psr.as_ref().unwrap().violated);
+        assert!(!met1.par.violated && !met1.car.violated);
+        assert!(!met1.csr.as_ref().unwrap().violated);
+    }
+
+    /// lef.md unmodeled policy at all three scopes: layer keyword,
+    /// pin keyword, macro keyword → `check` refuses loudly.
+    #[test]
+    fn antenna_refuses_unmodeled_keywords() {
+        for (name, lef) in [
+            (
+                "layer",
+                ANT_LEF.replacen(
+                    "ANTENNASIDEAREARATIO 5.0 ;",
+                    "ANTENNASIDEAREARATIO 5.0 ;\n  ANTENNACUMROUTINGPLUSCUT 1.0 ;",
+                    1,
+                ),
+            ),
+            (
+                "pin",
+                ANT_LEF.replacen(
+                    "ANTENNAGATEAREA 1.0 ;",
+                    "ANTENNAGATEAREA 1.0 ;\n    ANTENNAMODEL OXIDE2 ;",
+                    1,
+                ),
+            ),
+            (
+                "macro",
+                ANT_LEF.replace("END buf", "ANTENNAMODEL OXIDE2 ;\nEND buf"),
+            ),
+        ] {
+            let def = ant_def(
+                "COMPONENTS 1 ;\n- uA buf + PLACED ( 1000 1000 ) N ;\nEND COMPONENTS\nNETS 1 ;\n- n1 ( uA A ) + USE SIGNAL\n  + ROUTED met1 ( 500 2000 ) ( 1500 2000 ) ;\nEND NETS",
+            );
+            let (db, tech) = ant_db(&lef, &def);
+            let err = check(&db, &tech).unwrap_err();
+            assert!(
+                format!("{err:#}").contains("refused"),
+                "{name}-scope unmodeled keyword must refuse: {err:#}"
+            );
+        }
+    }
+
+    /// model.md I-A2: a cut whose `above` is not a valid routing index
+    /// is rejected at checker entry (`stack_elems` would drop it).
+    #[test]
+    fn antenna_rejects_cut_above_out_of_range() {
+        let mut tech = TechDb::new();
+        tech.dbu_per_micron = 1000;
+        let name = tech.strings.intern("badcut");
+        tech.cut_layers.push(crate::tech_db::CutLayer {
+            name,
+            above: LayerId(0),
+            width_dbu: 0,
+            spacing_dbu: 0,
+            enc_below_dbu: [0, 0],
+            enc_above_dbu: [0, 0],
+            antenna: None,
+        });
+        let err = check(&DesignDb::default(), &tech).unwrap_err();
+        assert!(format!("{err:#}").contains("badcut"), "{err:#}");
+    }
+
+    /// A cut above the TOP routing layer has no upper neighbor — it
+    /// must still contribute lower adjacency so gates propagate
+    /// through it (previously the whole adjacency was skipped).
+    /// `via_top` sits at stack position 5; pin D on met2 unions
+    /// through it and gains a gate_info row.
+    #[test]
+    fn antenna_top_cut_keeps_lower_adjacency() {
+        let lef = ANT_LEF.replace(
+            "END LIBRARY",
+            "LAYER via_top\n  TYPE CUT ;\n  WIDTH 0.15 ;\nEND via_top\nVIA top_via\n  LAYER met1 ;\n    RECT -0.07 -0.07 0.07 0.07 ;\n  LAYER via_top ;\n    RECT -0.07 -0.07 0.07 0.07 ;\n  LAYER met2 ;\n    RECT -0.07 -0.07 0.07 0.07 ;\nEND top_via\nEND LIBRARY",
+        );
+        let def = ant_def(
+            "COMPONENTS 1 ;\n- uA buf + PLACED ( 2000 1000 ) N ;\nEND COMPONENTS\nNETS 1 ;\n- n1 ( uA D ) + USE SIGNAL\n  + ROUTED met2 ( 2500 2800 ) ( 2500 4000 )\n  NEW met2 ( 2500 3500 ) top_via ;\nEND NETS",
+        );
+        let (db, tech) = ant_db(&lef, &def);
+        let report = check(&db, &tech).expect("antenna check");
+        let pin = &report.nets[0].pins[0];
+        let layers: Vec<AntennaLayer> = pin.layers.iter().map(|r| r.layer).collect();
+        assert_eq!(
+            layers,
+            vec![AntennaLayer::Routing(LayerId(2)), AntennaLayer::Cut(2)],
+            "met2 + via_top rows — via_top only reachable via lower adjacency"
+        );
+        assert!(!pin.layers[1].has_rule, "via_top declares no antenna rule");
+        approx(pin.layers[0].par.actual, 0.1064);
+    }
+
+    /// tests.md §21–23 census on the committed routed DEFs — printed
+    /// for `docs/e7-drc.md`; exact counts pinned as regression.
+    #[test]
+    fn antenna_census_on_reference_defs() {
+        for (design, def_name, expected) in [
+            ("gcd", "gcd.routed.def", (0, 2, 0, 2560)),
+            ("picorv32", "picorv32.routed.def", (0, 46, 0, 622397)),
+        ] {
+            let (tech, _interner) = sky130_tech();
+            let def = require(design_dir(design).join(def_name));
+            let db = parse_def(&def, &tech, None).expect("parse DEF");
+            let (_report, census) = check_census(&db, &tech).expect("antenna census");
+            eprintln!(
+                "{design}: corner_touch_pairs={} edge_touch_pairs={} interior_pin_boxes={} multi_node_iterm_layers={}",
+                census.corner_touch_pairs, census.edge_touch_pairs,
+                census.interior_pin_boxes, census.multi_node_iterm_layers
+            );
+            assert_eq!(
+                (
+                    census.corner_touch_pairs,
+                    census.edge_touch_pairs,
+                    census.interior_pin_boxes,
+                    census.multi_node_iterm_layers,
+                ),
+                expected,
+                "{design} census drifted — re-check the residual surface"
+            );
         }
     }
 }

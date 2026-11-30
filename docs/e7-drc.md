@@ -554,11 +554,19 @@ LEF coverage: the classic `ANTENNA*` keyword set is retained on
 routing/cut layers (`AntennaRule`) and pins (`PinAntenna` — only
 `GATEAREA`/`DIFFAREA` max-values are read, matching
 `Impl::gateArea`/`diffArea`); `THICKNESS` feeds PSR side area.
-Unmodeled `ANTENNA*` keywords count through the existing LEF skip
-report. `AREAFACTOR`/`SIDEAREAFACTOR` `DIFFUSEONLY`,
+Unmodeled `ANTENNA*` keywords are counted through the LEF skip
+report **and** recorded on `TechDb.antenna_unmodeled` at all three
+scopes (layer rule, pin, macro) — `antenna::check` refuses loudly
+when the set is non-empty rather than approximating (lef.md
+policy). `AREAFACTOR`/`SIDEAREAFACTOR` `DIFFUSEONLY`,
 `AREAMINUSDIFF`, `GATEPLUSDIFF`, `AREADIFFREDUCEPWL` and the
 `DIFF*` PWL ratios are implemented; `ANTENNADIFFUSEONLY`-style
 partial/MAX terms are stored but unused, as in the reference.
+
+Stack edge cases: a cut layer sitting above the top routing layer
+keeps its lower-neighbor adjacency (upper hits are empty) instead
+of being skipped; `check` also refuses a stack with no routing
+layers or a cut layer outside the derived order.
 
 ## 20. Gate posture and residuals
 
@@ -569,11 +577,47 @@ matches `antenna_per_net` in `picorv32.drc.reference.json`;
 `gcd.routed.def` and `gcd.drt.ours.routed.def` are 0/0. The check
 is a correctness gate on those surfaces. Named residuals: node
 order is our component order (observable only through the
-first-node `gate_info` quirk — did not diverge); rect-union
-perimeter/area replaces gtl polygon semantics (closed-touch is
-shared, hole/point-touch behavior untested); `picorv32.drt.ours`
+first-node `gate_info` quirk — censused below, did not diverge);
+rect-union perimeter/area replaces gtl polygon semantics
+(hole/point-touch surfaces censused below — both empty on the
+committed DEFs); `picorv32.drt.ours`
 antenna surface untested — its routed DEF is gitignored and was
 not regenerated (the committed reference JSON records OpenROAD
 115/184; spec text quoting 106/152 is stale). `grus-eda drc` prints
 an `antenna` section and an additive `"antenna"` JSON object;
 `IMPLEMENTED_RULES`/`magic_per_rule`/claim boundary are unchanged.
+
+## 21. Residual census (tests.md §21–23)
+
+`check_census` runs the same pipeline plus three counters; results
+on the committed routed DEFs (pinned as a regression test):
+
+| design | corner-touch pairs | edge-touch pairs | interior pin boxes | multi-node (iterm, layer) merges |
+|---|---|---|---|---|
+| gcd | 0 | 2 | 0 | 2,560 |
+| picorv32 | 0 | 46 | 0 | 622,397 |
+
+- **Point/edge touch (§21)**: zero corner-only contacts on either
+  DEF — the gtl polygon-merge divergence surface is empty.
+  Edge-only contacts exist (2 / 46 pairs) but merge identically
+  under rect-piece and polygon semantics, so they carry no
+  residual.
+- **Interior pin holes (§22)**: zero pin boxes strictly interior
+  to the pre-subtraction union — no polygon-hole perimeter
+  divergence on these inputs.
+- **First-node quirk (§23)**: **observable** — 622,397
+  (iterm, layer) merges on picorv32 means the pinned
+  `NodeInfo::operator+=` first-node `iterm_gate_area` behavior
+  fires constantly; the exact per-net golden join (and the
+  mutation check below) is what validates it.
+
+## 22. Mutation checks run (tests.md §20, AGENTS lesson 7)
+
+| mutation | result |
+|---|---|
+| pin-rect subtraction disabled | 6 synthetic tests red (counts moved on every pin-bearing fixture) |
+| first-node quirk dropped (`iterm_gate_area`/`iterm_diff_area` accumulate in `AddAssign`) | 5 tests red incl. picorv32 golden join (16 vs 19 violating nets) |
+| closed-touch → strict overlap (`for_each_pair_within(1)` → `(0)`) | 3 synthetic tests red; committed-DEF joins stayed green — edge-touch merging does not affect these inputs' antenna numbers |
+
+All mutations reverted; `cargo clippy --workspace --all-targets --
+-D warnings` clean.

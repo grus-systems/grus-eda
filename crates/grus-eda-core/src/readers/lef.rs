@@ -660,8 +660,8 @@ fn parse_layer(
             } else if w.eq_ignore_ascii_case("THICKNESS") {
                 thickness_um = Some(required_f32(lexer, "LAYER THICKNESS")?);
                 lexer.skip_to_semi();
-            } else if w.len() >= 7 && w[..7].eq_ignore_ascii_case("ANTENNA") {
-                parse_layer_antenna(lexer, interner, report, &mut antenna, w)?;
+            } else if is_antenna_keyword(w) {
+                parse_layer_antenna(lexer, tech_db, interner, report, &mut antenna, w)?;
             } else {
                 lexer.skip_to_semi();
             }
@@ -761,6 +761,30 @@ fn parse_layer(
     Ok(())
 }
 
+/// `w` begins with the ASCII prefix `ANTENNA` (any case). Byte-slice
+/// based so a non-ASCII token can never panic on a char boundary the
+/// way `w[..7]` could.
+fn is_antenna_keyword(w: &str) -> bool {
+    w.as_bytes()
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"ANTENNA"))
+}
+
+/// Record an unmodeled `ANTENNA*` keyword: skip-report count plus the
+/// `TechDb`-level list the antenna checker refuses on.
+fn count_unmodeled_antenna(
+    report: &mut LefSkipReport,
+    tech_db: &mut TechDb,
+    interner: &mut StringInterner,
+    keyword: &str,
+) {
+    count_skip(report, keyword);
+    let sym = interner.intern(keyword);
+    if !tech_db.antenna_unmodeled.contains(&sym) {
+        tech_db.antenna_unmodeled.push(sym);
+    }
+}
+
 /// One `ANTENNA*` statement inside a `LAYER` block — the classic
 /// keyword set fills `AntennaRule`; anything else is recorded in
 /// `unmodeled` and counted in the skip report so silent drops are
@@ -768,6 +792,7 @@ fn parse_layer(
 /// appears (`Some` is the `hasDefaultAntennaRule()` equivalent).
 fn parse_layer_antenna(
     lexer: &mut LefLexer,
+    tech_db: &mut TechDb,
     interner: &mut StringInterner,
     report: &mut LefSkipReport,
     antenna: &mut Option<AntennaRule>,
@@ -827,7 +852,7 @@ fn parse_layer_antenna(
     } else if keyword.eq_ignore_ascii_case("ANTENNAAREADIFFREDUCEPWL") {
         rule.area_diff_reduce = antenna_pwl(lexer, &construct)?;
     } else {
-        count_skip(report, keyword);
+        count_unmodeled_antenna(report, tech_db, interner, keyword);
         let sym = interner.intern(keyword);
         if !rule.unmodeled.contains(&sym) {
             rule.unmodeled.push(sym);
@@ -1059,8 +1084,8 @@ fn parse_macro(
                 // Macro-level `ANTENNA*` (model selection, partial/MAX
                 // declarations) is outside the modeled grammar — count
                 // it like any other unmodeled statement.
-                if w.len() >= 7 && w[..7].eq_ignore_ascii_case("ANTENNA") {
-                    count_skip(report, w);
+                if is_antenna_keyword(w) {
+                    count_unmodeled_antenna(report, tech_db, interner, w);
                 }
                 lexer.skip_to_semi();
             }
@@ -1257,7 +1282,7 @@ fn parse_pin(
                         }
                     }
                 }
-            } else if w.len() >= 7 && w[..7].eq_ignore_ascii_case("ANTENNA") {
+            } else if is_antenna_keyword(w) {
                 parse_pin_antenna(
                     lexer,
                     tech_db,
@@ -1334,7 +1359,7 @@ fn parse_pin_antenna(
         None
     };
     let Some(list) = list else {
-        count_skip(report, keyword);
+        count_unmodeled_antenna(report, tech_db, interner, keyword);
         lexer.skip_to_semi();
         return Ok(());
     };

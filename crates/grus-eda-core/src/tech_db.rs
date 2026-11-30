@@ -399,6 +399,13 @@ pub struct TechDb {
     /// LEF `VIA` definitions by name.
     #[serde(default)]
     pub via_defs: Vec<ViaDef>,
+    /// Every `ANTENNA*` keyword seen outside the modeled grammar during
+    /// LEF parsing (layer, pin, and macro scope), deduplicated in first-
+    /// seen order. Non-empty means antenna data was dropped — the
+    /// checker must refuse rather than approximate. Layer-scope keywords
+    /// are additionally kept per-layer in `AntennaRule::unmodeled`.
+    #[serde(default)]
+    pub antenna_unmodeled: Vec<SymbolId>,
     pub macros: Vec<MacroDef>,
     pub macro_pins: Vec<MacroPin>,
     #[serde(skip)]

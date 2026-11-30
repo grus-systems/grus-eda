@@ -618,4 +618,43 @@ mod tests {
         assert_eq!(holes.len(), 1);
         assert_eq!(holes[0].area_dbu2, 200 * 200 - 100 * 100);
     }
+
+    /// Exact union perimeter: single rect, disjoint sum, edge-merge,
+    /// partial overlap (hand-traced outline = 450), hole boundary
+    /// included, and a corner-touch pair sharing no edge.
+    #[test]
+    fn test_union_perimeter() {
+        let a = RectDbu::new(0, 0, 100, 50);
+        assert_eq!(union_perimeter(&[a]), 2 * (100 + 50));
+        assert_eq!(union_perimeter(&[]), 0);
+
+        // Disjoint rects sum.
+        let b = RectDbu::new(200, 0, 300, 50);
+        assert_eq!(union_perimeter(&[a, b]), 2 * (100 + 50) + 2 * (100 + 50));
+
+        // Edge-abutting rects merge into one 200×50 rect.
+        let d = RectDbu::new(100, 0, 200, 50);
+        assert_eq!(union_perimeter(&[a, d]), 2 * (200 + 50));
+
+        // L-overlap: a=(0,0,100,50), c=(50,25,150,75) — outline traced
+        // cell-by-cell gives 450, not perim_a + perim_c - shared.
+        let c = RectDbu::new(50, 25, 150, 75);
+        assert_eq!(union_perimeter(&[a, c]), 450);
+
+        // Frame of four rects around a 200×200 void: outer 1600 +
+        // inner 800 = 2400 — hole boundaries count.
+        let ring = [
+            RectDbu::new(0, 0, 400, 100),
+            RectDbu::new(0, 300, 400, 400),
+            RectDbu::new(0, 100, 100, 300),
+            RectDbu::new(300, 100, 400, 300),
+        ];
+        assert_eq!(union_perimeter(&ring), 2400);
+
+        // Corner-touch only: the two rects share a single point, no
+        // edge — perimeters add without dedup.
+        let e = RectDbu::new(100, 100, 200, 200);
+        let f = RectDbu::new(0, 0, 100, 100);
+        assert_eq!(union_perimeter(&[e, f]), 400 + 400);
+    }
 }

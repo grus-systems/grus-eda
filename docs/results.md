@@ -12208,3 +12208,46 @@ clippy-cosmetic edits to `drc/antenna.rs`/`lef.rs` tests
 `iter_mut`/`keys()` rewrites); the antenna tests were re-run
 green on the final code via `cargo test -p grus-eda-core
 drc::antenna`.
+
+### 2026-12-01 — e7-antenna review fixes: unmodeled refusal, stack edge, censuses, mutations
+
+Follow-up round on the same ticket after review. Changes:
+
+- **Unmodeled `ANTENNA*` now refuses loudly** (lef.md policy):
+  `TechDb.antenna_unmodeled` records skip-report symbols at all
+  three LEF scopes (layer rule, pin, macro); `antenna::check`
+  bails with the deduplicated keyword list when non-empty instead
+  of approximating. Covered by `antenna_refuses_unmodeled_keywords`
+  (one fixture per scope).
+- **Stack edge fix**: a cut layer above the top routing layer kept
+  only its upper adjacency slot and was effectively skipped when
+  the upper neighbor was absent; lower hits are now always
+  collected (`antenna_top_cut_keeps_lower_adjacency` fixture).
+  `check` also validates the derived stack up front (non-empty
+  routing span, in-order cut layers) — `antenna_rejects_cut_above_out_of_range`.
+- **Synthetic algorithm suite** (tests.md items 6–15): 9 fixtures
+  on a hand-built LEF+DEF — single wire/gate, via chain with
+  two-chain CAR, pin-subtraction node split + first-node quirk,
+  walk-order attachment, top-layer pin, diff-area branch, PWL
+  edges, counting/unrouted skip. All values hand-computed.
+- **Residual census** (`check_census`, tests.md §21–23) — pinned
+  in `antenna_census_on_reference_defs` and reported in
+  `docs/e7-drc.md` §21: corner-touch pairs 0/0, edge-touch 2/46,
+  interior pin boxes 0/0, multi-node (iterm, layer) merges
+  2,560 / 622,397 — the first-node quirk is heavily exercised on
+  picorv32, so the exact per-net join is load-bearing.
+- **Mutation checks actually run** (tests.md §20; full table in
+  `docs/e7-drc.md` §22): pin subtraction off → 6 tests red;
+  first-node quirk accumulation → 5 tests red incl. the picorv32
+  golden join (16 vs 19 violating nets); closed-touch→strict
+  overlap → 3 synthetic tests red, committed-DEF joins stayed
+  green (edge-touch merging does not move these inputs' numbers).
+  All reverted.
+
+Verification: `cargo test -p grus-eda-core --lib drc::` 59/59
+green (incl. all golden joins unchanged after the stack fix);
+`cargo clippy --workspace --all-targets -- -D warnings` clean.
+`cargo test --workspace --profile verify` green end to end on the
+final code: grus-eda bin 8/8, grus-eda-core lib 599/599 (2
+ignored), `tests/drc.rs` 18/18, `tests/drt.rs` 43/43 (4 ignored,
+1,654 s wall), `tests/irdrop.rs` 2/2.
