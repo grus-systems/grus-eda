@@ -655,8 +655,8 @@ fn cyclic_fixed_point(
         }
         // Comb deps are acyclic, so every comb candidate was emitted;
         // append stragglers defensively, then the non-comb rest.
-        for n in 0..num_nets {
-            if in_set(n) && !placed[n] {
+        for (n, &p) in placed.iter().enumerate() {
+            if in_set(n) && !p {
                 order.push(n);
             }
         }

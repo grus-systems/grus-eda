@@ -41,6 +41,6 @@ Last updated: 2026-11-30 (`v0.17.1` `drt-provisional-attach` — `docs/e6-negoti
 
 1. **E6 detailed routing**: reduce the picorv32 unrouted population and the pinned `li.3` / `met1.2` residuals; antenna counts are reported but not yet a correctness gate.
 2. **E5 CTS**: close the picorv32 skew residual with per-pin RC/latency balancing; dummy-load repair remains absent.
-3. **N7 power / E8 IR drop**: close the power-estimator total gap that dominates the IR-drop residual, including the zero-wire switching and state-weighted leakage items named in `docs/roadmap.md`.
+3. **N7 power / E8 IR drop**: the estimator total gap is materially reduced (`n7-power-gap`, v0.17.2 — gcd `inst_feed_total_w` −72.5% → +0.5%, picorv32 −43.5% → +17.4%); picorv32's residual is the sweep-capped cyclic iteration (unconverged-iterate overshoot), and the zero-wire switching / state-weighted leakage items remain named in `docs/roadmap.md`.
 4. **E7 DRC**: the implemented subset is complete for the current taxonomy; bbox-level comparison against Magic error regions and antenna checking remain outside the current claim.
 5. **Performance**: further CPU/GPU work is justified only after the corresponding correctness gate is green; current measured hot phases and completed speedups are in `docs/roadmap.md` N8 and `docs/results.md`.
