@@ -168,6 +168,8 @@ mod tests {
             spacing_table: Vec::new(),
             area_dbu2: 0,
             min_enclosed_area_dbu2: 0,
+            thickness_dbu: 0,
+            antenna: None,
         };
         tech.routing_layers
             .push(layer(&mut interner, "met1", LayerDir::Horizontal));

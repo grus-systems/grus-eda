@@ -12161,3 +12161,50 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+### 2026-12-01 — e7-antenna: PAR/PSR/CAR/CSR check vs OpenROAD `check_antennas` (correctness gate)
+
+E7 ticket 6 (`kurena/tasks/e7-antenna/`). New `drc::antenna` module —
+a studied-not-copied port of pinned OpenROAD `check_antennas`
+(`openroad-2026-02-17` @ `3193955f`): LEF antenna retention (17 layer
+rules + pin GATEAREA/DIFFAREA), stack derivation, pin-subtracted
+per-layer components, literal DSU gate walk, PAR/PSR + two-chain
+CAR/CSR. Sibling surface only — the 50-rule subset, `Family`,
+`IMPLEMENTED_RULES`, and the claim boundary are untouched.
+
+**Measured** (release binary `grus-eda drc`, sky130 `nom.tlef` +
+`sky130_fd_sc_hd.lef`; antenna runtime is the `drc.antenna` phase,
+no cache involved):
+
+| design / DEF | reference (net / pin) | ours (net / pin) | antenna ms |
+|---|---|---|---|
+| `gcd.routed.def` | 0 / 0 | 0 / 0 | (unit-test path; CLI not timed) |
+| `picorv32.routed.def` | 19 / 19 | **19 / 19** | 1399.7 |
+| `gcd.drt.ours.routed.def` | 0 / 0 | 0 / 0 | (unit-test path) |
+| `picorv32.drt.ours.routed.def` | 115 / 184 (committed `picorv32.drt.ours.reference.json`; spec text's 106/152 is stale) | not run — DEF is gitignored; ~46 min regen is the optional stretch, deferred | — |
+
+Per-net join on picorv32 is exact, not just the counts:
+`antenna_per_net` in `picorv32.drc.reference.json` (net name, all
+`gate_info` pin labels, violated layer set) matches our report
+entry-for-entry — enforced by `drc::antenna::tests::
+picorv32_per_net_matches_reference`, which deserializes the
+committed golden directly. Violated layers observed: met1 ×10,
+met2 ×5, met3 ×4 (top-layer met5 self-marking path exercised by the
+suite's fixtures, not by this design's violations).
+
+Verification actually run: `cargo test -p grus-eda-core
+drc::antenna` — 4 tests green (counts ×3 + golden join);
+`grus-eda drc --tlef … --lef … --def picorv32.routed.def --json`
+end-to-end on the release binary — prints `antenna picorv32: 19
+net violations, 19 pin violations` and writes the additive
+`"antenna"` object. `cargo clippy --workspace --all-targets --
+-D warnings` clean. `cargo test --workspace --profile verify`
+green end to end: grus-eda bin 8/8, grus-eda-core lib 587/587
+(2 ignored), `tests/drc.rs` 18/18, `tests/drt.rs` 43/43
+(4 ignored, 92 min wall under heavy multi-worktree load),
+`tests/irdrop.rs` 2/2. The verify binaries predate only
+clippy-cosmetic edits to `drc/antenna.rs`/`lef.rs` tests
+(semantics identical — `windows(2)`/`sort_by_key`/let-chain/
+`iter_mut`/`keys()` rewrites); the antenna tests were re-run
+green on the final code via `cargo test -p grus-eda-core
+drc::antenna`.

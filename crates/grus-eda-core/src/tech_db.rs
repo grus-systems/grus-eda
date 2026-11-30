@@ -17,6 +17,116 @@ pub struct SpacingTableRow {
     pub spacing_dbu: i32,
 }
 
+/// One antenna ratio limit as `(x, y)` pairs — x is the diffusion area
+/// in µm², y the allowed ratio. File order is already x-sorted;
+/// evaluation follows OpenROAD `getPwlFactor` (a single point is a
+/// constant; otherwise linear interpolation with last-slope
+/// extrapolation). A scalar LEF statement is stored as a one-point PWL
+/// so the same evaluation path covers both forms.
+pub type AntennaPwl = Vec<(f64, f64)>;
+
+/// Layer qualifier on a pin-level antenna value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AntennaLayer {
+    Routing(LayerId),
+    /// Index into `TechDb::cut_layers`.
+    Cut(u32),
+}
+
+/// One pin-level antenna value entry: unqualified (`layer: None`) or
+/// qualified to a routing/cut layer via `LAYER <name>`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AntennaValue {
+    /// µm².
+    pub value: f64,
+    pub layer: Option<AntennaLayer>,
+}
+
+/// LEF pin antenna fields, all `Vec`s in file order. The antenna
+/// checker reads only `gate_area` and `diff_area` (max over entries,
+/// matching the pinned OpenROAD `Impl::gateArea`/`diffArea`); the
+/// partial/MAX lists are stored for completeness but unused — the
+/// pinned checker implements neither partial-area nor MAX*CAR terms.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PinAntenna {
+    #[serde(default)]
+    pub gate_area: Vec<AntennaValue>,
+    #[serde(default)]
+    pub diff_area: Vec<AntennaValue>,
+    #[serde(default)]
+    pub partial_metal_area: Vec<AntennaValue>,
+    #[serde(default)]
+    pub partial_metal_side_area: Vec<AntennaValue>,
+    #[serde(default)]
+    pub partial_cut_area: Vec<AntennaValue>,
+    #[serde(default)]
+    pub max_area_car: Vec<AntennaValue>,
+    #[serde(default)]
+    pub max_side_area_car: Vec<AntennaValue>,
+    #[serde(default)]
+    pub max_cut_car: Vec<AntennaValue>,
+}
+
+/// Per-layer antenna rule — the classic LEF `ANTENNA*` statement set.
+/// `None` on the layer is the OpenDB `hasDefaultAntennaRule() == false`
+/// equivalent; the parser constructs `Some` only when at least one
+/// antenna keyword appeared in the block.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AntennaRule {
+    /// `ANTENNAMODEL` label (diagnostics only; single-model inputs).
+    #[serde(default)]
+    pub model: Option<SymbolId>,
+    /// `ANTENNAAREARATIO` (PAR); 0 = undeclared.
+    #[serde(default)]
+    pub par: f64,
+    /// `ANTENNADIFFAREARATIO` (DiffPAR).
+    #[serde(default)]
+    pub diff_par: AntennaPwl,
+    /// `ANTENNASIDEAREARATIO` (PSR); 0 = undeclared.
+    #[serde(default)]
+    pub psr: f64,
+    /// `ANTENNADIFFSIDEAREARATIO` (DiffPSR).
+    #[serde(default)]
+    pub diff_psr: AntennaPwl,
+    /// `ANTENNACUMAREARATIO` (CAR); 0 = undeclared.
+    #[serde(default)]
+    pub car: f64,
+    /// `ANTENNACUMDIFFAREARATIO` (DiffCAR).
+    #[serde(default)]
+    pub diff_car: AntennaPwl,
+    /// `ANTENNACUMSIDEAREARATIO` (CSR); 0 = undeclared.
+    #[serde(default)]
+    pub csr: f64,
+    /// `ANTENNACUMDIFFSIDEAREARATIO` (DiffCSR).
+    #[serde(default)]
+    pub diff_csr: AntennaPwl,
+    /// `ANTENNAAREAFACTOR`; `None` = LEF default 1.0 at use time.
+    #[serde(default)]
+    pub area_factor: Option<f64>,
+    #[serde(default)]
+    pub area_factor_diffuse_only: bool,
+    /// `ANTENNASIDEAREAFACTOR`; `None` = LEF default 1.0 at use time.
+    #[serde(default)]
+    pub side_area_factor: Option<f64>,
+    #[serde(default)]
+    pub side_area_factor_diffuse_only: bool,
+    /// `ANTENNAAREAMINUSDIFF`; `None` = LEF default 0.0 at use time.
+    #[serde(default)]
+    pub area_minus_diff: Option<f64>,
+    /// `ANTENNAGATEPLUSDIFF`; empty = LEF default (constant 0.0).
+    #[serde(default)]
+    pub gate_plus_diff: AntennaPwl,
+    /// `ANTENNAAREADIFFREDUCEPWL`; empty = LEF default (constant 1.0).
+    #[serde(default)]
+    pub area_diff_reduce: AntennaPwl,
+    /// `ANTENNA*` keywords in this block outside the modeled grammar
+    /// (e.g. `ANTENNACUMROUTINGPLUSCUT`), interned and deduplicated.
+    /// Non-empty means the layer's antenna data is incomplete — the
+    /// checker must refuse rather than approximate.
+    #[serde(default)]
+    pub unmodeled: Vec<SymbolId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RoutingLayer {
     pub name: SymbolId,
@@ -63,6 +173,14 @@ pub struct RoutingLayer {
     /// LEF `MINENCLOSEDAREA` — minimum hole area, DBU². 0 = undeclared.
     #[serde(default)]
     pub min_enclosed_area_dbu2: i64,
+    /// LEF `THICKNESS`, DBU. 0 = undeclared — side-area (PSR/CSR)
+    /// checks on this layer are skipped per the pinned
+    /// `initAntennaRules` rule.
+    #[serde(default)]
+    pub thickness_dbu: i32,
+    /// Layer antenna rule; `None` = no default antenna rule.
+    #[serde(default)]
+    pub antenna: Option<AntennaRule>,
 }
 
 impl RoutingLayer {
@@ -150,6 +268,9 @@ pub struct MacroPin {
     /// the last rect's lower-left corner (its pin position).
     #[serde(default)]
     pub rects: Vec<(LayerId, RectDbu)>,
+    /// LEF pin `ANTENNA*` fields (gate/diff/partial/max value lists).
+    #[serde(default)]
+    pub antenna: PinAntenna,
 }
 
 /// A LEF `TYPE CUT` layer. `above` is the routing layer directly below it in
@@ -171,6 +292,9 @@ pub struct CutLayer {
     /// LEF `ENCLOSURE ABOVE o1 o2` — same for the routing layer above.
     #[serde(default)]
     pub enc_above_dbu: [i32; 2],
+    /// Layer antenna rule; `None` = no default antenna rule.
+    #[serde(default)]
+    pub antenna: Option<AntennaRule>,
 }
 
 /// Which coordinate space a `ViaLayerRect` lives on.

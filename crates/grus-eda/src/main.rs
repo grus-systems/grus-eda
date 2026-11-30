@@ -552,7 +552,51 @@ struct DrcJsonReport<'a> {
     claim: DrcClaim,
     rules: &'a [grus_eda_core::drc::report::RuleOutcome],
     reference: Option<DrcJsonReference>,
+    /// Additive sibling surface: the `check_antennas`-equivalent
+    /// PAR/PSR/CAR/CSR report. `None` only if the check could not run.
+    antenna: Option<AntennaJsonReport>,
     runtime_ms: DrcRuntime,
+}
+
+/// `drc.antenna::AntennaReport` resolved to names — violating nets
+/// only, mirroring the reference `check_antennas -verbose` surface.
+#[derive(serde::Serialize)]
+struct AntennaJsonReport {
+    violating_nets: usize,
+    violating_pins: usize,
+    nets: Vec<AntennaJsonNet>,
+}
+
+#[derive(serde::Serialize)]
+struct AntennaJsonNet {
+    net: String,
+    pins: Vec<AntennaJsonPin>,
+}
+
+#[derive(serde::Serialize)]
+struct AntennaJsonPin {
+    pin: String,
+    violated: bool,
+    layers: Vec<AntennaJsonLayer>,
+}
+
+#[derive(serde::Serialize)]
+struct AntennaJsonLayer {
+    layer: String,
+    has_rule: bool,
+    par: AntennaJsonRatio,
+    car: AntennaJsonRatio,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    psr: Option<AntennaJsonRatio>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    csr: Option<AntennaJsonRatio>,
+}
+
+#[derive(serde::Serialize)]
+struct AntennaJsonRatio {
+    actual: f64,
+    required: f64,
+    violated: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -574,6 +618,7 @@ struct DrcRuntime {
     load: f64,
     assemble: f64,
     check: f64,
+    antenna: f64,
 }
 
 fn drc_family_name(f: grus_eda_core::drc::report::Family) -> &'static str {
@@ -623,6 +668,107 @@ fn drc_finding_line(rule: &str, f: &grus_eda_core::drc::report::Finding) -> Stri
         ),
         Measured::Area { area_dbu2 } => {
             format!("{rule} {} area={area_dbu2} bound={} nets={nets}", rect(&b[0]), f.bound)
+        }
+    }
+}
+
+fn antenna_layer_name(
+    l: &grus_eda_core::tech_db::AntennaLayer,
+    tech: &grus_eda_core::tech_db::TechDb,
+) -> String {
+    use grus_eda_core::tech_db::AntennaLayer;
+    let sym = match l {
+        AntennaLayer::Routing(id) => tech.routing_layers[id.0 as usize].name,
+        AntennaLayer::Cut(c) => tech.cut_layers[*c as usize].name,
+    };
+    tech.strings.resolve(sym).to_string()
+}
+
+fn antenna_ratio_json(r: grus_eda_core::drc::antenna::RatioCheck) -> AntennaJsonRatio {
+    AntennaJsonRatio {
+        actual: r.actual,
+        required: r.required,
+        violated: r.violated,
+    }
+}
+
+/// Violating nets only — the same surface `check_antennas -verbose`
+/// prints (one block per violating net).
+fn antenna_json(
+    report: &grus_eda_core::drc::antenna::AntennaReport,
+    db: &grus_eda_core::design_db::DesignDb,
+    tech: &grus_eda_core::tech_db::TechDb,
+) -> AntennaJsonReport {
+    let nets = report
+        .nets
+        .iter()
+        .filter(|n| n.violated)
+        .map(|n| AntennaJsonNet {
+            net: db.strings.resolve(db.net_names[n.net.0 as usize]).to_string(),
+            pins: n
+                .pins
+                .iter()
+                .filter(|p| !p.layers.is_empty())
+                .map(|p| AntennaJsonPin {
+                    pin: p.label.clone(),
+                    violated: p.violated,
+                    layers: p
+                        .layers
+                        .iter()
+                        .map(|l| AntennaJsonLayer {
+                            layer: antenna_layer_name(&l.layer, tech),
+                            has_rule: l.has_rule,
+                            par: antenna_ratio_json(l.par),
+                            car: antenna_ratio_json(l.car),
+                            psr: l.psr.map(antenna_ratio_json),
+                            csr: l.csr.map(antenna_ratio_json),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect();
+    AntennaJsonReport {
+        violating_nets: report.violating_nets,
+        violating_pins: report.violating_pins,
+        nets,
+    }
+}
+
+/// Compact text form: one line per violating pin with its violated
+/// layers — the actionable subset of the reference `-verbose` dump.
+fn print_antenna(
+    report: &grus_eda_core::drc::antenna::AntennaReport,
+    db: &grus_eda_core::design_db::DesignDb,
+    tech: &grus_eda_core::tech_db::TechDb,
+) {
+    println!(
+        "antenna {}: {} net violations, {} pin violations",
+        db.design_name, report.violating_nets, report.violating_pins
+    );
+    for net in report.nets.iter().filter(|n| n.violated) {
+        println!(
+            "  Net: {}",
+            db.strings.resolve(db.net_names[net.net.0 as usize])
+        );
+        for pin in &net.pins {
+            if !pin.violated {
+                continue;
+            }
+            let mut layers: Vec<String> = pin
+                .layers
+                .iter()
+                .filter(|l| {
+                    l.par.violated
+                        || l.car.violated
+                        || l.psr.as_ref().is_some_and(|r| r.violated)
+                        || l.csr.as_ref().is_some_and(|r| r.violated)
+                })
+                .map(|l| antenna_layer_name(&l.layer, tech))
+                .collect();
+            layers.sort();
+            layers.dedup();
+            println!("    Pin: {} violated=[{}]", pin.label, layers.join(","));
         }
     }
 }
@@ -1987,6 +2133,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 grus_eda_core::drc::report::run_all(&drc_design, &tech_db, &design_db.strings)
             };
             let elapsed_check_ms = t_check.elapsed().as_secs_f64() * 1000.0;
+            let t_ant = std::time::Instant::now();
+            let antenna = {
+                let _p = grus_eda_core::timing::phase("drc.antenna");
+                grus_eda_core::drc::antenna::check(&design_db, &tech_db)?
+            };
+            let elapsed_antenna_ms = t_ant.elapsed().as_secs_f64() * 1000.0;
 
             let golden: Option<serde_json::Value> = args
                 .reference
@@ -2044,6 +2196,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 "claim boundary: {} — {} findings is not a full-deck clean result",
                 boundary, findings_total
             );
+            print_antenna(&antenna, &design_db, &tech_db);
             if let (Some(path), Some(d)) = (&args.reference, &delta) {
                 println!("deltas vs {:?}:", path);
                 println!("  {:8} {:>5} {:>5}", "rule", "ours", "magic");
@@ -2081,18 +2234,20 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                             .map(|(key, magic)| DrcUnclaimed { key, magic })
                             .collect(),
                     }),
+                    antenna: Some(antenna_json(&antenna, &design_db, &tech_db)),
                     runtime_ms: DrcRuntime {
                         load: elapsed_load_ms,
                         assemble: elapsed_assemble_ms,
                         check: elapsed_check_ms,
+                        antenna: elapsed_antenna_ms,
                     },
                 };
                 std::fs::write(path, serde_json::to_string_pretty(&out)?)?;
                 println!("Wrote DRC report JSON to {:?}", path);
             }
             println!(
-                "Runtime: load={:.2}ms assemble={:.2}ms check={:.2}ms",
-                elapsed_load_ms, elapsed_assemble_ms, elapsed_check_ms
+                "Runtime: load={:.2}ms assemble={:.2}ms check={:.2}ms antenna={:.2}ms",
+                elapsed_load_ms, elapsed_assemble_ms, elapsed_check_ms, elapsed_antenna_ms
             );
             if grus_eda_core::timing::enabled() {
                 grus_eda_core::timing::print_report();

@@ -506,3 +506,74 @@ both designs) while we report the offending rect pairs — nonzero,
 never asserted equal to 3. A `drc listall` bbox-level comparison is
 the compatible next step; findings already emit `[xl,yl,xh,yh]` DBU
 per shape for exactly that.
+
+# E7 ticket 6 (`e7-antenna`): PAR/PSR/CAR/CSR antenna checking
+
+A sibling check beside the 50-rule subset — not a `Family`, not a
+`magic_per_rule` claim. Semantics source: pinned OpenROAD
+`check_antennas` (`openroad-2026-02-17`, commit `3193955f`,
+`AntennaChecker.cc`; BSD-3, studied-not-copied — the design docs
+under `kurena/tasks/e7-antenna/design/` hold the line-level notes).
+Master/pinned divergences that matter: `avoidPinIntersection`
+subtracts the net's own pin PORT rects before node extraction;
+`gate_info` accumulates per iterm→layer with a first-node-only
+`iterm_gate_area`/`iterm_diff_area`/`CAR` quirk (`operator+=` sums
+only PAR/PSR/diff_*/area/side_area); CAR/CSR accumulate over two
+independent chains (routing vs cut).
+
+## 19. Pipeline (`drc::antenna`)
+
+Per routed non-special net (`net_geoms` wire rects + `expand_via`
+rects; special nets live in `pdn_nets` and are never iterated):
+
+1. LEF stack bottom→top derived from `RoutingLayer` order +
+   `CutLayer.above`; elements below the first routing layer
+   (`licon`) are absent — the reference walk starts at
+   `findRoutingLayer(1)` and never visits them (their nodes could
+   only act as union bridges; unreachable on sky130 signal DEFs).
+2. Pin PORT rects (macro coords → `orient_rect` + cell origin)
+   subtract from routing-layer rect sets via `rect_minus`.
+3. Closed-touch connected components per element = graph nodes.
+4. Each pin box probes its own layer + full-stack neighbors for
+   node ids (`pin_nbrs`); each cut element's nodes probe lower/upper
+   neighbors into `low_adj`.
+5. Literal `saveGates` walk: `pin_polys` sorted descending by
+   routing level, popped when the lower neighbor is a routing layer
+   whose level covers them; chain-union of `pin_nbrs`; `low_adj`
+   unions; per-node gate attachment by DSU-set membership.
+6. `calculateAreas` → `gate_info[iterm][elem]` (valid gates only:
+   `dir == Input && gateArea > 0`; every attached iterm still
+   contributes `iterm_gate_area`/`iterm_diff_area` to the node —
+   outputs inflate the diff branch).
+7. `calculatePAR`/`ViaPar` + two-chain `calculateCAR`, then
+   `checkPAR/PSR/CAR/CSR` vs the layer's `AntennaRule`
+   (`has_rule` gates checking; rule-less layers still appear in the
+   report).
+
+LEF coverage: the classic `ANTENNA*` keyword set is retained on
+routing/cut layers (`AntennaRule`) and pins (`PinAntenna` — only
+`GATEAREA`/`DIFFAREA` max-values are read, matching
+`Impl::gateArea`/`diffArea`); `THICKNESS` feeds PSR side area.
+Unmodeled `ANTENNA*` keywords count through the existing LEF skip
+report. `AREAFACTOR`/`SIDEAREAFACTOR` `DIFFUSEONLY`,
+`AREAMINUSDIFF`, `GATEPLUSDIFF`, `AREADIFFREDUCEPWL` and the
+`DIFF*` PWL ratios are implemented; `ANTENNADIFFUSEONLY`-style
+partial/MAX terms are stored but unused, as in the reference.
+
+## 20. Gate posture and residuals
+
+`picorv32.routed.def` joins the committed OpenROAD golden
+**exactly**: 19 net / 19 pin violations, and the per-net join
+(net name, every `gate_info` pin label, violated layer set)
+matches `antenna_per_net` in `picorv32.drc.reference.json`;
+`gcd.routed.def` and `gcd.drt.ours.routed.def` are 0/0. The check
+is a correctness gate on those surfaces. Named residuals: node
+order is our component order (observable only through the
+first-node `gate_info` quirk — did not diverge); rect-union
+perimeter/area replaces gtl polygon semantics (closed-touch is
+shared, hole/point-touch behavior untested); `picorv32.drt.ours`
+antenna surface untested — its routed DEF is gitignored and was
+not regenerated (the committed reference JSON records OpenROAD
+115/184; spec text quoting 106/152 is stale). `grus-eda drc` prints
+an `antenna` section and an additive `"antenna"` JSON object;
+`IMPLEMENTED_RULES`/`magic_per_rule`/claim boundary are unchanged.

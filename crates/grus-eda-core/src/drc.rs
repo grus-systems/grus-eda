@@ -4,6 +4,7 @@
 //! Magic goldens; `report` normalizes all five tables into one subset
 //! report for the CLI and the integration gate.
 
+pub mod antenna;
 pub mod area;
 pub mod enclosure;
 pub mod geom;

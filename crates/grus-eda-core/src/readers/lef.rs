@@ -1,7 +1,8 @@
 use crate::interner::{LayerId, MacroId, PinDir, StringInterner};
 use crate::tech_db::{
-    CutLayer, LayerDir, LefTrackRecord, MacroClass, MacroDef, MacroPin, RectDbu, RoutingLayer,
-    TechDb, ViaDef, ViaLayerRect, ViaRectLayer,
+    AntennaLayer, AntennaPwl, AntennaRule, AntennaValue, CutLayer, LayerDir, LefTrackRecord,
+    MacroClass, MacroDef, MacroPin, PinAntenna, RectDbu, RoutingLayer, TechDb, ViaDef, ViaLayerRect,
+    ViaRectLayer,
 };
 use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
@@ -161,6 +162,16 @@ fn required_f32(lexer: &mut LefLexer, construct: &str) -> Result<f32> {
     })
 }
 
+fn required_f64(lexer: &mut LefLexer, construct: &str) -> Result<f64> {
+    let w = required_word(lexer, construct)?;
+    w.parse::<f64>().with_context(|| {
+        format!(
+            "LEF line {}: {construct} value `{w}` is not a number",
+            lexer.line()
+        )
+    })
+}
+
 fn required_i32(lexer: &mut LefLexer, construct: &str) -> Result<i32> {
     let w = required_word(lexer, construct)?;
     w.parse::<i32>().with_context(|| {
@@ -250,9 +261,9 @@ pub fn parse_lef_bytes(
         } else if word.eq_ignore_ascii_case("SITE") {
             parse_site(&mut lexer, tech_db)?;
         } else if word.eq_ignore_ascii_case("LAYER") {
-            parse_layer(&mut lexer, tech_db, interner)?;
+            parse_layer(&mut lexer, tech_db, interner, &mut report)?;
         } else if word.eq_ignore_ascii_case("MACRO") {
-            parse_macro(&mut lexer, tech_db, interner)?;
+            parse_macro(&mut lexer, tech_db, interner, &mut report)?;
         } else if word.eq_ignore_ascii_case("PROPERTYDEFINITIONS") {
             skip_block(&mut lexer, "PROPERTYDEFINITIONS")?;
             count_skip(&mut report, word);
@@ -484,6 +495,7 @@ fn parse_layer(
     lexer: &mut LefLexer,
     tech_db: &mut TechDb,
     interner: &mut StringInterner,
+    report: &mut LefSkipReport,
 ) -> Result<()> {
     let layer_name = required_word(lexer, "LAYER name")?.to_string();
     let mut is_routing = false;
@@ -504,6 +516,8 @@ fn parse_layer(
     let mut min_enclosed_area_um2 = None;
     let mut enc_below_um: Option<[f32; 2]> = None;
     let mut enc_above_um: Option<[f32; 2]> = None;
+    let mut thickness_um = None;
+    let mut antenna: Option<AntennaRule> = None;
     let mut closed = false;
 
     while let Some(tok) = lexer.next_token() {
@@ -643,6 +657,11 @@ fn parse_layer(
                     }
                     _ => lexer.skip_to_semi(),
                 }
+            } else if w.eq_ignore_ascii_case("THICKNESS") {
+                thickness_um = Some(required_f32(lexer, "LAYER THICKNESS")?);
+                lexer.skip_to_semi();
+            } else if w.len() >= 7 && w[..7].eq_ignore_ascii_case("ANTENNA") {
+                parse_layer_antenna(lexer, interner, report, &mut antenna, w)?;
             } else {
                 lexer.skip_to_semi();
             }
@@ -672,6 +691,10 @@ fn parse_layer(
             enc_above_dbu: enc_above_um
                 .map(|[a, b]| [(a * dbu).round() as i32, (b * dbu).round() as i32])
                 .unwrap_or([0, 0]),
+            // Clone: `antenna` is also moved into `RoutingLayer` below —
+            // a layer is cut or routing, never both, but the borrow
+            // checker cannot see that.
+            antenna: antenna.clone(),
         });
         tech_db.cut_layer_by_name.insert(cut_sym, cut_idx);
         if let Some(res) = cut_res_ohm {
@@ -730,10 +753,135 @@ fn parse_layer(
             min_enclosed_area_dbu2: min_enclosed_area_um2
                 .map(|a| (a * dbu * dbu).round() as i64)
                 .unwrap_or(0),
+            thickness_dbu: thickness_um.map(|t| (t * dbu).round() as i32).unwrap_or(0),
+            antenna,
         });
     }
 
     Ok(())
+}
+
+/// One `ANTENNA*` statement inside a `LAYER` block — the classic
+/// keyword set fills `AntennaRule`; anything else is recorded in
+/// `unmodeled` and counted in the skip report so silent drops are
+/// impossible. `antenna` stays `None` until the first antenna keyword
+/// appears (`Some` is the `hasDefaultAntennaRule()` equivalent).
+fn parse_layer_antenna(
+    lexer: &mut LefLexer,
+    interner: &mut StringInterner,
+    report: &mut LefSkipReport,
+    antenna: &mut Option<AntennaRule>,
+    keyword: &str,
+) -> Result<()> {
+    let rule = antenna.get_or_insert_with(AntennaRule::default);
+    let construct = format!("LAYER {keyword}");
+    if keyword.eq_ignore_ascii_case("ANTENNAMODEL") {
+        rule.model = Some(interner.intern(required_word(lexer, &construct)?));
+        lexer.skip_to_semi();
+    } else if keyword.eq_ignore_ascii_case("ANTENNAAREARATIO") {
+        rule.par = required_f64(lexer, &construct)?;
+        lexer.skip_to_semi();
+    } else if keyword.eq_ignore_ascii_case("ANTENNADIFFAREARATIO") {
+        rule.diff_par = antenna_pwl(lexer, &construct)?;
+    } else if keyword.eq_ignore_ascii_case("ANTENNASIDEAREARATIO") {
+        rule.psr = required_f64(lexer, &construct)?;
+        lexer.skip_to_semi();
+    } else if keyword.eq_ignore_ascii_case("ANTENNADIFFSIDEAREARATIO") {
+        rule.diff_psr = antenna_pwl(lexer, &construct)?;
+    } else if keyword.eq_ignore_ascii_case("ANTENNACUMAREARATIO") {
+        rule.car = required_f64(lexer, &construct)?;
+        lexer.skip_to_semi();
+    } else if keyword.eq_ignore_ascii_case("ANTENNACUMDIFFAREARATIO") {
+        rule.diff_car = antenna_pwl(lexer, &construct)?;
+    } else if keyword.eq_ignore_ascii_case("ANTENNACUMSIDEAREARATIO") {
+        rule.csr = required_f64(lexer, &construct)?;
+        lexer.skip_to_semi();
+    } else if keyword.eq_ignore_ascii_case("ANTENNACUMDIFFSIDEAREARATIO") {
+        rule.diff_csr = antenna_pwl(lexer, &construct)?;
+    } else if keyword.eq_ignore_ascii_case("ANTENNAAREAFACTOR")
+        || keyword.eq_ignore_ascii_case("ANTENNASIDEAREAFACTOR")
+    {
+        let is_area = keyword.eq_ignore_ascii_case("ANTENNAAREAFACTOR");
+        // `ANTENNA{AREA|SIDEAREA}FACTOR [DIFFUSEONLY] <f> ;`
+        let mut diffuse_only = false;
+        if let Some(Token::Word(w)) = lexer.peek_token()
+            && w.eq_ignore_ascii_case("DIFFUSEONLY")
+        {
+            let _ = lexer.next_token();
+            diffuse_only = true;
+        }
+        let v = required_f64(lexer, &construct)?;
+        lexer.skip_to_semi();
+        if is_area {
+            rule.area_factor = Some(v);
+            rule.area_factor_diffuse_only = diffuse_only;
+        } else {
+            rule.side_area_factor = Some(v);
+            rule.side_area_factor_diffuse_only = diffuse_only;
+        }
+    } else if keyword.eq_ignore_ascii_case("ANTENNAAREAMINUSDIFF") {
+        rule.area_minus_diff = Some(required_f64(lexer, &construct)?);
+        lexer.skip_to_semi();
+    } else if keyword.eq_ignore_ascii_case("ANTENNAGATEPLUSDIFF") {
+        rule.gate_plus_diff = antenna_pwl(lexer, &construct)?;
+    } else if keyword.eq_ignore_ascii_case("ANTENNAAREADIFFREDUCEPWL") {
+        rule.area_diff_reduce = antenna_pwl(lexer, &construct)?;
+    } else {
+        count_skip(report, keyword);
+        let sym = interner.intern(keyword);
+        if !rule.unmodeled.contains(&sym) {
+            rule.unmodeled.push(sym);
+        }
+        lexer.skip_to_semi();
+    }
+    Ok(())
+}
+
+/// Ratio value in either `PWL ( ( x y ) ... )` or bare-scalar form —
+/// a scalar becomes a one-point PWL so `getPwlFactor` single-index
+/// semantics return the constant. Consumes the terminating `;`.
+fn antenna_pwl(lexer: &mut LefLexer, construct: &str) -> Result<AntennaPwl> {
+    if let Some(Token::Word(w)) = lexer.peek_token()
+        && w.eq_ignore_ascii_case("PWL")
+    {
+        let _ = lexer.next_token();
+    }
+    if !matches!(lexer.peek_token(), Some(Token::Word("("))) {
+        let v = required_f64(lexer, construct)?;
+        lexer.skip_to_semi();
+        return Ok(vec![(0.0, v)]);
+    }
+    let _ = lexer.next_token(); // outer `(`
+    let mut pts = Vec::new();
+    loop {
+        match lexer.next_token() {
+            Some(Token::Word("(")) => {
+                let x = required_f64(lexer, construct)?;
+                let y = required_f64(lexer, construct)?;
+                match lexer.next_token() {
+                    Some(Token::Word(")")) => {}
+                    other => bail!(
+                        "LEF line {}: {construct} PWL point is not closed (found {other:?})",
+                        lexer.line()
+                    ),
+                }
+                pts.push((x, y));
+            }
+            Some(Token::Word(")")) => break,
+            other => bail!(
+                "LEF line {}: {construct} PWL expects `( x y )` points (found {other:?})",
+                lexer.line()
+            ),
+        }
+    }
+    match lexer.next_token() {
+        Some(Token::Semi) => {}
+        other => bail!(
+            "LEF line {}: {construct} PWL is not followed by `;` (found {other:?})",
+            lexer.line()
+        ),
+    }
+    Ok(pts)
 }
 
 /// A `VIA` block: `LAYER`/`RECT` groups plus attributes the model does not
@@ -861,6 +1009,7 @@ fn parse_macro(
     lexer: &mut LefLexer,
     tech_db: &mut TechDb,
     interner: &mut StringInterner,
+    report: &mut LefSkipReport,
 ) -> Result<()> {
     let macro_name = required_word(lexer, "MACRO name")?.to_string();
     let mac_sym = interner.intern(&macro_name);
@@ -903,10 +1052,16 @@ fn parse_macro(
                 lexer.skip_to_semi();
                 size_dbu = Some(((w_um * dbu).round() as i32, (h_um * dbu).round() as i32));
             } else if w.eq_ignore_ascii_case("PIN") {
-                parse_pin(lexer, tech_db, interner, &mut pin_obs_rects)?;
+                parse_pin(lexer, tech_db, interner, &mut pin_obs_rects, report)?;
             } else if w.eq_ignore_ascii_case("OBS") {
                 parse_obs(lexer, tech_db, interner, &mut obs_rects)?;
             } else {
+                // Macro-level `ANTENNA*` (model selection, partial/MAX
+                // declarations) is outside the modeled grammar — count
+                // it like any other unmodeled statement.
+                if w.len() >= 7 && w[..7].eq_ignore_ascii_case("ANTENNA") {
+                    count_skip(report, w);
+                }
                 lexer.skip_to_semi();
             }
         }
@@ -1010,6 +1165,7 @@ fn parse_pin(
     tech_db: &mut TechDb,
     interner: &mut StringInterner,
     pin_obs_rects: &mut Vec<(LayerId, RectDbu)>,
+    report: &mut LefSkipReport,
 ) -> Result<()> {
     let pin_name = required_word(lexer, "PIN name")?.to_string();
     let pin_sym = interner.intern(&pin_name);
@@ -1017,6 +1173,7 @@ fn parse_pin(
     let mut is_power = false;
     let mut pin_layer = None;
     let mut local_pin_rects: Vec<(LayerId, RectDbu)> = Vec::new();
+    let mut antenna = PinAntenna::default();
 
     let mut sum_twice_center_x: i64 = 0;
     let mut sum_twice_center_y: i64 = 0;
@@ -1100,6 +1257,16 @@ fn parse_pin(
                         }
                     }
                 }
+            } else if w.len() >= 7 && w[..7].eq_ignore_ascii_case("ANTENNA") {
+                parse_pin_antenna(
+                    lexer,
+                    tech_db,
+                    interner,
+                    report,
+                    &mut antenna,
+                    w,
+                    &pin_name,
+                )?;
             } else {
                 lexer.skip_to_semi();
             }
@@ -1128,8 +1295,99 @@ fn parse_pin(
         offset_y_frac,
         layer: pin_layer,
         rects: pin_rects,
+        antenna,
     });
 
+    Ok(())
+}
+
+/// One `ANTENNA*` statement inside a `PIN` block. The eight modeled
+/// keywords append an `AntennaValue` (`<f> [LAYER <name>] ;`); pin
+/// `ANTENNAMODEL` model selection and anything else is counted in the
+/// skip report — model selection is unsupported.
+fn parse_pin_antenna(
+    lexer: &mut LefLexer,
+    tech_db: &mut TechDb,
+    interner: &mut StringInterner,
+    report: &mut LefSkipReport,
+    antenna: &mut PinAntenna,
+    keyword: &str,
+    pin_name: &str,
+) -> Result<()> {
+    let list = if keyword.eq_ignore_ascii_case("ANTENNAGATEAREA") {
+        Some(&mut antenna.gate_area)
+    } else if keyword.eq_ignore_ascii_case("ANTENNADIFFAREA") {
+        Some(&mut antenna.diff_area)
+    } else if keyword.eq_ignore_ascii_case("ANTENNAPARTIALMETALAREA") {
+        Some(&mut antenna.partial_metal_area)
+    } else if keyword.eq_ignore_ascii_case("ANTENNAPARTIALMETALSIDEAREA") {
+        Some(&mut antenna.partial_metal_side_area)
+    } else if keyword.eq_ignore_ascii_case("ANTENNAPARTIALCUTAREA") {
+        Some(&mut antenna.partial_cut_area)
+    } else if keyword.eq_ignore_ascii_case("ANTENNAMAXAREACAR") {
+        Some(&mut antenna.max_area_car)
+    } else if keyword.eq_ignore_ascii_case("ANTENNAMAXSIDEAREACAR") {
+        Some(&mut antenna.max_side_area_car)
+    } else if keyword.eq_ignore_ascii_case("ANTENNAMAXCUTCAR") {
+        Some(&mut antenna.max_cut_car)
+    } else {
+        None
+    };
+    let Some(list) = list else {
+        count_skip(report, keyword);
+        lexer.skip_to_semi();
+        return Ok(());
+    };
+
+    // `<f> [LAYER <layer-name>] ;` — scan to `;` so either order of
+    // the optional qualifier parses; anything else is malformed.
+    let mut value = None;
+    let mut layer = None;
+    while let Some(tok) = lexer.next_token() {
+        match tok {
+            Token::Semi => break,
+            Token::Word(w) => {
+                if w.eq_ignore_ascii_case("LAYER") {
+                    let lname = required_word(lexer, "PIN antenna LAYER")?;
+                    let lsym = interner.intern(lname);
+                    layer = tech_db
+                        .layer_by_name
+                        .get(&lsym)
+                        .map(|&l| AntennaLayer::Routing(l))
+                        .or_else(|| {
+                            tech_db
+                                .cut_layer_by_name
+                                .get(&lsym)
+                                .map(|&c| AntennaLayer::Cut(c))
+                        });
+                    if layer.is_none() {
+                        bail!(
+                            "LEF line {}: PIN {pin_name} {keyword} LAYER {lname} is neither a routing nor a cut layer",
+                            lexer.line()
+                        );
+                    }
+                } else if let Ok(v) = w.parse::<f64>() {
+                    value = Some(v);
+                } else {
+                    bail!(
+                        "LEF line {}: PIN {pin_name} {keyword} unexpected token `{w}`",
+                        lexer.line()
+                    );
+                }
+            }
+            other => bail!(
+                "LEF line {}: PIN {pin_name} {keyword} unexpected token {other:?}",
+                lexer.line()
+            ),
+        }
+    }
+    let Some(value) = value else {
+        bail!(
+            "LEF line {}: PIN {pin_name} {keyword} has no value",
+            lexer.line()
+        );
+    };
+    list.push(AntennaValue { value, layer });
     Ok(())
 }
 
@@ -1232,7 +1490,7 @@ pub fn load_tech_db(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{design_dir, sky130_hd};
+    use crate::test_support::{design_dir, require, sky130_hd};
 
     const SAMPLE_TLEF: &str = r#"
 VERSION 5.7 ;
@@ -1720,6 +1978,294 @@ END
 
         assert!(report.skipped.is_empty());
         assert_eq!(report.total(), 0);
+    }
+
+    /// Every classic layer-level `ANTENNA*` statement plus `THICKNESS`,
+    /// on a routing layer (full set) and a cut layer (scalar form).
+    const ANTENNA_LEF: &str = r#"
+UNITS
+  DATABASE MICRONS 1000 ;
+END UNITS
+LAYER li1
+  TYPE ROUTING ;
+  DIRECTION VERTICAL ;
+  PITCH 0.46 ;
+  WIDTH 0.17 ;
+  THICKNESS 0.1 ;
+  ANTENNAMODEL OXIDE1 ;
+  ANTENNAAREARATIO 4.0 ;
+  ANTENNADIFFAREARATIO PWL ( ( 0 3 ) ( 0.0125 3 ) ( 0.0225 3.405 ) ( 22.5 408 ) ) ;
+  ANTENNASIDEAREARATIO 5.0 ;
+  ANTENNADIFFSIDEAREARATIO 6.0 ;
+  ANTENNACUMAREARATIO 7.0 ;
+  ANTENNACUMDIFFAREARATIO 8.0 ;
+  ANTENNACUMSIDEAREARATIO 9.0 ;
+  ANTENNACUMDIFFSIDEAREARATIO 10.0 ;
+  ANTENNAAREAFACTOR DIFFUSEONLY 0.5 ;
+  ANTENNASIDEAREAFACTOR 0.7 ;
+  ANTENNAAREAMINUSDIFF 0.1 ;
+  ANTENNAGATEPLUSDIFF 0.2 ;
+  ANTENNAAREADIFFREDUCEPWL PWL ( ( 0 1.0 ) ( 1.0 0.5 ) ) ;
+END li1
+LAYER mcon
+  TYPE CUT ;
+  WIDTH 0.14 ;
+  ANTENNADIFFAREARATIO 3.0 ;
+END mcon
+LAYER met1
+  TYPE ROUTING ;
+  DIRECTION HORIZONTAL ;
+  PITCH 0.34 ;
+  WIDTH 0.14 ;
+END met1
+MACRO ant_cell
+  CLASS CORE ;
+  SIZE 1.0 BY 1.0 ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.126 ;
+    PORT
+      LAYER li1 ;
+      RECT 0.0 0.0 0.1 0.1 ;
+    END
+  END A
+  PIN Y
+    DIRECTION OUTPUT ;
+    ANTENNADIFFAREA 0.429 LAYER li1 ;
+    ANTENNADIFFAREA 0.5 LAYER met1 ;
+    ANTENNADIFFAREA 0.6 LAYER mcon ;
+    PORT
+      LAYER li1 ;
+      RECT 0.2 0.2 0.3 0.3 ;
+    END
+  END Y
+END ant_cell
+END LIBRARY
+"#;
+
+    #[test]
+    fn test_layer_antenna_statements() {
+        let mut interner = StringInterner::new();
+        let mut db = TechDb::new();
+        let report = parse_lef_bytes(ANTENNA_LEF.as_bytes(), &mut db, &mut interner).unwrap();
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+
+        let li1 = &db.routing_layers[0];
+        assert_eq!(li1.thickness_dbu, 100);
+        let rule = li1.antenna.as_ref().expect("li1 antenna rule");
+        assert_eq!(
+            interner.resolve(rule.model.expect("ANTENNAMODEL")),
+            "OXIDE1"
+        );
+        assert_eq!(rule.par, 4.0);
+        assert_eq!(
+            rule.diff_par,
+            vec![(0.0, 3.0), (0.0125, 3.0), (0.0225, 3.405), (22.5, 408.0)]
+        );
+        assert_eq!(rule.psr, 5.0);
+        // Scalar ratio statements store as a one-point PWL.
+        assert_eq!(rule.diff_psr, vec![(0.0, 6.0)]);
+        assert_eq!(rule.car, 7.0);
+        assert_eq!(rule.diff_car, vec![(0.0, 8.0)]);
+        assert_eq!(rule.csr, 9.0);
+        assert_eq!(rule.diff_csr, vec![(0.0, 10.0)]);
+        assert_eq!(rule.area_factor, Some(0.5));
+        assert!(rule.area_factor_diffuse_only);
+        assert_eq!(rule.side_area_factor, Some(0.7));
+        assert!(!rule.side_area_factor_diffuse_only);
+        assert_eq!(rule.area_minus_diff, Some(0.1));
+        assert_eq!(rule.gate_plus_diff, vec![(0.0, 0.2)]);
+        assert_eq!(rule.area_diff_reduce, vec![(0.0, 1.0), (1.0, 0.5)]);
+        assert!(rule.unmodeled.is_empty());
+
+        // Cut layer: scalar `ANTENNADIFFAREARATIO` → one-point PWL.
+        let mcon = &db.cut_layers[0];
+        let mcon_rule = mcon.antenna.as_ref().expect("mcon antenna rule");
+        assert_eq!(mcon_rule.diff_par, vec![(0.0, 3.0)]);
+        assert_eq!(mcon_rule.par, 0.0);
+
+        // No antenna keywords → `None` (hasDefaultAntennaRule == false).
+        assert!(db.routing_layers[1].antenna.is_none());
+        assert_eq!(db.routing_layers[1].thickness_dbu, 0);
+    }
+
+    #[test]
+    fn test_pin_antenna_values() {
+        let mut interner = StringInterner::new();
+        let mut db = TechDb::new();
+        parse_lef_bytes(ANTENNA_LEF.as_bytes(), &mut db, &mut interner).unwrap();
+        db.rebuild_maps();
+
+        let mac = &db.macros[0];
+        let pins = db.macro_pins(mac);
+        let a = pins.iter().find(|p| interner.resolve(p.name) == "A").unwrap();
+        assert_eq!(
+            a.antenna.gate_area,
+            vec![AntennaValue {
+                value: 0.126,
+                layer: None
+            }]
+        );
+        assert!(a.antenna.diff_area.is_empty());
+
+        let y = pins.iter().find(|p| interner.resolve(p.name) == "Y").unwrap();
+        assert_eq!(
+            y.antenna.diff_area,
+            vec![
+                AntennaValue {
+                    value: 0.429,
+                    layer: Some(AntennaLayer::Routing(LayerId(0)))
+                },
+                AntennaValue {
+                    value: 0.5,
+                    layer: Some(AntennaLayer::Routing(LayerId(1)))
+                },
+                AntennaValue {
+                    value: 0.6,
+                    layer: Some(AntennaLayer::Cut(0))
+                },
+            ]
+        );
+    }
+
+    /// Unmodeled `ANTENNA*` forms — layer level, pin level (incl.
+    /// `ANTENNAMODEL` selection), and macro level — land in the skip
+    /// report; layer-level ones also record on the rule.
+    #[test]
+    fn test_antenna_unmodeled_counted() {
+        let lef = r#"
+UNITS
+  DATABASE MICRONS 1000 ;
+END UNITS
+LAYER li1
+  TYPE ROUTING ;
+  DIRECTION VERTICAL ;
+  PITCH 0.46 ;
+  WIDTH 0.17 ;
+  ANTENNACUMROUTINGPLUSCUT 2.0 ;
+END li1
+MACRO m
+  CLASS CORE ;
+  SIZE 1.0 BY 1.0 ;
+  ANTENNAMODEL OXIDE2 ;
+  PIN A
+    DIRECTION INPUT ;
+    ANTENNAMODEL OXIDE1 ;
+    ANTENNAPARTIALMETALAREA 0.5 LAYER li1 ;
+  END A
+END m
+END LIBRARY
+"#;
+        let mut interner = StringInterner::new();
+        let mut db = TechDb::new();
+        let report = parse_lef_bytes(lef.as_bytes(), &mut db, &mut interner).unwrap();
+
+        assert_eq!(report.skipped["ANTENNACUMROUTINGPLUSCUT"], 1);
+        assert_eq!(report.skipped["ANTENNAMODEL"], 2);
+        // Pin-level PARTIAL* is modeled (stored, unused by the checker).
+        assert!(!report.skipped.contains_key("ANTENNAPARTIALMETALAREA"));
+
+        let rule = db.routing_layers[0].antenna.as_ref().unwrap();
+        assert_eq!(rule.unmodeled.len(), 1);
+        assert_eq!(
+            interner.resolve(rule.unmodeled[0]),
+            "ANTENNACUMROUTINGPLUSCUT"
+        );
+
+        let pin = &db.macro_pins[0];
+        assert_eq!(pin.antenna.partial_metal_area.len(), 1);
+        assert_eq!(pin.antenna.partial_metal_area[0].value, 0.5);
+        assert_eq!(
+            pin.antenna.partial_metal_area[0].layer,
+            Some(AntennaLayer::Routing(LayerId(0)))
+        );
+    }
+
+    #[test]
+    fn test_antenna_serde_roundtrip() {
+        let mut interner = StringInterner::new();
+        let mut db = TechDb::new();
+        parse_lef_bytes(ANTENNA_LEF.as_bytes(), &mut db, &mut interner).unwrap();
+
+        let json = serde_json::to_string(&db).unwrap();
+        let db2: TechDb = serde_json::from_str(&json).unwrap();
+        assert_eq!(db2.routing_layers[0].antenna, db.routing_layers[0].antenna);
+        assert_eq!(db2.cut_layers[0].antenna, db.cut_layers[0].antenna);
+        assert_eq!(db2.macro_pins[1].antenna, db.macro_pins[1].antenna);
+        assert_eq!(db2.routing_layers[0].thickness_dbu, 100);
+    }
+
+    /// The committed sky130 LEF pair: 6 routing + 5 cut layers carry
+    /// antenna rules, every routing layer has `THICKNESS`, and the pin
+    /// value counts match the files (1314 gate / 450 diff). No
+    /// unmodeled `ANTENNA*` keywords may appear.
+    #[test]
+    fn test_sky130_antenna_retention() {
+        let tlef_path = sky130_hd().join("techlef/sky130_fd_sc_hd__nom.tlef");
+        let lef_path = sky130_hd().join("lef/sky130_fd_sc_hd.lef");
+        require(&tlef_path);
+        require(&lef_path);
+
+        let mut interner = StringInterner::new();
+        let (db, report) = load_tech_db(&tlef_path, &lef_path, &mut interner)
+            .expect("Failed to load sky130 TechDb");
+
+        assert_eq!(db.routing_layers.len(), 6);
+        assert!(db
+            .routing_layers
+            .iter()
+            .all(|l| l.antenna.is_some() && l.thickness_dbu > 0));
+        assert_eq!(db.cut_layers.len(), 5);
+        assert!(db.cut_layers.iter().all(|c| c.antenna.is_some()));
+
+        // li1 rule spot-check: DIFFSIDEAREARATIO PWL, 0.1 µm thickness.
+        let li1 = &db.routing_layers[0];
+        let rule = li1.antenna.as_ref().unwrap();
+        assert_eq!(rule.diff_psr.len(), 4);
+        assert_eq!(rule.diff_psr[0], (0.0, 75.0));
+        assert_eq!(rule.diff_psr[3], (22.5, 10200.0));
+        assert_eq!(li1.thickness_dbu, 100);
+        // met1: 0.35 µm.
+        assert_eq!(db.routing_layers[1].thickness_dbu, 350);
+
+        let mut gate_pins = 0usize;
+        let mut diff_pins = 0usize;
+        for pin in &db.macro_pins {
+            if !pin.antenna.gate_area.is_empty() {
+                gate_pins += 1;
+            }
+            if !pin.antenna.diff_area.is_empty() {
+                diff_pins += 1;
+            }
+        }
+        assert_eq!(gate_pins, 1314);
+        assert_eq!(diff_pins, 450);
+
+        // Spot-check inv_1: A gate area 0.2475, Y diff area 0.429,
+        // both unqualified.
+        let inv = &db.macros[db.macro_by_name[&interner.get("sky130_fd_sc_hd__inv_1").unwrap()].0 as usize];
+        let inv_pins = db.macro_pins(inv);
+        let a = inv_pins
+            .iter()
+            .find(|p| interner.resolve(p.name) == "A")
+            .unwrap();
+        assert_eq!(a.antenna.gate_area.len(), 1);
+        assert_eq!(a.antenna.gate_area[0].value, 0.2475);
+        assert_eq!(a.antenna.gate_area[0].layer, None);
+        let y = inv_pins
+            .iter()
+            .find(|p| interner.resolve(p.name) == "Y")
+            .unwrap();
+        assert_eq!(y.antenna.diff_area.len(), 1);
+        assert_eq!(y.antenna.diff_area[0].value, 0.429);
+
+        for key in report.skipped.keys() {
+            assert!(
+                !key.starts_with("ANTENNA"),
+                "unmodeled antenna keyword skipped: {key}"
+            );
+        }
     }
 
     /// `SPACING`/`SPACINGTABLE` inside `LAYER` blocks: plain scalar on a
