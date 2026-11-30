@@ -496,9 +496,10 @@ projected` names every pin connected this way (gcd: 8). The implied
 stub is committed metal, so admission is occupancy-checked twice:
 `project_attach` scans it against the premark-only occupancy at topo
 time (`Net` marks cannot exist yet), and `try_pin_paint` re-scans
-against live occupancy before painting — the strict `fill_blocked`
-verdict (`Obs` always, foreign `ObsPin`/`Net`/`Pin`) refusing any
-candidate whose only stub must cross a foreign band; refused
+against live occupancy before painting — the `attach_verdict`
+split (`Obs`/`ObsPin` immovable always; foreign `Net`/`Pin`
+provisionally attachable under the soft-pass gate below) refusing
+any candidate whose only stub must cross fixed blockage; refused
 candidates exhaust named, never hang. A pin with
 empty strict *and* projection sets is `Unattachable`.
 
@@ -577,6 +578,12 @@ Wave exhaustion with targets left ⇒ the remaining pins are `NoPath`.
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
 | `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode |
+
+Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
+`OCC_PENALTY`, `HIST_STEP`, and `res_hist.step` through the same
+`(OCC_PENALTY + hist·HIST_STEP) · k_foreign +
+RES_HIST_STEP · Σ res_hist[cells]` formula the wave edge cost
+uses — it adds no constants of its own.
 
 The preferred axis follows §1's direction-to-axis flip: a
 `Horizontal` layer's `Axis::X` edges cost `PREF_COST`; `Vertical`'s
@@ -736,6 +743,44 @@ shipped **off** by default (`RES_HIST_STEP_DEFAULT = 0`) — opt in
 via `--res-hist-step N`; `RES_HIST_CAP = 1 << 20`. Measured
 plateau/sweep numbers live in `docs/results.md`.
 
+**Provisional attach** (Mechanism B,
+`docs/e6-negotiation.md` §3, `drt-provisional-attach`): the attach
+stage gets the same soft/hard contract the wave already has —
+foreign `Net`/`Pin` marks are a price, `Obs`/`ObsPin` remain hard
+blocks. `try_pin_paint` gathers every admissible untried `Proj`
+(shape × in-tree attach node, `x == cx || y == cy`,
+`mask.seg_allowed`) and `Access` (in-tree landing, untried arc)
+candidate into one pool ordered `(k_foreign > 0, score,
+Proj-before-Access, enumeration order)` — clean strictly precedes
+provisional regardless of score (the flag dominates), `Proj` wins
+score ties, and the first candidate whose paint survives
+`close_self_spacing` connects. A candidate refused *only* by
+foreign `Net`/`Pin` hits is **provisionally attachable**: painted,
+probed by the same attach/closure `EdgeProbe` pipeline, pin marked
+connected. Its score is the full edge extra-cost formula on the
+candidate's foreign hits and covered cells —
+`(OCC_PENALTY + hist·HIST_STEP) · k_foreign +
+RES_HIST_STEP · Σ res_hist[shape_cells]`, per-resource deduped.
+The gate is exactly `!hard && mode == OccMode::Enabled`:
+`OccMode::Disabled` skips `probe_collisions` entirely, so a
+provisional attach there would commit foreign violations that are
+never recorded or re-queued — `Disabled` keeps the unconditional
+foreign-mark block, and the hard iteration does too (unresolved
+pins fail named). Tried-set discipline: only `Obs`/`ObsPin`
+refusals consume `tried_proj`/`tried_arc` — foreign evaluation
+alone consumes nothing, and a `ClosureResult::Reject` consumes
+the painted candidate's try so the retry advances instead of
+re-painting the same loser forever. The §3.3 safety invariant
+holds by construction: every provisional attach records ≥1
+`prov`/`prov_pins` collision at commit (foreign `Net` → both
+parties re-queue; foreign `Pin` → the attaching wire net only),
+so negotiation clears it or the hard iteration blocks it — a
+provisional attach never survives to emit unresolved. Named edge
+case (`e6-negotiation.md` §3.2): a pin whose only candidate is
+clean of `Obs` but whose self-spacing notch fill is foreign-blocked
+can still die `Unattachable` via `ClosureResult::Reject` —
+provisional attach does not cover fill-level blockage.
+
 **Min-area patch** (`patch_net_min_area`, once per committed net
 after the iteration loop — occupancy then holds the final foreign
 picture, and patches rasterize straight into it so later nets'
@@ -769,8 +814,10 @@ edges only — a component needing off-axis metal or a detour through
 an index gap is residual-bound even when legal metal could reach.
 
 **Unrouted taxonomy**: `UnroutedNet` names `connected` pins plus
-`failed` per-pin `(PinId, FailKind)` — `Unattachable` (strict +
-projection attach empty) vs `NoPath` (attachable but unreachable:
+`failed` per-pin `(PinId, FailKind)` — `Unattachable` (no attach
+candidate cleared: strict + projection sets empty, or every pooled
+candidate immovably refused, gate-off foreign, or
+`Reject`-exhausted) vs `NoPath` (attachable but unreachable:
 pocket walls, region-component splits, or hard-mode blocking). An
 empty region is `NoPath`, never a panic; a leftover `Unattachable`
 member after the loop still lands the net in the report.
@@ -793,7 +840,11 @@ is equivalent to dropping foreign ones), then re-runs one
 `route_one_net` attempt per `route_db.unrouted` net inside
 `drt_pool(threads)` (`hist=0`, `hard=false`, `OccMode::Enabled` — no
 negotiable marks exist in the probe occupancy, so hard-vs-soft is
-moot and `Obs`/`ObsPin` walls block in every mode); the net's
+moot and `Obs`/`ObsPin` walls block in every mode; with no
+`Net`/`Pin` marks `k_foreign` is always 0, provisional attach
+never engages, and probe `route_one_net` output is byte-identical —
+class-count movement reflects only the changed unrouted input
+set); the net's
 `NetGraph`/`NetTopo`/`NetAdj` are rebuilt against that occupancy
 (the topo rebuild is legal exactly because it never leaves the
 analysis). Each `u.failed` pin then
@@ -819,13 +870,13 @@ verifier's step-E rule) are named in `unguided` rather than
 classified. `ProbeReport.elapsed` measures the probe itself.
 Measured decompositions and costs live in `docs/results.md` (gcd:
 80 nets / 93 pins = 53 `neg_attach_stub` + 36 `neg_wave` + 4
-`geom_pocket` after drt-attach-probes; picorv32, the v0.16.1
-pre-attach-probe measurement — the leg was not re-run for
-v0.16.2: 1,731 nets / 3,083
-pins = 2,544
-negotiation vs 539 geometric, led by `neg_attach_stub` 1,230 and
-`neg_wave` 1,206 with `geom_met3_bridge` 466 pins / 32 nets the
-dominant geometry — union census 142 pinned separately).
+`geom_pocket`; picorv32, re-measured on the post-attach-probes
+route for `drt-provisional-attach` — identical before/after that
+mechanism since the route digest did not move: 2,137 nets / 3,489
+pins = 2,950 negotiation vs 539 geometric, led by
+`neg_attach_stub` 1,539 and `neg_wave` 1,312 with
+`geom_met3_bridge` 466 pins / 32 nets the dominant geometry —
+union census 136 pinned separately).
 
 **Instrumentation**: `GRUS_DRT_TIMING` (any value) makes `route_nets`
 print premark/topo/per-iteration/per-slow-net timings to stderr —
@@ -839,7 +890,13 @@ is unconditional `Cell` bumps inside every scan — not zero-cost
 single-thread adds per query, measured below timer noise against
 the BTreeMap work being replaced; only the emission is gated. The
 totals record the query shape behind the `Vec<Line>` pick in
-`docs/results.md`.
+`docs/results.md`. The same flag prints a per-soft-iteration
+`drt: attach` census line — `foreign_pooled`/`prov_painted`/
+`prov_rejected`/`prov_committed` attach-pool event counts
+(`AttachStats`: events, not distinct candidates; gate-scoped —
+foreign verdicts under `hard`/`Disabled` never reach the pool).
+It is observational only — never read by a routing decision, never
+serialized into `RouteDb`.
 Separately, `route_nets_with_progress` emits a `RouteProgress`
 snapshot per attempted net to an opt-in sink; `grus-eda drt` wires
 that sink to stderr and prints `drt: iter N nets k/q unrouted=u
