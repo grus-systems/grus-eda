@@ -89,7 +89,11 @@ EOF
         --out-def "${HERE}/latchscale_${name}.placed.def"
 }
 
-want="$1"
+want="${1:-all}"
+case "${want}" in
+    all|s1|s2|s3|s4) ;;
+    *) echo "usage: $0 [s1|s2|s3|s4|all]" >&2; exit 2 ;;
+esac
 for spec in ${SIZES}; do
     IFS=':' read -r name w d iw_extra <<<"${spec}"
     iw="${iw_extra:-${w}}"

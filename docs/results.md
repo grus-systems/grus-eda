@@ -12171,7 +12171,7 @@ superlinear in latch count (the suspected latch-D borrow
 re-convergence hotspot), or land somewhere else — and is ~100k
 cells in range. Machine: Apple M4, 10 cores, 16 GB, macOS 27.2.1;
 binary `target/release/grus-eda` 0.17.2 (the only code change is a
-+3-line `timing::phase("sta.prepare.clock.parity")` scope around
++2-line `timing::phase("sta.prepare.clock.parity")` scope around
 `ideal_clock_parity` — generally useful visibility, version bump in
 the same change). **Contention caveat**: the box was running several
 other kurena worktrees' `cargo test`/`drt` jobs throughout
@@ -12220,9 +12220,10 @@ placement ended at the iteration limit with `final_overflow=0.0992`
 for provenance.
 
 **Measurement** (`kurena/tasks/sta-scale-bench/measure.sh`, log
-`sta-scale-final-20261201-002952.log`; zero-wire — no
-`--parasitics`/`--spef`; `GRUS_PHASE_TIMING=1`; warm Liberty cache;
-PDK at `~/.ciel/sky130A/libs.ref/sky130_fd_sc_hd`, tt_025C_1v80):
+`tests/designs/latchscale/sta-scale-final-20261201-002952.log`;
+zero-wire — no `--parasitics`/`--spef`; `GRUS_PHASE_TIMING=1`; warm
+Liberty cache; PDK at `~/.ciel/sky130A/libs.ref/sky130_fd_sc_hd`,
+tt_025C_1v80):
 
 | size | wall s med (min–max) | peak RSS MB med | STA elapsed ms med (min–max) |
 |---|---|---|---|
@@ -12246,10 +12247,16 @@ Median phase split (ms; `GRUS_PHASE_TIMING` stderr report):
 | sta.eval.endpoints(+pulse) | 0.5 | 2.0 | 8.3 | 24.6 |
 | sta.assemble | 0.1 | 0.2 | 0.7 | 1.3 |
 
-Untimed residue = wall − STA-elapsed − load phases = **5–35 ms
-(<1% of wall)** at every size — process spawn/arg parse/teardown;
-phase coverage is complete and no further instrumentation was
-needed (the `instrumentation.md` decision rule).
+Untimed residue = wall − STA-elapsed − load phases (= wall −
+Σphases to within a few ms; `elapsed=` covers the non-load
+phases) = **5–35 ms per rep**, roughly flat across a 76× cell
+range — process spawn/arg parse/teardown plus contention
+descheduling, not a scaling term. Share of wall: ~2–10% on
+s1's sub-second runs, 1.6–2.4% on s2, ≤1.5% on s3, ≤0.6% on s4.
+The instrumentation.md 5%-of-wall tripwire is exceeded only in
+relative terms on s1; the residue is constant in absolute terms
+vs size, so it cannot hide a superlinear term — phase coverage
+is complete and no further instrumentation was needed.
 
 **Where wall goes.** Two phases are ~all of it: `sta.eval.walk`
 (the levelized arrival/required-time eval) and
@@ -12306,14 +12313,24 @@ bounds the expectation: 100k latch-heavy cells is a low-single-
 digit-second, few-hundred-MB STA run on this machine — **in
 range**, with the caveat that extrapolation is extrapolation.
 
-**Contention magnitude, honestly bounded.** An earlier same-binary
-smoke run on s3 (lighter load, ~23:55) reported `elapsed=586 ms`
-vs the matrix's 1,408–1,974 ms — contention inflates wall by up to
-~2.4x on this box, so treat the absolute walls above as upper
-bounds; RSS (96.9–101.1 MB both sessions) and every deterministic
-count are unaffected, and the *exponent* is far less sensitive to
-uniform slowdowns than the absolute times. A quiet-machine re-run
-would tighten the law but is not expected to change it.
+**Contention magnitude, honestly bounded.** Two logged sessions
+~30 min apart on the same contended box, same binary (0.17.2):
+the earlier s1–s3 pass
+(`tests/designs/latchscale/sta-scale-s123-20261130-235904.log`,
+23:59 JST) vs the matrix session above. They agree on s3 — `elapsed=`
+1,406.86–2,278.55 ms (median 1,917.55) vs 1,408.0–1,974.0 ms
+(median 1,771), ranges overlapping — while s1 diverges up to
+~10× at the floor (earlier `elapsed=` 17.58–411.62 ms,
+`sta.eval.walk` 0.52–17.96 ms vs matrix 175.7–398.0 ms and
+111.7–232.2 ms): contention inflates small-size walls most.
+Within-matrix spreads are milder — s3 wall 1.50–2.05 s (1.37×),
+s4 4.89–6.06 s (1.24×). Treat all absolute walls as upper bounds;
+s3 peak RSS is 96.9–103.8 MB across both sessions (contention-
+insensitive but not bit-identical run-to-run) and every
+deterministic count (endpoints, slacks, pulse checks) is
+session-invariant. The *exponent* is far less sensitive to
+uniform slowdowns than the absolute times. A quiet-machine
+re-run would tighten the law but is not expected to change it.
 
 **What ran / not run.** Ran: `generate.sh s1`–`s4` (s4 via
 `inst_w=2`), `measure.sh` full matrix — 18 runs, all green,

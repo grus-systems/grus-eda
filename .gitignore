@@ -80,3 +80,7 @@ tests/designs/latchscale/latchscale_s2.placed.def
 tests/designs/latchscale/latchscale_s3.placed.def
 tests/designs/latchscale/latchscale_s4.placed.def
 tests/designs/latchscale/runs/
+
+# sta-scale-bench raw measurement logs default to the fixture dir; this
+# guards against a stray log written at the repo root instead.
+/sta-scale-*.log

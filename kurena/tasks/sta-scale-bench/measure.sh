@@ -4,6 +4,8 @@
 # separate leg, see design/measurement.md).
 #
 # Usage: sh kurena/tasks/sta-scale-bench/measure.sh [log-file]
+#   Default log lands in tests/designs/latchscale/ next to the committed
+#   evidence logs; pass an explicit path to override.
 #   REPS=5            reps for s1-s3        (default 5)
 #   REPS_S4=3         reps for s4           (default 3; set 1 for a single
 #                     honest rep if one run exceeds ~10 min)
@@ -16,7 +18,7 @@ set -u
 REPS="${REPS:-5}"
 REPS_S4="${REPS_S4:-3}"
 SIZES="${SIZES:-s1 s2 s3 s4}"
-OUT="${1:-sta-scale-$(date +%Y%m%d-%H%M%S).log}"
+OUT="${1:-tests/designs/latchscale/sta-scale-$(date +%Y%m%d-%H%M%S).log}"
 BIN="${BIN:-target/release/grus-eda}"
 PDK="${PDK_ROOT:-$HOME/.ciel}/sky130A/libs.ref/sky130_fd_sc_hd"
 LIB="$PDK/lib/sky130_fd_sc_hd__tt_025C_1v80.lib"
