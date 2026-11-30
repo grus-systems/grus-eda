@@ -17,7 +17,6 @@
 //! a name collision on re-run fails loudly in `insert_cell`/`create_net`
 //! — the honest failure for running CTS on an already-buffered design.
 
-#[cfg(test)]
 mod delay;
 mod tree;
 
@@ -764,11 +763,16 @@ mod tests {
         /// `tns_abs_ns` holds the measured WNS-composed TNS residual
         /// (2.520 ns vs ref −96.036); `slew_abs_ns` the measured slew
         /// residual (16.9 ps on ~23–55 ps slews — tree-shifted clock-pin
-        /// slews feeding launch stages).
+        /// slews feeding launch stages). Re-measured 2026-12-01 after the
+        /// `balance_clock_trees` pass (cts-pin-balance): spread
+        /// 70.563 → 38.343 ps, skew back inside criterion; the slack
+        /// worst field moved to `mem_wdata[11].max_slack_ns` at 72.5 ps
+        /// (was 71.5 ps at `_11313_/D`), so `slack_abs_ns` re-pins 0.072 →
+        /// 0.073 — same tree-shape residual class, not a widened gate.
         const PICORV32_CTS: CtsTol = CtsTol {
             arr_rel: 0.01,
             arr_abs_ns: 0.095,
-            slack_abs_ns: 0.072,
+            slack_abs_ns: 0.073,
             slew_rel: 0.10,
             slew_abs_ns: 0.017,
             tns_rel: 0.025,
@@ -779,15 +783,17 @@ mod tests {
     /// Criterion-1 skew bound `|our_spread − ref_spread| <= max(skew_abs,
     /// 25%·ref_spread)`; gcd uses the criterion's 25 ps floor itself.
     const GCD_CTS_SKEW_ABS_NS: f64 = 0.025;
-    /// picorv32 skew floor, measured 2026-11-23: |70.563 − 36.209| = 34.35
-    /// ps past the `max(25 ps, 25%)` criterion — a named **tree-shape**
-    /// residual: the depth-balanced tree equalizes *buffer count* (depth 4
-    /// everywhere), not per-pin RC, so fast sinks land at 0.7315 ns (ref
-    /// min 0.7573) while the slow tail reaches 0.8021 (ref max 0.7935).
-    /// The engine residual on TritonCTS's own tree is ≤0.41 ps per pin
-    /// (`test_picorv32_cts_decomposition`), so the gap is incontrovertibly
-    /// tree-side. See docs/results.md `e5-cts-e2e`.
-    const PICORV32_CTS_SKEW_ABS_NS: f64 = 0.036;
+    /// picorv32 skew floor, re-measured 2026-12-01: the criterion's own
+    /// 25 ps — `balance_clock_trees` (buffer-strength retarget only;
+    /// dummy insert and reparent measured ~0 contribution and are not
+    /// implemented) cut the spread 70.563 → 38.343 ps vs ref 36.209 ps,
+    /// |diff| 2.13 ps, back inside `max(25 ps, 25%)`. The residual is a
+    /// per-pin *level* shift the spread criterion does not bound: our
+    /// latency range sits ~36 ps below the reference's (ours
+    /// 0.719–0.758 vs ref 0.758–0.794 ns; worst per-pin diff ~68 ps),
+    /// feeding `PICORV32_CTS`'s abs floors. See docs/results.md
+    /// `e5-cts-e2e`.
+    const PICORV32_CTS_SKEW_ABS_NS: f64 = 0.025;
     /// Per-pin clock sanity bound `max(25 ps, 15%·ref_pin)` — a
     /// degenerate-tree catch (one-buffer-per-sink spreads latency far
     /// wider), not the criterion; criterion 1 is the aggregate spread.

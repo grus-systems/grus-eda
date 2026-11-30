@@ -96,8 +96,10 @@ bbox half-perimeter (met2 RC, the STA placement layer) and picks the first
 whose output-pin Liberty `max_cap` covers the estimate; falls back to the
 strongest entry when nothing covers it. The top level always takes
 `root_buf` (`clkbuf_16`). Measured outcome: every group lands under
-`clkbuf_8`'s 0.909 pF `max_cap`, so all non-root buffers are `clkbuf_8` —
-TritonCTS's own census is also dominated by `clkbuf_16`/`clkbuf_8`.
+`clkbuf_8`'s 0.909 pF `max_cap`, so all non-root buffers are `clkbuf_8` at
+construction — §2.8's balancing pass may retarget a few to `clkbuf_16`
+afterwards (picorv32: 3 of 229). TritonCTS's own census is also dominated
+by `clkbuf_16`/`clkbuf_8`.
 
 ### 2.6 Pin-and-place legalization
 
@@ -122,6 +124,45 @@ re-runs `verify_legality` on the restored state before reporting.
 `pub(crate)` so the cts tests can read propagated clock-pin arrivals on a
 re-parsed CTS DEF. No production surface changes.
 
+### 2.8 Post-build latency balancing (`balance_clock_trees`)
+
+§2.3 equalizes buffer *count* per sink, not per-pin RC/arrival — the
+`cts-pin-balance` decomposition (`docs/results.md`, 2026-12-01) indicted
+the cell-delay term (~28.9 ps of the 34.5 ps picorv32 skew gap), so a
+bounded retarget pass runs after the first legalization, before the
+census is read back:
+
+- **Measure** — per clock root: `estimate_placement_parasitics` +
+  `clock_pin_delays` (`cts/delay.rs`, now production — the same
+  propagated-clock walk STA runs, validated bitwise in commit 1).
+  Sinks are reached non-driver pins off CTS-inserted cells.
+- **Plan** — post-order per-buffer subtree stats (sink count,
+  slow-sink count above `median + 5 ps`, min/max arrival). A buffer is
+  a resize candidate when its subtree holds slow sinks and no sink
+  within `5 ps` of the global min — speeding the fast tail only
+  deepens it. Candidates rank `arc_delay × slow_sinks`; the top 3
+  retarget **one strength step** toward `root_buf` (`clkbuf_8 →
+  clkbuf_16`; strength order is `root_buf` then `buf_list`, so
+  `pos − 1` is strictly stronger).
+- **Apply** — `retarget_cell_macro` rewrites `cell_macros` /
+  `cell_lib_ids` and every pin's macro/lib ids, offsets and driver
+  flag in place: nets, names and positions untouched, and it bails
+  unless the pin *name* sets match (all `clkbuf_*` share one LEF
+  template). One `legalize_inserted_only` per pass, then re-measure.
+- **Adopt** — a pass's db replaces the working db only while the
+  sink-arrival spread strictly improves; ≤ 6 passes, early exit at
+  25 ps spread, skipped entirely below 10 ps (gcd's ~2 ps exits
+  here). `tree_buffers` is counted *after* this pass because
+  retargets rewrite `cell_macros`.
+
+Measured on picorv32: 3 retargets took the spread 70.563 → 38.343 ps
+(vs reference 36.209 ps — back inside `max(25 ps, 25%)`). Dummy-load
+insert and sink reparent were implemented and measured, then removed:
+dummies cost ~250 cells for a *worse* 62.4 ps spread (the
+`D−S_r = +4.0 ps` decomposition term is the reference's advantage,
+not ours), and the wire term (~1.6 ps) never justified reparenting —
+see `docs/results.md` `cts-pin-balance` for the tuning record.
+
 ---
 
 ## 3. Report schema (`CtsReport`, `--report <json>`)
@@ -134,7 +175,7 @@ exists:
 | `design`, `clock` | same | `clock` comma-joins when several roots build |
 | `cts_root_buf`, `cts_buf_list` | same | echo of config |
 | `inserted_instances` | same | cells added — tree buffers only; the reference's count includes its dummy loads |
-| `tree_buffers` | same | census by macro name |
+| `tree_buffers` | same | census by macro name, read back after §2.8 balancing (retargets rewrite `cell_macros`) |
 | `dummy_loads` | same | always `{}` — `repair_clock_nets` is deferred work |
 | `clock_subnets` | same | `clknet_*` nets created = `tree_buffers` total (same relation as the reference: subnets count only net-driving buffers) |
 | `sinks` | same | non-driver pins on the clock root nets |
@@ -172,9 +213,16 @@ load-bearing property.
 
 ## 5. Known gaps / limitations
 
-- `dummy_loads` always `{}` (`repair_clock_nets` deferred) — the
-  reference's `inserted_instances` is therefore larger than its
-  `clock_subnets`; ours are equal.
+- `dummy_loads` always `{}` (`repair_clock_nets` deferred; §2.8's
+  measured dummy-insert variant was removed — it worsened spread and
+  broke the census bound) — the reference's `inserted_instances` is
+  therefore larger than its `clock_subnets`; ours are equal.
+- The skew criterion is met on both designs since §2.8, but a
+  per-pin *level* shift remains: our latency range sits ~36 ps below
+  the reference's (0.719–0.758 vs 0.758–0.794 ns on picorv32) —
+  TritonCTS's dummy loads and `clkbuf_16`-heavy sizing buy insertion
+  delay we do not model. Spread is bounded; absolute pin latencies are
+  not, and they feed `PICORV32_CTS`'s abs floors.
 - `avg_sink_wirelength_um` is a recorded proxy, not TritonCTS's `CTS-0101`
   quantity (see schema table).
 - Inserted buffers seed `Unplaced` and legalize into free gaps;
@@ -213,22 +261,24 @@ our DEF vs golden — the gated comparison).
 
 | Criterion | Bound | gcd | picorv32 |
 |---|---|---|---|
-| 1 skew (clock-pin spread) | `max(25 ps, 25%)` | **met** — 2.150 vs 1.372 ps | **named residual, tree-shape** — 70.563 vs 36.209 ps |
-| 2 max insertion delay | within 15% | **met** — 0.306086 vs 0.314567 ns | **met** — 0.802071 vs 0.793474 ns |
-| 3 per-endpoint STA | `max(5 ps, 1%)` | **named residual, tree-shape** — 42/424 fields (`min_req`/`min_arr`, ~9.5 ps early) | **named residual, tree-shape + engine** — 3,068/14,384 fields + `tns_max` |
+| 1 skew (clock-pin spread) | `max(25 ps, 25%)` | **met** — 2.150 vs 1.372 ps | **met** (`cts-pin-balance`, §2.8) — 38.343 vs 36.209 ps (was 70.563, +34.4 ps over bound) |
+| 2 max insertion delay | within 15% | **met** — 0.306086 vs 0.314567 ns | **met** — 0.757638 vs 0.793474 ns (−4.5%) |
+| 3 per-endpoint STA | `max(5 ps, 1%)` | **named residual, tree-shape** — 42/424 fields (`min_req`/`min_arr`, ~9.5 ps early) | **named residual, tree-shape level-shift + engine** — floors re-measured post-balance: worst abs field `mem_wdata[11].max_slack_ns` 72.5 ps, `tns_max` 2.52 ns |
 | 4 census + HPWL | informational | printed | printed |
 
 Why the residual is tree-side, not engine-side: on the same TritonCTS DEF
 our engine reproduces every clock-pin latency to ≤0.41 ps (picorv32) /
 ≤0.23 ps (gcd), so a spread or latency gap in `total` can only come from
-the tree we built. Root cause named: depth balance equalizes *buffer
-count* along every root→sink path, not per-pin RC — our fast pins land at
-0.7315 ns where the reference's min sits at 0.7573 ns (59 ps apart at the
-`_10350_` cluster), and our slow tail reaches 0.8021 vs ref 0.7935 ns.
-Closing it needs a latency/RC-aware balancing pass (dummy-load repair and
-per-pin RC equalization are the TritonCTS mechanisms ours lacks — §5);
-the floors in `CtsTol`/`PICORV32_CTS_SKEW_ABS_NS` hold the measured
-values, each documented in `docs/results.md` (`e5-cts-e2e`).
+the tree we built. `cts-pin-balance` closed the *spread* half with the
+§2.8 retarget pass; what remains is a per-pin *level* shift — our range
+0.719–0.758 ns vs ref 0.758–0.794 ns, worst per-pin diff ~68 ps at the
+fast end (`clknet_50_clk` sinks) — plus the engine axis on picorv32's
+`_1145x`/`_0998x` `resetn`-launched cluster (the E3.5 cell-stage regime,
+≤ ~94 ps on `max_req`). Closing the level shift needs the mechanisms
+ours still lacks — dummy loads (`repair_clock_nets`) and
+`clkbuf_16`-class sizing breadth (§5); the floors in
+`CtsTol`/`PICORV32_CTS_SKEW_ABS_NS` hold the measured values, each
+documented in `docs/results.md` (`e5-cts-e2e`, `cts-pin-balance`).
 
 The reference-setup axis also records a convention gap worth knowing
 before comparing skews: the golden's `skew_setup`/`skew_hold` scalars

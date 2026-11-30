@@ -12324,3 +12324,142 @@ cts::tests::test_cts_delay_breakdown` (4/4 green, max diff 0.0),
 `cargo clippy --workspace --all-targets -- -D warnings` clean. picorv32
 fixtures were present (gitignored, regenerable via
 `generate_cts_{ours,ref}.sh`); `require()` fails loudly if absent.
+
+### 2026-12-01 — cts-pin-balance: post-build latency balancing (v0.17.2)
+
+`kurena/tasks/cts-pin-balance` commit 2 (`feat:` — production change,
+version bump). Lands `balance_clock_trees` per `design/balancing.md`'s
+term→operator table, choosing by the commit-1 decomposition recorded
+above: the cell-delay term dominated (~28.9 ps of the 34.5 ps gap), so
+the shipped operator set is **buffer retarget only**.
+
+**Mechanism** (`cts/tree.rs`). After tree construction and the first
+`legalize_inserted_only`, `run_cts` calls `balance_clock_trees`: per
+clock root it measures propagated-clock arrivals
+(`estimate_placement_parasitics` + the now-production
+`cts/delay.rs::clock_pin_delays` — the same walk STA runs, validated
+bitwise in commit 1), plans one bounded pass — post-order per-buffer
+subtree stats (sink count, slow-sink count above `median + 5 ps`,
+min/max arrival); candidates are subtrees holding slow sinks and no
+sink within `5 ps` of the global min, ranked `arc_delay ×
+slow_sinks`, top `BALANCE_RESIZE_PER_PASS = 3` retargeted **one
+strength step** (`clkbuf_8 → clkbuf_16`; strength order `root_buf`
+then `buf_list`, `pos − 1` strictly stronger) via
+`retarget_cell_macro` (in-place `cell_macros`/`cell_lib_ids` + per-pin
+macro/lib ids, offsets, driver flag; nets, names, positions
+untouched; bails unless pin *name* sets match — `clkbuf_*` share one
+LEF template) — then legalizes once and re-measures. A pass's db is
+adopted only while the sink-arrival spread strictly improves; ≤
+`BALANCE_MAX_PASSES = 6`, early exit at 25 ps, skipped entirely below
+`BALANCE_SKIP_NS = 10 ps` (gcd's ~2 ps exits here). `tree_buffers` is
+now counted **after** balancing — retargets rewrite `cell_macros`, so
+the insertion-time census under-reported (showed 1 `clkbuf_16` where
+the DEF carries 4).
+
+**Operator-set decision (measured, not assumed).**
+
+- **buffer resize — implemented, primary.** 3 retargets
+  (`clkbuf_8 → clkbuf_16` on slow subtrees) took picorv32 spread
+  70.563 → 38.343 ps.
+- **dummy insert — implemented, measured, removed.** Enabled variant:
+  ~250 `clkdmy_*` inserts, spread 62.440 ps (worse), broke the 450
+  census bound and TNS; the commit-1 decomposition had already priced
+  the whole dummy axis at `D−S_r = +3.968 ps` of the *reference's*
+  advantage. `estimate_added_pin_cap`, the overshoot estimator and the
+  apply path are deleted; `dummy_loads` stays `{}`.
+- **sink reparent — not implemented.** Wire term measured ~1.6 ps;
+  post-pass spread is inside criterion without it (balancing.md's
+  reserve condition unmet).
+- **Tuning record.** `RESIZE_PER_PASS = 4` → 41.930 ps (worse than
+  3's 38.343); ranking by `arc × slow × (max_arrival − median)`
+  ("excess") → 50.979 ps + 6 endpoint mismatches, reverted to
+  `arc × slow`; `PER_PASS = 3, dummies off` → **38.343 ps, adopted**.
+
+**picorv32 result** (`test_picorv32_cts_e2e`, `--profile verify`,
+verbatim):
+
+- criterion 1 skew: **met** — spread 38.343 ps vs ref latency spread
+  36.209 ps, |diff| 2.13 ps inside `max(25 ps, 25%)`; was +34.4 ps
+  over bound.
+- criterion 2 insertion: **met** — ours max arrival 0.757638 vs ref
+  0.793474 ns (−4.5%, bound 15%).
+- criterion 3 per-endpoint STA: residual re-measured; every field
+  inside the (re-pinned) floors — max |diff| `max_arr` 89.0 ps,
+  `max_req` 94.0 ps, `max_slack` 72.5 ps, `max_slew` 16.9 ps;
+  min-side 72.1 / 69.7 / 71.9 / 15.9 ps; scalars `wns_max` −1.761391
+  vs −1.779235, `tns_max` −93.707108 vs −96.036078, `wns_min`
+  0.427223 vs 0.401982, `tns_min` 0.
+- census: ours 230 buffers = **226 `clkbuf_8` + 4 `clkbuf_16`** (3
+  retargets + root) vs ref 253 = 197 tree (129 `clkbuf_16` + 68
+  `clkbuf_8`) + 56 dummies; `clock_subnets` 230 vs 197; depth 4 vs 4;
+  sinks 1,597; clock-net HPWL 16,264.034 vs 12,749.174 µm;
+  `avg_sink_wirelength_um` 16.734 vs 756.540 (recorded proxy, §3).
+- clock-pin worst-5 (ours vs golden `arr_rise_max`): all on
+  `clknet_50_clk`, ours ~0.7193 vs ref ~0.7878 — ~68 ps at the fast
+  end, the level shift described below.
+
+**Post-fix decomposition** (`test_cts_skew_decomposition_picorv32`,
+verbatim):
+
+```
+== picorv32 pin-balance decomposition: 1597 sinks joined, visited nets ours=231 ref=198, dummy pins 56, dummy cells(ref) 56
+  spreads (ps): A(ours)=38.343 B(ourW+refND_C)=40.804 C(refND_W+ourC)=41.052 D(refND)=40.006 S_r(ref)=36.037
+  gap G=A-S_r=2.305 ps = (A-D)+(D-S_r) = -1.663 + 3.968 ps; D-S_r(dummy)=3.968 ps
+  A-D both orderings: wire-first (A-C)+(C-D)=-2.709+1.046; cell-first (A-B)+(B-D)=-2.462+0.799; interaction B-C=-0.248 ps
+  ours min: _10562_/CLK W=14.6465 C=704.6486 arrival=0.719295 slew=0.0478 ns dummy=false
+  ours max: _11252_/CLK W=14.3186 C=743.3192 arrival=0.757638 slew=0.0570 ns dummy=false
+  ref  min: _11404_/CLK W=14.1813 C=743.4894 arrival=0.757671 slew=0.0389 ns dummy=false
+  ref  max: _10848_/CLK W=13.7271 C=779.9810 arrival=0.793708 slew=0.0671 ns dummy=false
+  per-pin |Δ| ours-ref: W max 5.307 ps mean 1.717 ps | C max 68.728 ps mean 38.165 ps
+```
+
+Reading: `A−D = −1.66 ps` — our dummy-free structure is now *tighter*
+than the reference-minus-dummies baseline (was +30.6 ps). The residual
+`G = +2.3 ps` is essentially all the reference's own dummy loads
+(`D−S_r = +3.968 ps`, unchanged — a ref-side term). The remaining
+per-pin |ΔC| (max 68.7 ps, mean 38.2 ps) is a **level shift, not
+spread**: our latency range 0.719–0.758 ns sits ~36 ps below ref
+0.758–0.794 ns — TritonCTS's 56 dummy loads plus `clkbuf_16`-heavy
+sizing buy insertion delay ours does not model. Criterion 1 bounds
+spread only; the level shift is what feeds `PICORV32_CTS`'s abs floors
+and produces the `mem_wdata[11]` slack residual below.
+
+**gcd non-regression.** Balance skips (2.150 ps < 10 ps floor): the
+committed `gcd.cts.ours.def` is byte-identical
+(`test_gcd_cts_ours_def_deterministic` green) and `test_gcd_cts_e2e`
+is green with unchanged floors — criterion numbers stand (2.150 vs
+1.372 ps skew, 0.306086 vs 0.314567 ns insertion).
+
+**Tolerance re-pins** (lineage in the `cts/mod.rs` comments):
+`PICORV32_CTS_SKEW_ABS_NS` 0.036 → **0.025** — picorv32 is back inside
+the criterion, so the floor is the criterion's own 25 ps again
+(same value gcd uses);
+`PICORV32_CTS.slack_abs_ns` 0.072 → **0.073** — the worst slack field
+moved `_11313_/D` (71.5 ps) → `mem_wdata[11].max_slack_ns` (72.5 ps),
+same tree-shape residual class, +1 ps of headroom. `arr_abs_ns
+0.095`, `slew_abs_ns 0.017`, `tns_abs_ns 2.6` re-measured unchanged
+(max diffs 94.0 ps / 16.9 ps / 2.52 ns — all inside).
+
+**Fail-proof.** The gate itself is the record: identical test code
+was red at 70.563 ps before this pass existed (the commit-1 entry
+above) and is green at 38.343 ps after — the only production delta is
+`balance_clock_trees` + ungating `cts/delay.rs`. Inferior variants
+(PER_PASS=4 → 41.930 ps; excess-weighted ranking → 50.979 ps + 6
+mismatches; dummies on → 62.440 ps + census/TNS breakage) are
+recorded above rather than shipped; `BALANCE_SKIP_NS` keeps gcd's
+2 ps tree untouched by construction.
+
+**Runtime.** `test_picorv32_cts_e2e` 5.31 s wall,
+`test_cts_skew_decomposition_picorv32` 7.86 s, `cts::` suite 21/21 in
+23.1 s — all `--profile verify`. The pass costs ≤6 × (parasitics
+rebuild + delay walk + legalization) per root; picorv32's adopted
+tree carries exactly one full pass of retargets (3 cells).
+
+**Fixture SHAs**: unchanged from the commit-1 entry — same committed
+inputs; ours DEFs are regenerated artifacts (`generate_cts_ours.sh`),
+gcd's committed pair byte-identical.
+
+**What ran**: `cargo test -p grus-eda-core --profile verify cts::`
+(21/21 green), `test_picorv32_cts_e2e` + `test_cts_skew_decomposition_
+picorv32` with `--nocapture` (output above), `cargo check
+--all-targets` clean.

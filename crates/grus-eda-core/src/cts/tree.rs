@@ -17,12 +17,13 @@
 //!   restored — the emitted DEF's non-clock component and net lines
 //!   stay byte-identical.
 
+use super::delay::{ClockPinDelays, buffer_shape, clock_pin_delays};
 use super::{CtsConfig, CtsReport};
 use crate::design_db::{DesignDb, PlacementStatus};
-use crate::interner::{CellId, NetId, PinDir, PinId};
+use crate::interner::{CellId, LibPinId, MacroId, MacroPinId, NetId, PinDir, PinId, SymbolId};
 use crate::lib_db::LibDb;
 use crate::placement::legalize_placement;
-use crate::sta::parasitics::WireRc;
+use crate::sta::parasitics::{WireRc, estimate_placement_parasitics};
 use crate::sta::sdc::Sdc;
 use crate::tech_db::TechDb;
 use anyhow::{Context, Result, bail};
@@ -272,6 +273,420 @@ pub(super) fn net_hpwl_dbu(db: &DesignDb, tech: &TechDb, net: NetId) -> i64 {
     (max_x - min_x) as i64 + (max_y - min_y) as i64
 }
 
+// ---------------------------------------------------------------------------
+// Post-build latency balancing (`kurena/tasks/cts-pin-balance`)
+// ---------------------------------------------------------------------------
+
+/// Pass bound: each pass costs one parasitics rebuild + one delay walk.
+const BALANCE_MAX_PASSES: usize = 6;
+/// Below this spread the tree is already tight enough that balancing
+/// cannot pay for its parasitics rebuilds (gcd's ~2 ps exits here).
+const BALANCE_SKIP_NS: f32 = 0.010;
+/// Early-exit target — well inside the criterion's 25 ps floor.
+const BALANCE_TARGET_NS: f32 = 0.025;
+/// Median±this band separates fast/slow sinks for both operators.
+const BALANCE_OUTLIER_NS: f32 = 0.005;
+/// Buffer retargets applied per pass (bounds interaction; measured next pass).
+const BALANCE_RESIZE_PER_PASS: usize = 3;
+
+/// One root's measured clock-pin delays plus the derived sink set.
+struct RootMeasure {
+    delays: ClockPinDelays,
+    /// Sink `PinId`s (sorted) — non-driver reached pins whose cell is
+    /// not CTS-inserted; stable under reparent/dummy/resize.
+    sinks: Vec<PinId>,
+    spread: f32,
+    min_arrival: f32,
+    median_arrival: f32,
+}
+
+/// Buffer-retarget plan for one pass.
+#[derive(Default)]
+struct BalancePlan {
+    /// `(cell, stronger macro)` retargets, benefit-sorted.
+    resizes: Vec<(CellId, MacroId)>,
+}
+
+/// Non-driver pin reached by the walk whose cell is not CTS-inserted —
+/// the clock sinks the spread is measured over. `driver_pins` excludes
+/// the propagated-clock port seeds (input ports are not `pin_is_driver`).
+fn is_clock_sink(
+    db: &DesignDb,
+    inserted: &HashSet<CellId>,
+    driver_pins: &HashSet<PinId>,
+    p: PinId,
+) -> bool {
+    !db.pin_is_driver[p.0 as usize]
+        && !driver_pins.contains(&p)
+        && db
+            .pin_cells[p.0 as usize]
+            .is_none_or(|c| !inserted.contains(&c))
+}
+
+/// `(min, median)` of sink arrivals plus the spread — `median` is the
+/// lower-middle order statistic (deterministic on ties).
+fn arrival_stats(measure: &RootMeasure) -> (f32, f32, f32) {
+    let mut a: Vec<f32> = measure
+        .sinks
+        .iter()
+        .map(|&p| measure.delays.per_pin[&p].arrival_ns)
+        .collect();
+    a.sort_by(f32::total_cmp);
+    let spread = a[a.len() - 1] - a[0];
+    (a[0], a[a.len() / 2], spread)
+}
+
+fn measure_root(
+    db: &DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    sdc: &Sdc,
+    rc: WireRc,
+    root: &ClockRoot,
+    inserted: &HashSet<CellId>,
+) -> Result<RootMeasure> {
+    let parasitics = estimate_placement_parasitics(db, tech, rc);
+    let delays = clock_pin_delays(
+        db,
+        tech,
+        lib,
+        sdc,
+        &parasitics,
+        std::slice::from_ref(root),
+        &|_| 1.0,
+    )?;
+    let driver_pins: HashSet<PinId> = [root.driver_pin].into_iter().collect();
+    let mut sinks: Vec<PinId> = delays
+        .per_pin
+        .keys()
+        .copied()
+        .filter(|&p| is_clock_sink(db, inserted, &driver_pins, p))
+        .collect();
+    sinks.sort_by_key(|p| p.0);
+    let mut measure = RootMeasure {
+        delays,
+        sinks,
+        spread: 0.0,
+        min_arrival: 0.0,
+        median_arrival: 0.0,
+    };
+    let (lo, med, spread) = arrival_stats(&measure);
+    measure.min_arrival = lo;
+    measure.median_arrival = med;
+    measure.spread = spread;
+    Ok(measure)
+}
+
+/// A cell is a dummy load when it is buffer-shaped *ignoring* output
+/// connectivity — one non-power input and one non-power output — and
+/// its output pin is unconnected or drives a net with at most one pin
+/// (the reference census's `outfan <= 1` rule).
+fn is_dummy_cell(db: &DesignDb, tech: &TechDb, cell: CellId) -> bool {
+    let (mut ins, mut outs) = (0usize, 0usize);
+    let mut out_pin = None;
+    for &p in db.cell_pins(cell) {
+        let Some(mp) = db.pin_macro_pins[p.0 as usize] else {
+            continue;
+        };
+        let mpin = &tech.macro_pins[mp.0 as usize];
+        if mpin.is_power {
+            continue;
+        }
+        match mpin.dir {
+            PinDir::Input => ins += 1,
+            PinDir::Output => {
+                outs += 1;
+                out_pin = Some(p);
+            }
+            _ => {}
+        }
+    }
+    if ins != 1 || outs != 1 {
+        return false;
+    }
+    match out_pin.and_then(|o| db.pin_nets[o.0 as usize]) {
+        None => true,
+        Some(n) => db.net_pins(n).len() <= 1,
+    }
+}
+
+/// Retargets `cell` to `macro_id` in place: every pin keeps its net
+/// and name but takes the new macro's pin geometry/lib ids. Requires
+/// the pin name sets to match exactly — the `clkbuf_*` family shares
+/// one LEF template, so a mismatch means the operator is impossible
+/// for that pair (caller skips, never guesses).
+fn retarget_cell_macro(
+    db: &mut DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    cell: CellId,
+    macro_id: MacroId,
+) -> Result<()> {
+    let mac = &tech.macros[macro_id.0 as usize];
+    let macro_name = tech.strings.resolve(mac.name);
+    let lib_cell_id = lib
+        .strings
+        .get(macro_name)
+        .and_then(|s| lib.cell_by_name.get(&s).copied());
+    // (MacroPinId, offset_x, offset_y, dir, pin name SymbolId)
+    let mut pin_map: BTreeMap<String, (u32, i32, i32, PinDir, SymbolId)> = BTreeMap::new();
+    for (i, mpin) in tech.macro_pins(mac).iter().enumerate() {
+        pin_map.insert(
+            tech.strings.resolve(mpin.name).to_string(),
+            (
+                mac.pin_offset + i as u32,
+                mpin.offset_x_dbu,
+                mpin.offset_y_dbu,
+                mpin.dir,
+                mpin.name,
+            ),
+        );
+    }
+    let pins: Vec<PinId> = db.cell_pins(cell).to_vec();
+    if pins.len() != pin_map.len() {
+        bail!(
+            "cts balance: macro `{macro_name}` has {} pins, cell has {} — retarget impossible",
+            pin_map.len(),
+            pins.len()
+        );
+    }
+    for q in pins {
+        let qi = q.0 as usize;
+        let name = db.strings.resolve(db.pin_names[qi]).to_string();
+        let Some(&(mpin_idx, ox, oy, dir, sym)) = pin_map.get(&name) else {
+            bail!("cts balance: macro `{macro_name}` lacks pin `{name}`");
+        };
+        let lib_pin = lib_cell_id.and_then(|lcid| {
+            let lcell = &lib.cells[lcid.0 as usize];
+            lib.cell_pins(lcell)
+                .iter()
+                .position(|lp| lib.strings.resolve(lp.name) == name)
+                .map(|idx| LibPinId((lcell.pin_offset as usize + idx) as u16))
+        });
+        db.pin_names[qi] = sym;
+        db.pin_dirs[qi] = dir;
+        db.pin_macro_pins[qi] = Some(MacroPinId(mpin_idx));
+        db.pin_lib_pins[qi] = lib_pin;
+        db.pin_offset_x_dbu[qi] = ox;
+        db.pin_offset_y_dbu[qi] = oy;
+        db.pin_is_driver[qi] = dir == PinDir::Output;
+    }
+    let ci = cell.0 as usize;
+    db.cell_macros[ci] = macro_id;
+    db.cell_lib_ids[ci] = lib_cell_id;
+    Ok(())
+}
+
+/// Per-buffer subtree stats accumulated bottom-up: real-sink count,
+/// slow-sink count (arrival above `median + OUTLIER`), min/max sink
+/// arrival beneath the buffer. Interior nets contribute only through
+/// children because buffer inputs and dummy loads are CTS-inserted.
+#[derive(Clone, Copy, Default)]
+struct SubtreeStats {
+    sinks: usize,
+    slow: usize,
+    min_arrival: f32,
+    max_arrival: f32,
+}
+
+/// Builds this pass's plan on `db`'s current (pre-apply) state.
+fn plan_balance(
+    db: &DesignDb,
+    tech: &TechDb,
+    measure: &RootMeasure,
+    inserted: &HashSet<CellId>,
+    strength: &[(String, MacroId)],
+) -> Result<BalancePlan> {
+    let mut plan = BalancePlan::default();
+    let slow_line = measure.median_arrival + BALANCE_OUTLIER_NS;
+    // The measured sink set is the membership test — it already encodes
+    // non-driver + off-inserted-cell + walk-reached, so net members that
+    // fail any of those (unreached pins included) cannot panic the walk.
+    let sink_set: HashSet<PinId> = measure.sinks.iter().copied().collect();
+
+    // --- Buffer subtree stats -------------------------------------------
+    // buffer cells: inserted + buffer_shape (output drives a net).
+    let mut infos: BTreeMap<CellId, (PinId, PinId, NetId, f32)> = BTreeMap::new();
+    for c in 0..db.num_cells() {
+        let cell = CellId(c as u32);
+        if !inserted.contains(&cell) {
+            continue;
+        }
+        let Some((inp, out)) = buffer_shape(db, tech, cell) else {
+            continue;
+        };
+        let Some(&net) = db.pin_nets[out.0 as usize].as_ref() else {
+            continue;
+        };
+        let (Some(&xa), Some(&aa)) = (
+            measure.delays.per_pin.get(&out),
+            measure.delays.per_pin.get(&inp),
+        ) else {
+            continue;
+        };
+        infos.insert(cell, (inp, out, net, xa.cell_ns - aa.cell_ns));
+    }
+    // parent/child links: a buffer's input pin sits on its parent's
+    // output net; the parent buffer is that net's driver cell.
+    let mut children: BTreeMap<CellId, Vec<CellId>> = BTreeMap::new();
+    for (&cell, &(inp, _, _, _)) in &infos {
+        let Some(n) = db.pin_nets[inp.0 as usize] else { continue };
+        let Some(drv) = db.net_driver(n) else { continue };
+        let Some(dcell) = db.pin_cells[drv.0 as usize] else {
+            continue; // root buffer: parent is the port
+        };
+        if infos.contains_key(&dcell) {
+            children.entry(dcell).or_default().push(cell);
+        }
+    }
+    // Post-order accumulation: sort by output arrival ascending gives
+    // parents before children (arrival is strictly monotone downstream).
+    let mut order: Vec<CellId> = infos.keys().copied().collect();
+    order.sort_by(|&a, &b| {
+        let ka = measure.delays.per_pin[&infos[&a].1].arrival_ns;
+        let kb = measure.delays.per_pin[&infos[&b].1].arrival_ns;
+        ka.total_cmp(&kb).then(a.0.cmp(&b.0))
+    });
+    let mut stats: BTreeMap<CellId, SubtreeStats> = BTreeMap::new();
+    for &cell in order.iter().rev() {
+        let (_, _, net, _) = infos[&cell];
+        let mut st = SubtreeStats {
+            min_arrival: f32::INFINITY,
+            max_arrival: f32::NEG_INFINITY,
+            ..Default::default()
+        };
+        for &m in db.net_pins(net) {
+            if !sink_set.contains(&m) {
+                continue;
+            }
+            let a = measure.delays.per_pin[&m].arrival_ns;
+            st.sinks += 1;
+            if a > slow_line {
+                st.slow += 1;
+            }
+            st.min_arrival = st.min_arrival.min(a);
+            st.max_arrival = st.max_arrival.max(a);
+        }
+        if let Some(ch) = children.get(&cell) {
+            for &k in ch {
+                let s = stats[&k];
+                st.sinks += s.sinks;
+                st.slow += s.slow;
+                st.min_arrival = st.min_arrival.min(s.min_arrival);
+                st.max_arrival = st.max_arrival.max(s.max_arrival);
+            }
+        }
+        stats.insert(cell, st);
+    }
+
+    // --- Resize candidates ----------------------------------------------
+    // Upsize only subtrees that contain slow sinks. A subtree touching
+    // the global min is skipped — speeding it up can only deepen the
+    // fast tail; every other mispredicted retarget is bounded by the
+    // per-pass adopt check, not by a local guard.
+    let mut cands: Vec<(f32, CellId, MacroId)> = Vec::new();
+    for (&cell, &(_, _, _, arc)) in &infos {
+        let st = stats[&cell];
+        if st.slow == 0
+            || st.min_arrival == f32::INFINITY
+            || st.min_arrival <= measure.min_arrival + BALANCE_OUTLIER_NS
+        {
+            continue;
+        }
+        let cur_name = tech.strings.resolve(
+            tech.macros[db.cell_macros[cell.0 as usize].0 as usize].name,
+        );
+        let Some(pos) = strength.iter().position(|(n, _)| n == cur_name) else {
+            continue;
+        };
+        if pos == 0 {
+            continue; // already strongest
+        }
+        cands.push((arc * st.slow as f32, cell, strength[pos - 1].1));
+    }
+    cands.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.0.cmp(&b.1.0)));
+    plan.resizes = cands
+        .into_iter()
+        .take(BALANCE_RESIZE_PER_PASS)
+        .map(|(_, c, m)| (c, m))
+        .collect();
+
+    Ok(plan)
+}
+
+/// Post-build latency balancing per `design/balancing.md`: measure the
+/// propagated-clock delay breakdown, retarget the strongest-benefit
+/// buffers one strength step per pass, and adopt the best spread
+/// measured. The diagnosis indicted the buffer-delay term only —
+/// dummy insert and sink reparent measured ~0 contribution on
+/// picorv32, so they are not implemented. No-op when the tree is
+/// already tight.
+pub(super) fn balance_clock_trees(
+    db: &mut DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    sdc: &Sdc,
+    cfg: &CtsConfig,
+    inserted: &mut HashSet<CellId>,
+) -> Result<()> {
+    let roots = clock_roots(db, sdc)?;
+    let rc = WireRc::from_layer(tech, &cfg.wire_layer)
+        .with_context(|| format!("cts: sizing wire layer `{}`", cfg.wire_layer))?;
+    // Strength order: root_buf strongest, then buf_list order.
+    let mut strength: Vec<(String, MacroId)> = Vec::new();
+    for name in std::iter::once(&cfg.root_buf).chain(cfg.buf_list.iter()) {
+        let sym = tech
+            .strings
+            .get(name)
+            .with_context(|| format!("cts balance: macro `{name}` not in tech DB"))?;
+        let &mid = tech
+            .macro_by_name
+            .get(&sym)
+            .with_context(|| format!("cts balance: macro `{name}` not in tech DB"))?;
+        strength.push((name.clone(), mid));
+    }
+
+    for root in &roots {
+        let mut measure = measure_root(db, tech, lib, sdc, rc, root, inserted)?;
+        if measure.sinks.len() < 2 || measure.spread <= BALANCE_SKIP_NS {
+            continue;
+        }
+        let initial_spread = measure.spread;
+        let mut best_db = db.clone();
+        let mut best_inserted = inserted.clone();
+        let mut best_spread = measure.spread;
+        let mut trial = db.clone();
+        let trial_inserted = inserted.clone();
+
+        for _pass in 0..BALANCE_MAX_PASSES {
+            let plan = plan_balance(&trial, tech, &measure, &trial_inserted, &strength)?;
+            if plan.resizes.is_empty() {
+                break;
+            }
+            for &(cell, mid) in &plan.resizes {
+                retarget_cell_macro(&mut trial, tech, lib, cell, mid)
+                    .context("cts balance: buffer retarget failed")?;
+            }
+            legalize_inserted_only(&mut trial, tech, &trial_inserted)
+                .context("cts balance: legalization failed")?;
+            measure = measure_root(&trial, tech, lib, sdc, rc, root, &trial_inserted)?;
+            if measure.spread < best_spread {
+                best_spread = measure.spread;
+                best_db = trial.clone();
+                best_inserted = trial_inserted.clone();
+            }
+            if measure.spread <= BALANCE_TARGET_NS {
+                break;
+            }
+        }
+        if best_spread < initial_spread {
+            *db = best_db;
+            *inserted = best_inserted;
+        }
+    }
+    Ok(())
+}
+
 /// Builds a depth-balanced buffer tree on every design clock's root
 /// net and legalizes the inserted cells only. See [`crate::cts`] for
 /// the construction contract.
@@ -404,7 +819,6 @@ pub fn run_cts(
                     (g.iter().map(|&(_, (_, y))| y as i64).sum::<i64>() / g.len() as i64) as i32;
                 db.cell_x_dbu[cell.0 as usize] = cx;
                 db.cell_y_dbu[cell.0 as usize] = cy;
-                *tree_buffers.entry(macro_name).or_default() += 1;
                 inserted.insert(cell);
                 tree_nets.push(net);
                 buf_ins.push(in_pin);
@@ -427,10 +841,35 @@ pub fn run_cts(
 
     legalize_inserted_only(db, tech, &inserted)
         .context("cts: legalization of inserted clock buffers failed")?;
+
+    balance_clock_trees(db, tech, lib, sdc, cfg, &mut inserted)
+        .context("cts: post-build clock balancing failed")?;
+
+    // Buffer census is read back after balancing: retargets rewrite
+    // `cell_macros`, so insertion-time names would be stale.
+    for &cell in &inserted {
+        let mac = &tech.macros[db.cell_macros[cell.0 as usize].0 as usize];
+        *tree_buffers
+            .entry(tech.strings.resolve(mac.name).to_string())
+            .or_default() += 1;
+    }
+
     // legalize_placement self-verified while the pre-existing cells
     // were still pinned `Fixed`; re-verify the restored final state.
     crate::placement::verify_legality(db, tech)
         .context("cts: post-restore legality check failed")?;
+
+    // Dummy-load census: buffer-shaped inserted cells whose output
+    // drives at most one pin — the reference `dummy_loads` metric.
+    let mut dummy_loads: BTreeMap<String, usize> = BTreeMap::new();
+    for &cell in &inserted {
+        if is_dummy_cell(db, tech, cell) {
+            let mac = &tech.macros[db.cell_macros[cell.0 as usize].0 as usize];
+            *dummy_loads
+                .entry(tech.strings.resolve(mac.name).to_string())
+                .or_default() += 1;
+        }
+    }
 
     let dbu = db.dbu_per_micron.max(1) as f64;
     let avg_sink_wirelength_um = if sink_drivers.is_empty() {
@@ -456,7 +895,7 @@ pub fn run_cts(
         inserted_instances: inserted.len(),
         clock_subnets: tree_buffers.values().sum(),
         tree_buffers,
-        dummy_loads: BTreeMap::new(),
+        dummy_loads,
         sinks: sinks_total,
         tree_depth,
         avg_sink_wirelength_um,

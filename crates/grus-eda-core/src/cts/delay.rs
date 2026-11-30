@@ -42,10 +42,14 @@ pub(crate) struct PinDelay {
     /// `arrival_max[RISE]` at the pin: seed + wire + cell hops.
     pub arrival_ns: f32,
     /// Σ wire-hop delays along the path (post-derate Elmore terms).
+    /// Read by the `#[cfg(test)]` decomposition table only.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub wire_ns: f32,
     /// Σ cell-arc delays along the path (post-derate `driver_response` terms).
     pub cell_ns: f32,
     /// Propagated RISE slew at the pin (`slew_max == slew_min` on these trees).
+    /// Read by the `#[cfg(test)]` decomposition table only.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub slew_ns: f32,
 }
 
@@ -54,7 +58,8 @@ pub(crate) struct ClockPinDelays {
     /// Every pin the propagated-clock walk reached → its decomposed delay.
     pub per_pin: BTreeMap<PinId, PinDelay>,
     /// Nets whose canonical driver the walk reached — the clock tree's
-    /// net set, used by dummy detection and the census cross-check.
+    /// net set, used by the `#[cfg(test)]` decomposition census.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub nets: BTreeSet<NetId>,
 }
 
@@ -98,6 +103,84 @@ struct NetEval {
 /// `(src pin, dst pin, lib arc index)` per buffer-shaped cell, `None`
 /// until built; empty for non-buffer-shaped or lib-unmapped cells.
 type CellModel = Rc<Vec<(PinId, PinId, u32)>>;
+
+/// The clock-buffer shape as `(input, output)` signal pins, or `None`:
+/// exactly one non-power `Input` and one non-power `Output` macro pin
+/// whose output drives a net. FFs (many pins) and dummy loads
+/// (unconnected output) fail it — the same predicate the walk's cell
+/// hops and the balancing pass's tree-buffer census share.
+pub(crate) fn buffer_shape(
+    db: &DesignDb,
+    tech: &TechDb,
+    cell: CellId,
+) -> Option<(PinId, PinId)> {
+    let (mut input, mut output) = (None, None);
+    for &p in db.cell_pins(cell) {
+        let mp = db.pin_macro_pins[p.0 as usize]?;
+        let mpin = &tech.macro_pins[mp.0 as usize];
+        if mpin.is_power {
+            continue;
+        }
+        match mpin.dir {
+            PinDir::Input => {
+                if input.is_some() {
+                    return None;
+                }
+                input = Some(p);
+            }
+            PinDir::Output => {
+                if output.is_some() {
+                    return None;
+                }
+                output = Some(p);
+            }
+            _ => {}
+        }
+    }
+    let out = output?;
+    db.pin_nets[out.0 as usize]?;
+    Some((input?, out))
+}
+
+/// Combinational lib arcs of a buffer-shaped cell resolved to design
+/// pins — `(src, dst, lib arc index)`. Empty for non-buffer cells or
+/// lib-unmapped cells.
+pub(crate) fn buffer_cell_edges(
+    db: &DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    cell: CellId,
+) -> Vec<(PinId, PinId, u32)> {
+    if buffer_shape(db, tech, cell).is_none() {
+        return Vec::new();
+    }
+    let Some(lcid) = db.cell_lib_ids[cell.0 as usize] else {
+        return Vec::new();
+    };
+    let lib_cell = &lib.cells[lcid.0 as usize];
+    let mut v = Vec::new();
+    for ai in lib_cell.arc_offset..lib_cell.arc_offset + u32::from(lib_cell.arc_count) {
+        let arc = &lib.arcs[ai as usize];
+        if !matches!(
+            arc.timing_type,
+            TimingType::Combinational
+                | TimingType::CombinationalRise
+                | TimingType::CombinationalFall
+                | TimingType::ThreeStateEnable
+                | TimingType::ThreeStateDisable
+        ) {
+            continue;
+        }
+        let (Some(src), Some(dst)) = (
+            cell_pin_for_lib_pin(db, cell, arc.related_pin),
+            cell_pin_for_lib_pin(db, cell, arc.target_pin),
+        ) else {
+            continue;
+        };
+        v.push((src, dst, ai));
+    }
+    v
+}
 
 struct Walk<'a> {
     db: &'a DesignDb,
@@ -231,75 +314,15 @@ impl<'a> Walk<'a> {
         self.queue.push(pin);
     }
 
-    /// Exactly one non-power `Input` and one non-power `Output` macro pin,
-    /// the output driving a net — the clock-buffer shape. FFs (many pins)
-    /// and dummy loads (unconnected output) fail it automatically.
-    fn buffer_shaped(&self, cell: CellId) -> bool {
-        let (mut ins, mut outs) = (0usize, 0usize);
-        let mut out_pin = None;
-        for &p in self.db.cell_pins(cell) {
-            let Some(mp) = self.db.pin_macro_pins[p.0 as usize] else {
-                continue;
-            };
-            let mpin = &self.tech.macro_pins[mp.0 as usize];
-            if mpin.is_power {
-                continue;
-            }
-            match mpin.dir {
-                PinDir::Input => ins += 1,
-                PinDir::Output => {
-                    outs += 1;
-                    out_pin = Some(p);
-                }
-                _ => {}
-            }
-        }
-        ins == 1
-            && outs == 1
-            && out_pin.is_some_and(|o| self.db.pin_nets[o.0 as usize].is_some())
-    }
-
     /// Resolved combinational edges of one cell instance, built once.
     /// Non-buffer-shaped and lib-unmapped cells get an empty list — the
     /// walk never crosses their arcs.
     fn cell_edges(&mut self, cell: CellId) -> Rc<Vec<(PinId, PinId, u32)>> {
         let ci = cell.0 as usize;
         if self.cell_models[ci].is_none() {
-            let edges = if self.buffer_shaped(cell) {
-                match self.db.cell_lib_ids[ci] {
-                    Some(lcid) => {
-                        let lib_cell = &self.lib.cells[lcid.0 as usize];
-                        let mut v = Vec::new();
-                        for ai in
-                            lib_cell.arc_offset..lib_cell.arc_offset + u32::from(lib_cell.arc_count)
-                        {
-                            let arc = &self.lib.arcs[ai as usize];
-                            if !matches!(
-                                arc.timing_type,
-                                TimingType::Combinational
-                                    | TimingType::CombinationalRise
-                                    | TimingType::CombinationalFall
-                                    | TimingType::ThreeStateEnable
-                                    | TimingType::ThreeStateDisable
-                            ) {
-                                continue;
-                            }
-                            let (Some(src), Some(dst)) = (
-                                cell_pin_for_lib_pin(self.db, cell, arc.related_pin),
-                                cell_pin_for_lib_pin(self.db, cell, arc.target_pin),
-                            ) else {
-                                continue;
-                            };
-                            v.push((src, dst, ai));
-                        }
-                        v
-                    }
-                    None => Vec::new(),
-                }
-            } else {
-                Vec::new()
-            };
-            self.cell_models[ci] = Some(Rc::new(edges));
+            self.cell_models[ci] = Some(Rc::new(buffer_cell_edges(
+                self.db, self.tech, self.lib, cell,
+            )));
         }
         self.cell_models[ci].as_ref().unwrap().clone()
     }
