@@ -11717,3 +11717,199 @@ flags, `/tmp` DEF — never committed). `test_unrouted_probe_picorv32`
 was not re-run — its ~57 min route leg duplicates the emit's; the
 picorv32 probe decomposition in `docs/e6-drt.md` remains the
 v0.16.1 measurement and is labeled as such.
+
+### 2026-11-30 — drt-res-hist: per-resource congestion history (Mechanism A, v0.17.0)
+
+`docs/e6-negotiation.md` §2 Mechanism A lands: a `ResHist` store
+prices the occupancy-grid cells soft iterations keep contesting —
+`edge_cost` adds `RES_HIST_STEP · Σ res_hist[cell]` over an edge's
+committed cells on every `hit_verdict == Some` candidate (gated
+`!hard && OccMode::Enabled && pricing()`), and the serial commit
+phase accumulates `demand(h)` per foreign `Hit` into a per-iteration
+`BTreeSet` applied +1/key/soft-iteration. Machine: Mac mini M4
+(Mac16,10), 10 cores, 16 GB, macOS 27.2.1; release
+`cargo build --release -p grus-eda` at v0.17.0. Sweep legs ran
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1 target/release/grus-eda drt
+--tlef <nom.tlef> --lef <sky130_fd_sc_hd.lef> --def <d>.placed.def
+--guide <d>.guide --out-def <out> --reference <d>.drt.reference.json
+--no-self-drc [--res-hist-step N]` (gcd: `tests/designs/gcd/`;
+picorv32: `tests/designs/picorv32/`). **route_ms caveat**: a sibling
+ticket's picorv32 legs shared the host for most of the gcd sweep —
+sweep `route_ms`/`search=`/`commit=` wall times are contended;
+deterministic counts (`routed`/`unrouted`/`iter_prov`/digests) are
+unaffected. A cleaner step-4 point comes from the golden-generate
+run below (`route_ms=222,095` with only the colima container
+sharing).
+
+**Plateau metric (acceptance, before/after).** `iter_prov` full
+series + tail-3:
+
+| design | config | iter_prov | tail-3 | verdict |
+|---|---|---|---|---|
+| gcd | before (recorded) | 6153,4534,4438,4438,4438,4438,4438,0 | 4438,4438,4438 | flat nonzero plateau (fixed point) |
+| gcd | step 4 | 6153,4371,3957,4467,4578,5099,4531,0 | 4578,5099,4531 | **rises above before-tail** — §2.4 trigger |
+| picorv32 | before (recorded+rerun) | 349821,263770,235911,233745,233745,233745,233745,0 | 233745×3 | flat nonzero plateau |
+| picorv32 | step 4 | iter1 only: 349821 (identical — `pricing()` false until the map fills) | — | leg infeasible, see below |
+
+The gcd after-tail sits *above* the 4438 before-plateau on every
+sweep value — the literal §2.4 escalation trigger fires, so the
+displacer rip-up (`docs/e6-negotiation.md` §2.4) is the named next
+mechanism. The honest nuance: `iter_progress` (bad-set size) keeps
+descending under res-hist — gcd step-4 ends at 140 vs the base
+fixed-point 227 — and unrouted improves 80 → 57; the prov count
+stays high because res-hist keeps perturbing costs so collisions
+keep being *found* rather than frozen identical. Negotiation is
+still improving at the iteration cap; it is not converged.
+
+**K2 sweep** — `RES_HIST_STEP ∈ {4, 8, 16, 32}` × gcd (complete) +
+picorv32 (infeasible — below). Deterministic columns exact;
+`route_ms` contended per the caveat.
+
+| step | routed | unrouted | route_ms | iter_prov tail-3 | iter_progress end |
+|---|---|---|---|---|---|
+| base | 189 | 80 | ~112k (recorded) | 4438,4438,4438 | 227 (frozen) |
+| 4 | 212 | **57** | 228,337 | 4578,5099,4531 | 140 ↓ |
+| 8 | 210 | 59 | 154–163k | 4950,5344,4677 | 144 ↓ |
+| 16 | 209 | 60 | 310,847 | 5598,5708,5712 | 158 flat |
+| 32 | 204 | 65 | 314,341 | 5230,5328,6119 | 167 ↑ |
+
+**Chosen: `RES_HIST_STEP = 4`.** Smallest step whose plateau tail and
+unrouted are not worse than neighbors' on gcd — tail-3 max 5,099 <
+step-8's 5,344 < step-16's 5,712 and unrouted 57 < 59 < 60 < 65;
+larger steps additionally stall or reverse the bad-set descent
+(herd oscillation). The 8 tie-break does not apply since 4 is
+strictly better, and the smaller perturbation is also the safer
+choice on dense designs (see picorv32 below). Constant, `MazeConfig`
+default, and `--res-hist-step` CLI default all follow the const.
+
+**picorv32 — base leg complete, sweep infeasible this session.**
+The pre-change binary leg ran to completion and reproduces the
+recorded baseline exactly on every deterministic count:
+
+| metric | value |
+|---|---|
+| guided / routed / unrouted | 6,744 / 5,013 / **1,731** (matches recorded) |
+| iter_progress | 6744,6058,5656,5575,5569,5569,5569,5569 (frozen from iter 4) |
+| iter_prov | 349821,263770,235911,233745×4,0 |
+| route_ms | 3,266,663 (nice-0 rerun; recorded 4,130,770 on an earlier build) |
+| peak RSS (`post_route rss=`) | 1,032,060,928 B |
+| commit= iters 1–7 | 493, 369, 326, 298, 276, 292, 277 ms |
+
+The step-4 leg completed iteration 1 bit-identically to base
+(`bad=6058 failed=62 prov=349821` — `pricing()` is false while the
+map is empty, proving the read gate) but its **commit phase cost
+7.7× base**: `commit=3,799 ms` vs `493 ms` — the `demand(h)`
+cell-intersection work on picorv32's hit volume. Iteration 2 then
+ran >55 min without completing a single progress print (base iter-2
+`search=` was 255 s): the res term perturbs the cost landscape enough
+that the guided search expands far more of the ~300 K-node graphs —
+a search-time regression beyond the per-call enumeration cost,
+consistent with heuristic-guidance loss on contested cells. The leg
+was killed as infeasible; steps 8/16/32 were not run. This is the
+honest residual the sweep exists to find: **Mechanism A helps gcd
+(unrouted −29 %) but its read-side cost is not yet viable at
+picorv32 scale** — the named next mechanisms are the §2.4 displacer
+and/or a cost cap / coarser quantum revisit; recorded for reviewer
+decision, not silently shipped around.
+
+**Write-side cost watch (measurement.md §5).** `commit=` before/after:
+gcd improves (base ~23–25 ms/iter → step-4 ~10–14 ms/iter — the
+shrinking bad-set means fewer foreign hits to price); picorv32
+iter-1 regresses 7.7× (above) — over the ~2× trigger, so fallback
+(a), the per-`record_hits`-call foreign-bbox cell cache, is
+implemented (`fcache` in `record_hits`; semantics-preserving — same
+demand sets). Its picorv32 effect is **unmeasured** (legs
+infeasible); gcd unit pins cover correctness.
+
+**Default-config record (shipped step = 4).** gcd golden-generate
+run (`generate_drt_ours.sh gcd`, release binary): `guided=269
+routed=212 unrouted=57 projected=12 route_ms=222,095`,
+`iter_prov=6153,4371,3957,4467,4578,5099,4531,0`, peak RSS
+`post_route rss=78,086,144` (sweep leg, `GRUS_DRT_MEM=1`),
+`self_drc_verdict CLEAN findings_total=0`. commit= ~10–14 ms/iter
+(sweep legs, `GRUS_DRT_TIMING=1`).
+
+**Determinism.** Release spot-check: gcd DEF sha256 identical at
+`--threads 1` vs `--threads 8` vs the step-8 sweep binary —
+`62281e72eb9ac2e294b416da3049540ad78d91db5ebca6cb9b2246af030a78ce`
+(byte-identical output ⇒ identical route). At the shipped step the
+census `route_digest=0xf3f9e726c76ff07d` reproduced identically in
+the verify-profile `test_maze_census` and the release golden-generate
+run (same `iter_prov`/counts) — cross-profile determinism;
+`test_rayon_route_determinism` + `test_maze_determinism` pin it
+structurally (`&ResHist` is read-only inside `par_iter`).
+
+**Goldens.** `generate_drt_ours.sh gcd` → `check_drt_ours.sh gcd`
+regenerated `gcd.drt.ours.routed.def` (OURS-SHA
+`062136ad86071ee4529803a3140016f42cf83392f2120813f06dcb633434b9ac`)
+and `gcd.drt.ours.reference.json` — Magic deck `lef_expressible
+nonzero=0`, `count_total=305`, `magic_only_rows=3`, antenna=0;
+`test_e2e_ours_def_deterministic_gcd` re-emit is the byte-equal pin.
+**Deferred (named)**: `picorv32.drt.ours.reference.json` and the
+`#[ignore]`d `test_unrouted_probe_picorv32` literals (1,731 nets etc.)
+are stale under res-hist — picorv32 route legs are infeasible this
+session, same deferral class as the v0.16.1 golden staleness.
+
+**Docs decision**: `docs/e6-negotiation.md` stays "proposal" —
+Mechanisms B/C (`drt-attach-probes`, `drt-provisional-attach`) are
+sibling tickets not yet landed; flipping the shared header now would
+misstate them.
+
+**Ship posture (card outcome — appended same date; the sweep record
+above is immutable measurement history).** The card chose **option
+B, disabled by default**: `RES_HIST_STEP_DEFAULT = 0` feeds both
+`MazeConfig::default()` and `--res-hist-step`, while `RES_HIST_STEP
+= 4` stays the discoverable K2 pick — the picorv32 step-4 leg's
+infeasibility (above) makes a default-on step a
+feasible→infeasible regression. `dev` gained `drt-attach-probes`
+(v0.16.2) mid-ticket; the branch merged it before the flip, so the
+shipped tree is attach-probes + res-hist@step-0 and every opt-in
+(step > 0) number above is pre-attach-probes-base evidence —
+post-merge opt-in behavior is unmeasured (named residual).
+
+**Step-0 re-capture (proven by run on the merged tree).** With the
+shipped default the route reproduces dev@`013c6cd`'s attach-probes
+baseline exactly: `GCD_ROUTE_DIGEST = 0xb5e6912dae8f0634` green in
+`test_maze_census` / `test_unrouted_probe_gcd` /
+`test_maze_determinism` / `test_rayon_route_determinism`; probe
+literals 80 nets / 93 pins = 53 `neg_attach_stub` + 36 `neg_wave` +
+4 `geom_pocket`; `GCD_OCC_OFF_DIGEST = 0xb774792adf87d13e` holds
+(`test_maze_occupancy`); `generate_drt_ours.sh gcd` +
+`check_drt_ours.sh gcd` regenerated the goldens — the routed DEF is
+**byte-identical** to dev's committed file (empty `diff`; release
+`route_ms=3696`, `iter_prov=7165×7,0`,
+`iter_progress=269,250×7`, routed 189 / unrouted 80) and
+`gcd.drt.ours.reference.json` differs from dev's only in
+`grus_eda_version` (0.17.0) and `route_ms` — every route-derived
+block matches. `test_res_hist_step_divergence` pins step-4 ≠ step-0
+on the merged tree, and the explicit-0 leg equals the shared
+(default-config) leg's digest. The `EdgeProbe::Rect`
+(attach/closure fill) arm feeds `demand(h)` per spec §2.2's
+every-foreign-`Hit` rule (`own_rect = r` verbatim).
+
+**§2.4 escalation — accepted, follow-up named.** The recorded gcd
+after-tail rising above the before-plateau is the
+herd-oscillation signal `docs/e6-negotiation.md` §2.4 names as the
+displacer rip-up trigger; the card accepted it. The displacer
+rip-up (~50-line `bad`-construction change + tests per §2.4) is
+**follow-up scope, not implemented in this ticket**. The picorv32
+after-tail stays unknown (legs infeasible); a future feasible leg
+showing a rising tail hits the same trigger.
+
+**Residuals carried.** picorv32 K2 sweep legs {4, 8, 16, 32}:
+recorded infeasible (above). `picorv32.drt.ours.reference.json`
+takes dev's attach-probes version at merge; the `#[ignore]`d
+`test_unrouted_probe_picorv32` literals remain the v0.16.1
+measurement on both branches — stale-but-labeled (attach-probes
+moved picorv32 unrouted 1731 → 2137 without re-running the ~57 min
+probe leg). Post-merge opt-in (step > 0) numbers are unmeasured —
+the sweep is pre-attach-probes-base evidence.
+
+**Quantum disposition — fixed.** The review medium (merged-grid
+min diff quantizing ~60 DBU on split-pitch li1 vs ~340 pitch) is
+resolved in this ticket: `ResHist::quantum` is now per-axis
+(`[tracks_x gap, tracks_y gap]` per layer, per-axis tech-pitch
+fallback, floor 1) — `model.md` §2, pinned by
+`test_res_hist_quantum_per_axis`. Opt-in (step > 0) cell geometry
+only; the shipped step-0 route cannot move (proven by the
+re-capture above).

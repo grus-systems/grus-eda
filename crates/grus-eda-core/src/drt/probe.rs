@@ -22,8 +22,8 @@ use super::graph::{
     GraphOpts, GuideJoin, GuideUnion, HullMask, NetGraph, PinCover, build_net_graph, guide_union,
 };
 use super::maze::{
-    FailKind, NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, RouteDb, UnroutedNet, covered_range,
-    fill_blocked, premark_marks, route_one_net, scan_stub,
+    FailKind, NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb, UnroutedNet,
+    covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
 };
 use super::pool::drt_pool;
 use super::tracks::LayerTracks;
@@ -423,7 +423,8 @@ fn probe_net(
     // probe occupancy, so `hit_verdict`'s `blocked` can never set;
     // `Obs`/`foreign ObsPin` block in every mode (the geometric
     // walls). `hist=0` — negotiation pricing is moot with no
-    // negotiable marks.
+    // negotiable marks — and an empty `ResHist` keeps the probe
+    // output byte-identical to the pre-history router.
     let out = route_one_net(
         db,
         tech,
@@ -437,6 +438,7 @@ fn probe_net(
         0,
         false,
         OccMode::Enabled,
+        &ResHist::default(),
     );
 
     let pin_index: BTreeMap<PinId, usize> = g

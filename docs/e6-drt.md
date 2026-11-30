@@ -575,6 +575,7 @@ Wave exhaustion with targets left ⇒ the remaining pins are `NoPath`.
 | `VIA_COST` | 4 | one layer transition, strict or relaxed |
 | `OCC_PENALTY` | 8 | per distinct foreign net hit, soft iterations |
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
+| `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode |
 
 The preferred axis follows §1's direction-to-axis flip: a
@@ -708,6 +709,32 @@ cross-net pair whose `R + s`-intersect rule violates — the exact
 `Net` marks plus the `rasterize_pin_marks` premarks and reports each
 wire×`Pin`/`ObsPin` pair the same rule violates — the directed
 `RouteDb.pin_collisions` list.
+
+**Per-resource congestion history** (Mechanism A,
+`docs/e6-negotiation.md` §2, `drt-res-hist`): alongside the
+per-net `hist` escalation, a `ResHist` store prices the *resources*
+soft iterations keep contesting. A committed shape projects onto
+`ResKey { layer, x_axis, line_idx, seg }` cells — the same
+`w/2 + s` track-line window `rasterize` marks (recomputed by
+`ResHist::cells`, never the un-endcapped `exempt_obs` paint rect)
+plus a `div_euclid` bucket at the layer's per-axis track-grid
+quantum (`quantum[l][axis]` — each along-line axis's own minimum
+track gap) —
+and every `hit_verdict == Some` candidate pays
+`RES_HIST_STEP · Σ res_hist[cell]` over its distinct committed
+cells, gated `!hard && OccMode::Enabled && pricing()`; blocked
+edges return `None` before any map read and cost accumulation is
+saturating end to end. The write side runs inside the serial
+commit phase: `probe_collisions`/`record_hits` compute
+`demand(h) = (own ⊕ s ∩ hit) ∪ (own ∩ hit ⊕ s)` per foreign `Hit`
+into a per-iteration `BTreeSet` (with a scanned-line fallback when
+both intersections are empty), and `ResHist::apply` bumps each key
+once per soft iteration — the hard iteration neither reads nor
+updates, and `OccMode::Disabled` stays a no-op by emptiness.
+`RES_HIST_STEP = 4` is the K2 sweep pick (`docs/results.md`),
+shipped **off** by default (`RES_HIST_STEP_DEFAULT = 0`) — opt in
+via `--res-hist-step N`; `RES_HIST_CAP = 1 << 20`. Measured
+plateau/sweep numbers live in `docs/results.md`.
 
 **Min-area patch** (`patch_net_min_area`, once per committed net
 after the iteration loop — occupancy then holds the final foreign

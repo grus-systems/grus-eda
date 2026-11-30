@@ -13,7 +13,7 @@
     "sha256_16": "516acf877dfd9054"
   },
   "ours_router": {
-    "grus_eda_version": "0.16.2",
+    "grus_eda_version": "0.17.0",
     "guide": {
       "file": "tests/designs/gcd/gcd.guide",
       "size_bytes": 58993,
@@ -23,7 +23,7 @@
     "emit_log_present": true,
     "cli_lines": [
       "== drt emit: gcd ==",
-      "guided=269 routed=189 unrouted=80 projected=8 collisions=0 area_patches=0 area_residuals=0 iterations=8 route_ms=3993 hull_masked=227182 notch_fills=342 notch_residuals=0 hole_residuals=0",
+      "guided=269 routed=189 unrouted=80 projected=8 collisions=0 area_patches=0 area_residuals=0 iterations=8 route_ms=3696 hull_masked=227182 notch_fills=342 notch_residuals=0 hole_residuals=0",
       "self_drc_verdict CLEAN",
       "self_drc findings_total=0",
       "self_drc scope: 50-rule lef_expressible subset on our emitted DEF \u2014 the full Magic deck check on our DEF belongs to e6-drt-e2e",

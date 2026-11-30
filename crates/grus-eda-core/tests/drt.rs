@@ -1396,8 +1396,8 @@ fn test_via_edge_fixture() {
 // ---------------------------------------------------------------------------
 
 use grus_eda_core::drt::maze::{
-    FailKind, IterStat, MazeConfig, OccMode, RouteDb, RouteProgress, overlap_census, route_digest,
-    route_nets, route_nets_with_progress,
+    FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP, RouteDb, RouteProgress, overlap_census,
+    route_digest, route_nets, route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{ProbeNet, ProbePin, ProbeReport, RootCause, probe_unrouted};
 use grus_eda_core::drt::graph::RouteGraphs;
@@ -2373,8 +2373,20 @@ fn test_maze_pin_collision() {
 /// hits and the rip-up queue moves — routed geometry legitimately
 /// differs (`_141_`/`a_lt_b$in1[13]` route, `a_lt_b$in0[4]`/
 /// `req_msg[15]` drop out; the 80-net/93-pin unrouted census is
-/// unchanged).
+/// unchanged). drt-res-hist ships disabled by default
+/// (`RES_HIST_STEP_DEFAULT = 0`), so the step-0 route is
+/// bit-identical to this baseline; the opt-in `RES_HIST_STEP`
+/// divergence is pinned by `test_res_hist_step_divergence`.
 const GCD_ROUTE_DIGEST: u64 = 0xb5e6912dae8f0634;
+
+/// The `OccMode::Disabled` leg's digest, captured on the pre-change
+/// tree (`drt-res-hist` tests.md §2): with occupancy off there are no
+/// foreign hits, the demand set stays empty, and `ResHist` is a no-op
+/// — so the Disabled route must remain byte-identical to the
+/// pre-mechanism build. A drift here means the write side leaked
+/// demand under `Disabled` or the read side priced a store it should
+/// never populate.
+const GCD_OCC_OFF_DIGEST: u64 = 0xb774792adf87d13e;
 
 /// The connectivity census: every guided signal net either routes all
 /// member pins or lands in the unrouted report with every failed pin
@@ -2955,9 +2967,54 @@ fn test_maze_occupancy() {
         route_digest(&on.route),
         route_digest(&off.route),
     );
+    assert_eq!(
+        route_digest(&off.route),
+        GCD_OCC_OFF_DIGEST,
+        "disabled-mode route drifted — ResHist must be a no-op without foreign hits"
+    );
     assert!(
         route_digest(&on.route) != route_digest(&off.route) || on_census != off_census,
         "disabling occupancy changed nothing — occupancy constrains no route"
+    );
+}
+
+/// Mechanism-A prove-it-red at route level (`drt-res-hist` tests.md
+/// §2): identical inputs, only `res_hist_step` differs — the
+/// shipped default `RES_HIST_STEP_DEFAULT = 0` disables the history
+/// term entirely (`pricing()` false), while the opt-in K2 pick
+/// `RES_HIST_STEP` prices contested cells. gcd's soft iterations
+/// have a nonzero prov-collision tail, so the accumulated history
+/// must move at least one routing decision and the digests must
+/// differ. The explicit-0 leg must also equal the shared leg's
+/// route — the shipped default *is* the step-0 baseline.
+#[test]
+fn test_res_hist_step_divergence() {
+    let leg = gcd_leg();
+    let route_with = |step: u32| {
+        route_nets(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &MazeConfig {
+                res_hist_step: step,
+                ..leg.cfg
+            },
+        )
+    };
+    let on = route_with(RES_HIST_STEP);
+    let off = route_with(0);
+    assert_ne!(
+        route_digest(&on),
+        route_digest(&off),
+        "res_hist_step {RES_HIST_STEP} vs 0 produced identical routes — the history term is inert on gcd"
+    );
+    assert_eq!(
+        route_digest(&off),
+        route_digest(&leg.route),
+        "explicit res_hist_step = 0 drifted from the shipped default route"
     );
 }
 
