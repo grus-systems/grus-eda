@@ -2359,16 +2359,25 @@ fn test_maze_pin_collision() {
     );
 }
 
-/// Recorded gcd route digest: a `route_digest` drift means the
-/// routed geometry, the connectivity record, or the iteration stats
-/// changed — the pin for any router/occupancy data-structure rewrite.
-/// Re-pinned from `0xef2b3ff70271a2e9` at drt-res-hist: the
-/// per-resource congestion history legitimately reroutes soft
-/// iterations (gcd `routed=189 → 212`, `unrouted=80 → 57` at the
-/// K2-chosen `RES_HIST_STEP = 4`), so the committed stream differs —
-/// identical across thread counts by the ordered-commit contract
-/// (`test_rayon_route_determinism`).
-const GCD_ROUTE_DIGEST: u64 = 0xf3f9e726c76ff07d;
+/// Recorded gcd route digest (`docs/results.md` `drt-rayon` entry):
+/// a `route_digest` drift means the routed geometry, the
+/// connectivity record, or the iteration stats changed — the pin for
+/// any router/occupancy data-structure rewrite. Re-pinned from
+/// `0x8a4768ab15bd4bd5` at drt-rayon: soft-iteration searches now
+/// see the iteration-start snapshot rather than serial-interleave
+/// occupancy, so committed routes legitimately differ — identical
+/// across thread counts by the ordered-commit contract
+/// (`test_rayon_route_determinism`). Re-pinned again at
+/// drt-attach-probes: attach/closure paints now emit
+/// `EdgeProbe`s, so `prov_collisions` counts attach-stub/via/fill
+/// hits and the rip-up queue moves — routed geometry legitimately
+/// differs (`_141_`/`a_lt_b$in1[13]` route, `a_lt_b$in0[4]`/
+/// `req_msg[15]` drop out; the 80-net/93-pin unrouted census is
+/// unchanged). drt-res-hist ships disabled by default
+/// (`RES_HIST_STEP_DEFAULT = 0`), so the step-0 route is
+/// bit-identical to this baseline; the opt-in `RES_HIST_STEP`
+/// divergence is pinned by `test_res_hist_step_divergence`.
+const GCD_ROUTE_DIGEST: u64 = 0xb5e6912dae8f0634;
 
 /// The `OccMode::Disabled` leg's digest, captured on the pre-change
 /// tree (`drt-res-hist` tests.md §2): with occupancy off there are no
@@ -2718,12 +2727,14 @@ fn test_unrouted_probe_gcd() {
     probe_report_lines("gcd", &rep, db);
     assert_probe_coverage(&rep, db, r);
     // The measured decomposition — `docs/results.md` transcribes the
-    // same counts: 57 unrouted nets / 78 failed pins (drt-res-hist at
-    // `RES_HIST_STEP = 4`), all but four negotiation (the
-    // `stub_outside_cover`-backed attach stubs and the `Net`/`Pin`-
-    // evidenced wave deaths); no guide-absent io-only catch-alls.
-    assert_eq!(rep.nets.len(), 57);
-    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 78);
+    // same counts: 80 unrouted nets / 93 failed pins, all but four
+    // negotiation (the `stub_outside_cover`-backed attach stubs and
+    // the `Net`/`Pin`-evidenced wave deaths); no guide-absent io-only
+    // catch-alls. drt-attach-probes moved one pin's death from the
+    // attach stage to the wave stage (53/36 vs the pre-change
+    // 54/35) — same nets, same pins, different failure frontier.
+    assert_eq!(rep.nets.len(), 80);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 93);
     assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
     // `unguided` joins the golden `ours_router.unguided` by name
     // (gcd's golden list is empty).
@@ -2737,8 +2748,8 @@ fn test_unrouted_probe_gcd() {
         golden_unguided
     );
     let class_counts = rep.class_counts();
-    assert_eq!(class_counts["neg_attach_stub"], 45);
-    assert_eq!(class_counts["neg_wave"], 29);
+    assert_eq!(class_counts["neg_attach_stub"], 53);
+    assert_eq!(class_counts["neg_wave"], 36);
     assert_eq!(class_counts["geom_pocket"], 4);
     // Output-unchanged by construction, pinned anyway — the probe ran
     // against `&RouteDb` and cannot move the digest.
@@ -2969,10 +2980,13 @@ fn test_maze_occupancy() {
 
 /// Mechanism-A prove-it-red at route level (`drt-res-hist` tests.md
 /// §2): identical inputs, only `res_hist_step` differs — the
-/// production step, `0` disables the history term entirely
-/// (`pricing()` false). gcd's soft iterations have a nonzero
-/// prov-collision tail, so the accumulated history must move at
-/// least one routing decision and the digests must differ.
+/// shipped default `RES_HIST_STEP_DEFAULT = 0` disables the history
+/// term entirely (`pricing()` false), while the opt-in K2 pick
+/// `RES_HIST_STEP` prices contested cells. gcd's soft iterations
+/// have a nonzero prov-collision tail, so the accumulated history
+/// must move at least one routing decision and the digests must
+/// differ. The explicit-0 leg must also equal the shared leg's
+/// route — the shipped default *is* the step-0 baseline.
 #[test]
 fn test_res_hist_step_divergence() {
     let leg = gcd_leg();
@@ -2996,6 +3010,11 @@ fn test_res_hist_step_divergence() {
         route_digest(&on),
         route_digest(&off),
         "res_hist_step {RES_HIST_STEP} vs 0 produced identical routes — the history term is inert on gcd"
+    );
+    assert_eq!(
+        route_digest(&off),
+        route_digest(&leg.route),
+        "explicit res_hist_step = 0 drifted from the shipped default route"
     );
 }
 
@@ -3889,7 +3908,7 @@ fn test_emit_unrouted_fixture() {
 /// = same-net disjoint met1 edges of one net's pin-access cluster
 /// < 0.14um (21 sites, all X3 — no cell-internal metal1 at any site).
 const PINNED_LEF_RESIDUALS: &[(&str, &str, i64)] =
-    &[("picorv32", "li.3", 19), ("picorv32", "met1.2", 146)];
+    &[("picorv32", "li.3", 19), ("picorv32", "met1.2", 150)];
 
 /// Magic's two built-in hierarchy-boundary messages — no tech-file
 /// rule id, so the deck's `classification` never covers them. Mirrors

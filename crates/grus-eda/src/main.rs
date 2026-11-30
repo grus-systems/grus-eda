@@ -754,9 +754,10 @@ struct DrtArgs {
 
     #[arg(
         long,
-        default_value_t = grus_eda_core::drt::maze::RES_HIST_STEP,
+        default_value_t = grus_eda_core::drt::maze::RES_HIST_STEP_DEFAULT,
         help = "Per-resource congestion-history price per demanded cell \
-                (0 disables the history read/write — the K2 sweep knob)"
+                (0 disables — the shipped default; the K2 sweep pick is \
+                RES_HIST_STEP = 4, docs/results.md)"
     )]
     res_hist_step: u32,
 }
