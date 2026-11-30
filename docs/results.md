@@ -12280,3 +12280,202 @@ inherit/override, `worst_corners` argmin/tie/exclusion, table+JSON
 formatting. **Not run**: picorv32 leg (gcd satisfies ≥2 real corners —
 three were run), `--strict`/`--lib-hold` live runs (mechanics covered by
 unit tests; `lib_hold` shares the already-verified hold-merge path).
+
+### 2026-12-01 — sta-spef-coverage: SPEF reader audit — census, smoke, coupling verification (v0.17.2)
+
+Audit of `readers/spef.rs` against every `.spef` under
+`tests/designs/` — 17 files in this seeded worktree (6 git-tracked
++ 11 generated): construct census, parse smoke coverage, and
+coupling-cap half-to-owner verification on the two OpenRCX SPEFs.
+Machine: Mac mini M4 (Mac16,10), 10 cores, 16 GB, macOS 27.2.1;
+verify profile (release + debug-assertions + overflow-checks).
+
+**Discovery semantics.** `crates/grus-eda-core/tests/spef.rs`
+hard-requires the 6 tracked SPEFs (`gcd/gcd.{guide.ours,guide,
+rcx,routed}.spef`, `repro_extreme_ceff/top.spef`,
+`sta_edge/resistor_loop/edge.spef`) and recursively discovers every
+other `*.spef` — generated files arrive via `worktree_seed` locally
+and the `reference-inputs` CI artifact; `*/runs/*` never reaches CI,
+so coverage there is local-only by design. Discovery, not a list, is
+what keeps the smoke test honest on a bare checkout, a seeded
+worktree, and CI; a shrink below the tracked set fails loudly.
+
+**Construct census** — text pass is the committed
+`test_spef_construct_census` (`cargo test -p grus-eda-core --test
+spef test_spef_construct_census -- --nocapture`), a single-pass
+scanner mirroring `parse_spef`'s section/NAME_MAP state machine
+independently of the reader (plus an earlier ad-hoc Python pass that
+found the same constructs and no CRLF). Escape notation below:
+`\[=N` is N occurrences of the two-character escape `\[` (the
+backslash is part of the counted pair). All 17 files: `*T_UNIT 1
+NS`, `*C_UNIT 1 PF`; `*R_UNIT` `1 KOHM` except `gcd.rcx`,
+`picorv32.rcx`, `edge.spef` (`1 OHM`); `*L_UNIT 1 HENRY` present in
+all 17 and unused (the reader has no inductance consumer). `*NAME_MAP`
+only in the two OpenRCX files (gcd 653, picorv32 17,016 entries).
+`*D_NET` always 3 fields, `*RES` always 4, `*CAP` only 3-field
+ground or 4-field coupling — arity asserted, zero violations.
+4-field coupling caps exist **only** in the two rcx files (gcd
+3,544, picorv32 155,122); the other 15 files are ground-cap only.
+`*CONN` `*I`/`*P` markers are informational (ignored by the
+reader). Escape histogram per file is in the table; the only
+`.`-escape in the corpus is `gcd.rcx`'s 36 `\.` (the sole file
+exercising `\.` unescape), `\$` appears only in `gcd/*` files,
+and no `\\` or other escapes occur anywhere.
+Writer inconsistencies noted, not this task's scope:
+`gcd_pd_v2.spef` escapes `\[\]` where its `gcd_pd` siblings escape
+`\$`; `gcd.guide.ours.spef` emits `\$` but bare `[` `]`;
+`picorv32.guide.ours.spef` emits no escapes at all. Hierarchy `/`
+appears only in the `*DIVIDER /` header — zero `/`-bearing names.
+`other` column empty on all 17: no `*FREQ`, `*SCALE_*`, or other
+keywords; no CRLF; no negative or non-numeric values. Resolved
+`*D_NET` names are collision-free everywhere (`HashMap::insert`
+would silently drop a collision — asserted).
+
+| file | tracked | bytes | units T/C/R/L | NAME_MAP | *D_NET | CAP 3f/4f | *RES | CONN I/P | escapes | hier | other |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| aes/aes.routed.spef | gen | 6357200 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 9038 | 44035/0 | 106596 | 35145/387 | \[=14080 \]=14080 | 0 | — |
+| gcd/gcd.guide.ours.spef | yes | 248252 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 269 | 3281/0 | 3223 | 877/54 | \$=1470 | 0 | — |
+| gcd/gcd.guide.spef | yes | 201820 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 269 | 2151/0 | 2884 | 877/54 | \$=1372 \[=1449 \]=1449 | 0 | — |
+| gcd/gcd.rcx.spef | yes | 215718 | 1 NS/1 PF/1 OHM/1 HENRY | 653 | 269 | 1306/3544 | 1037 | 877/54 | \$=32 \.=36 \[=34 \]=34 | 0 | — |
+| gcd/gcd.routed.spef | yes | 167682 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 268 | 1078/0 | 2685 | 842/53 | \$=1119 \[=1177 \]=1177 | 0 | — |
+| gcd/runs/n4/gcd_pd.spef | gen | 111393 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 269 | 1128/0 | 859 | 877/54 | \$=316 | 0 | — |
+| gcd/runs/n4/gcd_pd_nobrack.spef | gen | 111393 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 269 | 1128/0 | 859 | 877/54 | \$=316 | 0 | — |
+| gcd/runs/n4/gcd_pd_v2.spef | gen | 112305 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 269 | 1128/0 | 859 | 877/54 | \[=614 \]=614 | 0 | — |
+| ibex/ibex.routed.spef | gen | 10457344 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 12127 | 58058/0 | 141702 | 46979/255 | \[=55577 \]=55577 | 0 | — |
+| ibex/runs/ibex_pd.spef | gen | 6576736 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 12129 | 60683/0 | 48554 | 48919/256 | - | 0 | — |
+| jpeg/jpeg.routed.spef | gen | 36861736 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 46567 | 197743/0 | 485178 | 161680/46 | \[=196856 \]=196856 | 0 | — |
+| picorv32/picorv32.guide.ours.spef | gen | 8927932 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 6744 | 116616/0 | 115896 | 26492/342 | - | 0 | — |
+| picorv32/picorv32.guide.spef | gen | 6420847 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 6744 | 68818/0 | 90255 | 26492/342 | \[=71296 \]=71296 | 0 | — |
+| picorv32/picorv32.rcx.spef | gen | 8835347 | 1 NS/1 PF/1 OHM/1 HENRY | 17016 | 6744 | 41603/155122 | 34859 | 26492/342 | \[=2445 \]=2445 | 0 | — |
+| picorv32/picorv32.routed.spef | gen | 4901160 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 6743 | 30805/0 | 75708 | 24895/341 | \[=59825 \]=59825 | 0 | — |
+| repro_extreme_ceff/top.spef | yes | 377 | 1 NS/1 PF/1 KOHM/1 HENRY | 0 | 1 | 2/0 | 1 | 1/1 | - | 0 | — |
+| sta_edge/resistor_loop/edge.spef | yes | 613 | 1 NS/1 PF/1 OHM/1 HENRY | 0 | 1 | 6/0 | 7 | 2/0 | - | 0 | — |
+
+**Parse smoke** — `test_every_spef_under_tests_designs_parses`:
+every discovered file `load_spef`s `Ok` (a failure is a bug to fix,
+never a skip). Printed table below; timing is a single warm
+`Instant` per file (page cache hot after the first file — no
+cold-path claim; the 10 tests in the binary run in parallel, so ms
+carries intra-binary contention — counts are exact). All
+nets/caps/res counts reproduce the planning probe's known-answer
+table exactly.
+
+| file | tracked | bytes | warm parse ms | nets | cap entries | resistors |
+|---|---|---|---|---|---|---|
+| aes/aes.routed.spef | gen | 6357200 | 37.9 | 9038 | 44035 | 106596 |
+| gcd/gcd.guide.ours.spef | yes | 248252 | 1.1 | 269 | 3281 | 3223 |
+| gcd/gcd.guide.spef | yes | 201820 | 0.9 | 269 | 2151 | 2884 |
+| gcd/gcd.rcx.spef | yes | 215718 | 1.5 | 269 | 8394 | 1037 |
+| gcd/gcd.routed.spef | yes | 167682 | 0.7 | 268 | 1078 | 2685 |
+| gcd/runs/n4/gcd_pd.spef | gen | 111393 | 0.4 | 269 | 1128 | 859 |
+| gcd/runs/n4/gcd_pd_nobrack.spef | gen | 111393 | 0.4 | 269 | 1128 | 859 |
+| gcd/runs/n4/gcd_pd_v2.spef | gen | 112305 | 0.4 | 269 | 1128 | 859 |
+| ibex/ibex.routed.spef | gen | 10457344 | 46.0 | 12127 | 58058 | 141702 |
+| ibex/runs/ibex_pd.spef | gen | 6576736 | 36.1 | 12129 | 60683 | 48554 |
+| jpeg/jpeg.routed.spef | gen | 36861736 | 224.4 | 46567 | 197743 | 485178 |
+| picorv32/picorv32.guide.ours.spef | gen | 8927932 | 61.6 | 6744 | 116616 | 115896 |
+| picorv32/picorv32.guide.spef | gen | 6420847 | 39.8 | 6744 | 68818 | 90255 |
+| picorv32/picorv32.rcx.spef | gen | 8835347 | 82.7 | 6744 | 351847 | 34859 |
+| picorv32/picorv32.routed.spef | gen | 4901160 | 25.1 | 6743 | 30805 | 75708 |
+| repro_extreme_ceff/top.spef | yes | 377 | 0.0 | 1 | 2 | 1 |
+| sta_edge/resistor_loop/edge.spef | yes | 613 | 0.0 | 1 | 6 | 7 |
+
+Caps accounting cross-check: `picorv32.rcx` stored caps 351,847 =
+41,603 ground + 155,122 coupling-first + 155,122 halves; `gcd.rcx`
+8,394 = 1,306 + 3,544 + 3,544. Non-rcx files store exactly their
+ground-cap count (coupling halves are the only multiplicity).
+
+**Coupling half-to-owner on real OpenRCX SPEFs** — the acceptance
+leg. An independent text scan (`scan_spef_text`, deliberately
+re-implementing NAME_MAP resolution and the owner pass — resistor
+endpoints first, then cap first-nodes, file order — so the test
+checks the reader against the file text, not against itself)
+verifies every 4-field `*CAP` in both rcx files: full value on the
+first node inside the listing net's caps, half value on the second
+node's owner net. Spot-checks
+(`test_rcx_coupling_half_to_owner_spot_check`,
+`picorv32.rcx.spef`): line 22226 `*CAP 3181 *15308:CLK *1979:285
+0.000259718` under `*D_NET *3` (clk) puts the full value on
+`_09914_:CLK` in clk's caps, and clk's caps contain no
+`_01567_:285`; `_01567_`'s own block re-lists the same coupling
+(line 104107, same orientation) so `_01567_:285` collects two
+halves of 0.000129859 — the victim accumulates the coupling's full
+value via two halves. `alu_out[0]` (`*D_NET *5328`, line 250753)
+carries the foreign first-node `clk:14782` = 1.00887e-05 as a
+dead-island cap plus exactly two `_09947_:D` = 5.04435e-06 halves.
+Invariant sweep, exhaustive on both files: picorv32 155,122
+coupling listings → 155,122 halves placed, **0 unowned**, 77,561
+cross-net listings; gcd 3,544 → 3,544 halves, 0 unowned, 1,772
+cross-net. Structure finding: OpenRCX writes each physical
+coupling under **both** endpoint nets' blocks with identical
+orientation — listings = 2× physical (picorv32 77,561, gcd 1,772)
+and every physical coupling is cross-net (first/second owners
+differ), so each contributes exactly one cross-net listing (under
+the first node's owner) and one same-net listing (under the
+second's, which also carries the foreign first node as a
+dead-island cap). The planning probe's scratch cross-net counts
+(79,757 / 1,851) used a different attribution; the committed
+sweep's verified numbers above are the record — both agree on the
+load-bearing invariant, every half placed on its owner.
+
+**Reader change — F1 landed.** `parse_spef`'s `*D_NET` arm now
+bails `*D_NET without *END` when a net is already open; previously
+a second `*D_NET` before `*END` silently discarded the first net —
+data loss, proven red: `*D_NET A 1 / *D_NET B 1 / *END` returned
+`Ok` with only net B before the fix. Pin:
+`rejects_a_second_d_net_before_the_first_one_ends` in
+`readers::spef::tests` (all 16 spef.rs unit tests green). Parse
+output on every committed SPEF is unchanged — the smoke counts
+above are identical to the planning probe on all 17 files and the
+new error path is unreachable on well-formed input. Workspace
+version 0.17.1 → 0.17.2; `docs/e3-sta.md` E3.3 item 2 records
+the mid-file `*D_NET` error.
+
+**Named residuals (fixes.md F2–F5, unchanged).** F2: a dangling
+`*N` NAME_MAP reference falls back to a literal name — no
+committed file has a miss (the census resolves every `*N`). F3:
+`unescape_spef_name` strips every `\` — correct for the corpus
+(only `\[ \] \. \$` occur; no `\\`). F4: unit/section lines
+tolerate trailing tokens and `*L_UNIT`/`*FREQ`/`*SCALE_*` are
+skipped by the section-`None` path — `*L_UNIT` is present-but-
+unused in all 17, the others absent. F5: the `*N:suffix` suffix is
+not unescaped — corpus suffixes are `:NNN`/`:PIN`, no escapes
+possible. F6: the census found nothing — the `other` column is
+empty on all 17 files.
+
+**Construct pins** (`tests/spef.rs`, each names its committed
+file): `test_gcd_rcx_name_map_escapes_and_ohm_unit` (`*N:suffix`
+resolution, `\.`/`\$`/`\[\]` unescape, `*R_UNIT 1 OHM` →
+5.51247e-3 kohm); `test_jpeg_mixed_bare_and_escaped_bus_names`
+(bare `amp[0]` and escaped `dc_diff_dout\[0\]` converge);
+`test_repro_extreme_ceff_conn_variants_ignored` (`*I`/`*P` `*CONN`
+ignored — 1 net / 2 caps / 1 resistor);
+`test_edge_spef_resistor_loop_parses` (resistor loop kept as 7
+entries — the BFS spanning tree drops it later);
+`test_guide_spef_zero_caps_kept` (literal `0` cap values kept as
+`0.0`, no special-casing).
+
+**Regression evidence.** `cargo test --workspace --profile
+verify` all green (660 passed / 0 failed; 6 ignored = the two
+jpeg SPEF STA comparisons + four drt legs); `cargo clippy
+--workspace --all-targets -- -D warnings` clean. SPEF gates
+unchanged and green: `parses_the_gcd_routed_rcx_spef`,
+`test_{aes,jpeg,ibex}_routed_spef_present`,
+`test_{gcd,picorv32}{placed,routed}_spef_matches_opensta`,
+`test_{aes,ibex}_placed_spef_matches_opensta`,
+`test_{gcd,picorv32,aes,ibex}_placement_rc_matches_opensta`,
+`test_{gcd,picorv32}_guide_spef_engine_residual`,
+`test_{gcd,picorv32}_guide_sta_matches_opensta`,
+`test_spef_parasitics_accepts_openroad_guide_spef`,
+`test_placement_vs_spef_sta_agree` — values identical (the F1
+path is unreachable on valid files).
+
+**What ran vs untested.** All 17 SPEFs parse-tested locally;
+`*/runs/*` SPEFs (three `gcd_pd` variants, `ibex_pd`) are covered
+in this seeded worktree but absent on CI by design — the smoke
+test discovers whatever is present. jpeg is parse-only: its STA
+comparisons stay `#[ignore]`d under the named OpenSTA #582
+out-of-table NLDM residual — unchanged by this task. The
+coupling sweep ran exhaustively on both rcx files (all 158,666
+coupling listings). The F1 error path is exercised only by its
+unit pin — no committed file triggers it.

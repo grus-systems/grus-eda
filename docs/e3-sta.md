@@ -381,7 +381,8 @@ Enabled with `grus-eda sta --spef <file>`. Implemented 2026-11-10.
    in its first node's net. The full value is grounded on the first node. Measured against OpenSTA on the gcd
    routed SPEF (ticket 14): half the value is also grounded on the second node, in the net that owns that node
    (resistor endpoints first, file order; then cap first-nodes; the owner may be the listing net). A second
-   node with no owner gets nothing. Total `D_NET` capacitance stays the header value. `*RES` lines are resistors. `*CONN` is not needed: pin nodes are found by name
+   node with no owner gets nothing. Total `D_NET` capacitance stays the header value. A `*D_NET` not
+   closed by `*END` — at EOF or when the next `*D_NET` starts — is an error. `*RES` lines are resistors. `*CONN` is not needed: pin nodes are found by name
    (`cell:pin`, or the port name).
 3. The tree is a BFS spanning tree from the driver pin; self-loops and parallel resistors are dropped. A net
    that is absent from the SPEF has no parasitics. A pin without a node, or not connected to the driver by
