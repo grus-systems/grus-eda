@@ -23,7 +23,7 @@ use crate::interner::{LayerId, NetId, PinId};
 use crate::tech_db::{LayerDir, RectDbu, TechDb};
 use rayon::prelude::*;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use xxhash_rust::xxh3::xxh3_64;
 
@@ -34,6 +34,22 @@ pub const VIA_COST: u32 = 4;
 pub const OCC_PENALTY: u32 = 8;
 pub const HIST_STEP: u32 = 8;
 pub const MAX_ITERS: u32 = 8;
+/// Per-resource congestion-history price: `edge_cost` adds
+/// `step · Σ res_hist[cell]` over an edge's committed cells on every
+/// non-blocked candidate in soft `OccMode::Enabled` iterations
+/// (`docs/e6-negotiation.md` §2). The K2 sweep pick
+/// (`docs/results.md` 2026-11-30) — opt-in via
+/// `MazeConfig::res_hist_step` / `--res-hist-step`, not the shipped
+/// default.
+pub const RES_HIST_STEP: u32 = 4;
+/// Shipped default for `MazeConfig::res_hist_step` and
+/// `--res-hist-step`: the mechanism stays implemented but off — the
+/// picorv32 step-4 leg was infeasible (iteration-2 search >55 min vs
+/// 255 s base; `docs/results.md` 2026-11-30), so a default-on step
+/// would regress picorv32 routing from feasible to infeasible.
+pub const RES_HIST_STEP_DEFAULT: u32 = 0;
+/// Stored-value cap per `ResKey` — saturating, never wraps.
+pub const RES_HIST_CAP: u32 = 1 << 20;
 
 /// Whether committed foreign-net intervals price/block candidate
 /// edges. `Disabled` is the fail-proof knob (`docs/e6-drt.md` §7):
@@ -55,6 +71,12 @@ pub struct MazeConfig {
     /// Rayon pool size for the streamed attach pass and the rip-up
     /// search; `0` keeps rayon's default parallelism.
     pub threads: usize,
+    /// `ResHist` price per unit of stored per-cell demand
+    /// (`docs/e6-negotiation.md` §2); `0` disables the history
+    /// read/write entirely — the shipped default
+    /// (`RES_HIST_STEP_DEFAULT`); `RES_HIST_STEP` is the opt-in K2
+    /// sweep pick.
+    pub res_hist_step: u32,
 }
 
 impl Default for MazeConfig {
@@ -63,6 +85,7 @@ impl Default for MazeConfig {
             occ: OccMode::Enabled,
             max_iters: MAX_ITERS,
             threads: 0,
+            res_hist_step: RES_HIST_STEP_DEFAULT,
         }
     }
 }
@@ -217,11 +240,49 @@ pub struct IterStat {
     /// Deduped provisional `Collision`s recorded by this
     /// iteration's committed routes — the re-queue trigger: the
     /// canonical net×net set plus the directed wire→pin set (whose
-    /// `a` side alone is re-queued). Always 0 on the hard (last)
-    /// iteration, where foreign hits block instead of reporting, and
-    /// on every iteration under `OccMode::Disabled`, where recording
-    /// is skipped.
+    /// `a` side alone is re-queued). The scan covers every committed
+    /// paint class: tree edges, relaxed-via stubs/plates, attach
+    /// stubs and access vias, and closure fills. Always 0 on the
+    /// hard (last) iteration, where foreign hits block instead of
+    /// reporting, and on every iteration under `OccMode::Disabled`,
+    /// where recording is skipped.
     pub prov_collisions: u32,
+}
+
+/// Attach-pool census — observational only: counted per
+/// `route_one_net` attempt, emitted under `GRUS_DRT_TIMING`, never
+/// read by a routing decision and never serialized into `RouteDb`.
+/// Answers whether Mechanism B's provisional pool ever forms:
+/// `iter_prov`/`route_digest` identity bounds only the commit
+/// side, while pool-then-`Reject` leaves no trace without these
+/// counters. Counts *events* — a candidate re-pooled on a `Reject`
+/// retry counts again — not distinct candidates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AttachStats {
+    /// Pooled candidates with `k_foreign > 0`, summed over every
+    /// `try_pin_paint` call (gate-open iterations only — foreign
+    /// verdicts under `hard`/`Disabled` never reach the pool).
+    pub foreign_pooled: u64,
+    /// `try_pin_paint` calls whose sorted winner had
+    /// `k_foreign > 0` — provisional paints attempted, whether the
+    /// paint later `Reject`s or commits.
+    pub prov_painted: u64,
+    /// Provisional paints consumed by `ClosureResult::Reject`.
+    pub prov_rejected: u64,
+    /// Provisional attach elements on `NetOutcome::Routed` — these
+    /// commit and each must record ≥1 `prov`/`prov_pins` collision
+    /// (`iter_prov` moving is the cross-check; `prov_committed > 0`
+    /// with flat `iter_prov` is an invariant violation, not noise).
+    pub prov_committed: u64,
+}
+
+impl std::ops::AddAssign for AttachStats {
+    fn add_assign(&mut self, o: Self) {
+        self.foreign_pooled += o.foreign_pooled;
+        self.prov_painted += o.prov_painted;
+        self.prov_rejected += o.prov_rejected;
+        self.prov_committed += o.prov_committed;
+    }
 }
 
 /// One attempted net's completion snapshot — the router's only
@@ -295,7 +356,7 @@ pub struct RouteDb {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Occupant {
+pub(crate) enum Occupant {
     /// Macro OBS outside the host cell's pin rects — a wall for every
     /// net, the host's included. `u32::MAX` marks blockage with no
     /// owning cell: metal of pins that own no net.
@@ -326,12 +387,12 @@ enum Occupant {
 /// the post-hoc census can run the exact `R' ∩ S` test, not just the
 /// band approximation a wire candidate gets for free.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Interval {
-    lo: i32,
-    hi: i32,
-    perp_lo: i32,
-    perp_hi: i32,
-    who: Occupant,
+pub(crate) struct Interval {
+    pub(crate) lo: i32,
+    pub(crate) hi: i32,
+    pub(crate) perp_lo: i32,
+    pub(crate) perp_hi: i32,
+    pub(crate) who: Occupant,
 }
 
 /// One rasterized insertion — the rip-up log. `x_axis` selects
@@ -370,7 +431,7 @@ struct Line {
 /// a direct slot index replaces a keyed lookup, and `coords_*` resolve
 /// a slot back to its line coordinate for `Hit.line` and the
 /// `scan_rect`/`rasterize` windows.
-struct Occupancy {
+pub(crate) struct Occupancy {
     lines_x: Vec<Vec<Line>>,
     lines_y: Vec<Vec<Line>>,
     /// Sorted line coordinates per axis — the `LayerTracks` lists,
@@ -452,13 +513,13 @@ impl ScanStats {
 /// blocking shape's full bbox can be reconstructed for repair
 /// decomposition.
 #[derive(Clone, Copy, Debug)]
-struct Hit {
-    iv: Interval,
-    line: i32,
-    layer: u8,
-    x_axis: bool,
-    lo: i32,
-    hi: i32,
+pub(crate) struct Hit {
+    pub(crate) iv: Interval,
+    pub(crate) line: i32,
+    pub(crate) layer: u8,
+    pub(crate) x_axis: bool,
+    pub(crate) lo: i32,
+    pub(crate) hi: i32,
 }
 
 /// The blocking shape's absolute bbox behind `h` — `iv` stores the
@@ -472,7 +533,7 @@ fn hit_bbox(h: &Hit) -> RectDbu {
 }
 
 impl Occupancy {
-    fn new(tech: &TechDb, tracks: &[LayerTracks]) -> Self {
+    pub(crate) fn new(tech: &TechDb, tracks: &[LayerTracks]) -> Self {
         Self {
             lines_x: tracks
                 .iter()
@@ -602,7 +663,15 @@ impl Occupancy {
     /// `< s` along the line; the perpendicular `< s` is already
     /// guaranteed because the committed shape rasterized the line
     /// only inside its `w/2 + s` band.
-    fn scan_wire(&self, axis: Axis, layer: u8, ti: u32, c: i32, d: i32, out: &mut Vec<Hit>) {
+    fn scan_wire(
+        &self,
+        axis: Axis,
+        layer: u8,
+        ti: u32,
+        c: i32,
+        d: i32,
+        out: &mut Vec<Hit>,
+    ) {
         let l = layer as usize;
         let (w2, s) = (self.halfw[l], self.spc[l]);
         // Census is bulk-added once per call — a per-element store
@@ -724,6 +793,163 @@ impl Occupancy {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Per-resource congestion history (docs/e6-negotiation.md §2)
+// ---------------------------------------------------------------------------
+
+/// One occupancy-grid cell: a track line on `layer` — `x_axis` selects
+/// `lines_x`/`coords_x` (vertical lines), the same convention as
+/// `Mark`/`Hit` — plus the along-line `seg` bucket at
+/// `ResHist::quantum[layer]`. `seg` is `coord.div_euclid(q)` over
+/// half-open buckets `[b·q, (b+1)·q)`, so shapes merely abutting at a
+/// bucket boundary share no cell — `Occupancy`'s strict-overlap rule
+/// mirrored. `i32` throughout: sky130 offsets put track coordinates
+/// below 0 and `u32` would wrap them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct ResKey {
+    layer: u8,
+    x_axis: bool,
+    /// Dense slot into `coords_x[layer]`/`coords_y[layer]` — never a
+    /// coordinate (`Hit.line` is resolved through `partition_point`
+    /// only for the demand fallback).
+    line_idx: u32,
+    seg: i32,
+}
+
+/// Pathfinder-style per-resource demand store
+/// (`docs/e6-negotiation.md` §2, Mechanism A). `edge_cost` adds
+/// `step · Σ res_hist[cell]` over an edge's committed cells on every
+/// non-blocked candidate in soft `OccMode::Enabled` iterations; the
+/// serial commit phase bumps each contested cell once per soft
+/// iteration. Shared read-only `&` across the parallel snapshot
+/// search and mutated only by `route_prepared`'s serial tail — plain
+/// data, `Sync` like `&Occupancy`.
+#[derive(Default)]
+pub(crate) struct ResHist {
+    map: HashMap<ResKey, u32>,
+    /// Along-line bucket width per routing layer, per axis:
+    /// `quantum[l][0]` is the minimum positive consecutive gap of
+    /// `tracks_x[l]` (the grid the router actually walks — DEF
+    /// `TRACKS` can override the LEF `PITCH` fields), `quantum[l][1]`
+    /// the same over `tracks_y[l]`. Per-axis, not merged: diffing the
+    /// interleaved x+y lists on split-pitch layers quantizes far
+    /// below either pitch and multiplies cells per rect. Tech pitch
+    /// is the per-axis fallback, floor 1 DBU.
+    quantum: Vec<[i32; 2]>,
+    /// Price per unit of stored demand; `0` disables both sides.
+    step: u32,
+}
+
+impl ResHist {
+    pub(crate) fn new(tech: &TechDb, tracks: &[LayerTracks], step: u32) -> Self {
+        let quantum = tech
+            .routing_layers
+            .iter()
+            .enumerate()
+            .map(|(l, rl)| {
+                // `tracks_*` are sorted-unique, so consecutive diffs
+                // are the grid gaps; <2 coordinates leaves no
+                // measurable gap → the axis's tech pitch.
+                let gap = |coords: &[i32]| -> Option<i32> {
+                    coords.windows(2).map(|w| w[1] - w[0]).min()
+                };
+                let t = tracks.get(l);
+                let qx = t
+                    .and_then(|t| gap(&t.tracks_x))
+                    .unwrap_or(rl.pitch_x_dbu)
+                    .max(1);
+                let qy = t
+                    .and_then(|t| gap(&t.tracks_y))
+                    .unwrap_or(rl.pitch_y_dbu)
+                    .max(1);
+                [qx, qy]
+            })
+            .collect();
+        Self {
+            map: HashMap::new(),
+            quantum,
+            step,
+        }
+    }
+
+    /// Write-side gate: demand is collected from iteration 1 even
+    /// while the map is still empty.
+    fn enabled(&self) -> bool {
+        self.step > 0
+    }
+
+    /// Read-side gate: iteration 1 (empty map) and every `step = 0`
+    /// run skip cell enumeration and map lookups entirely.
+    fn pricing(&self) -> bool {
+        self.enabled() && !self.map.is_empty()
+    }
+
+    fn get(&self, k: &ResKey) -> u32 {
+        self.map.get(k).copied().unwrap_or(0)
+    }
+
+    /// +1 per demanded key per soft iteration, capped at
+    /// `RES_HIST_CAP` — dedup lives in the caller's `BTreeSet`, not
+    /// here.
+    fn apply(&mut self, demand: &BTreeSet<ResKey>) {
+        for k in demand {
+            let e = self.map.entry(*k).or_insert(0);
+            *e = (*e).saturating_add(1).min(RES_HIST_CAP);
+        }
+    }
+
+    /// The read-only mirror of `Occupancy::rasterize`: every `ResKey`
+    /// the committed rect `r` on `layer` projects onto — track lines
+    /// inside the strict `w/2 + s` band on both axes × half-open
+    /// along-line buckets of `[r.yl, r.yh]` (`x_axis`) / `[r.xl,
+    /// r.xh]` (`!x_axis`). One call emits no duplicates (line ×
+    /// bucket grid is unique by construction); callers dedup across
+    /// rects and hits. Committed rects only — wires/stubs with `±
+    /// w/2` square endcaps (`span_rect`), via rects as placed; never
+    /// the un-endcapped `exempt_obs` paint.
+    fn cells(&self, occ: &Occupancy, layer: u8, r: &RectDbu, out: &mut Vec<ResKey>) {
+        let l = layer as usize;
+        if l >= self.quantum.len() || l >= occ.coords_x.len() {
+            return;
+        }
+        let (w2, s) = (occ.halfw[l], occ.spc[l]);
+        // x_axis = true: vertical lines (`lines_x`/`coords_x`), the
+        // band predicate on x, buckets over the y extent at the
+        // tracks_y-derived quantum — `rasterize`'s first arm verbatim
+        // minus the `Interval`.
+        let a = occ.coords_x[l].partition_point(|&t| t <= r.xl - w2 - s);
+        let b = occ.coords_x[l].partition_point(|&t| t < r.xh + w2 + s);
+        let q = self.quantum[l][1];
+        let (lo, hi) = (r.yl.div_euclid(q), (r.yh - 1).max(r.yl).div_euclid(q));
+        for i in a..b {
+            for seg in lo..=hi {
+                out.push(ResKey {
+                    layer,
+                    x_axis: true,
+                    line_idx: i as u32,
+                    seg,
+                });
+            }
+        }
+        // x_axis = false: horizontal lines, band on y, buckets over x
+        // at the tracks_x-derived quantum.
+        let a = occ.coords_y[l].partition_point(|&t| t <= r.yl - w2 - s);
+        let b = occ.coords_y[l].partition_point(|&t| t < r.yh + w2 + s);
+        let q = self.quantum[l][0];
+        let (lo, hi) = (r.xl.div_euclid(q), (r.xh - 1).max(r.xl).div_euclid(q));
+        for i in a..b {
+            for seg in lo..=hi {
+                out.push(ResKey {
+                    layer,
+                    x_axis: false,
+                    line_idx: i as u32,
+                    seg,
+                });
+            }
+        }
+    }
+}
+
 /// Pre-marks every placed cell's macro `obs_rects` as `Obs` (the
 /// `drc::geom` source-4 convention: `{Placed, Fixed, Cover}` gate +
 /// `orient_rect` + translate, replicated for OBS only), every pin's
@@ -739,6 +965,17 @@ impl Occupancy {
 /// `req_msg`/`resp_msg` class), so the band is priced, recorded
 /// wire-side, and finally walled.
 fn premark_obs(db: &DesignDb, tech: &TechDb, occ: &mut Occupancy) {
+    premark_marks(db, tech, occ, true);
+}
+
+/// `premark_obs` with the io-port `Pin` arm gated by `io_pin_marks`:
+/// `false` drops every io-port mark while keeping the fixed walls
+/// (`Obs`, `ObsPin`, net-less `Obs(u32::MAX)`, PDN) — the probe
+/// occupancy `drt::probe` re-attempts unrouted nets against. A fresh
+/// occupancy carries no `Net` marks, and an own `Pin` mark is free to
+/// its own net under every verdict, so dropping *all* `Pin` marks is
+/// behaviour-identical to dropping only foreign ones.
+pub(crate) fn premark_marks(db: &DesignDb, tech: &TechDb, occ: &mut Occupancy, io_pin_marks: bool) {
     // Cell → its instance pins' placed shapes per layer — OBS paint
     // clipped against them keeps a wall only where it is not pin.
     let mut cell_pins: BTreeMap<u32, Vec<(u8, RectDbu)>> = BTreeMap::new();
@@ -793,7 +1030,7 @@ fn premark_obs(db: &DesignDb, tech: &TechDb, occ: &mut Occupancy) {
             }
         }
     }
-    rasterize_pin_marks(db, tech, occ);
+    rasterize_pin_marks(db, tech, occ, io_pin_marks);
     // PDN stripes and via stacks: fixed metal every signal net must
     // clear — the emit-time self-DRC measures spacing against these
     // shapes, so the router has to price them.
@@ -820,8 +1057,9 @@ fn premark_obs(db: &DesignDb, tech: &TechDb, occ: &mut Occupancy) {
 /// net-less pins `Obs(u32::MAX)`; pins on non-`{Placed, Fixed,
 /// Cover}` hosts are skipped. Shared by the router's premark and
 /// `pin_overlap_census`'s rebuild so the census measures against
-/// exactly the marks the router saw.
-fn rasterize_pin_marks(db: &DesignDb, tech: &TechDb, occ: &mut Occupancy) {
+/// exactly the marks the router saw. `io_pin_marks == false` drops
+/// the io-port `Pin` arm entirely — the `drt::probe` occupancy.
+fn rasterize_pin_marks(db: &DesignDb, tech: &TechDb, occ: &mut Occupancy, io_pin_marks: bool) {
     for p in 0..db.pin_names.len() {
         if let Some(c) = db.pin_cells[p]
             && !matches!(
@@ -839,7 +1077,8 @@ fn rasterize_pin_marks(db: &DesignDb, tech: &TechDb, occ: &mut Occupancy) {
             // live outside hulls and keep the soft `Pin` price (the
             // met3.2 port-band finding class).
             Some(n) if db.pin_cells[p].is_some() => Occupant::ObsPin(n.0),
-            Some(n) => Occupant::Pin(n.0),
+            Some(n) if io_pin_marks => Occupant::Pin(n.0),
+            Some(_) => continue,
         };
         for (lid, r) in pin_shapes(db, tech, pin) {
             if (lid.0 as usize) < occ.lines_x.len() {
@@ -855,7 +1094,7 @@ fn rasterize_pin_marks(db: &DesignDb, tech: &TechDb, occ: &mut Occupancy) {
 
 /// Index range `[a, b)` of `list` entries inside `[lo, hi]` — the
 /// `drt::graph` convention, replicated for the projection fallback.
-fn covered_range(list: &[i32], lo: i32, hi: i32) -> (usize, usize) {
+pub(crate) fn covered_range(list: &[i32], lo: i32, hi: i32) -> (usize, usize) {
     (
         list.partition_point(|&t| t < lo),
         list.partition_point(|&t| t <= hi),
@@ -1008,6 +1247,13 @@ fn hit_verdict(hits: &[Hit], own: u32, hist: u32, hard: bool, mode: OccMode) -> 
 
 /// Total traversal cost of one edge in the unified index space
 /// (`< E` in-plane, `≥ E` via), or `None` when the edge is blocked.
+/// `res_hist`/`keys` carry the per-resource congestion history
+/// (`docs/e6-negotiation.md` §2): under `!hard &&
+/// OccMode::Enabled && res_hist.pricing()` every non-blocked
+/// candidate pays `step · Σ res_hist[cell]` over its committed
+/// cells — occupied or not — while iteration 1 (empty map), `step =
+/// 0`, `Disabled`, and hard mode skip enumeration entirely, and a
+/// `hit_verdict` block returns `None` before any map read.
 #[allow(clippy::too_many_arguments)]
 fn edge_cost(
     g: &NetGraph,
@@ -1023,8 +1269,12 @@ fn edge_cost(
     hard: bool,
     mode: OccMode,
     hits: &mut Vec<Hit>,
+    res_hist: &ResHist,
+    keys: &mut Vec<ResKey>,
 ) -> Option<u32> {
     hits.clear();
+    keys.clear();
+    let res_active = !hard && mode == OccMode::Enabled && res_hist.pricing();
     let e_plane = g.edges.len() as u32;
     let v_plane = e_plane + g.via_edges.len() as u32;
     let base;
@@ -1060,6 +1310,11 @@ fn edge_cost(
             Axis::Y => RectDbu::new(line - w2, c, line + w2, d),
         };
         exempt_obs(cover, &paint, hits, from);
+        if res_active {
+            // The committed rect — `span_rect`, the `± w/2` square
+            // endcap `commit_route` rasterizes — never `paint`.
+            res_hist.cells(occ, l, &span_rect(e.axis, w2, line, c, d), keys);
+        }
     } else {
         let (k, x, y) = if eidx < v_plane {
             let ve = &g.via_edges[(eidx - e_plane) as usize];
@@ -1073,6 +1328,14 @@ fn edge_cost(
             // nothing while colliding for real.
             scan_stub(g, tracks, occ, cover, rv.a, rv.lower, rv.x, rv.y, hits);
             scan_stub(g, tracks, occ, cover, rv.b, rv.lower + 1, rv.x, rv.y, hits);
+            if res_active {
+                // …and price their committed cells the same way.
+                for (n, l) in [(rv.a, rv.lower), (rv.b, rv.lower + 1)] {
+                    if let Some(r) = stub_committed_rect(g, tracks, occ, n, l, rv.x, rv.y) {
+                        res_hist.cells(occ, l, &r, keys);
+                    }
+                }
+            }
             (rv.lower, rv.x, rv.y)
         };
         let pair = &vias.pairs[k as usize];
@@ -1089,9 +1352,23 @@ fn edge_cost(
             let from = hits.len();
             occ.scan_rect(lid.0, &abs, hits);
             exempt_obs(cover, &abs, hits, from);
+            if res_active {
+                res_hist.cells(occ, lid.0, &abs, keys);
+            }
         }
     }
-    hit_verdict(hits, own, hist, hard, mode).map(|extra| base + extra)
+    let mut extra = hit_verdict(hits, own, hist, hard, mode)?;
+    if res_active {
+        // Distinct keys across the edge's committed rects — a
+        // relaxed via's stub and footprint can share cells.
+        keys.sort_unstable();
+        keys.dedup();
+        let sum = keys
+            .iter()
+            .fold(0u32, |a, k| a.saturating_add(res_hist.get(k)));
+        extra = extra.saturating_add(res_hist.step.saturating_mul(sum));
+    }
+    Some(base.saturating_add(extra))
 }
 
 /// Drops the hits added since `from` whose `Obs(c)` spacing does not
@@ -1122,7 +1399,7 @@ fn exempt_obs(cover: &PinCover, paint: &RectDbu, hits: &mut Vec<Hit>, from: usiz
 /// shares one coordinate with `(x, y)` by construction, so the stub
 /// is a single-axis interval (or absent when `n` sits on the via).
 #[allow(clippy::too_many_arguments)]
-fn scan_stub(
+pub(crate) fn scan_stub(
     g: &NetGraph,
     tracks: &[LayerTracks],
     occ: &Occupancy,
@@ -1151,24 +1428,140 @@ fn scan_stub(
     }
 }
 
+/// The committed rect of one `RelaxedVia` implied stub leg — node `n`
+/// on layer `l` connecting toward the via placement `(x, y)`. Returns
+/// the `± w/2` endcapped span `commit_route` rasterizes for the merged
+/// stub `WireSeg` — the same rect `span_rect` produces from the leg's
+/// `(axis, line, lo, hi)` — or `None` when no leg is drawn: the node
+/// sits on the via, or (defensively, `scan_stub` agrees) both
+/// coordinates differ.
+fn stub_committed_rect(
+    g: &NetGraph,
+    tracks: &[LayerTracks],
+    occ: &Occupancy,
+    n: u32,
+    l: u8,
+    x: i32,
+    y: i32,
+) -> Option<RectDbu> {
+    let (nx, ny) = node_xy(g, tracks, n);
+    if (nx == x) == (ny == y) {
+        return None;
+    }
+    let w2 = occ.halfw[l as usize];
+    Some(RectDbu::new(
+        nx.min(x) - w2,
+        ny.min(y) - w2,
+        nx.max(x) + w2,
+        ny.max(y) + w2,
+    ))
+}
+
+/// `ResHist::cells` collected into a `BTreeSet` — the set semantics
+/// `demand(h)`'s intersections need (~30 elements per call, trivial
+/// next to the scan itself).
+fn cells_sorted(hist: &ResHist, occ: &Occupancy, layer: u8, r: &RectDbu) -> BTreeSet<ResKey> {
+    let mut v = Vec::new();
+    hist.cells(occ, layer, r, &mut v);
+    v.into_iter().collect()
+}
+
+/// `r` expanded by the layer spacing `s` on all four sides — the
+/// `⊕ s` of `docs/e6-negotiation.md` §2.2 (`cells` adds the `w/2 + s`
+/// band itself; this is *not* `w/2 + s`).
+fn rect_expand_s(r: &RectDbu, s: i32) -> RectDbu {
+    RectDbu::new(r.xl - s, r.yl - s, r.xh + s, r.yh + s)
+}
+
+/// The demand fallback (`docs/e6-negotiation.md` §2.2's boundary
+/// case): `scan_rect`/`scan_wire` query lines with inclusive bounds
+/// while `rasterize`/`cells` use strict ones, so a hit on a track
+/// exactly at the window edge can empty both `demand(h)`
+/// intersections. Emits the hit's own scanned line — resolved through
+/// `partition_point` on `coords_*` — bucketed over the clamped
+/// `[min(lo,hi), max(lo,hi)]` extent (`lo > hi` gap hits included), so
+/// every foreign hit records ≥1 key. `Hit.x_axis`/`Hit.line` are used
+/// only here; keys otherwise come from shape geometry.
+fn fallback_line_keys(hist: &ResHist, occ: &Occupancy, h: &Hit) -> Vec<ResKey> {
+    let l = h.layer as usize;
+    if l >= hist.quantum.len() || l >= occ.coords_x.len() {
+        return Vec::new();
+    }
+    let coords = if h.x_axis {
+        &occ.coords_x[l]
+    } else {
+        &occ.coords_y[l]
+    };
+    let line_idx = coords.partition_point(|&t| t < h.line);
+    let q = hist.quantum[l][h.x_axis as usize];
+    let (a, b) = (h.lo.min(h.hi), h.lo.max(h.hi));
+    (a.div_euclid(q)..=(b - 1).max(a).div_euclid(q))
+        .map(|seg| ResKey {
+            layer: h.layer,
+            x_axis: h.x_axis,
+            line_idx: line_idx as u32,
+            seg,
+        })
+        .collect()
+}
+
+/// A committed rect's projected cell set — plain and `⊕ s` expanded,
+/// the two terms `demand(h)` intersects on each side.
+type CellPair = (BTreeSet<ResKey>, BTreeSet<ResKey>);
+
+/// `(layer, xl, yl, xh, yh)` of a foreign committed rect → its
+/// `CellPair` — the `record_hits` foreign-bbox cache (`measurement.md`
+/// §5 fallback a).
+type CellPairCache = HashMap<(u8, i32, i32, i32, i32), CellPair>;
+
+/// The write-side context `record_hits` needs beyond its collision
+/// outputs: the occupancy (per-layer geometry + spacing for `⊕ s`),
+/// the history store (the `enabled()` gate and `cells`), and the
+/// iteration's demand out-set — bundled so `record_hits` does not
+/// grow three parameters.
+struct ResCtx<'a> {
+    occ: &'a Occupancy,
+    hist: &'a ResHist,
+    demand: &'a mut BTreeSet<ResKey>,
+}
+
 /// Records every foreign spacing hit of one committed-edge scan as a
-/// provisional `Collision`. `Net` hits go to `out` deduped on
-/// `(a, b, layer, line, lo, hi)` — `a < b` canonically. `Pin` hits
-/// go to `out_pins` *directed* — `a` is always the committing (wire)
-/// net, `b` the pin's owning net: the wire is the only movable
-/// party, so `route_nets` re-queues `a` alone. `ObsPin` stays
-/// unrecorded (already a hard block — a hit means the edge was never
-/// committed, or a bug).
+/// provisional `Collision`, and — under `OccMode::Enabled` with a live
+/// `ResHist` — accumulates the hit's `demand(h)` cells into
+/// `rctx.demand` (`docs/e6-negotiation.md` §2.2). `Net` hits go to
+/// `out` deduped on `(a, b, layer, line, lo, hi)` — `a < b`
+/// canonically. `Pin` hits go to `out_pins` *directed* — `a` is
+/// always the committing (wire) net, `b` the pin's owning net: the
+/// wire is the only movable party, so `route_nets` re-queues `a`
+/// alone. `ObsPin` stays unrecorded (already a hard block — a hit
+/// means the edge was never committed, or a bug). `own_rect` is the
+/// committing probe's committed rect on `layer` — the `span_rect` of
+/// a wire/stub probe, the placed via rect of a `ViaFp` arm.
+#[allow(clippy::too_many_arguments)]
 fn record_hits(
     layer: LayerId,
     hits: &[Hit],
     own: NetId,
+    own_rect: RectDbu,
     out: &mut BTreeSet<Collision>,
     out_pins: &mut BTreeSet<Collision>,
+    rctx: &mut ResCtx<'_>,
 ) {
+    // The committing probe's cell sets, computed lazily on the first
+    // foreign hit — most probes record none.
+    let mut own_cells: Option<CellPair> = None;
+    // Foreign committed rects recur across the hits of one scan (the
+    // same wire is met on several lines) — cache their cell sets for
+    // the call (`measurement.md` §5 fallback a: picorv32 `commit=`
+    // measured >2× base without it).
+    let mut fcache: CellPairCache = HashMap::new();
     for h in hits {
+        let m = match h.iv.who {
+            Occupant::Net(m) | Occupant::Pin(m) if m != own.0 => m,
+            _ => continue,
+        };
         match h.iv.who {
-            Occupant::Net(m) if m != own.0 => {
+            Occupant::Net(_) => {
                 out.insert(Collision {
                     a: NetId(own.0.min(m)),
                     b: NetId(own.0.max(m)),
@@ -1178,7 +1571,7 @@ fn record_hits(
                     hi: h.hi,
                 });
             }
-            Occupant::Pin(m) if m != own.0 => {
+            _ => {
                 out_pins.insert(Collision {
                     a: own,
                     b: NetId(m),
@@ -1188,18 +1581,49 @@ fn record_hits(
                     hi: h.hi,
                 });
             }
-            _ => {}
         }
+        if !rctx.hist.enabled() {
+            continue;
+        }
+        let s = rctx.occ.spc[h.layer as usize];
+        let (own_plain, own_spc) = own_cells.get_or_insert_with(|| {
+            (
+                cells_sorted(rctx.hist, rctx.occ, layer.0, &own_rect),
+                cells_sorted(rctx.hist, rctx.occ, layer.0, &rect_expand_s(&own_rect, s)),
+            )
+        });
+        let foreign = hit_bbox(h);
+        let f = fcache
+            .entry((h.layer, foreign.xl, foreign.yl, foreign.xh, foreign.yh))
+            .or_insert_with(|| {
+                (
+                    cells_sorted(rctx.hist, rctx.occ, h.layer, &foreign),
+                    cells_sorted(rctx.hist, rctx.occ, h.layer, &rect_expand_s(&foreign, s)),
+                )
+            });
+        let (f_plain, f_spc) = (&f.0, &f.1);
+        // demand(h) = (own ⊕ s ∩ foreign) ∪ (own ∩ foreign ⊕ s) —
+        // symmetric pressure so a re-routed foreign net pays history
+        // on its own track cells too; the fallback covers hits whose
+        // line sits exactly at the strict window edge.
+        let mut d = BTreeSet::new();
+        d.extend(own_spc.intersection(f_plain).copied());
+        d.extend(own_plain.intersection(f_spc).copied());
+        if d.is_empty() {
+            d.extend(fallback_line_keys(rctx.hist, rctx.occ, h));
+        }
+        rctx.demand.extend(d);
     }
 }
 
-/// One committed edge's commit-time collision scan, its parameters
-/// resolved at extraction (`edge_probe`) while the attempt's rebuilt
-/// `NetGraph`/`NetAdj` are still live — the commit pass replays these
-/// against live occupancy with no graph reference. Order mirrors the
-/// per-edge `record` sequence `edge_collisions` produced exactly.
-#[derive(Clone, Copy)]
-enum EdgeProbe {
+/// One committed paint's commit-time collision scan, its parameters
+/// resolved at extraction (`edge_probe`/`attach_probes`) while the
+/// attempt's rebuilt `NetGraph`/`NetAdj` are still live — the commit
+/// pass replays these against live occupancy with no graph
+/// reference. Order mirrors the per-edge `record` sequence
+/// `edge_collisions` produced exactly.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum EdgeProbe {
     /// `scan_wire(axis, l, ti, c, d)` then `record(l)` — the in-plane
     /// `g.edges` arm.
     Wire {
@@ -1210,8 +1634,8 @@ enum EdgeProbe {
         d: i32,
     },
     /// `scan_wire` + `exempt_obs(paint)` then `record(l)` — one
-    /// `scan_stub` leg of a relaxed via (committed metal on the
-    /// endpoint's layer).
+    /// `scan_stub` leg of a relaxed via or an attach stub (committed
+    /// metal on the endpoint's layer).
     Stub {
         axis: Axis,
         l: u8,
@@ -1221,8 +1645,15 @@ enum EdgeProbe {
         paint: RectDbu,
     },
     /// `scan_rect` per routing rect of the pair default then
-    /// `record(lid)` — a strict via edge or a relaxed via's head.
+    /// `record(lid)` — a strict via edge, a relaxed via's head, or an
+    /// attach arc's via plate.
     ViaFp { k: u8, x: i32, y: i32 },
+    /// `scan_rect` + `exempt_obs(paint)` then `record(l)` — an
+    /// arbitrary committed rect: a `close_self_spacing`/`close_voids`
+    /// fill. Mirrors `fill_admitted`'s occupancy sequence verbatim —
+    /// `rect_allowed` is a mask question probes never re-ask (the
+    /// fill already passed it at commit).
+    Rect { l: u8, r: RectDbu },
 }
 
 /// Resolves one used edge's commit-time collision scan into
@@ -1275,31 +1706,8 @@ fn edge_probe(
         // Stubs are committed metal — same miss class as in
         // `edge_cost`. `scan_stub`'s geometry is resolved per
         // endpoint leg, in the same (lower, upper) record order.
-        for (n, l) in [(rv.a, rv.lower), (rv.b, rv.lower + 1)] {
-            let (nx, ny) = node_xy(g, tracks, n);
-            let node = &g.nodes[n as usize];
-            let w2 = occ.halfw[l as usize];
-            if nx == rv.x {
-                if ny != rv.y {
-                    out.push(EdgeProbe::Stub {
-                        axis: Axis::Y,
-                        l,
-                        ti: node.ix,
-                        c: ny.min(rv.y),
-                        d: ny.max(rv.y),
-                        paint: RectDbu::new(nx - w2, ny.min(rv.y), nx + w2, ny.max(rv.y)),
-                    });
-                }
-            } else if ny == rv.y {
-                out.push(EdgeProbe::Stub {
-                    axis: Axis::X,
-                    l,
-                    ti: node.iy,
-                    c: nx.min(rv.x),
-                    d: nx.max(rv.x),
-                    paint: RectDbu::new(nx.min(rv.x), ny - w2, nx.max(rv.x), ny + w2),
-                });
-            }
+        for n in [rv.a, rv.b] {
+            stub_probe(g, tracks, occ, n, rv.x, rv.y, out);
         }
         out.push(EdgeProbe::ViaFp {
             k: rv.lower,
@@ -1309,9 +1717,103 @@ fn edge_probe(
     }
 }
 
+/// Resolves one node→point stub leg into an `EdgeProbe::Stub` —
+/// `scan_stub`'s geometry verbatim, without the occupancy touch:
+/// node `n`'s position must share one coordinate with `(x, y)` (the
+/// relaxed-via position or an attach clamp point), and the stub is
+/// the single-axis interval between them on `n`'s own layer.
+fn stub_probe(
+    g: &NetGraph,
+    tracks: &[LayerTracks],
+    occ: &Occupancy,
+    n: u32,
+    x: i32,
+    y: i32,
+    out: &mut Vec<EdgeProbe>,
+) {
+    let (nx, ny) = node_xy(g, tracks, n);
+    let node = &g.nodes[n as usize];
+    let l = node.layer.0;
+    let w2 = occ.halfw[l as usize];
+    if nx == x {
+        if ny != y {
+            out.push(EdgeProbe::Stub {
+                axis: Axis::Y,
+                l,
+                ti: node.ix,
+                c: ny.min(y),
+                d: ny.max(y),
+                paint: RectDbu::new(nx - w2, ny.min(y), nx + w2, ny.max(y)),
+            });
+        }
+    } else if ny == y {
+        out.push(EdgeProbe::Stub {
+            axis: Axis::X,
+            l,
+            ti: node.iy,
+            c: nx.min(x),
+            d: nx.max(x),
+            paint: RectDbu::new(nx.min(x), ny - w2, nx.max(x), ny + w2),
+        });
+    }
+}
+
+/// Resolves the attach/closure paint committed after
+/// `ClosureResult::Done` into `EdgeProbe`s — `Proj` stubs through
+/// `stub_probe` at the same clamp point `try_pin_paint` hard-checked,
+/// `Access` arcs as `ViaFp` + upper stub (the via plate and stub
+/// scans `try_pin_paint` ran), and each accepted fill as `Rect`.
+/// Reads only surviving `elem` entries and `fills`: a `Reject` clears
+/// `elem[pin]` before this runs, so a rejected candidate leaves zero
+/// probes — and `stub_blocked` nets never reach here (`Failed`
+/// returns first).
+#[allow(clippy::too_many_arguments)]
+fn attach_probes(
+    db: &DesignDb,
+    tech: &TechDb,
+    g: &NetGraph,
+    topo: &NetTopo,
+    tracks: &[LayerTracks],
+    occ: &Occupancy,
+    elem: &[Option<AttachElem>],
+    fills: &[(LayerId, RectDbu)],
+    out: &mut Vec<EdgeProbe>,
+) {
+    for (pi, e) in elem.iter().enumerate() {
+        match *e {
+            Some(AttachElem::Proj(si, v)) => {
+                let pin = g.pin_nodes[pi].0;
+                let shapes = pin_shapes(db, tech, pin);
+                let &(_, r) = &shapes[si];
+                let (x, y) = node_xy(g, tracks, v);
+                let (cx, cy) = (x.clamp(r.xl, r.xh), y.clamp(r.yl, r.yh));
+                stub_probe(g, tracks, occ, v, cx, cy, out);
+            }
+            Some(AttachElem::Access(ai)) => {
+                let av = &topo.access[pi][ai];
+                out.push(EdgeProbe::ViaFp {
+                    k: av.lower,
+                    x: av.x,
+                    y: av.y,
+                });
+                stub_probe(g, tracks, occ, av.b, av.x, av.y, out);
+            }
+            _ => {}
+        }
+    }
+    for &(lid, r) in fills {
+        out.push(EdgeProbe::Rect { l: lid.0, r });
+    }
+}
+
 /// Replays resolved `EdgeProbe`s against live occupancy at commit —
 /// the same scans `edge_collisions` ran, in the same order, so the
-/// provisional-collision sets are byte-identical.
+/// provisional-collision sets are byte-identical. Each probe's
+/// committed rect (`span_rect` for wire/stub arms — resolved through
+/// `coords_*`, never the un-endcapped `paint`; the placed via rect
+/// for `ViaFp`) feeds `record_hits`' `demand(h)` accumulation into
+/// `demand` — empty under `res.step == 0` or `OccMode::Disabled`
+/// (the caller never invokes this then).
 #[allow(clippy::too_many_arguments)]
 fn probe_collisions(
     occ: &Occupancy,
@@ -1322,13 +1824,31 @@ fn probe_collisions(
     out: &mut BTreeSet<Collision>,
     out_pins: &mut BTreeSet<Collision>,
     hits: &mut Vec<Hit>,
+    res: &ResHist,
+    demand: &mut BTreeSet<ResKey>,
 ) {
+    let mut rctx = ResCtx {
+        occ,
+        hist: res,
+        demand,
+    };
+    // The probe's line coordinate — `ti` indexes `coords_*` exactly
+    // like `scan_wire`'s window (`Axis::X` rides `coords_y`,
+    // `Axis::Y` `coords_x`).
+    let line_coord = |axis: Axis, l: u8, ti: u32| -> i32 {
+        let (coords, l) = match axis {
+            Axis::X => (&occ.coords_y, l),
+            Axis::Y => (&occ.coords_x, l),
+        };
+        coords[l as usize][ti as usize]
+    };
     for p in probes {
         match *p {
             EdgeProbe::Wire { axis, l, ti, c, d } => {
                 hits.clear();
                 occ.scan_wire(axis, l, ti, c, d, hits);
-                record_hits(LayerId(l), hits, own, out, out_pins);
+                let own_rect = span_rect(axis, occ.halfw[l as usize], line_coord(axis, l, ti), c, d);
+                record_hits(LayerId(l), hits, own, own_rect, out, out_pins, &mut rctx);
             }
             EdgeProbe::Stub {
                 axis,
@@ -1341,7 +1861,8 @@ fn probe_collisions(
                 hits.clear();
                 occ.scan_wire(axis, l, ti, c, d, hits);
                 exempt_obs(cover, &paint, hits, 0);
-                record_hits(LayerId(l), hits, own, out, out_pins);
+                let own_rect = span_rect(axis, occ.halfw[l as usize], line_coord(axis, l, ti), c, d);
+                record_hits(LayerId(l), hits, own, own_rect, out, out_pins, &mut rctx);
             }
             EdgeProbe::ViaFp { k, x, y } => {
                 let pair = &vias.pairs[k as usize];
@@ -1356,8 +1877,17 @@ fn probe_collisions(
                     let shift = RectDbu::new(x + r.xl, y + r.yl, x + r.xh, y + r.yh);
                     hits.clear();
                     occ.scan_rect(lid.0, &shift, hits);
-                    record_hits(*lid, hits, own, out, out_pins);
+                    record_hits(*lid, hits, own, shift, out, out_pins, &mut rctx);
                 }
+            }
+            EdgeProbe::Rect { l, r } => {
+                hits.clear();
+                occ.scan_rect(l, &r, hits);
+                exempt_obs(cover, &r, hits, 0);
+                // The fill rect *is* the committed shape — fills commit
+                // `r` verbatim, so `cells` prices it directly with no
+                // endcap transform.
+                record_hits(LayerId(l), hits, own, r, out, out_pins, &mut rctx);
             }
         }
     }
@@ -1924,11 +2454,15 @@ fn other_end(g: &NetGraph, relax: &[RelaxedVia], eidx: u32, v: u32) -> u32 {
 }
 
 /// One routed net's outcome.
-enum NetOutcome {
+pub(crate) enum NetOutcome {
     /// Route, the commit-time collision `EdgeProbe`s, and the closure
     /// pass's named residuals (`self-spacing.md`, `residuals.md`).
-    /// The provisional-collision scan runs at commit time against
-    /// live occupancy (`route_nets_with_progress`), not at
+    /// The probes cover every committed paint class — `used_edges`
+    /// plus the surviving attach elements (`Proj` stubs, `Access`
+    /// via plates + upper stubs) and accepted closure fills — resolved
+    /// after `ClosureResult::Done` so a rejected candidate leaves
+    /// none. The provisional-collision scan runs at commit time
+    /// against live occupancy (`route_nets_with_progress`), not at
     /// extraction — under parallel search the extraction-time
     /// occupancy is the iteration-start snapshot, which cannot see
     /// same-iteration stale conflicts. The probes carry the scan
@@ -1956,7 +2490,7 @@ enum NetOutcome {
 /// committed routes and change the output). The occupancy-free half
 /// — member lookup, relaxed edge domain, CSR adjacency — lives in
 /// `NetAdj` and is rebuilt per attempt.
-struct NetTopo {
+pub(crate) struct NetTopo {
     /// Per member pin (`pin_nodes` order): strict `pin_nodes`, else the
     /// projection fallback.
     attach: Vec<Vec<u32>>,
@@ -1968,11 +2502,11 @@ struct NetTopo {
     /// Own-pin rects for the hull mask — the confinement checks in
     /// `relaxed_vias`/`project_attach` and the stub guard in
     /// `route_one_net`.
-    cover: PinCover,
+    pub(crate) cover: PinCover,
 }
 
 impl NetTopo {
-    fn new(
+    pub(crate) fn new(
         db: &DesignDb,
         tech: &TechDb,
         tracks: &[LayerTracks],
@@ -2054,7 +2588,7 @@ impl NetTopo {
 /// run. The unified edge index space `[0,E) | [E,E+V) | [E+V,E+V+R)`
 /// and the arc order (in-plane, then strict, then relaxed) are
 /// identical to the old once-built fields — byte-identical search.
-struct NetAdj {
+pub(crate) struct NetAdj {
     /// Attach node → member pin indices, CSR by node id — each node's
     /// pin list in `attach` scan order, the same order the old
     /// `BTreeMap` pushed them.
@@ -2075,7 +2609,7 @@ impl NetAdj {
     /// edge (pre-gated by `relaxed_vias`). Strict arcs come before
     /// relaxed arcs so an equal-`VIA_COST` tie relaxes toward the
     /// strict placement.
-    fn new(
+    pub(crate) fn new(
         g: &NetGraph,
         topo: &NetTopo,
         tech: &TechDb,
@@ -2416,6 +2950,7 @@ impl<'t> NetRun<'t> {
         hist: u32,
         hard: bool,
         mode: OccMode,
+        res_hist: &ResHist,
     ) -> Option<usize> {
         let topo = self.topo;
         let adj = self.adj;
@@ -2456,6 +2991,7 @@ impl<'t> NetRun<'t> {
             pq.push(Reverse((self.hop[v as usize], v)));
         }
         let mut hits: Vec<Hit> = Vec::new();
+        let mut keys: Vec<ResKey> = Vec::new();
         let mut found = None;
         while let Some(Reverse((f, v))) = pq.pop() {
             let vi = v as usize;
@@ -2491,10 +3027,12 @@ impl<'t> NetRun<'t> {
                     hard,
                     mode,
                     &mut hits,
+                    res_hist,
+                    &mut keys,
                 ) else {
                     continue;
                 };
-                let nd = d + ec;
+                let nd = d.saturating_add(ec);
                 let ti = to as usize;
                 let cur = if self.dstamp[ti] == stamp {
                     self.dist[ti]
@@ -2537,7 +3075,7 @@ impl<'t> NetRun<'t> {
 /// return the committed `NetRoute` plus the provisional collisions its
 /// edges took, or the per-pin named failure.
 #[allow(clippy::too_many_arguments)]
-fn route_one_net(
+pub(crate) fn route_one_net(
     db: &DesignDb,
     tech: &TechDb,
     tracks: &[LayerTracks],
@@ -2550,6 +3088,8 @@ fn route_one_net(
     hist: u32,
     hard: bool,
     mode: OccMode,
+    res_hist: &ResHist,
+    stats: &mut AttachStats,
 ) -> NetOutcome {
     let m = g.pin_nodes.len();
     let debug = std::env::var_os("DRT_DEBUG_NET")
@@ -2645,7 +3185,7 @@ fn route_one_net(
         .any(|(pi, &c)| !c && topo.attachable[pi])
     {
         if run
-            .extend_once(g, tracks, tech, vias, occ, g.net.0, hist, hard, mode)
+            .extend_once(g, tracks, tech, vias, occ, g.net.0, hist, hard, mode, res_hist)
             .is_none()
         {
             // Graph-only reachability from the tree — separates a
@@ -2775,6 +3315,7 @@ fn route_one_net(
                         }
                         let eidx = adj.adj_eidx[pos];
                         let mut hits = Vec::new();
+                        let mut keys = Vec::new();
                         if edge_cost(
                             g,
                             tracks,
@@ -2789,6 +3330,8 @@ fn route_one_net(
                             hard,
                             mode,
                             &mut hits,
+                            res_hist,
+                            &mut keys,
                         )
                         .is_some()
                         {
@@ -2948,6 +3491,10 @@ fn route_one_net(
     let mut tried_arc: Vec<BTreeSet<usize>> =
         (0..g.pin_nodes.len()).map(|_| BTreeSet::new()).collect();
     let mut elem: Vec<Option<AttachElem>> = vec![None; g.pin_nodes.len()];
+    // Parallel to `elem`: the painted candidate's `k_foreign` — `> 0`
+    // marks a live provisional attach so the `Reject` arm and the
+    // `Routed` commit can count them (`AttachStats`).
+    let mut elem_foreign: Vec<u32> = vec![0; g.pin_nodes.len()];
     let mut fills: Vec<(LayerId, RectDbu)>;
     let residuals: ClosureResiduals;
     'outer: loop {
@@ -2955,6 +3502,7 @@ fn route_one_net(
             if !run.connected[pi] || elem[pi].is_some() {
                 continue;
             }
+            let mut foreign = 0u32;
             match try_pin_paint(
                 db,
                 tech,
@@ -2967,13 +3515,22 @@ fn route_one_net(
                 &run,
                 debug,
                 pi,
+                hist,
+                hard,
+                mode,
+                res_hist,
                 &mut hlines,
                 &mut vlines,
                 &mut vplaced,
                 &mut tried_proj[pi],
                 &mut tried_arc[pi],
+                stats,
+                &mut foreign,
             ) {
-                Some(e) => elem[pi] = Some(e),
+                Some(e) => {
+                    elem[pi] = Some(e);
+                    elem_foreign[pi] = foreign;
+                }
                 None => stub_blocked.push(pi as u32),
             }
         }
@@ -2989,6 +3546,10 @@ fn route_one_net(
                 break 'outer;
             }
             ClosureResult::Reject { pin, src } => {
+                if elem_foreign[pin] > 0 {
+                    stats.prov_rejected += 1;
+                }
+                elem_foreign[pin] = 0;
                 match elem[pin].take() {
                     Some(AttachElem::Proj(si, v)) => {
                         tried_proj[pin].insert((si, v));
@@ -3086,6 +3647,15 @@ fn route_one_net(
     for &eidx in &run.used_edges {
         edge_probe(g, tracks, &adj.relax, occ, eidx, &mut probes);
     }
+    attach_probes(db, tech, g, topo, tracks, occ, &elem, &fills, &mut probes);
+    // Counted here, on the `Routed` path only — a net that
+    // provisional-attached pins then died `stub_blocked` committed
+    // nothing, so the census name stays honest.
+    stats.prov_committed += elem
+        .iter()
+        .zip(&elem_foreign)
+        .filter(|(e, f)| e.is_some() && **f > 0)
+        .count() as u64;
     NetOutcome::Routed(
         NetRoute {
             net: g.net,
@@ -3151,8 +3721,12 @@ impl PaintSrc {
 type PaintLines = BTreeMap<(u8, i32), Vec<(i32, i32, PaintSrc)>>;
 
 /// The attach element a pin's legal paint came from — recorded so a
-/// rejected element lands in that pin's tried-set.
-#[derive(Clone, Copy, Debug)]
+/// rejected element lands in that pin's tried-set. `Proj`/`Access`
+/// elements may be *provisional* (`docs/e6-negotiation.md` §3.2
+/// Mechanism B): painted over foreign `Net`/`Pin` marks in soft
+/// `OccMode::Enabled` iterations, then recorded as `prov`/
+/// `prov_pins` collisions at commit so both parties re-queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AttachElem {
     /// A strict attach node in the tree — no extra paint committed.
     Strict,
@@ -3160,6 +3734,61 @@ enum AttachElem {
     Proj(usize, u32),
     /// Access arc: `topo.access[pin]` index.
     Access(usize),
+}
+
+/// The attach-stage verdict — `hit_verdict`'s three-way split
+/// specialized for extraction: `Obs`/foreign `ObsPin` are
+/// immovable; foreign `Net`/`Pin` are negotiable *only* under the
+/// soft-enabled gate; everything else is clean. Own-net marks of
+/// every kind are free, matching `fill_blocked`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AttachVerdict {
+    Immovable,
+    /// `k_foreign` — distinct foreign `Net`|`Pin` nets hit.
+    Foreign(u32),
+    Clean,
+}
+
+fn attach_verdict(hits: &[Hit], own: u32) -> AttachVerdict {
+    for h in hits {
+        match h.iv.who {
+            Occupant::Obs(_) => return AttachVerdict::Immovable,
+            Occupant::ObsPin(m) if m != own => {
+                return AttachVerdict::Immovable;
+            }
+            _ => {}
+        }
+    }
+    let mut foreign: Vec<u32> = Vec::new();
+    for h in hits {
+        let m = match h.iv.who {
+            Occupant::Net(m) | Occupant::Pin(m) if m != own => m,
+            _ => continue,
+        };
+        if !foreign.contains(&m) {
+            foreign.push(m);
+        }
+    }
+    if foreign.is_empty() {
+        AttachVerdict::Clean
+    } else {
+        AttachVerdict::Foreign(foreign.len() as u32)
+    }
+}
+
+/// One pooled attach candidate: `elem` is the identity the `Reject`
+/// arm and `attach_probes` already understand; `foreign` is
+/// `k_foreign` (0 = clean); `score` the §3.2 formula; `seq` the
+/// gather counter — assigned Proj-loop-first then Access-loop, so
+/// it folds the spec's `Proj-before-Access` + `original order` tail
+/// keys into one monotone value.
+struct AttachCand {
+    elem: AttachElem,
+    foreign: u32,
+    score: u32,
+    seq: u32,
+    /// 0 = `Proj`, 1 = `Access` — kept explicit for the sort key.
+    class: u8,
 }
 
 /// One closure outcome: `Done` carries the pass's admitted fills and
@@ -3178,12 +3807,32 @@ enum ClosureResult {
     },
 }
 
-/// Paints pin `pi`'s first legal attach element — the extraction-time
-/// version of `hit_verdict`'s `legal`: strict in-tree node → no paint
-/// → `Strict`; projected pin → first untried `(shape, node)` whose
-/// stub stays inside cover and clears live occupancy → `Proj`; else
-/// first untried access arc whose via + upper stub clears live
-/// occupancy → `Access`.
+/// Paints pin `pi`'s best legal attach element — the extraction-time
+/// version of `hit_verdict`'s `legal`, pooled per
+/// `docs/e6-negotiation.md` §3.2 (Mechanism B): every admissible
+/// untried `Proj` (shape × in-tree attach node, `x == cx || y == cy`,
+/// `mask.seg_allowed`) and `Access` (in-tree landing, default via
+/// pair, untried arc) candidate gathers into one list ordered by
+/// `(k_foreign > 0, score, Proj-before-Access, original order)` —
+/// clean strictly precedes provisional regardless of score. The
+/// first candidate painted is the one `close_self_spacing` judges; a
+/// `ClosureResult::Reject` consumes its try and the retry advances.
+///
+/// Provisional attach exists only under `!hard &&
+/// OccMode::Enabled`: a candidate refused *only* by foreign
+/// `Net`/`Pin` hits pools provisionally — painted, probed, and
+/// recorded as `prov`/`prov_pins` collisions at commit so the
+/// attaching net re-queues (`drt-attach-probes` machinery). `Obs`/
+/// foreign `ObsPin` refusals stay immovable hard skips, and only
+/// they consume `tried_proj`/`tried_arc` — foreign-hit evaluation
+/// alone consumes none, so `hard` and `OccMode::Disabled` keep
+/// today's unconditional foreign-mark block byte-identically.
+///
+/// `stats` accumulates the observational `AttachStats` census;
+/// `foreign` is an out-param carrying the winning candidate's
+/// `k_foreign` (`0` for `Strict`/clean/`None`) so the caller's
+/// parallel `elem_foreign` vec can mark live provisional paints for
+/// the `Reject` arm and the `Routed` commit count.
 #[allow(clippy::too_many_arguments)]
 fn try_pin_paint(
     db: &DesignDb,
@@ -3197,16 +3846,35 @@ fn try_pin_paint(
     run: &NetRun,
     debug: bool,
     pi: usize,
+    hist: u32,
+    hard: bool,
+    mode: OccMode,
+    res_hist: &ResHist,
     hlines: &mut PaintLines,
     vlines: &mut PaintLines,
     vplaced: &mut BTreeMap<(u8, i32, i32), PaintSrc>,
     tried_proj: &mut BTreeSet<(usize, u32)>,
     tried_arc: &mut BTreeSet<usize>,
+    stats: &mut AttachStats,
+    foreign: &mut u32,
 ) -> Option<AttachElem> {
+    *foreign = 0;
     let (pin, ref strict) = g.pin_nodes[pi];
     if strict.iter().any(|&v| run.in_tree[v as usize]) {
         return Some(AttachElem::Strict);
     }
+    // The provisional gate: `Disabled` runs soft iterations but
+    // skips `probe_collisions` at commit, so a provisional attach
+    // there would commit unrecorded violations — it keeps the
+    // unconditional foreign-mark block. The hard iteration blocks
+    // outright.
+    let prov_enabled = !hard && mode == OccMode::Enabled;
+    // Same read-side gate as `edge_cost`: the res-history term only
+    // prices once the store is live.
+    let res_active = prov_enabled && res_hist.pricing();
+    let mut cands: Vec<AttachCand> = Vec::new();
+    let mut seq = 0u32;
+    let mut keys: Vec<ResKey> = Vec::new();
     // Projected-pin access stubs: `project_attach` attaches at an
     // in-region node within one track of the pin rect, but the pin's
     // metal may not reach the shape committed at that node — paint
@@ -3224,67 +3892,86 @@ fn try_pin_paint(
                 }
                 let (x, y) = node_xy(g, tracks, v);
                 let (cx, cy) = (x.clamp(r.xl, r.xh), y.clamp(r.yl, r.yh));
+                // Adjacency first: `scan_stub` provably emits nothing
+                // for a non-adjacent node (both `nx == x`/`ny == y`
+                // arms fail), so this reproduces the old fall-through
+                // `continue` exactly — and cheaper.
+                if x != cx && y != cy {
+                    continue;
+                }
+                let mut hits = Vec::new();
+                scan_stub(g, tracks, occ, &topo.cover, v, lid.0, cx, cy, &mut hits);
+                let foreign = match attach_verdict(&hits, g.net.0) {
+                    AttachVerdict::Immovable => {
+                        tried_proj.insert((si, v));
+                        continue;
+                    }
+                    AttachVerdict::Foreign(k) => {
+                        if !prov_enabled {
+                            continue;
+                        }
+                        k
+                    }
+                    AttachVerdict::Clean => 0,
+                };
                 // The access stub is committed metal: on a masked layer
                 // it must stay inside this net's own pin rect union —
                 // a stub through uncovered hull is the exact class the
                 // mask exists to kill, so the candidate is skipped
-                // rather than emitted. Live occupancy gates it too —
-                // committed `Net` marks did not exist at topo time and
-                // emit never gets a soft pass; a blocked candidate lands
-                // in the tried-set so the pin advances or exhausts to
-                // `stub_blocked` (named), never a hang.
-                let mut hits = Vec::new();
-                scan_stub(g, tracks, occ, &topo.cover, v, lid.0, cx, cy, &mut hits);
-                if hits.iter().any(|h| fill_blocked(h, g.net.0)) {
-                    tried_proj.insert((si, v));
+                // rather than emitted. `seg_allowed` failure consumes
+                // nothing: occupancy is immutable across `'outer`
+                // passes, so re-evaluating next pass is free. A
+                // degenerate (node-inside-rect) stub paints nothing
+                // and needs no check.
+                if (x != cx || y != cy) && !mask.seg_allowed(&topo.cover, lid.0, x, y, cx, cy) {
                     continue;
                 }
-                if x == cx {
-                    if y != cy {
-                        if !mask.seg_allowed(&topo.cover, lid.0, x, y, cx, cy) {
-                            continue;
-                        }
-                        vlines.entry((lid.0, x)).or_default().push((
-                            cy.min(y),
-                            cy.max(y),
-                            PaintSrc::ProjStub(pi as u32),
-                        ));
-                    }
-                    return Some(AttachElem::Proj(si, v));
+                keys.clear();
+                if res_active
+                    && let Some(r) = stub_committed_rect(g, tracks, occ, v, lid.0, cx, cy)
+                {
+                    res_hist.cells(occ, lid.0, &r, &mut keys);
                 }
-                if y == cy {
-                    if x != cx {
-                        if !mask.seg_allowed(&topo.cover, lid.0, x, y, cx, cy) {
-                            continue;
-                        }
-                        hlines.entry((lid.0, y)).or_default().push((
-                            cx.min(x),
-                            cx.max(x),
-                            PaintSrc::ProjStub(pi as u32),
-                        ));
-                    }
-                    return Some(AttachElem::Proj(si, v));
+                if res_active {
+                    keys.sort_unstable();
+                    keys.dedup();
                 }
-                // This node is not adjacent to this shape — another of
-                // the pin's shapes produced it.
+                let res_term = if res_active {
+                    let sum = keys
+                        .iter()
+                        .fold(0u32, |a, k| a.saturating_add(res_hist.get(k)));
+                    res_hist.step.saturating_mul(sum)
+                } else {
+                    0
+                };
+                let score = (OCC_PENALTY + hist * HIST_STEP)
+                    .saturating_mul(foreign)
+                    .saturating_add(res_term);
+                cands.push(AttachCand {
+                    elem: AttachElem::Proj(si, v),
+                    foreign,
+                    score,
+                    seq,
+                    class: 0,
+                });
+                seq += 1;
             }
         }
     }
-    // Pin-anchored access arcs: paint the first untried candidate
-    // whose landing node is in the tree and whose via + upper stub
-    // clears live occupancy — OBS, foreign pins and committed routes
-    // all count here (unlike `edge_cost`, emit never gets a soft
-    // pass).
+    // Pin-anchored access arcs: the via plate + upper stub is
+    // committed metal — under the provisional gate a candidate
+    // refused only by foreign `Net`/`Pin` marks pools like a `Proj`
+    // stub; `Obs`/foreign `ObsPin` consume the arc's try.
     for (ai, av) in topo.access[pi].iter().enumerate() {
         if !run.in_tree[av.b as usize] || tried_arc.contains(&ai) {
             continue;
         }
-        let mut hits = Vec::new();
         let pair = &vias.pairs[av.lower as usize];
         let Some(di) = pair.default else {
             continue;
         };
         let vcand = &vias.candidates[pair.candidates[di as usize] as usize];
+        let mut hits = Vec::new();
         for (dl, r) in &vcand.rects {
             let DrcLayer::Routing(lid) = dl else {
                 continue;
@@ -3305,45 +3992,134 @@ fn try_pin_paint(
             av.y,
             &mut hits,
         );
-        if let Some(h) = hits.iter().find(|h| match h.iv.who {
-            Occupant::Obs(_) => true,
-            Occupant::ObsPin(m) | Occupant::Net(m) | Occupant::Pin(m) => m != g.net.0,
-        }) {
-            if debug {
-                let who = match h.iv.who {
-                    Occupant::Obs(c) => format!("Obs(cell#{c})"),
-                    Occupant::ObsPin(m) => format!("ObsPin(net#{m})"),
-                    Occupant::Net(m) => format!("Net(net#{m})"),
-                    Occupant::Pin(m) => format!("Pin(net#{m})"),
+        let foreign = match attach_verdict(&hits, g.net.0) {
+            AttachVerdict::Immovable => {
+                tried_arc.insert(ai);
+                if debug
+                    && let Some(h) = hits.iter().find(|h| match h.iv.who {
+                        Occupant::Obs(_) => true,
+                        Occupant::ObsPin(m) => m != g.net.0,
+                        _ => false,
+                    })
+                {
+                    let who = match h.iv.who {
+                        Occupant::Obs(c) => format!("Obs(cell#{c})"),
+                        Occupant::ObsPin(m) => format!("ObsPin(net#{m})"),
+                        Occupant::Net(m) => format!("Net(net#{m})"),
+                        Occupant::Pin(m) => format!("Pin(net#{m})"),
+                    };
+                    eprintln!(
+                        "DBG   access-block pin#{pi} via=({},{}) l={} b={} who={who} \
+                         iv=[{},{}]@{}",
+                        av.x, av.y, av.lower, av.b, h.lo, h.hi, h.line
+                    );
+                }
+                continue;
+            }
+            AttachVerdict::Foreign(k) => {
+                if !prov_enabled {
+                    continue;
+                }
+                k
+            }
+            AttachVerdict::Clean => 0,
+        };
+        keys.clear();
+        if res_active {
+            for (dl, r) in &vcand.rects {
+                let DrcLayer::Routing(lid) = dl else {
+                    continue;
                 };
-                eprintln!(
-                    "DBG   access-block pin#{pi} via=({},{}) l={} b={} who={who} \
-                     iv=[{},{}]@{}",
-                    av.x, av.y, av.lower, av.b, h.lo, h.hi, h.line
+                res_hist.cells(
+                    occ,
+                    lid.0,
+                    &RectDbu::new(av.x + r.xl, av.y + r.yl, av.x + r.xh, av.y + r.yh),
+                    &mut keys,
                 );
             }
-            continue;
+            if let Some(r) = stub_committed_rect(g, tracks, occ, av.b, av.lower + 1, av.x, av.y) {
+                res_hist.cells(occ, av.lower + 1, &r, &mut keys);
+            }
+            keys.sort_unstable();
+            keys.dedup();
         }
-        vplaced.insert((av.lower, av.x, av.y), PaintSrc::Access(pi as u32));
-        let (bx, by) = node_xy(g, tracks, av.b);
-        if bx == av.x {
-            if by != av.y {
-                vlines.entry((av.lower + 1, bx)).or_default().push((
-                    by.min(av.y),
-                    by.max(av.y),
+        let res_term = if res_active {
+            let sum = keys
+                .iter()
+                .fold(0u32, |a, k| a.saturating_add(res_hist.get(k)));
+            res_hist.step.saturating_mul(sum)
+        } else {
+            0
+        };
+        let score = (OCC_PENALTY + hist * HIST_STEP)
+            .saturating_mul(foreign)
+            .saturating_add(res_term);
+        cands.push(AttachCand {
+            elem: AttachElem::Access(ai),
+            foreign,
+            score,
+            seq,
+            class: 1,
+        });
+        seq += 1;
+    }
+    // `(k_foreign > 0)` carries the clean-first guarantee — a clean
+    // candidate spanning history-priced buckets can outscore a
+    // provisional one numerically, so the flag, not the score,
+    // orders the classes. `class` keeps `Proj` ahead of `Access` on
+    // score ties (today's preference); `seq` is the within-class
+    // enumeration order.
+    cands.sort_by_key(|c| (c.foreign > 0, c.score, c.class, c.seq));
+    stats.foreign_pooled += cands.iter().filter(|c| c.foreign > 0).count() as u64;
+    let w = cands.first()?;
+    if w.foreign > 0 {
+        stats.prov_painted += 1;
+    }
+    *foreign = w.foreign;
+    match w.elem {
+        AttachElem::Proj(si, v) => {
+            let &(lid, r) = &pin_shapes(db, tech, pin)[si];
+            let (x, y) = node_xy(g, tracks, v);
+            let (cx, cy) = (x.clamp(r.xl, r.xh), y.clamp(r.yl, r.yh));
+            if x == cx {
+                if y != cy {
+                    vlines.entry((lid.0, x)).or_default().push((
+                        cy.min(y),
+                        cy.max(y),
+                        PaintSrc::ProjStub(pi as u32),
+                    ));
+                }
+            } else {
+                hlines.entry((lid.0, y)).or_default().push((
+                    cx.min(x),
+                    cx.max(x),
+                    PaintSrc::ProjStub(pi as u32),
+                ));
+            }
+        }
+        AttachElem::Access(ai) => {
+            let av = &topo.access[pi][ai];
+            vplaced.insert((av.lower, av.x, av.y), PaintSrc::Access(pi as u32));
+            let (bx, by) = node_xy(g, tracks, av.b);
+            if bx == av.x {
+                if by != av.y {
+                    vlines.entry((av.lower + 1, bx)).or_default().push((
+                        by.min(av.y),
+                        by.max(av.y),
+                        PaintSrc::Access(pi as u32),
+                    ));
+                }
+            } else {
+                hlines.entry((av.lower + 1, by)).or_default().push((
+                    bx.min(av.x),
+                    bx.max(av.x),
                     PaintSrc::Access(pi as u32),
                 ));
             }
-        } else {
-            hlines.entry((av.lower + 1, by)).or_default().push((
-                bx.min(av.x),
-                bx.max(av.x),
-                PaintSrc::Access(pi as u32),
-            ));
         }
-        return Some(AttachElem::Access(ai));
+        AttachElem::Strict => unreachable!(),
     }
-    None
+    Some(w.elem)
 }
 
 /// Drops every interval / via placement tagged `src` — the rejected
@@ -3721,7 +4497,7 @@ fn overlaps_closed(a: &RectDbu, b: &RectDbu) -> bool {
 
 /// Does `h` block committed paint for `own` net — the emit-time
 /// verdict (same predicate as `try_pin_paint`'s arc scan).
-fn fill_blocked(h: &Hit, own: u32) -> bool {
+pub(crate) fn fill_blocked(h: &Hit, own: u32) -> bool {
     match h.iv.who {
         Occupant::Obs(_) => true,
         Occupant::ObsPin(m) | Occupant::Net(m) | Occupant::Pin(m) => m != own,
@@ -3965,7 +4741,13 @@ fn rect_bbox(rects: &[RectDbu]) -> RectDbu {
     b
 }
 
-/// A patch span `± w/2` — the same square-cap expansion wires get.
+/// A wire/stub span `± w/2` — the square-cap expansion
+/// `commit_route` rasterizes for a `WireSeg` on `line_t` spanning
+/// `[lo, hi]`. This is the single committed-rect formula the
+/// congestion-history read (`edge_cost`) and write
+/// (`probe_collisions`/`record_hits`) sides share, so `shape_cells`
+/// sees identical geometry on both — never the un-endcapped
+/// `exempt_obs` paint.
 fn span_rect(axis: Axis, w2: i32, line_t: i32, lo: i32, hi: i32) -> RectDbu {
     match axis {
         Axis::X => RectDbu::new(lo - w2, line_t - w2, hi + w2, line_t + w2),
@@ -4446,6 +5228,11 @@ fn route_prepared(
     let mut res_of: Vec<ClosureResiduals> = (0..n).map(|_| ClosureResiduals::default()).collect();
     let mut marks: Vec<Vec<Mark>> = vec![Vec::new(); n];
     let mut hist = vec![0u32; n];
+    // Per-resource congestion history (`docs/e6-negotiation.md` §2):
+    // read-only `&` inside the parallel snapshot search, mutated only
+    // by the serial commit tail below — accumulates across soft
+    // iterations like `hist`, never reset.
+    let mut res_hist = ResHist::new(tech, tracks, cfg.res_hist_step);
     let mut bad: Vec<usize> = (0..n).collect();
     let mut unrouted: Vec<UnroutedNet> = Vec::new();
     let mut iterations = 0u32;
@@ -4462,6 +5249,17 @@ fn route_prepared(
         let ti = std::time::Instant::now();
         let mut prov: BTreeSet<Collision> = BTreeSet::new();
         let mut prov_pins: BTreeSet<Collision> = BTreeSet::new();
+        // This iteration's attach-pool census (`AttachStats`) —
+        // observational only, folded from per-attempt counts in both
+        // arms and printed under `GRUS_DRT_TIMING` below.
+        let mut attach_iter = AttachStats::default();
+        // This soft iteration's contested `ResKey`s — collected by
+        // `probe_collisions` at commit, applied to `res_hist` once at
+        // iteration end. Stays empty under `OccMode::Disabled`
+        // (the commit loop never calls `probe_collisions`) and under
+        // `res_hist_step = 0` (`enabled()` false), so `apply` needs
+        // no extra gate.
+        let mut res_demand: BTreeSet<ResKey> = BTreeSet::new();
         let mut failed: Vec<(usize, UnroutedNet)> = Vec::new();
         let mut routed = 0u32;
         let mut search_el = std::time::Duration::ZERO;
@@ -4490,7 +5288,8 @@ fn route_prepared(
                     attempt_hi = attempt_hi.max(net_graph_bytes(&g) + net_adj_bytes(&adj));
                 }
                 match route_one_net(
-                    db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true, cfg.occ,
+                    db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true,
+                    cfg.occ, &res_hist, &mut attach_iter,
                 ) {
                     NetOutcome::Routed(route, _probes, res) => {
                         routed += 1;
@@ -4545,15 +5344,16 @@ fn route_prepared(
             // most `threads` pairs are in flight — and the carried
             // `EdgeProbe`s let the commit scan run with no graph
             // reference.
-            let outcomes: Vec<(NetOutcome, usize)> = pool.install(|| {
+            let outcomes: Vec<(NetOutcome, usize, AttachStats)> = pool.install(|| {
                 bad.par_iter()
                     .map_init(Vec::new, |hull_scratch, &i| {
                         let tn = std::time::Instant::now();
                         let g = mk_graph(i, hull_scratch);
                         let adj = NetAdj::new(&g, &topos[i], tech, tracks, vias, hull);
+                        let mut st = AttachStats::default();
                         let out = route_one_net(
-                            db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull,
-                            hist[i], false, cfg.occ,
+                            db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i],
+                            false, cfg.occ, &res_hist, &mut st,
                         );
                         if timing {
                             let el = tn.elapsed();
@@ -4573,18 +5373,19 @@ fn route_prepared(
                         } else {
                             0
                         };
-                        (out, attempt_b)
+                        (out, attempt_b, st)
                     })
                     .collect()
             });
             if mem_on {
-                outcomes_b = outcomes.iter().map(|(o, _)| net_outcome_bytes(o)).sum();
-                attempt_hi = outcomes.iter().map(|(_, b)| *b).max().unwrap_or(0);
+                outcomes_b = outcomes.iter().map(|(o, _, _)| net_outcome_bytes(o)).sum();
+                attempt_hi = outcomes.iter().map(|(_, b, _)| *b).max().unwrap_or(0);
             }
             search_el = ti.elapsed();
             let tc = std::time::Instant::now();
             let mut hits = Vec::new();
-            for (bi, ((outcome, _), &i)) in outcomes.into_iter().zip(&bad).enumerate() {
+            for (bi, ((outcome, _, st), &i)) in outcomes.into_iter().zip(&bad).enumerate() {
+                attach_iter += st;
                 match outcome {
                     NetOutcome::Routed(route, probes, res) => {
                         routed += 1;
@@ -4604,6 +5405,8 @@ fn route_prepared(
                                 &mut prov,
                                 &mut prov_pins,
                                 &mut hits,
+                                &res_hist,
+                                &mut res_demand,
                             );
                         }
                         commit_route(&mut occ, vias, &route, &mut marks[i]);
@@ -4654,6 +5457,10 @@ fn route_prepared(
             unrouted = failed.into_iter().map(|(_, u)| u).collect();
             break;
         }
+        // Soft iterations only: the hard iteration neither reads nor
+        // updates `res_hist` (its foreign hits block instead of
+        // reporting, so no demand exists to apply anyway).
+        res_hist.apply(&res_demand);
         // bad = unrouted ∪ both parties of every net×net provisional
         // collision ∪ the wire side only of every wire×pin one — a
         // pin's net is never re-queued on its own port being hit: the
@@ -4702,6 +5509,14 @@ fn route_prepared(
                 st.get(|s| &s.hits_pushed),
                 st.get(|s| &s.marks_inserted),
                 st.get(|s| &s.marks_removed),
+            );
+            eprintln!(
+                "drt: attach iter={it} foreign_pooled={} prov_painted={} \
+                 prov_rejected={} prov_committed={}",
+                attach_iter.foreign_pooled,
+                attach_iter.prov_painted,
+                attach_iter.prov_rejected,
+                attach_iter.prov_committed,
             );
         }
     }
@@ -4880,7 +5695,7 @@ pub fn pin_overlap_census(
     routes: &[NetRoute],
 ) -> Vec<Collision> {
     let mut occ = Occupancy::new(tech, tracks);
-    rasterize_pin_marks(db, tech, &mut occ);
+    rasterize_pin_marks(db, tech, &mut occ, true);
     for r in routes {
         let mut sink = Vec::new();
         commit_route(&mut occ, vias, r, &mut sink);
@@ -5063,6 +5878,7 @@ mod tests {
     fn drt_search_inputs_are_sync_send() {
         fn assert_sync_send<T: Sync + Send>() {}
         assert_sync_send::<Occupancy>();
+        assert_sync_send::<ResHist>();
         assert_sync_send::<NetTopo>();
         assert_sync_send::<ViaTable>();
         assert_sync_send::<HullMask>();
@@ -5364,6 +6180,8 @@ mod tests {
         let adj = NetAdj::new(&g, &topo, &tech, &tracks, &vias, &mask);
         let outcome = route_one_net(
             &db, &tech, &tracks, &g, &topo, &adj, &vias, &occ, &mask, 0, false, cfg.occ,
+            &ResHist::default(),
+            &mut AttachStats::default(),
         );
         let NetOutcome::Routed(route, _, _) = outcome else {
             panic!("square must route");
@@ -6139,6 +6957,1152 @@ mod tests {
         );
     }
 
+    // --- Attach/closure probes (`drt-attach-probes`) --------------------
+
+    /// `stub_probe` resolves the same single-axis leg `scan_stub`
+    /// scans: node→point on one shared coordinate emits `Stub` with
+    /// the exact `(axis, l, ti, c, d, paint)`; a node sitting on the
+    /// point emits nothing.
+    #[test]
+    fn test_stub_probe() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = toy_occ(&tech);
+        // node0 = (ix 1, iy 1) → (1000, 1000); node1 = (2, 2) → (2000, 2000)
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 1,
+                    iy: 1,
+                },
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 2,
+                    iy: 2,
+                },
+            ],
+            edges: vec![],
+            via_edges: vec![],
+            pin_nodes: vec![],
+        };
+        let mut out = Vec::new();
+        // Vertical leg: shared x, y differs → Axis::Y on the x-track.
+        stub_probe(&g, &tracks, &occ, 0, 1000, 2000, &mut out);
+        assert_eq!(
+            out,
+            vec![EdgeProbe::Stub {
+                axis: Axis::Y,
+                l: 0,
+                ti: 1,
+                c: 1000,
+                d: 2000,
+                paint: RectDbu::new(930, 1000, 1070, 2000),
+            }]
+        );
+        // Horizontal leg on node1 → (1000, 2000): shared y.
+        out.clear();
+        stub_probe(&g, &tracks, &occ, 1, 1000, 2000, &mut out);
+        assert_eq!(
+            out,
+            vec![EdgeProbe::Stub {
+                axis: Axis::X,
+                l: 0,
+                ti: 2,
+                c: 1000,
+                d: 2000,
+                paint: RectDbu::new(1000, 1930, 2000, 2070),
+            }]
+        );
+        // Node on the point → no leg at all.
+        out.clear();
+        stub_probe(&g, &tracks, &occ, 0, 1000, 1000, &mut out);
+        assert!(out.is_empty());
+    }
+
+    /// `attach_probes` maps a surviving `Proj` element to the stub leg
+    /// `try_pin_paint` hard-checked — the clamp point of the node
+    /// position onto the shape rect — including the
+    /// node-inside-rect → zero-probe case; `Strict`/`None` emit
+    /// nothing.
+    #[test]
+    fn test_attach_probes_proj() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = toy_occ(&tech);
+        // node0 = (1000, 2000).
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![RouteNode {
+                layer: LayerId(0),
+                ix: 1,
+                iy: 2,
+            }],
+            edges: vec![],
+            via_edges: vec![],
+            pin_nodes: vec![(PinId(0), vec![]), (PinId(0), vec![]), (PinId(0), vec![])],
+        };
+        let mut db = DesignDb::new();
+        db.pin_names.push(db.strings.intern("p"));
+        db.pin_dirs.push(crate::interner::PinDir::Input);
+        db.pin_cells.push(None);
+        db.pin_macro_pins.push(None);
+        db.pin_lib_pins.push(None);
+        db.pin_nets.push(Some(NetId(0)));
+        db.pin_offset_x_dbu.push(0);
+        db.pin_offset_y_dbu.push(0);
+        db.pin_io_layer.push(None);
+        // si=0 clamps y to 1500 (stub leg); si=1 contains the node
+        // position (zero-length → no probe).
+        db.pin_io_rects.push(vec![
+            (LayerId(0), RectDbu::new(900, 500, 1100, 1500)),
+            (LayerId(0), RectDbu::new(900, 1900, 1100, 2100)),
+        ]);
+        db.pin_is_driver.push(false);
+        db.net_names.push(db.strings.intern("n1"));
+        db.net_pin_offsets = vec![0, 1];
+        db.net_pin_ids = vec![PinId(0)];
+        let topo = NetTopo {
+            attach: vec![],
+            projected: vec![],
+            attachable: vec![],
+            access: vec![],
+            cover: PinCover::new(),
+        };
+        let elem = vec![
+            Some(AttachElem::Proj(0, 0)),
+            Some(AttachElem::Proj(1, 0)),
+            Some(AttachElem::Strict),
+            None,
+        ];
+        let mut out = Vec::new();
+        attach_probes(
+            &db, &tech, &g, &topo, &tracks, &occ, &elem, &[], &mut out,
+        );
+        assert_eq!(
+            out,
+            vec![EdgeProbe::Stub {
+                axis: Axis::Y,
+                l: 0,
+                ti: 1,
+                c: 1500,
+                d: 2000,
+                paint: RectDbu::new(930, 1500, 1070, 2000),
+            }],
+            "only the clamped-leg candidate probes; the contained node \
+             and Strict/None emit nothing"
+        );
+    }
+
+    /// `attach_probes` maps a surviving `Access` element to the via
+    /// plate (`ViaFp` on `av.lower`) plus the upper stub on
+    /// `av.lower + 1` from node `av.b` — `b` sitting on the via
+    /// point leaves the plate alone.
+    #[test]
+    fn test_attach_probes_access() {
+        // Two layers so `av.lower + 1` resolves a real `halfw` slot.
+        let mut tech = TechDb::new();
+        for name in ["l0", "l1"] {
+            let sym = tech.strings.intern(name);
+            tech.routing_layers.push(RoutingLayer {
+                name: sym,
+                dir: LayerDir::Horizontal,
+                pitch_dbu: 340,
+                width_dbu: 140,
+                offset_dbu: 0,
+                pitch_x_dbu: 340,
+                pitch_y_dbu: 340,
+                offset_x_dbu: 0,
+                offset_y_dbu: 0,
+                tracks_x: vec![],
+                tracks_y: vec![],
+                res_per_sq: 0.0,
+                cap_per_sq_um: 0.0,
+                edge_cap_per_um: 0.0,
+                spacing_dbu: 140,
+                spacing_table: vec![],
+                area_dbu2: 0,
+                min_enclosed_area_dbu2: 0,
+            });
+        }
+        let tracks = vec![toy_tracks()[0].clone(), toy_tracks()[0].clone()];
+        let occ = Occupancy::new(&tech, &tracks);
+        // b = node on layer 1 at (ix 2, iy 1) → (2000, 1000).
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 0,
+                    iy: 0,
+                },
+                RouteNode {
+                    layer: LayerId(1),
+                    ix: 2,
+                    iy: 1,
+                },
+            ],
+            edges: vec![],
+            via_edges: vec![],
+            pin_nodes: vec![(PinId(0), vec![]), (PinId(0), vec![])],
+        };
+        let topo = NetTopo {
+            attach: vec![],
+            projected: vec![],
+            attachable: vec![],
+            access: vec![
+                vec![AccessVia {
+                    x: 2000,
+                    y: 1500,
+                    lower: 0,
+                    b: 1,
+                }],
+                vec![AccessVia {
+                    x: 2000,
+                    y: 1000,
+                    lower: 0,
+                    b: 1,
+                }],
+            ],
+            cover: PinCover::new(),
+        };
+        let db = DesignDb::new();
+        let elem = vec![Some(AttachElem::Access(0)), Some(AttachElem::Access(0))];
+        let mut out = Vec::new();
+        attach_probes(
+            &db, &tech, &g, &topo, &tracks, &occ, &elem, &[], &mut out,
+        );
+        assert_eq!(
+            out,
+            vec![
+                EdgeProbe::ViaFp {
+                    k: 0,
+                    x: 2000,
+                    y: 1500,
+                },
+                EdgeProbe::Stub {
+                    axis: Axis::Y,
+                    l: 1,
+                    ti: 2,
+                    c: 1000,
+                    d: 1500,
+                    paint: RectDbu::new(1930, 1000, 2070, 1500),
+                },
+                EdgeProbe::ViaFp {
+                    k: 0,
+                    x: 2000,
+                    y: 1000,
+                },
+            ],
+            "via plate then upper stub; the coincident-b case is ViaFp only"
+        );
+    }
+
+    /// `attach_probes` maps each accepted closure fill to `Rect` in
+    /// order; `Strict`/`None` elements emit nothing.
+    #[test]
+    fn test_attach_probes_fills_and_strict() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = toy_occ(&tech);
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![],
+            edges: vec![],
+            via_edges: vec![],
+            pin_nodes: vec![],
+        };
+        let topo = NetTopo {
+            attach: vec![],
+            projected: vec![],
+            attachable: vec![],
+            access: vec![],
+            cover: PinCover::new(),
+        };
+        let db = DesignDb::new();
+        let elem = vec![Some(AttachElem::Strict), None];
+        let fills = vec![
+            (LayerId(0), RectDbu::new(499, 930, 601, 1070)),
+            (LayerId(0), RectDbu::new(10, 20, 30, 40)),
+        ];
+        let mut out = Vec::new();
+        attach_probes(
+            &db, &tech, &g, &topo, &tracks, &occ, &elem, &fills, &mut out,
+        );
+        assert_eq!(
+            out,
+            vec![
+                EdgeProbe::Rect {
+                    l: 0,
+                    r: RectDbu::new(499, 930, 601, 1070),
+                },
+                EdgeProbe::Rect {
+                    l: 0,
+                    r: RectDbu::new(10, 20, 30, 40),
+                },
+            ]
+        );
+    }
+
+    /// Prove-it-red for the Reject arm: a projected pin's first
+    /// candidate paints a stub that merges into the tree piece and
+    /// faces a foreign-blocked notch — `close_self_spacing` Rejects
+    /// it, the pin retries a zero-length second shape, and the
+    /// committed `EdgeProbe`s carry only surviving paint: the other
+    /// projected pin's stub and the accepted fills, never the
+    /// rejected candidate's geometry.
+    #[test]
+    fn test_route_one_net_attach_probe_reject() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        // Nodes sorted (layer, ix, iy): the y=1000 chain 0-1-2-4 plus
+        // the y=2000 spur 2-3.
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode { layer: LayerId(0), ix: 0, iy: 1 },
+                RouteNode { layer: LayerId(0), ix: 1, iy: 1 },
+                RouteNode { layer: LayerId(0), ix: 2, iy: 1 },
+                RouteNode { layer: LayerId(0), ix: 2, iy: 2 },
+                RouteNode { layer: LayerId(0), ix: 3, iy: 1 },
+            ],
+            edges: vec![
+                crate::drt::graph::RouteEdge { a: 0, b: 1, axis: Axis::X },
+                crate::drt::graph::RouteEdge { a: 1, b: 2, axis: Axis::X },
+                crate::drt::graph::RouteEdge { a: 2, b: 4, axis: Axis::X },
+                crate::drt::graph::RouteEdge { a: 2, b: 3, axis: Axis::Y },
+            ],
+            via_edges: vec![],
+            pin_nodes: vec![
+                (PinId(0), vec![0]),
+                (PinId(1), vec![]),
+                (PinId(2), vec![4]),
+                (PinId(3), vec![]),
+            ],
+        };
+        let mut db = DesignDb::new();
+        for (name, driver) in [("drv", true), ("p", false), ("f", false), ("p3", false)] {
+            db.pin_names.push(db.strings.intern(name));
+            db.pin_dirs.push(crate::interner::PinDir::Input);
+            db.pin_cells.push(None);
+            db.pin_macro_pins.push(None);
+            db.pin_lib_pins.push(None);
+            db.pin_nets.push(Some(NetId(0)));
+            db.pin_offset_x_dbu.push(0);
+            db.pin_offset_y_dbu.push(0);
+            db.pin_io_layer.push(None);
+            db.pin_is_driver.push(driver);
+        }
+        // pin1 (projected): si=0's rect clamps node0's stub to
+        // [-500,0] — merges into the tree piece and faces pin2's
+        // [3100,3600] rect across a foreign-blocked 100 DBU gap;
+        // si=1 contains node0 → the clean retry paints nothing.
+        db.pin_io_rects.push(vec![
+            (LayerId(0), RectDbu::new(-800, 900, -500, 1100)),
+            (LayerId(0), RectDbu::new(-100, 900, 100, 1100)),
+        ]);
+        // pin2 (strict at node4): the facing rect plus a fillable
+        // same-net pair far to the right.
+        db.pin_io_rects.push(vec![
+            (LayerId(0), RectDbu::new(3100, 900, 3600, 1100)),
+            (LayerId(0), RectDbu::new(4000, 900, 4100, 1100)),
+            (LayerId(0), RectDbu::new(4200, 900, 4300, 1100)),
+        ]);
+        // pin3 (projected at node3 = (2000,2000)): one rect whose
+        // clamp gives the surviving horizontal stub [1800,2000].
+        db.pin_io_rects.push(vec![(
+            LayerId(0),
+            RectDbu::new(1700, 1900, 1800, 2100),
+        )]);
+        // driver pin: no shapes needed.
+        db.pin_io_rects.insert(0, vec![]);
+        // Reorder: pin_io_rects must parallel pin_names — rebuild in
+        // pin order (drv, p, f, p3).
+        db.net_names.push(db.strings.intern("n1"));
+        db.net_pin_offsets = vec![0, 4];
+        db.net_pin_ids = vec![PinId(0), PinId(1), PinId(2), PinId(3)];
+
+        let vias = ViaTable::default();
+        let mut occ = toy_occ(&tech);
+        // Foreign committed metal exactly filling the tree↔facing
+        // notch — every `try_fill` slab loses it to `fill_blocked`,
+        // and it sits beyond every stub's ±(w2+s) scan range.
+        occ.rasterize(
+            0,
+            &RectDbu::new(2999, 930, 3101, 1070),
+            Occupant::Net(9),
+            None,
+        );
+        let mask = HullMask::new(&db, &tech);
+        let topo = NetTopo {
+            attach: vec![vec![0], vec![0], vec![4], vec![3]],
+            projected: vec![false, true, false, true],
+            attachable: vec![true, true, true, true],
+            access: vec![vec![], vec![], vec![], vec![]],
+            cover: PinCover::new(),
+        };
+        let adj = NetAdj::new(&g, &topo, &tech, &tracks, &vias, &mask);
+        let outcome = route_one_net(
+            &db, &tech, &tracks, &g, &topo, &adj, &vias, &occ, &mask, 0, false,
+            OccMode::Enabled, &ResHist::default(),
+            &mut AttachStats::default(),
+        );
+        let NetOutcome::Routed(route, probes, res) = outcome else {
+            panic!("fixture must route");
+        };
+        // The surviving projected stub (pin3) probes; the rejected
+        // candidate's [-500,0] leg and every phantom of it do not.
+        let survivor = EdgeProbe::Stub {
+            axis: Axis::X,
+            l: 0,
+            ti: 2,
+            c: 1800,
+            d: 2000,
+            paint: RectDbu::new(1800, 1930, 2000, 2070),
+        };
+        let rejected = EdgeProbe::Stub {
+            axis: Axis::X,
+            l: 0,
+            ti: 1,
+            c: -500,
+            d: 0,
+            paint: RectDbu::new(-500, 930, 0, 1070),
+        };
+        assert!(probes.contains(&survivor), "{probes:?}");
+        assert!(!probes.contains(&rejected), "{probes:?}");
+        assert_eq!(
+            probes.iter().filter(|p| matches!(p, EdgeProbe::Stub { .. })).count(),
+            1,
+            "exactly one attach stub survives: {probes:?}"
+        );
+        // Accepted fills replay as `Rect` probes.
+        for &(l, r) in &route.fills {
+            assert!(
+                probes.contains(&EdgeProbe::Rect { l: l.0, r }),
+                "fill {r:?} has no Rect probe: {probes:?}"
+            );
+        }
+        assert!(!route.fills.is_empty(), "fixture must commit fills");
+        // The emitted wires carry the survivor's stub, not the
+        // rejected one's — `remove_paint` really ran.
+        assert!(route.wires.contains(&WireSeg {
+            layer: LayerId(0),
+            x1: 1800,
+            y1: 2000,
+            x2: 2000,
+            y2: 2000,
+        }));
+        assert!(!route
+            .wires
+            .iter()
+            .any(|w| w.y1 == 1000 && w.y2 == 1000 && w.x1 < 0));
+        // The blocked tree↔facing notch is named, not silent.
+        assert_eq!(res.notches.len(), 1, "{:?}", res.notches);
+    }
+
+    // --- Provisional attach (`drt-provisional-attach`, e6 §3.2) ---------
+
+    /// Shared `try_pin_paint` fixture: one projected pin (net 0)
+    /// whose `Proj` stub — node0 = (1000,1000) clamped into the pin
+    /// rect to (1000,900), a vertical leg y∈[900,1000] on x=1000 —
+    /// competes with one `Access` arc (via plate at (2000,2000)
+    /// onto layer-1 node1, degenerate upper stub) when
+    /// `with_access`. `g.net` is `NetId(0)`, so foreign marks use
+    /// net 7 / pin 9 / obs-pin 8 / obs cell 3.
+    struct AttachFx {
+        tech: TechDb,
+        tracks: Vec<LayerTracks>,
+        db: DesignDb,
+        g: NetGraph,
+        topo: NetTopo,
+        vias: ViaTable,
+        occ: Occupancy,
+        mask: HullMask,
+        adj: NetAdj,
+    }
+
+    fn attach_fx(with_access: bool) -> AttachFx {
+        // Two layers so `av.lower + 1` resolves a real `halfw` slot;
+        // non-masked names keep `HullMask` inert (no placed cells
+        // anyway).
+        let mut tech = TechDb::new();
+        for name in ["l0", "l1"] {
+            let sym = tech.strings.intern(name);
+            tech.routing_layers.push(RoutingLayer {
+                name: sym,
+                dir: LayerDir::Horizontal,
+                pitch_dbu: 340,
+                width_dbu: 140,
+                offset_dbu: 0,
+                pitch_x_dbu: 340,
+                pitch_y_dbu: 340,
+                offset_x_dbu: 0,
+                offset_y_dbu: 0,
+                tracks_x: vec![],
+                tracks_y: vec![],
+                res_per_sq: 0.0,
+                cap_per_sq_um: 0.0,
+                edge_cap_per_um: 0.0,
+                spacing_dbu: 140,
+                spacing_table: vec![],
+                area_dbu2: 0,
+                min_enclosed_area_dbu2: 0,
+            });
+        }
+        let tracks = vec![toy_tracks()[0].clone(), toy_tracks()[0].clone()];
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 1,
+                    iy: 1,
+                },
+                RouteNode {
+                    layer: LayerId(1),
+                    ix: 2,
+                    iy: 2,
+                },
+            ],
+            edges: vec![],
+            via_edges: vec![],
+            pin_nodes: vec![(PinId(0), vec![])],
+        };
+        let mut db = DesignDb::new();
+        db.pin_names.push(db.strings.intern("p"));
+        db.pin_dirs.push(crate::interner::PinDir::Input);
+        db.pin_cells.push(None);
+        db.pin_macro_pins.push(None);
+        db.pin_lib_pins.push(None);
+        db.pin_nets.push(Some(NetId(0)));
+        db.pin_offset_x_dbu.push(0);
+        db.pin_offset_y_dbu.push(0);
+        db.pin_io_layer.push(None);
+        db.pin_io_rects.push(vec![(
+            LayerId(0),
+            RectDbu::new(900, 500, 1100, 900),
+        )]);
+        db.pin_is_driver.push(false);
+        db.net_names.push(db.strings.intern("n1"));
+        db.net_pin_offsets = vec![0, 1];
+        db.net_pin_ids = vec![PinId(0)];
+        let topo = NetTopo {
+            attach: vec![vec![0]],
+            projected: vec![true],
+            attachable: vec![true],
+            access: vec![if with_access {
+                vec![AccessVia {
+                    x: 2000,
+                    y: 2000,
+                    lower: 0,
+                    b: 1,
+                }]
+            } else {
+                vec![]
+            }],
+            cover: PinCover::new(),
+        };
+        let vias = ViaTable {
+            candidates: vec![ViaCandidate {
+                name: db.strings.intern("v01"),
+                lower: LayerId(0),
+                upper: LayerId(1),
+                cut: db.strings.intern("cut"),
+                cut_count: 1,
+                geom: crate::design_db::ViaGeom::Lef(0),
+                rects: vec![
+                    (DrcLayer::Routing(LayerId(0)), RectDbu::new(-100, -100, 100, 100)),
+                    (DrcLayer::Routing(LayerId(1)), RectDbu::new(-100, -100, 100, 100)),
+                ],
+                area_dbu2: 40_000,
+            }],
+            pairs: vec![ViaPair {
+                lower: LayerId(0),
+                upper: LayerId(1),
+                cut: None,
+                candidates: vec![0],
+                default: Some(0),
+            }],
+            gaps: vec![],
+            unmatched: vec![],
+        };
+        let occ = Occupancy::new(&tech, &tracks);
+        let mask = HullMask::new(&db, &tech);
+        let adj = NetAdj::new(&g, &topo, &tech, &tracks, &vias, &mask);
+        AttachFx {
+            tech,
+            tracks,
+            db,
+            g,
+            topo,
+            vias,
+            occ,
+            mask,
+            adj,
+        }
+    }
+
+    /// One `try_pin_paint` pass over pin 0 with both attach nodes
+    /// in-tree. Returns the chosen element plus the tried-sets and
+    /// paint maps so tests can inspect consumption and emission.
+    #[allow(clippy::type_complexity)]
+    fn fx_paint(
+        fx: &AttachFx,
+        hist: u32,
+        hard: bool,
+        mode: OccMode,
+        res_hist: &ResHist,
+        tried_proj: &mut BTreeSet<(usize, u32)>,
+        tried_arc: &mut BTreeSet<usize>,
+    ) -> (
+        Option<AttachElem>,
+        PaintLines,
+        PaintLines,
+        BTreeMap<(u8, i32, i32), PaintSrc>,
+    ) {
+        let mut run = NetRun::new(
+            &fx.topo,
+            &fx.adj,
+            fx.g.nodes.len(),
+            fx.g.pin_nodes.len(),
+        );
+        run.in_tree[0] = true;
+        run.in_tree[1] = true;
+        let mut hlines = PaintLines::new();
+        let mut vlines = PaintLines::new();
+        let mut vplaced = BTreeMap::new();
+        let mut stats = AttachStats::default();
+        let mut foreign = 0u32;
+        let elem = try_pin_paint(
+            &fx.db,
+            &fx.tech,
+            &fx.tracks,
+            &fx.g,
+            &fx.topo,
+            &fx.vias,
+            &fx.occ,
+            &fx.mask,
+            &run,
+            false,
+            0,
+            hist,
+            hard,
+            mode,
+            res_hist,
+            &mut hlines,
+            &mut vlines,
+            &mut vplaced,
+            tried_proj,
+            tried_arc,
+            &mut stats,
+            &mut foreign,
+        );
+        (elem, hlines, vlines, vplaced)
+    }
+
+    /// `attach_verdict` splits hits like `fill_blocked` plus the
+    /// negotiable class: `Obs`/foreign `ObsPin` are immovable even
+    /// alongside foreign nets; own-net marks of every kind are free;
+    /// distinct foreign `Net`/`Pin` nets count once each.
+    #[test]
+    fn test_attach_verdict() {
+        let hit = |who: Occupant| Hit {
+            iv: Interval {
+                lo: 0,
+                hi: 10,
+                perp_lo: 0,
+                perp_hi: 10,
+                who,
+            },
+            line: 0,
+            layer: 0,
+            x_axis: true,
+            lo: 0,
+            hi: 10,
+        };
+        assert_eq!(attach_verdict(&[], 0), AttachVerdict::Clean);
+        assert_eq!(
+            attach_verdict(
+                &[hit(Occupant::Net(0)), hit(Occupant::Pin(0)), hit(Occupant::ObsPin(0))],
+                0
+            ),
+            AttachVerdict::Clean,
+            "own-net marks of every kind are free"
+        );
+        assert_eq!(
+            attach_verdict(&[hit(Occupant::Net(7))], 0),
+            AttachVerdict::Foreign(1)
+        );
+        assert_eq!(
+            attach_verdict(
+                &[
+                    hit(Occupant::Net(7)),
+                    hit(Occupant::Pin(9)),
+                    hit(Occupant::Net(7)),
+                ],
+                0
+            ),
+            AttachVerdict::Foreign(2),
+            "k_foreign dedups per net across Net and Pin marks"
+        );
+        assert_eq!(
+            attach_verdict(&[hit(Occupant::Obs(3))], 0),
+            AttachVerdict::Immovable
+        );
+        assert_eq!(
+            attach_verdict(&[hit(Occupant::ObsPin(8))], 0),
+            AttachVerdict::Immovable
+        );
+        assert_eq!(
+            attach_verdict(&[hit(Occupant::Net(7)), hit(Occupant::Obs(3))], 0),
+            AttachVerdict::Immovable,
+            "an immovable hit dominates negotiable foreign hits"
+        );
+        assert_eq!(
+            attach_verdict(&[hit(Occupant::ObsPin(0)), hit(Occupant::Net(7))], 0),
+            AttachVerdict::Foreign(1),
+            "own ObsPin is free — only foreign ObsPin is immovable"
+        );
+    }
+
+    /// Mechanism B ordering: a clean `Access` arc strictly precedes
+    /// a provisional `Proj` stub regardless of score — the
+    /// `(k_foreign > 0)` flag, not the numeric score, separates the
+    /// classes. Inflating the clean candidate's res-history price
+    /// past the provisional score must not change the winner
+    /// (prove-it-red: score-first ordering picks `Proj`).
+    #[test]
+    fn test_try_pin_paint_clean_beats_provisional() {
+        let mut fx = attach_fx(true);
+        // Foreign Net(7) sliver across the Proj stub only: marks
+        // x=1000 with y-extent [700,790] — inside the stub's
+        // [690,1210] scan window; its y-band (490,1000) excludes
+        // y=1000 so the Access via plate and upper stub stay clean.
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        let mut tp = BTreeSet::new();
+        let mut ta = BTreeSet::new();
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(
+            elem,
+            Some(AttachElem::Access(0)),
+            "clean strictly precedes provisional regardless of score"
+        );
+
+        // Heat every cell the clean Access arc commits to
+        // RES_HIST_CAP: its via-plate rects on both layers (the upper
+        // stub is degenerate). The clean score becomes astronomically
+        // larger than the provisional `(OCC_PENALTY)·1` — the flag
+        // must still decide.
+        let mut res_hist = ResHist::new(&fx.tech, &fx.tracks, RES_HIST_STEP);
+        let mut keys = Vec::new();
+        for (dl, r) in &fx.vias.candidates[0].rects {
+            let DrcLayer::Routing(lid) = dl else {
+                continue;
+            };
+            res_hist.cells(
+                &fx.occ,
+                lid.0,
+                &RectDbu::new(2000 + r.xl, 2000 + r.yl, 2000 + r.xh, 2000 + r.yh),
+                &mut keys,
+            );
+        }
+        for k in &keys {
+            res_hist.map.insert(*k, RES_HIST_CAP);
+        }
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &res_hist,
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(
+            elem,
+            Some(AttachElem::Access(0)),
+            "score inflation must not let a provisional candidate \
+             outrank a clean one"
+        );
+    }
+
+    /// Score ties keep today's Proj-before-Access preference: with no
+    /// foreign marks and no live res history every candidate scores
+    /// 0, so the class key decides — `Proj` first (prove-it-red:
+    /// Access-first ordering picks `Access`).
+    #[test]
+    fn test_try_pin_paint_proj_wins_score_tie() {
+        let fx = attach_fx(true);
+        let mut tp = BTreeSet::new();
+        let mut ta = BTreeSet::new();
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(elem, Some(AttachElem::Proj(0, 0)));
+    }
+
+    /// Provisional-vs-provisional ordering: `score` carries
+    /// `k_foreign`, so inside the foreign-blocked class the candidate
+    /// hitting fewer distinct foreign nets wins — `Access` (k=1,
+    /// score 8) beats `Proj` (k=2, score 16) even though `Proj`
+    /// wins class ties (prove-it-red: a sort key dropping `score`
+    /// among provisionals picks `Proj`).
+    #[test]
+    fn test_try_pin_paint_provisional_k_foreign_ordering() {
+        let mut fx = attach_fx(true);
+        // Proj stub window: two foreign nets across the x=1000 stub
+        // scan — the proven window the other pins use, distinct
+        // occupants so `k_foreign` dedups to 2.
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        fx.occ
+            .rasterize(0, &RectDbu::new(960, 710, 1040, 780), Occupant::Net(8), None);
+        // Access via plate: one foreign net inside the layer-1 plate
+        // rect — `k_foreign` dedups per candidate, so Access sees
+        // only {7} → k=1.
+        fx.occ.rasterize(
+            1,
+            &RectDbu::new(1950, 1950, 2050, 2050),
+            Occupant::Net(7),
+            None,
+        );
+        let mut tp = BTreeSet::new();
+        let mut ta = BTreeSet::new();
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(
+            elem,
+            Some(AttachElem::Access(0)),
+            "k_foreign=1 (score 8) beats k_foreign=2 (score 16) \
+             inside the provisional class"
+        );
+    }
+
+    /// The provisional gate is exactly `!hard && OccMode::Enabled`:
+    /// the same foreign-blocked-only fixture attaches under the soft
+    /// enabled pass and refuses identically under the hard iteration
+    /// and `OccMode::Disabled` — whose commit never records
+    /// collisions, so a provisional attach there would emit
+    /// unresolved violations.
+    #[test]
+    fn test_try_pin_paint_provisional_gate() {
+        let mut fx = attach_fx(false);
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        let mut tp = BTreeSet::new();
+        let mut ta = BTreeSet::new();
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(
+            elem,
+            Some(AttachElem::Proj(0, 0)),
+            "foreign-only refusal pools provisionally under the gate"
+        );
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            true,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(elem, None, "the hard iteration keeps the hard block");
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Disabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(
+            elem, None,
+            "Disabled keeps the unconditional foreign-mark block"
+        );
+    }
+
+    /// Tried-set discipline: `Obs` refusals consume the candidate's
+    /// try; foreign `Net`-only refusals consume nothing — the
+    /// provisional pick paints and leaves both sets empty, and only
+    /// a `Reject`-driven insert (simulated here) exhausts it.
+    #[test]
+    fn test_try_pin_paint_tried_set_discipline() {
+        // (a) Obs-blocked Proj: immovable, consumes tried_proj.
+        let mut fx = attach_fx(false);
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Obs(3), None);
+        let mut tp = BTreeSet::new();
+        let mut ta = BTreeSet::new();
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(elem, None);
+        assert!(tp.contains(&(0, 0)), "{tp:?}");
+        assert!(ta.is_empty());
+
+        // (b) Foreign-blocked Proj under the gate: provisional paint,
+        // no try consumed; the Reject-path insert then exhausts it.
+        let mut fx = attach_fx(false);
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        let mut tp = BTreeSet::new();
+        let mut ta = BTreeSet::new();
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(elem, Some(AttachElem::Proj(0, 0)));
+        assert!(tp.is_empty(), "foreign evaluation consumes no try: {tp:?}");
+        assert!(ta.is_empty());
+        tp.insert((0, 0)); // the ClosureResult::Reject arm's write
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(elem, None, "a tried provisional candidate is skipped");
+
+        // (c) Mixed: Obs-blocked Proj + foreign-blocked Access — the
+        // immovable refusal consumes its Proj try while the
+        // provisional Access paints with tried_arc untouched.
+        let mut fx = attach_fx(true);
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Obs(3), None);
+        fx.occ.rasterize(
+            1,
+            &RectDbu::new(1950, 1950, 2050, 2050),
+            Occupant::Net(7),
+            None,
+        );
+        let mut tp = BTreeSet::new();
+        let mut ta = BTreeSet::new();
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(elem, Some(AttachElem::Access(0)));
+        assert!(tp.contains(&(0, 0)), "{tp:?}");
+        assert!(ta.is_empty(), "foreign evaluation consumes no try: {ta:?}");
+    }
+
+    /// End-to-end safety invariant: a net whose only attach path
+    /// crosses committed foreign `Net` metal attaches provisionally
+    /// in the soft enabled pass — `Routed`, its stub probe replaying
+    /// to a `prov` collision naming both nets — while the hard
+    /// iteration and `OccMode::Disabled` refuse it `Failed`, the
+    /// pre-change disposition.
+    #[test]
+    fn test_provisional_attach_records_collision() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        // node0 = (0,1000) strict driver attach; node1 = (1000,1000)
+        // projected attach; one X edge between them.
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 0,
+                    iy: 1,
+                },
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 1,
+                    iy: 1,
+                },
+            ],
+            edges: vec![crate::drt::graph::RouteEdge {
+                a: 0,
+                b: 1,
+                axis: Axis::X,
+            }],
+            via_edges: vec![],
+            pin_nodes: vec![(PinId(0), vec![0]), (PinId(1), vec![])],
+        };
+        let mut db = DesignDb::new();
+        for (name, driver) in [("drv", true), ("p", false)] {
+            db.pin_names.push(db.strings.intern(name));
+            db.pin_dirs.push(crate::interner::PinDir::Input);
+            db.pin_cells.push(None);
+            db.pin_macro_pins.push(None);
+            db.pin_lib_pins.push(None);
+            db.pin_nets.push(Some(NetId(0)));
+            db.pin_offset_x_dbu.push(0);
+            db.pin_offset_y_dbu.push(0);
+            db.pin_io_layer.push(None);
+            db.pin_is_driver.push(driver);
+        }
+        db.pin_io_rects.push(vec![]);
+        db.pin_io_rects.push(vec![(
+            LayerId(0),
+            RectDbu::new(900, 500, 1100, 900),
+        )]);
+        db.net_names.push(db.strings.intern("n1"));
+        db.net_pin_offsets = vec![0, 2];
+        db.net_pin_ids = vec![PinId(0), PinId(1)];
+        let vias = ViaTable::default();
+        let mut occ = toy_occ(&tech);
+        // Foreign Net(7) sliver across the attach stub only: marks
+        // x=1000 with y-extent [700,790] — inside the stub's scan
+        // window; the y-band (490,1000) excludes y=1000, so the wave
+        // edge stays clean and the ONLY provisional collision is the
+        // attach stub's.
+        occ.rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        let mask = HullMask::new(&db, &tech);
+        let topo = NetTopo {
+            attach: vec![vec![0], vec![1]],
+            projected: vec![false, true],
+            attachable: vec![true, true],
+            access: vec![vec![], vec![]],
+            cover: PinCover::new(),
+        };
+        let adj = NetAdj::new(&g, &topo, &tech, &tracks, &vias, &mask);
+        let mut astats = AttachStats::default();
+        let outcome = route_one_net(
+            &db,
+            &tech,
+            &tracks,
+            &g,
+            &topo,
+            &adj,
+            &vias,
+            &occ,
+            &mask,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut astats,
+        );
+        let NetOutcome::Routed(route, probes, _res) = outcome else {
+            panic!("provisional attach must route");
+        };
+        // The census agrees with the collision replay below: exactly
+        // one provisional pool/paint/commit on this fixture.
+        assert_eq!(astats.prov_committed, 1);
+        assert_eq!(astats.prov_painted, 1);
+        assert_eq!(astats.prov_rejected, 0);
+        assert!(astats.foreign_pooled >= 1);
+        // The attach stub committed as metal: vertical x=1000
+        // y∈[900,1000] joining node1 to the pin rect.
+        assert!(
+            route.wires.contains(&WireSeg {
+                layer: LayerId(0),
+                x1: 1000,
+                y1: 900,
+                x2: 1000,
+                y2: 1000,
+            }),
+            "{:?}",
+            route.wires
+        );
+        // Commit-time replay: the stub's probe records the prov
+        // collision naming both nets — the attaching net re-queues.
+        let mut prov = BTreeSet::new();
+        let mut prov_pins = BTreeSet::new();
+        let mut hits = Vec::new();
+        let mut demand = BTreeSet::new();
+        probe_collisions(
+            &occ,
+            &vias,
+            &topo.cover,
+            &probes,
+            NetId(0),
+            &mut prov,
+            &mut prov_pins,
+            &mut hits,
+            &ResHist::default(),
+            &mut demand,
+        );
+        assert!(prov_pins.is_empty(), "{prov_pins:?}");
+        assert!(
+            prov.iter().any(|c| c.a == NetId(0) && c.b == NetId(7)),
+            "the attach stub must record a net×net prov collision: {prov:?}"
+        );
+        // The hard iteration and Disabled keep the pre-change
+        // refusal: unattachable, never a silent violation.
+        for (hard, mode) in [(true, OccMode::Enabled), (false, OccMode::Disabled)] {
+            let mut st = AttachStats::default();
+            let out = route_one_net(
+                &db,
+                &tech,
+                &tracks,
+                &g,
+                &topo,
+                &adj,
+                &vias,
+                &occ,
+                &mask,
+                0,
+                hard,
+                mode,
+                &ResHist::default(),
+                &mut st,
+            );
+            assert!(
+                matches!(out, NetOutcome::Failed { .. }),
+                "hard={hard} mode={mode:?} must refuse"
+            );
+            assert_eq!(
+                st,
+                AttachStats::default(),
+                "the closed gate keeps foreign verdicts out of the pool"
+            );
+        }
+    }
+
     // --- Occupancy differential oracle ---------------------------------
     //
     // `RefOccupancy` is the pre-swap per-layer `BTreeMap<i32, Line>`
@@ -6635,5 +8599,401 @@ mod tests {
                 assert_hits_eq(&ha, &hb, &format!("seed {seed:#x} sweep rect l{layer}"));
             }
         }
+    }
+
+    // -----------------------------------------------------------------
+    // ResHist / shape_cells pins (drt-res-hist, tests.md §1)
+    // -----------------------------------------------------------------
+
+    /// `cells` must project a committed rect onto exactly the
+    /// `(x_axis, line_idx)` slots `rasterize` marks — the read and
+    /// write sides see the same grid by construction.
+    #[test]
+    fn test_shape_cells_buckets() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let mut occ = Occupancy::new(&tech, &tracks);
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        // Per-axis quanta: both axes' coords {0,1000,2000,3000}
+        // → [1000, 1000].
+        assert_eq!(hist.quantum, vec![[1000, 1000]]);
+
+        let r = RectDbu::new(-500, -300, 2500, 1700);
+        let mut cells = Vec::new();
+        hist.cells(&occ, 0, &r, &mut cells);
+        assert!(!cells.is_empty());
+        // Line-window parity with rasterize, layer included.
+        let mut marks = Vec::new();
+        occ.rasterize(0, &r, Occupant::Net(7), Some(&mut marks));
+        let cell_lines: BTreeSet<(u8, bool, u32)> =
+            cells.iter().map(|k| (k.layer, k.x_axis, k.line_idx)).collect();
+        let mark_lines: BTreeSet<(u8, bool, u32)> =
+            marks.iter().map(|m| (m.layer, m.x_axis, m.line_idx)).collect();
+        assert_eq!(cell_lines, mark_lines, "cells/rasterize window parity");
+
+        // Half-open buckets at q = 1000: rects abutting at a bucket
+        // multiple share no seg; overlapping interiors share it.
+        // Same y band → identical !x_axis line sets, so the seg sets
+        // compare directly.
+        let segs_of = |xl: i32, xh: i32| -> BTreeSet<i32> {
+            let rr = RectDbu::new(xl, -300, xh, 1700);
+            let mut v = Vec::new();
+            hist.cells(&occ, 0, &rr, &mut v);
+            v.iter()
+                .filter(|k| !k.x_axis)
+                .map(|k| k.seg)
+                .collect::<BTreeSet<_>>()
+        };
+        let (a, b, c) = (segs_of(1000, 2000), segs_of(2000, 3000), segs_of(1500, 2500));
+        assert_eq!(a, BTreeSet::from([1]));
+        assert_eq!(b, BTreeSet::from([2]));
+        assert!(a.is_disjoint(&b), "abutting rects share no seg");
+        assert_eq!(a.intersection(&c).copied().collect::<Vec<_>>(), vec![1]);
+        assert_eq!(b.intersection(&c).copied().collect::<Vec<_>>(), vec![2]);
+
+        // Negative coordinates bucket via div_euclid: -1 → -1, not 0.
+        let neg = segs_of(-1, 500);
+        assert!(neg.contains(&-1), "negative coord must floor-bucket");
+        assert!(neg.contains(&0));
+
+        // Degenerate lo == hi extent still emits one seg per line.
+        let degen = segs_of(1500, 1500);
+        assert_eq!(degen, BTreeSet::from([1]));
+
+        // Non-routing layer index emits nothing.
+        let mut out = Vec::new();
+        hist.cells(&occ, 1, &r, &mut out);
+        assert!(out.is_empty(), "layer 1 is out of bounds on a 1-layer fixture");
+    }
+
+    /// Per-axis quantum (model.md §2): split-pitch tracks must keep
+    /// each axis's own gap — the merged x+y diff would interleave the
+    /// two grids into buckets far below either pitch.
+    #[test]
+    fn test_res_hist_quantum_per_axis() {
+        let tech = toy_tech();
+        let tracks = vec![LayerTracks {
+            tracks_x: vec![0, 460, 920, 1380],
+            tracks_y: vec![0, 340, 680, 1020],
+        }];
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        assert_eq!(hist.quantum, vec![[460, 340]]);
+    }
+
+    /// The committed-rect discipline: `cells` on the `± w/2`
+    /// endcapped `span_rect` yields 7 keys; the un-endcapped
+    /// `exempt_obs` paint drops the two endcap buckets — callers must
+    /// pass committed rects.
+    #[test]
+    fn test_shape_cells_endcap() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = Occupancy::new(&tech, &tracks);
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        let key = |x_axis: bool, line_idx: u32, seg: i32| ResKey {
+            layer: 0,
+            x_axis,
+            line_idx,
+            seg,
+        };
+        let cells_of = |r: &RectDbu| -> BTreeSet<ResKey> {
+            let mut v = Vec::new();
+            hist.cells(&occ, 0, r, &mut v);
+            v.into_iter().collect()
+        };
+        // span_rect(Axis::X, w2=70, line=1000, lo=1000, hi=2000).
+        let committed = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        assert_eq!(committed, RectDbu::new(930, 930, 2070, 1070));
+        assert_eq!(
+            cells_of(&committed),
+            BTreeSet::from([
+                key(true, 1, 0),
+                key(true, 1, 1),
+                key(true, 2, 0),
+                key(true, 2, 1),
+                key(false, 1, 0),
+                key(false, 1, 1),
+                key(false, 1, 2),
+            ])
+        );
+        // The paint rect [1000,930,2000,1070] loses the endcap cells
+        // (false,1,0) and (false,1,2).
+        assert_eq!(
+            cells_of(&RectDbu::new(1000, 930, 2000, 1070)),
+            BTreeSet::from([
+                key(true, 1, 0),
+                key(true, 1, 1),
+                key(true, 2, 0),
+                key(true, 2, 1),
+                key(false, 1, 1),
+            ])
+        );
+    }
+
+    /// Write side: foreign hits accumulate `demand(h)` into a
+    /// deduplicated `BTreeSet`; `apply` bumps each key once per call
+    /// and saturates at `RES_HIST_CAP`.
+    #[test]
+    fn test_res_hist_demand_and_apply() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let mut occ = Occupancy::new(&tech, &tracks);
+        let mut hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        // Two foreign wires on the probe's line inside its spacing
+        // band — overlapping demand sets.
+        commit_wire(&mut occ, 2200, 2400, 1000);
+        commit_wire(&mut occ, 2150, 2350, 1000);
+        let own_rect = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        let mut hits = Vec::new();
+        occ.scan_wire(Axis::X, 0, 1, 1000, 2000, &mut hits);
+        assert_eq!(hits.len(), 2, "both foreign wires must hit");
+        let mut out = BTreeSet::new();
+        let mut out_pins = BTreeSet::new();
+        let mut demand = BTreeSet::new();
+        {
+            let mut rctx = ResCtx {
+                occ: &occ,
+                hist: &hist,
+                demand: &mut demand,
+            };
+            record_hits(
+                LayerId(0),
+                &hits,
+                NetId(9),
+                own_rect,
+                &mut out,
+                &mut out_pins,
+                &mut rctx,
+            );
+            // A second identical probe demands nothing new — dedup
+            // across hits, probes, and iterations.
+            record_hits(
+                LayerId(0),
+                &hits,
+                NetId(9),
+                own_rect,
+                &mut out,
+                &mut out_pins,
+                &mut rctx,
+            );
+        }
+        assert_eq!(out.len(), 2, "two distinct foreign collisions");
+        assert!(!demand.is_empty(), "foreign hits must demand cells");
+        let n = demand.len();
+        hist.apply(&demand);
+        assert!(demand.iter().all(|k| hist.get(k) == 1));
+        hist.apply(&demand);
+        assert!(demand.iter().all(|k| hist.get(k) == 2));
+        // Cap: at CAP stays; above CAP clamps down to it.
+        let k = *demand.iter().next().unwrap();
+        hist.map.insert(k, RES_HIST_CAP);
+        hist.apply(&demand);
+        assert_eq!(hist.get(&k), RES_HIST_CAP);
+        hist.map.insert(k, u32::MAX);
+        hist.apply(&demand);
+        assert_eq!(hist.get(&k), RES_HIST_CAP);
+        assert_eq!(demand.len(), n);
+    }
+
+    /// The window-edge fallback: hits whose cell intersections are
+    /// both empty still record their scanned line's bucketed keys —
+    /// including a `lo > hi` gap hit.
+    #[test]
+    fn test_res_hist_fallback() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = Occupancy::new(&tech, &tracks);
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        let key = |x_axis: bool, line_idx: u32, seg: i32| ResKey {
+            layer: 0,
+            x_axis,
+            line_idx,
+            seg,
+        };
+        let iv = |lo: i32, hi: i32, plo: i32, phi: i32| Interval {
+            lo,
+            hi,
+            perp_lo: plo,
+            perp_hi: phi,
+            who: Occupant::Net(7),
+        };
+        // Far-away foreign shapes: no cell intersection with the own
+        // rect [930,930,2070,1070] (or its ⊕s expansion) is possible.
+        let hits = vec![
+            // x_axis hit on vertical line x=2000 (idx 2), extent
+            // y ∈ [5000,6000] → seg 5.
+            Hit {
+                iv: iv(5000, 6000, 1900, 2100),
+                line: 2000,
+                layer: 0,
+                x_axis: true,
+                lo: 5000,
+                hi: 6000,
+            },
+            // y_axis gap hit on horizontal line y=1000 (idx 1):
+            // lo > hi encodes the empty overlap; the foreign bbox is
+            // x ∈ [8000,9000] → seg 8.
+            Hit {
+                iv: iv(8000, 9000, 1900, 2100),
+                line: 1000,
+                layer: 0,
+                x_axis: false,
+                lo: 9000,
+                hi: 8000,
+            },
+        ];
+        let own_rect = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        let mut out = BTreeSet::new();
+        let mut out_pins = BTreeSet::new();
+        let mut demand = BTreeSet::new();
+        let mut rctx = ResCtx {
+            occ: &occ,
+            hist: &hist,
+            demand: &mut demand,
+        };
+        record_hits(
+            LayerId(0),
+            &hits,
+            NetId(9),
+            own_rect,
+            &mut out,
+            &mut out_pins,
+            &mut rctx,
+        );
+        assert_eq!(
+            demand,
+            BTreeSet::from([key(true, 2, 5), key(false, 1, 8)]),
+            "fallback must emit exactly the scanned-line bucketed keys"
+        );
+    }
+
+    /// Read side, prove-it-red: an edge whose committed cells carry
+    /// history pays `step · Σ hist` on top of the verdict extra —
+    /// clean and occupied edges alike — while `hard`, `Disabled`,
+    /// and `step = 0` skip the term, and a blocked edge returns
+    /// `None` before any map read.
+    #[test]
+    fn test_edge_cost_res_hist() {
+        let (tech, tracks, g, vias, cover, occ, demand) = res_hist_fixture();
+        let cost = |occ: &Occupancy, res_hist: &ResHist, hard: bool, mode: OccMode| {
+            let mut hits = Vec::new();
+            let mut keys = Vec::new();
+            edge_cost(
+                &g, &tracks, &tech, &vias, occ, &[], &cover, 0, 0, 0, hard, mode, &mut hits,
+                res_hist, &mut keys,
+            )
+        };
+        // Seed: every cell the edge's committed rect covers, demand 1
+        // — 7 keys (see test_shape_cells_endcap's arithmetic).
+        assert_eq!(demand.len(), 7);
+        let mut res_hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        res_hist.apply(&demand);
+        // Clean edge: PREF_COST + step·Σhist = 1 + 4·7 = 29.
+        assert_eq!(cost(&occ, &res_hist, false, OccMode::Enabled), Some(29));
+        assert_eq!(
+            cost(&occ, &ResHist::default(), false, OccMode::Enabled),
+            Some(1)
+        );
+        // Hard mode and Disabled never read the store.
+        assert_eq!(cost(&occ, &res_hist, true, OccMode::Enabled), Some(1));
+        assert_eq!(cost(&occ, &res_hist, false, OccMode::Disabled), Some(1));
+        // Occupied edge: the foreign hit still prices OCC_PENALTY and
+        // the identical res term rides on top — 1 + 8 + 28 = 37.
+        let mut occ_hit = Occupancy::new(&tech, &tracks);
+        commit_wire(&mut occ_hit, 500, 600, 0);
+        assert_eq!(
+            cost(&occ_hit, &res_hist, false, OccMode::Enabled),
+            Some(37)
+        );
+        assert_eq!(
+            cost(&occ_hit, &ResHist::default(), false, OccMode::Enabled),
+            Some(9)
+        );
+        // Obs-blocked edge: `hit_verdict` returns None first — no
+        // cells are even consulted.
+        let mut occ_obs = Occupancy::new(&tech, &tracks);
+        occ_obs.rasterize(
+            0,
+            &RectDbu::new(400, -70, 600, 70),
+            Occupant::Obs(0),
+            None,
+        );
+        assert_eq!(cost(&occ_obs, &res_hist, false, OccMode::Enabled), None);
+    }
+
+    /// `step = 0` is inert on the read side even with a populated
+    /// map — `pricing()` gates enumeration, so the store's contents
+    /// cannot leak into costs.
+    #[test]
+    fn test_res_hist_step_zero_inert() {
+        let (tech, tracks, g, vias, cover, occ, demand) = res_hist_fixture();
+        let cost = |res_hist: &ResHist| {
+            let mut hits = Vec::new();
+            let mut keys = Vec::new();
+            edge_cost(
+                &g, &tracks, &tech, &vias, &occ, &[], &cover, 0, 0, 0, false, OccMode::Enabled,
+                &mut hits, res_hist, &mut keys,
+            )
+        };
+        let mut zero = ResHist::new(&tech, &tracks, 0);
+        assert!(!zero.enabled() && !zero.pricing());
+        zero.apply(&demand); // write side does not gate on step
+        assert!(!zero.pricing());
+        assert_eq!(cost(&zero), Some(1));
+        // Same demand at the real step prices — the gate is
+        // `pricing()`, not an empty map.
+        let mut live = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        live.apply(&demand);
+        assert_eq!(cost(&live), Some(29));
+    }
+
+    /// Shared fixture for the `edge_cost` pins: a two-node graph whose
+    /// single `Axis::X` edge spans tracks x 0→1000 on the y=0 line —
+    /// committed rect `[-70,-70,1070,70]`, 7 cells at quantum 1000.
+    fn res_hist_fixture() -> (
+        TechDb,
+        Vec<LayerTracks>,
+        NetGraph,
+        ViaTable,
+        PinCover,
+        Occupancy,
+        BTreeSet<ResKey>,
+    ) {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = Occupancy::new(&tech, &tracks);
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: vec![
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 0,
+                    iy: 0,
+                },
+                RouteNode {
+                    layer: LayerId(0),
+                    ix: 1,
+                    iy: 0,
+                },
+            ],
+            edges: vec![crate::drt::graph::RouteEdge {
+                a: 0,
+                b: 1,
+                axis: Axis::X,
+            }],
+            via_edges: vec![],
+            pin_nodes: vec![],
+        };
+        let vias = ViaTable {
+            candidates: Vec::new(),
+            pairs: vec![],
+            gaps: vec![],
+            unmatched: vec![],
+        };
+        let cover = PinCover::new();
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        let mut cells = Vec::new();
+        hist.cells(&occ, 0, &span_rect(Axis::X, 70, 0, 0, 1000), &mut cells);
+        (tech, tracks, g, vias, cover, occ, cells.into_iter().collect())
     }
 }

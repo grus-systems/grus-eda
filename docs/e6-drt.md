@@ -496,9 +496,10 @@ projected` names every pin connected this way (gcd: 8). The implied
 stub is committed metal, so admission is occupancy-checked twice:
 `project_attach` scans it against the premark-only occupancy at topo
 time (`Net` marks cannot exist yet), and `try_pin_paint` re-scans
-against live occupancy before painting — the strict `fill_blocked`
-verdict (`Obs` always, foreign `ObsPin`/`Net`/`Pin`) refusing any
-candidate whose only stub must cross a foreign band; refused
+against live occupancy before painting — the `attach_verdict`
+split (`Obs`/`ObsPin` immovable always; foreign `Net`/`Pin`
+provisionally attachable under the soft-pass gate below) refusing
+any candidate whose only stub must cross fixed blockage; refused
 candidates exhaust named, never hang. A pin with
 empty strict *and* projection sets is `Unattachable`.
 
@@ -524,15 +525,20 @@ searched — but they *are* committed metal, occupancy-scanned via
 `WireSeg`s at extraction. **Single-nearest rule (recorded gap)**: if
 the nearest upper preferred line holds no in-region node, `v` gets
 no relaxed edge — a named stranded-pocket class; on gcd it stays
-theoretical (`unrouted=0`), while picorv32 measures 65 `NoPath`
-nets inside already-`met2`-connected guide unions (pockets, OBS
-seals, or final-pass occupancy — `docs/results.md`). This includes
+theoretical (`unrouted=0`), while picorv32 measured 65 `NoPath`
+nets inside already-`met2`-connected guide unions at the v0.12.4
+census (pockets, OBS seals, or final-pass occupancy —
+`docs/results.md`). This includes
 met2–met3: `M2M3_PR` is a default pair, so relaxed edges do give
 it a transition path wherever a nearby met3 preferred line carries
 in-region nodes — the §6 "dead capacity" note survives as the
-met3-bridge residual class (43 picorv32 nets whose ≤met2 guide
-union only met3+ rejoins; the census test's classifier names both
-classes and rejects anything else). Emitted in node
+met3-bridge residual class (whose ≤met2 guide union only met3+
+rejoins: 43 picorv32 nets at the v0.12.4 census, 142 bridged
+unions over the current unrouted set — the probe splits that
+union census into its `geom_met3_bridge` class count and
+probe-rescued nets, `docs/results.md`; the census test's
+classifier names both classes and rejects anything else).
+Emitted in node
 order — deterministic; parallel strict/relaxed edges coexist and the
 equal-`VIA_COST` tie breaks toward the strict arc (CSR order), with
 extraction deduping the placement on `(lower, x, y)`.
@@ -570,7 +576,14 @@ Wave exhaustion with targets left ⇒ the remaining pins are `NoPath`.
 | `VIA_COST` | 4 | one layer transition, strict or relaxed |
 | `OCC_PENALTY` | 8 | per distinct foreign net hit, soft iterations |
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
+| `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode |
+
+Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
+`OCC_PENALTY`, `HIST_STEP`, and `res_hist.step` through the same
+`(OCC_PENALTY + hist·HIST_STEP) · k_foreign +
+RES_HIST_STEP · Σ res_hist[cells]` formula the wave edge cost
+uses — it adds no constants of its own.
 
 The preferred axis follows §1's direction-to-axis flip: a
 `Horizontal` layer's `Axis::X` edges cost `PREF_COST`; `Vertical`'s
@@ -646,7 +659,9 @@ the edge was never committed, or a bug. Macro OBS marks use the
 **unmerged** `obs_rects_raw` set — the `merge_connected_obs` bbox
 fills the decap/edge gaps pins need.
 
-**Pre-mark** (`premark_obs`, once at `route_nets` start): every
+**Pre-mark** (`premark_obs`, once at `route_nets` start — a thin
+`premark_marks(.., io_pin_marks: true)` wrapper so the probe can
+rerun the same rasterization minus io-port `Pin` marks): every
 `{Placed, Fixed, Cover}` cell's `obs_rects_raw` +
 `pin_obs_rects` on routing layers, clipped against the cell's own
 pin rects → `Obs(cell)` (the `drc::geom` source-4 convention —
@@ -702,6 +717,70 @@ cross-net pair whose `R + s`-intersect rule violates — the exact
 wire×`Pin`/`ObsPin` pair the same rule violates — the directed
 `RouteDb.pin_collisions` list.
 
+**Per-resource congestion history** (Mechanism A,
+`docs/e6-negotiation.md` §2, `drt-res-hist`): alongside the
+per-net `hist` escalation, a `ResHist` store prices the *resources*
+soft iterations keep contesting. A committed shape projects onto
+`ResKey { layer, x_axis, line_idx, seg }` cells — the same
+`w/2 + s` track-line window `rasterize` marks (recomputed by
+`ResHist::cells`, never the un-endcapped `exempt_obs` paint rect)
+plus a `div_euclid` bucket at the layer's per-axis track-grid
+quantum (`quantum[l][axis]` — each along-line axis's own minimum
+track gap) —
+and every `hit_verdict == Some` candidate pays
+`RES_HIST_STEP · Σ res_hist[cell]` over its distinct committed
+cells, gated `!hard && OccMode::Enabled && pricing()`; blocked
+edges return `None` before any map read and cost accumulation is
+saturating end to end. The write side runs inside the serial
+commit phase: `probe_collisions`/`record_hits` compute
+`demand(h) = (own ⊕ s ∩ hit) ∪ (own ∩ hit ⊕ s)` per foreign `Hit`
+into a per-iteration `BTreeSet` (with a scanned-line fallback when
+both intersections are empty), and `ResHist::apply` bumps each key
+once per soft iteration — the hard iteration neither reads nor
+updates, and `OccMode::Disabled` stays a no-op by emptiness.
+`RES_HIST_STEP = 4` is the K2 sweep pick (`docs/results.md`),
+shipped **off** by default (`RES_HIST_STEP_DEFAULT = 0`) — opt in
+via `--res-hist-step N`; `RES_HIST_CAP = 1 << 20`. Measured
+plateau/sweep numbers live in `docs/results.md`.
+
+**Provisional attach** (Mechanism B,
+`docs/e6-negotiation.md` §3, `drt-provisional-attach`): the attach
+stage gets the same soft/hard contract the wave already has —
+foreign `Net`/`Pin` marks are a price, `Obs`/`ObsPin` remain hard
+blocks. `try_pin_paint` gathers every admissible untried `Proj`
+(shape × in-tree attach node, `x == cx || y == cy`,
+`mask.seg_allowed`) and `Access` (in-tree landing, untried arc)
+candidate into one pool ordered `(k_foreign > 0, score,
+Proj-before-Access, enumeration order)` — clean strictly precedes
+provisional regardless of score (the flag dominates), `Proj` wins
+score ties, and the first candidate whose paint survives
+`close_self_spacing` connects. A candidate refused *only* by
+foreign `Net`/`Pin` hits is **provisionally attachable**: painted,
+probed by the same attach/closure `EdgeProbe` pipeline, pin marked
+connected. Its score is the full edge extra-cost formula on the
+candidate's foreign hits and covered cells —
+`(OCC_PENALTY + hist·HIST_STEP) · k_foreign +
+RES_HIST_STEP · Σ res_hist[shape_cells]`, per-resource deduped.
+The gate is exactly `!hard && mode == OccMode::Enabled`:
+`OccMode::Disabled` skips `probe_collisions` entirely, so a
+provisional attach there would commit foreign violations that are
+never recorded or re-queued — `Disabled` keeps the unconditional
+foreign-mark block, and the hard iteration does too (unresolved
+pins fail named). Tried-set discipline: only `Obs`/`ObsPin`
+refusals consume `tried_proj`/`tried_arc` — foreign evaluation
+alone consumes nothing, and a `ClosureResult::Reject` consumes
+the painted candidate's try so the retry advances instead of
+re-painting the same loser forever. The §3.3 safety invariant
+holds by construction: every provisional attach records ≥1
+`prov`/`prov_pins` collision at commit (foreign `Net` → both
+parties re-queue; foreign `Pin` → the attaching wire net only),
+so negotiation clears it or the hard iteration blocks it — a
+provisional attach never survives to emit unresolved. Named edge
+case (`e6-negotiation.md` §3.2): a pin whose only candidate is
+clean of `Obs` but whose self-spacing notch fill is foreign-blocked
+can still die `Unattachable` via `ClosureResult::Reject` —
+provisional attach does not cover fill-level blockage.
+
 **Min-area patch** (`patch_net_min_area`, once per committed net
 after the iteration loop — occupancy then holds the final foreign
 picture, and patches rasterize straight into it so later nets'
@@ -735,8 +814,10 @@ edges only — a component needing off-axis metal or a detour through
 an index gap is residual-bound even when legal metal could reach.
 
 **Unrouted taxonomy**: `UnroutedNet` names `connected` pins plus
-`failed` per-pin `(PinId, FailKind)` — `Unattachable` (strict +
-projection attach empty) vs `NoPath` (attachable but unreachable:
+`failed` per-pin `(PinId, FailKind)` — `Unattachable` (no attach
+candidate cleared: strict + projection sets empty, or every pooled
+candidate immovably refused, gate-off foreign, or
+`Reject`-exhausted) vs `NoPath` (attachable but unreachable:
 pocket walls, region-component splits, or hard-mode blocking). An
 empty region is `NoPath`, never a panic; a leftover `Unattachable`
 member after the loop still lands the net in the report.
@@ -748,6 +829,54 @@ deduped sorted vias), `relaxed_vias` in node order, and the `NetTopo`
 cache's byte-identical arcs. Two full runs produce identical
 `RouteDb`s — asserted on the full structure plus the nonzero `xxh3`
 `route_digest`.
+
+**Root-cause probe** (`drt::probe`, drt-unrouted-analysis): the
+unrouted report's decomposition — analysis only, never part of the
+route path. `probe_unrouted` rebuilds `premark_obs` occupancy minus
+every io-port `Pin` mark (`premark_marks(.., io_pin_marks = false)`
+— a fresh occupancy carries no `Net` marks, and an own `Pin` mark is
+free to its own net under every verdict, so dropping all `Pin` marks
+is equivalent to dropping foreign ones), then re-runs one
+`route_one_net` attempt per `route_db.unrouted` net inside
+`drt_pool(threads)` (`hist=0`, `hard=false`, `OccMode::Enabled` — no
+negotiable marks exist in the probe occupancy, so hard-vs-soft is
+moot and `Obs`/`ObsPin` walls block in every mode; with no
+`Net`/`Pin` marks `k_foreign` is always 0, provisional attach
+never engages, and probe `route_one_net` output is byte-identical —
+class-count movement reflects only the changed unrouted input
+set); the net's
+`NetGraph`/`NetTopo`/`NetAdj` are rebuilt against that occupancy
+(the topo rebuild is legal exactly because it never leaves the
+analysis). Each `u.failed` pin then
+lands in exactly one `RootCause` by the fixed cascade
+(`design/taxonomy.md` §3): probe `Routed`/pin-connected splits
+negotiation — `neg_attach_stub` vs `neg_attach_port` on
+`stub_outside_cover` membership for `Unattachable`, and for `NoPath`
+the wave-death `blockers` census (paired per pin when it covers the
+`NoPath` set 1:1, else the net-level set) splits `neg_wave`
+(`Net`/`Pin` evidence, kinds 2/3) from `neg_wave_obs_frontier`
+(`Obs`/`ObsPin` only — the mark drop was not the mechanism) and
+`neg_wave_unattributed` (empty census); probe-still-failed splits
+geometric — `geom_off_track`/`geom_no_in_region`/`geom_obs_sealed`
+by a read-only `project_attach` rescan (covered tracks → windowed
+candidates → `fill_blocked` stubs) for `Unattachable`, and
+`geom_met3_bridge`/`geom_disjoint`/`geom_pocket` by the moved
+`graph::guide_union` predicate for `NoPath`. `residual_missing_pin`
+and `residual_attach_inconsistent` are the named catch-alls — both
+asserted 0 on the shipped legs, so `class_counts` sums exactly to
+the unrouted pin census. Guide-absent io-pin-only nets
+(`absent_expected` ∩ single-member io-port-only — the golden
+verifier's step-E rule) are named in `unguided` rather than
+classified. `ProbeReport.elapsed` measures the probe itself.
+Measured decompositions and costs live in `docs/results.md` (gcd:
+80 nets / 93 pins = 53 `neg_attach_stub` + 36 `neg_wave` + 4
+`geom_pocket`; picorv32, re-measured on the post-attach-probes
+route for `drt-provisional-attach` — identical before/after that
+mechanism since the route digest did not move: 2,137 nets / 3,489
+pins = 2,950 negotiation vs 539 geometric, led by
+`neg_attach_stub` 1,539 and `neg_wave` 1,312 with
+`geom_met3_bridge` 466 pins / 32 nets the dominant geometry —
+union census 136 pinned separately).
 
 **Instrumentation**: `GRUS_DRT_TIMING` (any value) makes `route_nets`
 print premark/topo/per-iteration/per-slow-net timings to stderr —
@@ -761,7 +890,13 @@ is unconditional `Cell` bumps inside every scan — not zero-cost
 single-thread adds per query, measured below timer noise against
 the BTreeMap work being replaced; only the emission is gated. The
 totals record the query shape behind the `Vec<Line>` pick in
-`docs/results.md`.
+`docs/results.md`. The same flag prints a per-soft-iteration
+`drt: attach` census line — `foreign_pooled`/`prov_painted`/
+`prov_rejected`/`prov_committed` attach-pool event counts
+(`AttachStats`: events, not distinct candidates; gate-scoped —
+foreign verdicts under `hard`/`Disabled` never reach the pool).
+It is observational only — never read by a routing decision, never
+serialized into `RouteDb`.
 Separately, `route_nets_with_progress` emits a `RouteProgress`
 snapshot per attempted net to an opt-in sink; `grus-eda drt` wires
 that sink to stderr and prints `drt: iter N nets k/q unrouted=u
@@ -797,11 +932,16 @@ topology for the whole run. Rebuild is legal because `NetAdj`'s
 inputs — `relaxed_vias`, the member CSR, and the adjacency CSR —
 never read occupancy (only `attach`/`access`/`cover` do, and they
 stay in the kept topo). The commit-time stale-collision scan is
-likewise graph-free: extraction resolves each used edge's scan
-parameters into `EdgeProbe`s (wire/stub scan bands and via
-footprints), and `probe_collisions` replays them against live `occ`
-at commit in the same order `edge_collisions` scanned — identical
-collision sets. `GRUS_DRT_MEM` prints the structural split:
+likewise graph-free: extraction resolves every committed paint's
+scan parameters into `EdgeProbe`s — tree edges, relaxed-via stub
+legs and plates, attach paint (`Proj` stub legs via `stub_probe`,
+`Access` via footprints + upper stubs), and accepted
+`close_self_spacing`/`close_voids` fills (`EdgeProbe::Rect`) — and
+`probe_collisions` replays them against live `occ` at commit in the
+same order the per-edge scans ran. Attach/closure probes resolve
+after `ClosureResult::Done` from the surviving `elem` entries and
+accepted fills, so a `Reject`ed candidate leaves zero probes —
+identical collision sets. `GRUS_DRT_MEM` prints the structural split:
 `post_graphs`/`post_topos` capacity walks, per-iteration
 `attempt_hi` (the transient rebuild hi-water — measured on the
 snapshot arm and, since v0.15.1, on the serial hard arm too; the
@@ -976,25 +1116,30 @@ antenna 0. `unrouted=80` — the golden's `ours_router.unrouted` is
 the pinned list; `notch_fills=343`, all residual vectors empty.
 Mechanisms: `kurena/tasks/e6-drt-e2e/design/`.
 
-**picorv32 outcome** (`v0.12.9`, numbers in `docs/results.md`):
-`lef_expressible` non-inherited rows are `li.3` ours=19 (4 sites —
-our li1 stub vs LEF-declared OBS li1 masked inside host hulls, the
-masked-layer class) and `met1.2` ours=146 (21 sites — same-net
-disjoint met1 edges < 0.14 µm inside pin-access clusters, all X3;
-the emit-time self-DRC sees 3 of them, the other 18 are
-intra-island concavities the island spacing subset cannot see —
-generation now runs with `--self-drc-tolerance 3` pinned in
-`generate_drt_ours.sh`, the subset-visible residual budget).
-Both pinned in `PINNED_LEF_RESIDUALS`. `magic_only` all inherited,
-`unclassified_fired` empty, antenna 106 net / 152 pin. Census:
-`routed=4728 unrouted=2016 unguided=67` (`irq[*]`/`pcpi_*`
-io-pin-only nets the guide never covers — the delegated reference
-shows the identical gap); `notch_fills=15236`, all residual vectors
-empty. `test_e2e_ours_reference_picorv32` runs the same joins; no
-determinism byte-compare test — the ~4.9 MB routed DEF stays
-gitignored; the `--verify` double-emit + `cmp` arm ran clean —
-`OURS-DETERMINISTIC` sha256 `505baea2f937702f` (byte-identical
-second emit, `docs/results.md`).
+**picorv32 outcome** (numbers in `docs/results.md`; golden
+regenerated at `v0.16.2` by drt-attach-probes — before that the
+committed golden was still the `v0.12.9` pin):
+`lef_expressible` non-inherited rows are `li.3` ours=19 (masked-layer
+class, unchanged) and `met1.2` ours=150 — same-net disjoint met1
+edges < 0.14 µm inside pin-access clusters, all X3; the emit-time
+self-DRC sees 3 of them (`_04161_`, `_02942_`, `_03041_`) and the
+run passes at the pinned `--self-drc-tolerance 3` budget
+(`TOLERATED`, findings=3 — at `v0.16.1` HEAD the same emit failed
+the gate at findings=6, the silent attach-paint overlaps this
+ticket's probes now reject). Both pinned in
+`PINNED_LEF_RESIDUALS`. `magic_only` all inherited,
+`unclassified_fired` empty, Magic `count_total`=8104, antenna
+115 net / 184 pin. Census: `routed=4607 unrouted=2137 unguided=67`
+(`irq[*]`/`pcpi_*` io-pin-only nets the guide never covers — the
+delegated reference shows the identical gap); `notch_fills=13828`,
+all residual vectors empty, `collisions=0`, wirelength
+126,512.73 µm. `test_e2e_ours_reference_picorv32` runs the same
+joins; no determinism byte-compare test — the ~5.3 MB routed DEF
+stays gitignored; the `v0.16.2` emit ran without `--verify` (a
+second ~46 min route was not spent), so determinism stays pinned by
+the serial/parallel identity tests and gcd's byte-compare test —
+the last clean `--verify` double-emit is the `v0.12.9` record
+(`OURS-DETERMINISTIC` sha256 `505baea2f937702f`, `docs/results.md`).
 
 **Test gate** (`tests/drt.rs`): `test_e2e_ours_reference_gcd` joins
 the golden to the `drc.reference.json` taxonomy — strict

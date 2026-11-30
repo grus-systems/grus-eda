@@ -1,0 +1,542 @@
+# E6 — Negotiated congestion in detailed routing (design proposal)
+
+**Status: partially landed — rev 5.** This document designs
+the negotiation-side fix for the unrouted residue measured by
+`drt-unrouted-analysis` (v0.16.1) and the DRT scale baselines
+(`docs/results.md` 2026-11-28/29). Revs 1–4 were each reviewed by an
+external model (`subcon review`, gemini-4-hydrogen-high): rev 1–3
+reject (9, 6, 6 findings), rev 4 **changes** (0×S1 / 1×S2 / 3×S3).
+Every finding was verified against the code and this revision
+incorporates them. Landed so far: the §3.1 probe prerequisite
+(`drt-attach-probes`, v0.16.2), §2 Mechanism A opt-in
+(`drt-res-hist`, v0.17.0 — shipped `RES_HIST_STEP_DEFAULT = 0`),
+and §3 Mechanism B (`drt-provisional-attach`, v0.17.1). The named
+follow-ups are the §2.4 displacer rip-up and §3.4 attach-cost-aware
+wave steering; the measurement record lives in `docs/results.md`.
+
+The current mechanism is documented in `docs/e6-drt.md` §7; this
+document only describes the delta.
+
+## 1. Problem
+
+Two measured facts motivate the design:
+
+1. **Negotiation, not geometry, dominates the unrouted residue.**
+   The probe decomposition (`drt::probe`) classifies every unrouted
+   pin: gcd 80 nets / 93 pins = 96 % negotiation; picorv32 1,731
+   nets / 3,083 pins = 83 % negotiation (`neg_attach_stub` 1,230,
+   `neg_wave` 1,206; `geom_met3_bridge` 466 is the largest geometric
+   class). The negotiation classes are `neg_attach_stub`,
+   `neg_attach_port`, `neg_wave`, `neg_wave_obs_frontier`,
+   `neg_wave_unattributed` — pins that route once foreign `Net`/`Pin`
+   marks are absent.
+
+2. **Rip-up negotiation reaches a literal fixed point at scale.**
+   `iter_stats.prov_collisions` (deduped provisional `Collision`s)
+   plateaus bit-identical across soft iterations on every design
+   dense enough to congest:
+
+   | design | iter_prov tail | unrouted |
+   |---|---|---|
+   | gcd | → 0 (converges) | 80 nets |
+   | picorv32 | 2,238 → 1,099 (converging) | 1,731 nets |
+   | aes | 680,430 ×5 identical | 3,267/9,039 guided |
+   | ibex | 621,771 ×4 identical | 3,694/12,129 guided |
+   | jpeg | 968,786 ×3 identical | 13,493/46,568 guided |
+
+   `iter_progress` shows the same freeze — jpeg's bad set goes
+   `46,568 → 42,053 → … → 41,342 → 41,342`, ~89 % of all nets
+   collision-involved through every soft iteration, then mass-fails
+   in hard mode.
+
+### 1.1 Why the plateau is structural
+
+The soft-iteration cost of a foreign hit is
+`(OCC_PENALTY + hist[i]·HIST_STEP) · k` where `hist[i]` is the
+**searching net's** re-queue counter and `k` the distinct foreign
+nets on the edge (`hit_verdict`, `docs/e6-drt.md` §7 cost table).
+Escalation is per-net, never per-resource: a track segment contested
+by fifty nets costs a traversing net exactly what a segment
+contested by two costs, and — the plateau mechanism — when ~89 % of
+nets sit in `bad` together, every `hist[i]` increments in lockstep
+each iteration, so *relative* prices never change, searches replay
+identically, and the same collisions reproduce forever. There is no
+Pathfinder-style signal that says "this resource is over-demanded";
+only "this net keeps losing".
+
+### 1.2 The second gap: attach has no soft pass at all
+
+`neg_attach_stub` (the largest single class on both measured
+designs) is not a wave failure — it is `try_pin_paint` refusing
+every attach candidate whose access stub or via footprint touches
+*any* foreign mark. The comment at the call site is explicit:
+"unlike `edge_cost`, emit never gets a soft pass". A corridor
+sealed by one foreign net is as final as one sealed by OBS, even
+though rip-up could free it next iteration. There is no provisional
+attach, no collision record, no re-queue — the pin simply dies
+`Unattachable`.
+
+### 1.3 A latent coverage gap this design must close first
+
+Committed metal that is **not a graph edge escapes the
+provisional-collision scan entirely**. `probe_collisions` replays
+`EdgeProbe`s built from `run.used_edges` — tree wires, via edges,
+relaxed vias. The attach/closure paints (`PaintSrc::ProjStub`,
+`PaintSrc::Access`, and the `close_self_spacing` fills) merge into
+`NetRoute.wires`/`fills` and commit as `Net(own)` marks, but emit
+no probes (`EdgeProbe` has only `Wire`/`Stub`/`ViaFp` variants — no
+rect-scan form for arbitrary fills). In soft iterations
+`try_pin_paint`'s hard check scans the *iteration-start snapshot*,
+so two nets can paint the same attach corridor against the same
+stale occupancy, both commit, and the overlap is never recorded —
+a silent emit-time spacing violation. This is a live correctness
+gap independent of the negotiation work (consistent with the
+nonzero self-DRC findings on the aes/ibex/jpeg baselines) and
+mechanism B below cannot land without closing it.
+
+## 2. Mechanism A — per-resource history cost
+
+Pathfinder-style negotiated congestion: congestion price lives on
+the **resource**, accumulates every iteration the resource stays
+contested, and is read by every searching edge that can use it.
+
+### 2.1 Resource identity — occupancy cells, not pairwise overlaps
+
+Rev 1 keyed history on the `Collision` overlap tuple
+`(layer, line, lo, hi)`; rev 2 moved to intrinsic track-line buckets
+but still derived write-side keys from `Hit.lo..Hit.hi`, which
+review showed is wrong twice over: gap collisions store `lo > hi`
+(the two shape extents do not overlap — only their spacing bands
+do), yielding an empty bucket range; and a `Hit` only describes
+the mark *as projected onto the scanning candidate's line*, so
+charging it leaves the other party's own track cells unpriced —
+asymmetric pressure that lets the incumbent keep its resource free
+while the challenger pays forever.
+
+The resource is therefore defined on the **occupancy grid itself** —
+the same cells `Occupancy::rasterize` projects every committed
+shape onto:
+
+```
+ResKey { layer: u8, x_axis: bool, line_idx: u32, seg: i32 }
+```
+
+- `x_axis`/`line_idx` select one `lines_x`/`lines_y` track array
+  slot — the dense index already used by `LayerTracks` (global
+  across nets, unlike per-net graph node numbering).
+- `seg` buckets the along-line coordinate at per-layer quantum
+  `RES_HIST_QUANTUM` (K1, candidate: the layer's minimum track
+  pitch). `seg` is **`i32`**, computed with
+  `coord.div_euclid(quantum)` — sky130 boundary tracks and unit
+  tests produce negative coordinates (met1 `offset_y_dbu = 170`,
+  `w/2 + s` bands reach `-40`), and `u32` would wrap them. Bucket
+  membership is **half-open**: a shape covering `[lo, hi]` claims
+  `lo.div_euclid(q) ..= (hi - 1).max(lo).div_euclid(q)` — matching
+  `Occupancy`'s strict-overlap rule, so shapes merely abutting at
+  a bucket boundary do not share a cell.
+- `shape_cells` always maps the **committed rect**, not the
+  `exempt_obs` paint: wires and stubs commit with ±`w/2` square
+  endcaps (`[c - w2, d + w2]` along the line, `[t - w2, t + w2]`
+  perpendicular — what `commit_route` rasterizes and `scan_wire`
+  probes), while `edge_cost`/`scan_stub`/`EdgeProbe::Stub` build
+  un-endcapped rects for the obs-exemption test only. Using the
+  un-endcapped rect would drop endcap cells from both reads and
+  writes.
+- One shape maps to a *set* of ResKeys exactly the way `rasterize`
+  projects it: every track line inside the shape's `w/2 + s` band
+  on both axes × the along-line bucket range of the shape's extent
+  on that line. Call this `shape_cells(shape) -> ResKey set`. It
+  needs only the shape's rect(s) and layer — no collision partner —
+  which is what makes unconditional reads possible (§2.3). Track
+  lines are enumerated by `coords_x`/`coords_y`
+  `partition_point`, so `line_idx` comes out directly (never from
+  `Hit.line`, which is a coordinate).
+
+### 2.2 Store, write side, read side — one symmetric rule
+
+```rust
+struct ResHist {
+    // read-only & shared during parallel search, like &Occupancy;
+    // mutated only in the serial commit/update phase
+    map: HashMap<ResKey, u32>,   // dense Vec alternative noted §2.5
+}
+```
+
+**Write side** (serial commit phase, inside
+`probe_collisions`/`record_hits` where `Hit`s and the committing
+shape's paint rect are both available): for every foreign `Hit`,
+the demanded cells are the ResKeys covered by the two shapes'
+**spacing-expanded** projections —
+
+```
+demand(h) = (shape_cells(own ⊕ s) ∩ shape_cells(foreign))
+          ∪ (shape_cells(own) ∩ shape_cells(foreign ⊕ s))
+```
+
+where `⊕ s` expands the committed rect by the layer's spacing `s`
+(not `w/2 + s` — `shape_cells` adds that band itself for line
+lookup) and `foreign = hit_bbox(h)`. The expansion is required:
+bare `shape_cells(own) ∩ shape_cells(foreign)` is **empty on valid
+gap collisions** — e.g. two vias separated diagonally by less than
+`s` project onto disjoint track lines (pitch 340 vs `w/2 + s` 210
+bands), so their cell sets never intersect even though the hit
+fires. With `⊕ s`, nonemptiness follows from the hit condition
+itself: the scanned line always lies inside `own ⊕ (w/2 + 2s)`
+which is exactly `shape_cells(own ⊕ s)`'s line reach, the foreign
+mark's presence on that line puts it inside
+`shape_cells(foreign)`'s line set, and the along-line overlap that
+fired the hit guarantees a shared `seg` bucket. The two terms are
+the two directions of threat — foreign-occupied cells the
+committing shape's spacing zone reaches, and committing-shape
+cells the foreign spacing zone reaches — so a re-routed foreign
+net pays history on *its own* track cells next iteration:
+symmetric pressure, no incumbent exemption. All
+demand keys collect into a deterministic `BTreeSet<ResKey>` per
+iteration — deduped across hits, edges, and nets, so one contested
+cell costs one increment per iteration regardless of how many
+pairs hit it (fixes the rev-1/2 multi-`scan_rect` over-count).
+`Hit.x_axis`/`Hit.line` are not needed for keys at all; `layer`
+comes from the hit/paint — except for one boundary case: the
+`demand(h)` intersections are guaranteed nonempty by the hit
+condition *only when the scanned track line lies strictly inside
+`shape_cells(own ⊕ s)`'s line window*. `scan_rect` queries lines
+with **inclusive** bounds while `rasterize`/`shape_cells` use
+**strict** bounds, so a hit on a track exactly at the window edge
+can produce an empty intersection. For that case, `demand(h)`
+additionally unions the ResKeys on the hit's own scanned line
+(`Hit.line` coordinate → `line_idx` via `coords_*`
+`partition_point`, `Hit.x_axis` selects the array) covering the
+clamped along-overlap interval — every hit records ≥1 key.
+
+**Read side**: `edge_cost` computes `shape_cells` of the candidate's
+committed shape — the wire paint rect for in-plane edges, each via
+rect plus the `RelaxedVia` implied stub legs (`scan_stub` already
+knows their rects) for via edges — and adds:
+
+```
+RES_HIST_STEP · Σ_{distinct ResKey r ∈ shape_cells(edge)} res_hist[r]
+```
+
+to **every** candidate edge in soft iterations — occupied or not.
+Concretely: `edge_cost` computes the covered ResKey set once per
+call (in-plane: the committed wire rect with square endcaps; via/
+relaxed: each via rect on its layer plus the `RelaxedVia` implied
+stub legs' committed rects) and adds the term **after**
+`hit_verdict` returns `Some` — blocked edges skip the lookup.
+The addition is gated on **`!hard && mode == OccMode::Enabled`**:
+the hard iteration ignores `res_hist` entirely (it is neither
+read nor updated there — see the hard-iteration rule below), and
+`OccMode::Disabled` must not even compute the lookups — its early
+return inside `hit_verdict` does not cover `edge_cost`, so the
+gate must live here. `hard` and `mode` are already `edge_cost`
+parameters.
+This is the Pathfinder `base + hist` analog and is required,
+not optional: every `bad` net is ripped out of `occ` each soft
+iteration, so a resource contested purely among `bad` nets shows
+zero foreign hits in the snapshot; a hit-conditional read would
+never price the very population causing the plateau (rev-1 S1).
+Dedup is per distinct key per edge — never per raw `Hit`. Via
+footprints enumerate their band lines × buckets (bounded ~10–30
+cells); in-plane edges cover ~1–3 buckets typically, so the
+enumeration cost is proportional to edge length.
+
+`Occupancy`-`Disabled` mode returns `Some(0)` before foreign scans
+today and **stays that way** — the resource term lives behind the
+same early return, preserving the fail-proof knob's byte-identity
+(§5.1).
+
+`RES_HIST_CAP` bounds the *stored per-cell* value; the per-edge sum
+multiplies it by the edge's cell count (a via covers ~10–30) and
+`extend_once` accumulates `d + ec` unchecked across a path. Worst
+case stays under `u32::MAX` at the initial constants
+(~30 × 32 × 2^20 ≈ 1e9), but cost accumulation switches to
+`saturating_add` as cheap insurance — a saturated cost only ever
+makes an edge less attractive, never a wrong route.
+
+### 2.3 Cost formula
+
+```
+extra(edge) = (OCC_PENALTY + hist_net·HIST_STEP) · k_foreign
+            + RES_HIST_STEP · Σ_{distinct ResKey r ∈ shape_cells(edge)} res_hist[r]
+```
+
+The unconditional second term is the resource price; the first is
+unchanged per-net history (retained — it still breaks two-net
+ping-pong and remains the fairness signal for persistent losers).
+Initial `RES_HIST_STEP = HIST_STEP = 8`; sweep {4, 8, 16, 32} (K2).
+`RES_HIST_CAP` (initial 1<<20) saturates stored values so
+`RES_HIST_STEP · hist` cannot overflow `u32`.
+
+### 2.4 Symmetry: the herd-oscillation hazard and the displacer fallback
+
+Unconditional, symmetric reads fix the *price* gap, but a residual
+risk remains: under parallel snapshot search every `bad` net sees
+identical `res_hist` prices on a contested-but-empty resource, so
+nets with similar cost structures can migrate *together* to the
+same alternative and collide there — oscillation between two
+resources across iterations (rev-1 S1). Per-net `hist_net`
+differentiates only through the `k_foreign` term, which is zero on
+empty resources, so it cannot break this tie.
+
+Mitigations, in order of preference:
+
+1. **Measure first**: real designs have heterogeneous pin
+   locations, so alternative-path costs differ per net and the
+   "herd" is usually partial, not synchronized. K2 sweep on
+   gcd + picorv32 shows whether oscillation actually appears in
+   `iter_prov` (it would show as a *rising* or non-monotone tail,
+   not a plateau).
+2. **Displacer rip-up (fallback, designed here so it is a known
+   quantity)**: change `bad` construction from "both parties of
+   every `prov`" to "the *displacer* only" — the committing net
+   whose `probe_collisions` recorded the hit (collect
+   `BTreeSet<NetId>` of committers with ≥1 recorded collision
+   during the commit loop; no `Collision` shape change). The
+   displaced-upon party keeps its new route committed, so every
+   contested resource retains ≥1 claimant in `occ` — which also
+   makes hit-conditional reads sufficient again and shrinks `bad`
+   (less work per iteration, `hist` differentiates naturally
+   because only losers escalate). Costs: commit-order bias
+   (earlier-in-`bad` nets win contests — deterministic but
+   arbitrary), and *stranded victims* (a kept net is never
+   re-evaluated even if its route is the problem — incumbency
+   bias). If Mechanism-A (K2-sweep) measurements show oscillation
+   or victim-stranding regressions, this is the escalation; it is
+   a ~50-line change
+   in `route_prepared` plus tests, deliberately kept out of v1.
+3. Rejected alternative — sequential rip-up-and-reroute against
+   live `occ`: restores pre-rayon semantics and forfeits the
+   −70 % `route_ms` win of v0.14.3; not worth it for a price-signal
+   problem.
+
+### 2.5 Determinism, memory, iteration budget
+
+- Demand keys are collected in the serial commit phase from sorted
+  `BTreeSet`s — deterministic increments; searches read the map
+  frozen after the previous iteration (same snapshot discipline as
+  `occ`). `&HashMap` is `Sync`; output stays thread-count-
+  independent.
+- Memory O(distinct contested cells) ≈ O(|prov|) — jpeg-scale
+  worst case ~1 M keys × ~40 B ≈ 40 MB. A dense
+  `Vec<u32>`-per-`(layer, axis, line)` × `segs-per-line` layout is
+  the alternative if hashing shows up in profiles; sized from
+  `LayerTracks` at `route_nets` start — recorded as K3, measure
+  before choosing.
+- **Iteration budget**: `MAX_ITERS = 8` gives 7 soft iterations,
+  but history written after soft iteration *k* is first readable
+  in iteration *k+1* — so at most **6 units** are ever read during
+  soft search (7 stored after the final soft iteration, never
+  read). Whether ~6·`RES_HIST_STEP` ≈ 48 of resource price exceeds
+  typical detour costs is exactly what K2 measures; if not,
+  `MAX_ITERS` is a config constant and can be raised (runtime cost
+  roughly linear in soft iterations) — K4, not assumed.
+- `route_digest` will move; goldens regenerate via the committed
+  scripts per AGENTS.md §2.
+
+## 3. Mechanism B — provisional attach
+
+Gives the attach stage the same soft/hard contract the wave
+already has: foreign `Net`/`Pin` marks are a *price*, `Obs`/
+`ObsPin` remain hard blocks.
+
+### 3.1 Probe coverage first (prerequisite)
+
+Extend probe extraction so every committed non-edge paint emits
+`EdgeProbe`s:
+
+- Attach elements (`ProjStub` legs, `Access` via footprints +
+  stubs): the geometry `try_pin_paint` already computes for its
+  hard check maps onto `EdgeProbe::Stub`/`ViaFp`.
+- `close_self_spacing`/closure **fills**: `EdgeProbe` has no
+  rect-scan variant, so add `EdgeProbe::Rect { l: u8, r: RectDbu }`
+  replayed via `occ.scan_rect` — fills are committed during
+  iterations and can genuinely collide.
+- Post-loop `patch_net_min_area` fills are **out of scope**: they
+  run serially against live `occ` after the rip-up loop and emit
+  `WireSeg`s, not `fills` — they never produce snapshot collisions.
+
+**Emission point matters**: attach/closure probes are built **after
+the `try_pin_paint`/`close_self_spacing` `'outer` loop reaches
+`ClosureResult::Done`**, from the surviving `elem[pi]` entries and
+the accepted fills — alongside the existing `run.used_edges` probe
+loop, not inside `try_pin_paint`. A candidate painted provisionally
+and then rejected by `close_self_spacing` (`ClosureResult::Reject`
+→ `remove_paint` + retry) must leave no probe behind, or
+`probe_collisions` records phantom collisions on metal that was
+never committed, corrupting both `prov` and `ResHist`.
+
+Without this, provisional attaches commit silently and mechanism B
+emits real violations — and today's soft-mode attach/closure
+overlaps (the §1.3 gap) stay invisible. This is a correctness fix
+on its own and lands first, independently verifiable: after it,
+`prov_collisions` counts include attach/closure hits.
+
+### 3.2 The provisional rule
+
+`try_pin_paint` gains the iteration context it lacks today —
+`hard`, `mode`, the net's `hist`, and `&ResHist` — through
+`route_one_net`, which already carries `hard`/`mode`/`hist` for the
+wave. Provisional attach is enabled **only when
+`!hard && mode == OccMode::Enabled`**: `OccMode::Disabled` runs its
+iterations with `hard = false` but skips `probe_collisions`
+entirely, so a provisional attach there would commit foreign
+violations that are never recorded or re-queued — breaking both
+byte-identity (§5.1) and the §3.3 invariant. Under `Disabled`,
+`try_pin_paint` keeps today's unconditional foreign-mark block.
+
+In **soft enabled** iterations:
+
+- A candidate refused *only* by foreign `Net`/`Pin` hits becomes
+  **provisionally attachable**: paint it, emit its probes (§3.1),
+  mark the pin connected.
+- Candidates refused by `Obs`/`ObsPin` are still skipped —
+  immovable blockage is not negotiable.
+- Candidate score = the **full** edge extra-cost formula applied to
+  the candidate's foreign hits and covered cells:
+  `(OCC_PENALTY + hist_net·HIST_STEP) · k_foreign +
+  RES_HIST_STEP · Σ res_hist[shape_cells(candidate)]`, per-resource
+  deduped.
+- **Candidates are pooled across both attach classes**: today
+  `try_pin_paint` runs the `Proj` loop then the `Access` loop with
+  an early return, so a provisional `Proj` candidate would beat a
+  clean `Access` one. v1 gathers every admissible untried `Proj`
+  (shape × in-tree attach node, `x == cx || y == cy`,
+  `mask.seg_allowed`) and `Access` (in-tree landing, untried arc)
+  candidate into one list ordered lexicographically by
+  `(k_foreign > 0, score, Proj-before-Access, original order)` —
+  clean strictly precedes provisional regardless of score (a clean
+  candidate spanning history-priced buckets can outscore a
+  provisional one numerically; the flag dominates), `Proj` wins
+  score ties to preserve today's preference, and the first
+  candidate whose paint survives `close_self_spacing` connects.
+- **Tried-set discipline**: only *immovable* refusals consume
+  tried entries — `Obs`/`ObsPin` hits insert `tried_proj` and
+  `tried_arc`. (`tried_proj` insertion on immovable hits exists
+  today; `tried_arc` insertion on `Obs`/`ObsPin` is **new** —
+  today the Access loop only `continue`s on blocked hits and
+  `tried_arc` is populated solely on `ClosureResult::Reject`.)
+  Foreign-hit candidates are evaluated
+  provisionally, not skipped, so they never consume a try by
+  scoring alone; a candidate whose paint is accepted and then
+  rejected by `close_self_spacing` (`ClosureResult::Reject`) does
+  consume its try so the retry advances to the next candidate —
+  otherwise the same candidate re-paints and re-Rejects forever.
+- `stub_blocked` now means "no candidate cleared even
+  provisionally" — `Unattachable` keeps its meaning for true
+  seals. **Recorded edge case**: a pin whose only candidate is
+  clean of `Obs` but whose self-spacing notch fill is
+  foreign-blocked can still die `Unattachable` via
+  `close_self_spacing` `Reject` — provisional attach does not
+  cover fill-level blockage; named, not hidden.
+
+In the **hard** iteration nothing changes: foreign marks block,
+provisional attach does not exist, unresolved pins fail named.
+
+### 3.3 The safety invariant
+
+Every provisional attach must record ≥1 provisional `Collision`
+against live occupancy at commit — the same `probe_collisions`
+path as edge probes (§3.1 makes this possible). The re-queue
+semantics differ by hit kind and are already correct:
+
+- foreign `Net` hits → canonical net×net `prov` → **both**
+  parties enter `bad` (under §2.4-fallback displacer rip-up, the
+  displacer rule applies instead — noted there);
+- foreign `Pin` hits → directed `prov_pins` → only the attaching
+  wire net `a` re-queues (`b` is an immovable port).
+
+Either way the attaching net is re-queued, so a provisional attach
+can never survive to emit unresolved: negotiation clears it, or
+the hard iteration blocks it and the pin lands in the unrouted
+report. This invariant is also what makes §3.1 mandatory, not
+optional — and what makes the `OccMode::Enabled` gate in §3.2
+mandatory.
+
+### 3.4 Explicitly descoped: attach-cost-aware wave steering
+
+Rev-1 review (S1) showed a deeper limit: the wave
+(`extend_once`) connects a pin as soon as *any* attach node enters
+the tree, and `try_pin_paint` only sees candidates landing on
+in-tree nodes — so when the first-reached attach corridor is
+contested, alternative attach nodes behind it are never explored,
+and no attach-side score can steer the wave toward them. Fixing
+this means pricing attach geometry *inside* the wave search
+(terminal-edge or per-attach-node entrance penalties) — a
+substantial change to `NetAdj`/`extend_once` that belongs to the
+`neg_wave` side of the problem, not the attach stage. **v1 of
+mechanism B therefore only re-orders/permits candidates the wave
+already reached**; wave-side attach steering is recorded as
+follow-up work, not silently assumed.
+
+## 4. Interaction and sequencing
+
+- **A before B.** Mechanism A is self-contained (store + cost term
+  + iteration-end update) and directly attacks the measured
+  plateau. B's candidate scoring consumes `res_hist`, and B's
+  probe extension is independently valuable — but B's negotiation
+  benefit is largest once contested corridors actually get
+  expensive.
+- Both feed the same `ResHist`: attach-provisional collisions and
+  wave collisions are the same demand signal on the same cells.
+- `neg_attach_port` (topo-stage refusal by a foreign io-port `Pin`
+  band, 0 pins on both measured designs) is **out of scope** — it
+  would need `project_attach`-time negotiation, a third site.
+  `geom_*` classes are geometry and untouched by this design.
+
+## 5. Verification plan
+
+Per AGENTS.md §2 — reference comparison and honest measurement:
+
+1. **Unit/integration**: existing `tests/drt.rs` legs on gcd and
+   picorv32. Expected moves, recorded not assumed: `unrouted` nets
+   and per-pin `RootCause` decomposition shift from
+   `neg_wave`/`neg_attach_stub` toward geometric/residual; pinned
+   digests and goldens regenerate via `generate_drt_ours.sh` /
+   `check_drt_ours.sh`; `OccMode::Disabled` must stay
+   byte-identical — it skips the resource term (§2.2) *and* keeps
+   unconditional foreign-mark blocking in `try_pin_paint` (§3.2).
+2. **Plateau metric**: `iter_stats.prov_collisions` per iteration —
+   acceptance is a *descending or shrinking* tail where
+   aes/ibex/jpeg currently print identical values; a *rising* tail
+   is the herd-oscillation signal that triggers §2.4-fallback.
+3. **Scale baselines**: rerun the committed invocation on aes
+   (~22 min) and ibex (~63 min); jpeg (~30 h) optional — its
+   plateau is already documented. Record `route_ms`, peak RSS,
+   unrouted census, self-DRC findings in `docs/results.md`.
+   Watch hard-iteration wall time: mechanism B enlarges the
+   provisional-attach population, and hard mode is serial — the
+   jpeg high-fanout cluster already cost ~8,400 s.
+4. **Probe re-run**: `drt::probe` on picorv32 before/after — the
+   negotiation share should fall; any *new* residual classes are
+   named, not smoothed.
+
+## 6. Constants and knobs
+
+| name | initial | meaning |
+|---|---|---|
+| `RES_HIST_STEP` | 8 (= `HIST_STEP`) | cost added per unit of resource history per covered cell |
+| `RES_HIST_CAP` | 1<<20 | saturation bound on stored history |
+| K1 `RES_HIST_QUANTUM` | layer min track pitch | along-line bucket width (`i32`, `div_euclid`) |
+| K2 step sweep | {4, 8, 16, 32} | pick on gcd + picorv32 unrouted/route_ms |
+| K3 store layout | `HashMap` | dense `Vec` per line×seg if hashing profiles hot |
+| K4 `MAX_ITERS` | 8 | raise only if K2 shows ≤6 readable units insufficient |
+
+## 7. Open questions
+
+- Does per-resource history need a present-cost analog
+  (`pres_fac · current_occupants`) to avoid over-detour on
+  resolved-early resources? Defer until K2 sweep shows the shape.
+- Should `res_hist` also price `Pin(foreign)` (io-port) hits in the
+  wave? Spec says yes (uniform rule — the demand side already
+  records `prov_pins`); measure whether it moves
+  `neg_attach_port`-adjacent pins or just adds noise.
+- Displacer rip-up (§2.4 fallback): victim-stranding bound — a
+  kept net whose resources accumulate high `res_hist` never
+  re-evaluates; acceptable as incumbency, or does it need a
+  periodic both-party rip? Decide from the Mechanism-A (K2)
+  measurements.
+- `Collision`'s missing `x_axis` aliases two resources on one
+  layer in the *report*; harmless for counts, noted for anyone
+  keying off `RouteDb.collisions` later. The ResHist demand set
+  does not share this aliasing (keys come from shape geometry,
+  which knows its axis).

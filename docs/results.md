@@ -541,7 +541,6 @@ The per-stage status (designs covered, tolerances actually used, known gaps) is 
 
 - **Change**: `.github/workflows/ci.yml` — push to `dev` and pull requests run on the org's self-hosted Mac mini runner (`[self-hosted, macOS, ARM64]`): checkout, PATH via `$GITHUB_PATH`, picorv32 reference generation when the inputs are missing (Colima started only if not running, then `generate_ref.sh` in the LibreLane container), `cargo test --release`, `cargo clippy --all-targets -- -D warnings`. Design: `docs/history/f9-test-support-ci.md` Part B.
 - **First run** (2026-11-14, run 43534076710, triggered by the workflow's own push): **success in 89 s**. The log shows the generation step actually running OpenROAD in the container (`write_def picorv32.placed.def`, SPEF read) on the cold checkout, then the full release suite and clippy green. Generation inside CI costs roughly 45 s of the 89 s; no actions/cache follow-up for now.
-- **Note**: the runner is shared with other grus-systems repositories; this workflow needs no cross-repository token (single-repo checkout uses the built-in `GITHUB_TOKEN`), unlike workflows in sibling repositories that check out a second repository.
 
 ### 2026-11-14 — Review step 4 (part 1): aes through all stages; the F2 congestion-map test; picorv32 E2
 
@@ -11233,3 +11232,932 @@ every forced arm at explicit 1/8: `test_rayon_graphs_serial_identity`,
 `test_e2e_ours_def_deterministic_gcd` holds byte-equality against
 the committed `gcd.drt.ours.routed.def` — no golden regeneration.
 `cargo clippy --workspace --all-targets -- -D warnings` clean.
+
+### 2026-11-28 — aes/ibex DRT scale baseline: negotiation non-convergence at density
+
+First DRT runs on aes (12,839 inst) and ibex (16,644 inst), enabled by
+the committed OpenROAD guides added in `13ec726`
+(`tests/designs/generate_guide_ref.sh`, the step-5c recipe). Purpose:
+quantify the unrouted/scale behavior named as the open E6 frontier in
+`docs/status.md` before any fix ticket. **Measurement only — no
+router change, no reference comparison yet** (the delegated/baseline
+detailed_route reference legs are not run; `generate_drt_ref.sh`
+remains gcd/picorv32-only). One detached rep per design; runtime and
+RSS are single measurements, not medians.
+
+Invocation (both designs): `target/release/grus-eda drt --tlef <nom.tlef>
+--lef <sky130_fd_sc_hd.lef> --def <d>.placed.def --guide <d>.guide
+--out-def <out>` — CLI defaults (occupancy enabled, `MAX_ITERS=8`),
+no `--reference`, self-DRC default-on at tolerance 0.
+
+| design | machine | guided | routed | unrouted | collisions | route_ms | wall | peak RSS | self-DRC |
+|---|---|---|---|---|---|---|---|---|---|
+| aes | M1 Pro MacBook Pro, 8 cores, 16 GB, macOS 27.2.1 | 9,039 | 5,772 | **3,267 (36%)** | 5 | 1,294,823 | 1,317 s | 570,687,488 B | 7 findings (met1.2 ×6, met3.6 ×1) |
+| ibex | M4 Mac mini, 16 GB, macOS 27.2.1 | 12,129 | 8,435 | **3,694 (30%)** | 25 | 3,803,701 | 3,829 s | 1,208,139,776 B | 13 findings (met1.2 ×8, met1.6 ×4, met3.6 ×1) |
+
+Unrouted per-pin census — same structural signature as picorv32,
+met1 foreign-`Net` metal dominant:
+
+| design | NoPath | Unattachable | top blockers |
+|---|---|---|---|
+| aes | 3,188 | 1,525 | `l1Net`=1,706, `l1Obs`=345, `l2Net`=293 |
+| ibex | 4,116 | 2,269 | `l1Net`=1,873, `l1Obs`=730, `l2Net`=352 |
+| (picorv32 pin, for contrast) | 2,225 | 1,480 | `l1Net`=1,194, `l1Obs`=444, `l2Net`=286 |
+
+**Key observation — soft-iteration negotiation does not converge at
+this density.** `iter_prov` (deduped provisional collision tuples per
+iteration) plateaus as a fixed point on both new designs, while
+picorv32 converges monotonically and gcd terminates at zero:
+
+| design | iter_prov across iterations 1–8 |
+|---|---|
+| gcd | 25, 6, 0, 0, 0, 0, 0, 0 |
+| picorv32 | 2,238, 1,710, 1,425, 1,307, 1,214, 1,187, 1,099, 0 |
+| aes | 700,339 / 681,820 / 680,430 ×5 identical, 0 (hard) |
+| ibex | 773,707 / 642,074 / 621,820 / 621,771 ×4 identical, 0 (hard) |
+
+The plateau is bit-identical across iterations 3–7 — under
+deterministic routing that is a literal fixed point: rip-up
+reproduces the same collisions every round, so the hard iteration
+inherits ~620–680 K unresolved foreign-metal conflicts and mass-fails
+(`unrouted` climbs through the hard pass as it re-attempts). Notably
+the collision *count* is ~300× picorv32's at 1.3× the nets — a
+non-linear, threshold-like degradation. Fanout distributions are
+nearly identical across the four designs (mean 4.5–4.6, p50 = 2),
+ruling fanout out as the driver; raw instance density rises
+picorv32 (43.0) < aes (46.4) < ibex (52.5) inst/1000 µm². Whether the
+plateau is capacity-percolation, guide-quality, or a cost-model
+artifact (the escalation term is per-net, with no per-resource price
+signal — classic Pathfinder negotiation prices the *resource*) is
+exactly what the in-flight `drt-unrouted-analysis` ticket (run #64)
+is instrumented to decide.
+
+Secondary observations: aes emit carries 5 post-hoc collisions and
+1 area residual, ibex 25 collisions and 5 area residuals
+(gcd/picorv32 are pinned at 0 — the classes the emit census names
+but does not gate); ibex `projected=0` vs aes 91; aes routes in
+~22 min vs picorv32's ~69 min despite more instances (machines
+differ: M1 Pro vs M4 mini — not like-for-like, and the plateau means
+later iterations do less productive search). Determinism (`--verify`
+second-run byte-equality) not yet run on either design — the gcd pin
+`test_e2e_ours_def_deterministic_gcd` remains the determinism gate.
+jpeg (61,569 inst) baseline measurement in flight at entry time.
+
+### 2026-11-28 — drt-unrouted-analysis: root-cause decomposition of the unrouted population (v0.16.1)
+
+Every `(pin, kind)` entry of the final hard-iteration `route_db.unrouted`
+now lands in exactly one named root-cause class — geometric (fails even
+with foreign `Net`/`Pin` marks absent) vs negotiation (routes once they
+are gone) — decomposed by a new standalone post-pass probe,
+`drt::probe::probe_unrouted`. The probe rebuilds `premark_obs` occupancy
+minus io-port `Pin` marks (`premark_marks(.., io_pin_marks = false)`;
+`Obs`/`ObsPin`/PDN `Obs(u32::MAX)` retained — a fresh occupancy carries
+no `Net` marks, and an own `Pin` mark is free to its own net under every
+verdict, so dropping all `Pin` marks is equivalent to dropping foreign
+ones), rebuilds each unrouted net's `NetGraph`/`NetTopo`/`NetAdj`
+against it, and re-runs one `route_one_net` attempt (`hist=0`,
+`hard=false`, `OccMode::Enabled`). `OccMode::Disabled` was rejected as
+the mechanism: its gate covers only `hit_verdict`'s `Net`/`Pin` branch
+while `fill_blocked`, `try_pin_paint`'s stub/via scans, and
+`project_attach`'s refusal are mode-blind — the marks must be
+physically absent. The probe is invoked by `tests/drt.rs` only; the
+route path never calls it, so routed output is unchanged by
+construction.
+
+**gcd decomposition** (`cargo test --release -p grus-eda-core --test
+drt test_unrouted_probe_gcd -- --nocapture`): 80 unrouted nets / 93
+failed pins, all classified, both residual buckets empty. Negotiation
+89 pins (77 nets) vs geometric 4 pins (4 nets).
+
+| class | pins | nets |
+|---|---:|---:|
+| `neg_attach_stub` | 54 | 49 |
+| `neg_attach_port` | 0 | 0 |
+| `neg_wave` | 35 | 28 |
+| `neg_wave_obs_frontier` | 0 | 0 |
+| `neg_wave_unattributed` | 0 | 0 |
+| `geom_off_track` | 0 | 0 |
+| `geom_no_in_region` | 0 | 0 |
+| `geom_obs_sealed` | 0 | 0 |
+| `geom_met3_bridge` | 0 | 0 |
+| `geom_pocket` | 4 | 4 |
+| `geom_disjoint` | 0 | 0 |
+| `residual_missing_pin` | 0 | 0 |
+| `residual_attach_inconsistent` | 0 | 0 |
+| **total** | **93** | **80** |
+
+(The `nets` column is distinct nets carrying ≥1 pin of the class —
+classes are per-pin mutually exclusive, not per-net, so it does
+not sum to the total.)
+
+The pinned design-doc totals were 98 (`NoPath 46 + Unattachable 52`);
+the leg measured here carries 93 pin-failures — a delta of 5 named
+up front rather than hidden: the current `route_db.unrouted` census is
+the acceptance's own source and sums exactly to the report. Within the
+93: `neg_attach_stub` dominates (54 — extraction-stage refusals with
+`stub_outside_cover` evidence), `neg_wave` follows (35 — `Net`/`Pin`
+evidenced wave deaths), and only 4 pins are genuinely geometric (each a
+`Met2Connected`-union `NoPath` — pockets). No `neg_attach_port`: every
+probe-rescued real `Unattachable` carries a `stub_outside_cover`
+record, so the io-port `Pin` band was never the refusing mark on gcd.
+No `geom_met3_bridge` despite the bridged-union census (below). No
+`neg_wave_obs_frontier`/`neg_wave_unattributed`: every rescued `NoPath`
+pin attributed its wave death to `Net`/`Pin` marks.
+
+**picorv32 decomposition** (`cargo test --release -p grus-eda-core
+--test drt test_unrouted_probe_picorv32 -- --ignored --nocapture`):
+1,731 unrouted nets / 3,083 failed pins, all classified, both
+residual buckets empty. Negotiation 2,544 pins (1,694 distinct
+nets) vs geometric 539 pins (62 distinct nets; 25 nets carry
+both kinds of pin, 37 are geometric-only).
+
+| class | pins | nets |
+|---|---:|---:|
+| `neg_attach_stub` | 1,230 | 1,000 |
+| `neg_attach_port` | 0 | 0 |
+| `neg_wave` | 1,206 | 605 |
+| `neg_wave_obs_frontier` | 59 | 54 |
+| `neg_wave_unattributed` | 49 | 45 |
+| `geom_off_track` | 0 | 0 |
+| `geom_no_in_region` | 0 | 0 |
+| `geom_obs_sealed` | 0 | 0 |
+| `geom_met3_bridge` | 466 | 32 |
+| `geom_pocket` | 73 | 30 |
+| `geom_disjoint` | 0 | 0 |
+| `residual_missing_pin` | 0 | 0 |
+| `residual_attach_inconsistent` | 0 | 0 |
+| **total** | **3,083** | **1,731** |
+
+(The `nets` column is distinct nets carrying ≥1 pin of the class —
+classes are per-pin mutually exclusive, not per-net, so the column
+does not sum to the total.)
+
+Two named deltas against the spec's pinned anchors, both root-caused
+rather than smoothed over:
+
+- **Unrouted total 1,731 vs the spec's 2,016 — stale pin, not a
+  classifier bug.** The 2,016 is the v0.12.9 census; two
+  routed-output-changing tickets since never re-ran this deferred
+  leg: `drt-guide-escape` (v0.13.0) and `drt-rayon` (v0.14.3).
+  Set-diff of this leg's unrouted names vs the committed
+  `picorv32.drt.ours.reference.json` `ours_router.unrouted` (2,016
+  names): **970 rescued, 685 newly unrouted** — negotiation churn,
+  direction consistent with those tickets. Reproduce:
+  `python3` — load the golden `ours_router.unrouted` into a set,
+  collect `^  (\S+) pins=\[` names from the probe log into another,
+  print both set differences. Corollary: the golden's
+  `unrouted`/`unrouted_kinds`/`unrouted_blockers` fields are the
+  same stale v0.12.9 pin — regenerating the picorv32 golden stays
+  the deferred work named at those tickets, not this ticket (the
+  spec forbids emit/route changes). `route_db.unrouted` is the
+  route's own report and the probe mirrors it 1:1, so the
+  acceptance's "counts sum to the pinned unrouted totals" is
+  satisfied against the live census.
+- **`geom_met3_bridge` 32 nets vs the spec's 43 — the union-vs-class
+  split, plus a moved basis.** The spec's 43 is the union census of
+  the 108-net v0.12.4 era; the v0.12.9-era recount measured 138
+  bridged unions over 2,016 nets; today's union census over the live
+  1,731 is **142**. Of those, **32 nets carry `geom_met3_bridge`
+  pins (466 pins)**; the other bridged nets' 546 failed pins are
+  probe-rescued → negotiation — that subtraction is the classifier
+  working as designed. The test now pins the union census (142) and
+  the class count (32) separately; containment `32 ⊆ 142` is
+  asserted by `assert_probe_coverage`.
+
+`region_escape ∩ u.failed` = **73 pins** — split: 10
+`geom_met3_bridge`, 1 `geom_pocket`, 22 `neg_attach_stub`, 40
+`neg_wave`. The graph-side `region_escape` population was 592
+(`drt-guide-escape`); the rest were rescued out of `u.failed`
+entirely. `unguided` = **67, name-equal to the golden
+`ours_router.unguided` — reproduced** (the r1 run panicked above
+this assert, so the green re-run is its first real evaluation).
+`probe_ms=224,517` (~3.7 min) against the leg's ~3,179 s route
+(~53 min; total test wall 3,403.67 s) — ~7 % of one route leg.
+
+**Anchor block** (gcd): the bridged-union census over
+`route_db.unrouted` counts **2** `Bridged` nets (`!conn(≤2) &&
+conn(all)`) — both probe-rescued, so `geom_met3_bridge = 0` and the
+containment `geom_met3_bridge nets ⊆ bridged-union nets` holds
+vacuously-positively (0 ⊆ 2, asserted). `region_escape ∩ u.failed`
+is **empty** on gcd — the pinned `_134_`/`_138_` fail-line names do
+not appear in this leg's unrouted set at all (measured, not assumed;
+the fixture arms exercise the flag instead). `unguided` is empty and
+asserted name-equal to the golden `ours_router.unguided` (`[]` on
+gcd). Per `tests.md` the anchors are checked in
+`assert_probe_coverage` on every leg; the picorv32 anchors are the
+block above.
+
+**Probe cost**: gcd `probe_ms=203` release (`probe_ms=3874` dev)
+against `route_ms≈3823` release — ~5 % of one route; picorv32
+`probe_ms=224,517` (~3.7 min) against the leg's ~3,179 s route
+(~7 %). Matching the cost model: one `Occupancy::new` + `premark`
+plus exactly one graph+topo+adj+`route_one_net` per unrouted net
+(80 on gcd, 1,731 on picorv32), `par_iter` under `drt_pool` with
+the report folded in `unrouted` order (deterministic —
+`test_unrouted_probe_deterministic_gcd` pins `nets`/`unguided`
+equality across two runs). Invocation is the test, not a flag.
+
+**Prioritized target list** (gcd, by pins): `neg_attach_stub` 54 →
+extraction-stage negotiation — rip-up/ordering and
+`try_pin_paint` re-entry with foreign marks priced, the single
+largest lever; `neg_wave` 35 → wave-side negotiation — ordering /
+history pricing so the `Net`/`Pin`-evidenced deaths clear earlier;
+`geom_pocket` 4 → pocket walls (OBS-sealed pockets, masked-region
+splits) — the only true geometry on gcd. On this leg **~96 % of the
+unrouted population is negotiation, not geometry** — the guide and
+attach frontiers are not the gcd bottleneck; negotiation order is.
+
+**Prioritized target list** (picorv32, by pins): `neg_attach_stub`
+1,230 → extraction-stage negotiation — rip-up/ordering plus
+`try_pin_paint` re-entry with foreign marks priced;
+`neg_wave` 1,206 → wave-side negotiation — ordering / history
+pricing; `geom_met3_bridge` 466 pins on 32 nets → the met2–met3
+transition domain (`M2M3_PR` edge domain / relaxed-via reach — the
+recorded "dead capacity" gap), the dominant true-geometry class;
+`geom_pocket` 73 → pocket walls (OBS-sealed pockets, masked-region
+splits); `neg_wave_obs_frontier` 59 → fixed-frontier wave deaths
+that clear once foreign marks free capacity elsewhere in the
+pocket; `neg_wave_unattributed` 49 → wave deaths with no
+attributed blocker (PQ exhaustion inside a foreign-sealed
+component — an instrumentation gap worth closing before its fix).
+picorv32 is **~83 % negotiation by pins** — smaller share than
+gcd's ~96 %, but still three times the geometric population; the
+single largest *geometric* lever is the met2–met3 transition.
+
+**Prove-it-red** (AGENTS §7.7): arm C (`test_unrouted_probe_geom_obs_sealed`)
+injects `CELLD`'s OBS seal over `u2/C`'s only attach window → fails
+`Unattachable`, classifies `geom_obs_sealed`; reverted arm (`CELLE`,
+same pin geometry, no OBS) routes clean — committed, run every suite.
+Arm D (recorded, not committed): `geom_off_track` → `GeomPocket`
+inside the probe `Unattachable` rescan arm → `cargo test -p
+grus-eda-core --test drt test_unrouted_probe_geom_disjoint` FAILED at
+`crates/grus-eda-core/tests/drt.rs:2821` (`left: GeomPocket, right:
+GeomOffTrack`) → reverted, `ok` in 0.07s — re-confirmed on the
+final tree 2026-11-28 (same assert, same observed pair; `ok` in
+0.01s after revert).
+
+**Routed-output-unchanged**: no route-path code touched besides the
+`premark_obs` → `premark_marks` split (same marks, `io_pin_marks:
+true`) and `pub(crate)` widening. `test_maze_census` holds
+`GCD_ROUTE_DIGEST = 0xef2b3ff70271a2e9` and
+`test_e2e_ours_def_deterministic_gcd` holds byte-equality against the
+committed `gcd.drt.ours.routed.def` — both in the verify run below;
+`test_unrouted_probe_gcd` additionally re-asserts the digest after
+the probe ran.
+
+**Checks run** (E0 rule 9): `cargo test --workspace --profile
+verify` all green on this tree — 8 cli + 559 lib (2 ignored)
++ 18 drc + 42 drt (4 ignored) + 2 irdrop, 0 failed, run
+2026-11-28. `cargo clippy --workspace --all-targets --
+-D warnings` clean on the same tree — after one caught item:
+the dead-widening revert had taken `EdgeProbe` private while
+it stays reachable through `pub(crate)
+NetOutcome::Routed(.., Vec<EdgeProbe>, ..)`, tripping
+`-D private-interfaces`; `EdgeProbe` is `pub(crate)` again
+(design `steps.md` §2 amended — its revert list was wrong on
+that item). An earlier verify attempt is named here for the
+record: its test binary compiled during the prove-it-red
+injection window and carried the bogus mapping, so its two
+probe-test failures (`neg_wave` pins misclassified
+`geom_pocket`) measured the red arm, not the tree — the rerun
+on the final tree is the figure of record. `cargo test -p
+grus-eda-core --test drt unrouted_probe` 5 passed / 1 ignored
+(dev); `test_unrouted_probe_gcd` + determinism under
+`--release` (gcd `probe_ms=203` above). The picorv32 probe
+leg is `#[ignore]`d and ran twice on this implementation:
+r1 (`nohup cargo test --release -p grus-eda-core --test drt
+test_unrouted_probe_picorv32 -- --ignored --nocapture`,
+3,403.67 s wall) completed the full decomposition — the table
+above is its measurement — then FAILED the two stale-pin asserts
+(`unrouted_nets` 1,731 vs the v0.12.9-pinned 2,016 at
+`tests/drt.rs:2887`; the `geom_met3_bridge` 43-net assert below
+it never evaluated). r2 re-pinned the test to the measured
+values (union census 142 and class count 32 asserted separately);
+the detached re-run (3,359.08 s wall) landed green — every count
+reproduced exactly (`probe_ms` wall time aside: 228,257 vs
+224,517 — elapsed is excluded from determinism by construction),
+including the `unguided` name-join (67) on its first real
+evaluation. Verify and clippy were re-run on the final tree
+after the re-pin — both clean.
+
+### 2026-11-29 — jpeg DRT scale baseline: negotiation fixed-point at 61K cells
+
+Largest design yet routed through `grus-eda drt` — jpeg (61,569
+instances, 46,568 guided signal nets), enabled by the committed
+`jpeg.guide` (487,999 lines, 12 MB, `generate_guide_ref.sh`). Same
+invocation and defaults as the aes/ibex baseline above; single
+detached rep on the M1 Pro MacBook Pro (8 cores, 16 GB). **Measurement
+only** — no reference comparison yet.
+
+| guided | routed | unrouted | collisions | route_ms | wall | peak RSS | self-DRC |
+|---|---|---|---|---|---|---|---|
+| 46,568 | 33,075 | **13,493 (29%)** | 186 | 109,729,497 (~30.5 h) | ~30.7 h | 2,446,278,656 B | 81 findings (met1.2 ×79, mcon.2 ×1, met1.6 ×1) |
+
+Unrouted per-pin census — the same blocker signature, met1 foreign
+`Net` metal dominant at ~5.5× picorv32's absolute count:
+
+| NoPath | Unattachable | blockers |
+|---|---|---|
+| 16,080 | 7,572 | `l1Net`=8,073, `l1Obs`=1,767, `l2Net`=1,325, `l1ObsPin`=176 |
+
+**Negotiation fixed-point confirmed at all scales.** `iter_prov`
+plateaus bit-identical across iterations 3–7 exactly as aes/ibex —
+now ~968 K deduped provisional collisions:
+
+| design | iter_prov tail | unrouted rate |
+|---|---|---|
+| picorv32 | 2,238 → 1,099 (converging) | 30% (1,731/6,744 after the guide-escape+rayon delta) |
+| aes | 680,430 ×5 identical | 36% |
+| ibex | 621,771 ×4 identical | 30% |
+| jpeg | 968,786 ×3 identical | 29% |
+
+`iter_progress` shows the same bad-set freeze: jpeg
+`46,568 → 42,053 → 41,402 → 41,346 → 41,343 → 41,342 → 41,342`
+— ~89 % of all nets stay collision-involved through the soft
+iterations and mass-fail in hard mode. The non-convergence is not
+aes/ibex-specific; it is the router's structural limit once net
+density crosses the percolation threshold the cost model cannot
+resolve.
+
+**Scale-specific observations.** (1) Wall time is dominated by the
+serial hard iteration on the unbuffered high-fanout cluster — the
+`bad`-set position ~37,000 carries `clk` (4,376 pins), `ena` (3,357),
+`_41211_` (2,149), and nine `fdct_zigzag.ddin[*]` nets (487–804 pins
+each) which consumed ~8,400 s alone in single-thread hard mode;
+earlier soft iterations ran these in parallel. (2) Peak RSS 2.33 GB
+at 46 K nets is the first measurement of the streamed-rebuild design
+at true jpeg scale — the pre-v0.15.1 architecture would have needed
+~7–10 GB by linear extrapolation of picorv32's 2.37 GB / 6.7 K nets,
+so the memory work holds. (3) `projected=0` (all pins attach strictly
+or fail) and `collisions=186` post-hoc are new census classes at this
+scale — worth a named look alongside the negotiation fix. (4)
+Determinism `--verify` not run (route cost alone is ~30 h).
+
+### 2026-11-29 — drt-attach-probes: provisional probes for attach/closure paint (v0.16.2)
+
+`probe_collisions` replayed `EdgeProbe`s built only from
+`run.used_edges` — tree wires, strict vias, relaxed-via legs. The
+attach/closure paints (`ProjStub` legs, `Access` via footprints +
+upper stubs, `close_self_spacing`/`close_voids` fills) committed as
+`Net(own)` marks with no probes, so two nets could paint the same
+attach corridor against the same iteration-start snapshot and the
+overlap was never recorded — the silent emit-time spacing violation
+the negotiation docs predicted. This ticket extends the probe
+pipeline: `EdgeProbe::Rect` (replayed as `fill_admitted`'s
+`scan_rect` + `exempt_obs` sequence), a `stub_probe` helper that
+gives the node→point leg one geometry source (shared by the
+relaxed-via arm and attach stubs), and `attach_probes`, which
+resolves probes once after `ClosureResult::Done` from the
+surviving `elem` entries and accepted fills — a `Reject`-ed
+candidate leaves zero probes by construction
+(`test_route_one_net_attach_probe_reject` prove-it-red: commenting
+the call drops the survivor's `Stub` and the fixture fails with
+only the 4 tree `Wire` probes).
+
+**gcd** (`generate_drt_ours.sh gcd` + `check_drt_ours.sh gcd`,
+both committed-script legs; `--verify` not re-run — the DEF sha is
+pinned by `test_e2e_ours_def_deterministic_gcd` instead):
+
+| metric | before (v0.16.1 code) | after (v0.16.2) |
+|---|---|---|
+| `iter_prov` | 6153,4534,4438,4438,4438,4438,4438,0 | 7165 ×7, 0 |
+| `iter_progress` | 269,236,227 ×6 | 269,250 ×7 |
+| routed / unrouted | 189 / 80 | 189 / 80 |
+| unrouted set | — | −`_141_`, −`a_lt_b$in1[13]`, +`a_lt_b$in0[4]`, +`req_msg[15]` |
+| `unrouted_kinds` | NoPath=39 Unattachable=54 | NoPath=40 Unattachable=53 |
+| probe classes | neg_attach_stub=54, neg_wave=35, geom_pocket=4 | 53 / 36 / 4 |
+| `self_drc findings_total` | 0 (CLEAN) | 0 (CLEAN) |
+| Magic `count_total` / `lef_expressible` | 305 / all-zero | 305 / all-zero |
+| `route_ms` / `notch_fills` | 3732 / 342 | 3993 / 342 |
+| wirelength µm | 4063.874 | 4061.577 (−2.297) |
+| route digest | `0xef2b3ff70271a2e9` | `0xb5e6912dae8f0634` (re-pinned) |
+
+Attach probes add ~1,000 deduped collisions on iteration 1
+(6153→7165) and the count stops decaying — attach geometry is
+pin-determined, so the same attach-vs-committed-mark pairs recur
+every rip-up round. Net effect on gcd is churn-neutral: same
+80-net/93-pin unrouted census, one pin's death moved from the
+attach stage to the wave stage (`neg_attach_stub` 54→53,
+`neg_wave` 35→36), wirelength −2.3 µm, Magic deck identical.
+
+**picorv32** (`generate_drt_ours.sh picorv32` post-change,
+~46 min route; the pre-change baseline is a same-flags
+`grus-eda drt` run on stashed HEAD code, ~58 min, DEF scored by
+`check_drt_ours.sh picorv32` with the pre-change census log and
+DEF swapped in — both artifacts restored afterward and the golden
+regenerated on the post-change DEF):
+
+| metric | before (v0.16.1 code) | after (v0.16.2) |
+|---|---|---|
+| `iter_prov` | 349821,263770,235911,233745 ×4,0 | 378248 ×7,0 |
+| `iter_progress` | 6744,6058,5656,5575,5569 ×4 | 6744,6261 ×7 |
+| routed / unrouted | 5013 / 1731 | 4607 / 2137 |
+| `unrouted_kinds` (pins) | NoPath=1853 Unattachable=1230 | NoPath=1950 Unattachable=1539 |
+| `collisions` (post-commit) | 19 | **0** |
+| `self_drc findings_total` | **6 — VIOLATIONS, gate FAIL (>3)** | **3 — TOLERATED, gate PASS** |
+| `notch_fills` / `route_ms` | 21150 / 3,468,535 | 13828 / 2,755,283 (−20.6%) |
+| wirelength µm | 121,367.419 | 126,510.620 (+4.2%) |
+| Magic `count_total` | 8154 | 8104 (−50) |
+| Magic `met1.2` lef_expressible | **284** | **150** (−47%) |
+| Magic `li.3` / `antenna` | 19 / 106 | 19 / 115 |
+
+Three findings, in order of importance:
+
+1. **The silent-overlap class was real and is now closed.** At
+   HEAD the picorv32 emit *fails its own self-DRC gate* —
+   `findings_total=6 > tolerance=3`, including four foreign-net
+   met1.2 pairs (`_04721_`×`_04722_`, `_03079_`×`_01270_`,
+   `_03020_`×`_01236_`, `_01261_`×`_03064_`) that committed
+   silently because attach/closure paint emitted no probes. With
+   probes, those overlaps become provisional collisions, the
+   parties re-queue, and the emitted DEF carries only the three
+   pinned same-net residual sites (`_04161_`, `_02942_`,
+   `_03041_`) — `self_drc_verdict TOLERATED` at exactly the
+   pinned budget, and the post-commit `collisions` census drops
+   19→0. Magic `met1.2` falls 284→150 (−134 findings, −47 %) —
+   the largest single lever on that residual row since the
+   pin-access cluster work. `unrouted` rises 1731→2137 (+406
+   nets) — the negotiation price of refusing to commit
+   overlapping attach paint; `Unattachable` pins grow
+   1230→1539 as attach-stage refusals surface earlier. Wirelength
+   +4.2 % and `route_ms` −20.6 % (the frozen bad set does less
+   productive search per round).
+2. **picorv32 was already at the negotiation fixed point before
+   this ticket.** Pre-change `iter_prov` plateaus bit-identical
+   at 233,745 for iterations 4–7 — the same aes/ibex/jpeg
+   signature, ~200× gcd's peak. Attach probes raise the plateau
+   to 378,248 and freeze it from iteration 1 (attach geometry is
+   pin-determined: the same probe-vs-mark pairs recur every
+   round), and grow the bad set 5569→6261. The ticket does not
+   cause non-convergence; it makes the already-non-converged
+   population honest about attach paint.
+3. **Golden staleness exposed.** The committed
+   `picorv32.drt.ours.reference.json` was the v0.12.9 pin
+   (`routed=4728`, `met1.2`=146) — the emit leg had not been
+   re-run since `drt-guide-escape`/`drt-rayon`, so HEAD's
+   self-DRC regression (3→6 findings) was invisible. This ticket
+   regenerates it: `PINNED_LEF_RESIDUALS` re-pinned
+   `met1.2` 146→150 (the new golden's measured count; `li.3`=19
+   unchanged), `GCD_ROUTE_DIGEST` re-pinned, and the unrouted-probe
+   class counts moved 54/35→53/36 (one pin's death moved from
+   attach stage to wave stage — same nets, same pins).
+
+**What ran** (E0 rule 9): `cargo test --workspace --profile
+verify` — all green (42 drt + 18 drc + 564 lib + 8 cli + 2 irdrop;
+4 drt `#[ignore]`d picorv32 legs untouched); `cargo clippy
+--workspace --all-targets -- -D warnings` clean; the gcd emit +
+container check legs above; the picorv32 post-change emit
+(`generate_drt_ours.sh picorv32`, no `--verify` — a second 46-min
+route was not spent; determinism stays pinned by the serial/parallel
+identity tests and gcd's byte-compare test) and two
+`check_drt_ours.sh picorv32` runs (pre-change DEF for the baseline,
+post-change DEF for the committed golden); the pre-change baseline
+route on stashed HEAD (`grus-eda drt` direct invocation, same
+flags, `/tmp` DEF — never committed). `test_unrouted_probe_picorv32`
+was not re-run — its ~57 min route leg duplicates the emit's; the
+picorv32 probe decomposition in `docs/e6-drt.md` remains the
+v0.16.1 measurement and is labeled as such.
+
+### 2026-11-30 — drt-res-hist: per-resource congestion history (Mechanism A, v0.17.0)
+
+`docs/e6-negotiation.md` §2 Mechanism A lands: a `ResHist` store
+prices the occupancy-grid cells soft iterations keep contesting —
+`edge_cost` adds `RES_HIST_STEP · Σ res_hist[cell]` over an edge's
+committed cells on every `hit_verdict == Some` candidate (gated
+`!hard && OccMode::Enabled && pricing()`), and the serial commit
+phase accumulates `demand(h)` per foreign `Hit` into a per-iteration
+`BTreeSet` applied +1/key/soft-iteration. Machine: Mac mini M4
+(Mac16,10), 10 cores, 16 GB, macOS 27.2.1; release
+`cargo build --release -p grus-eda` at v0.17.0. Sweep legs ran
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1 target/release/grus-eda drt
+--tlef <nom.tlef> --lef <sky130_fd_sc_hd.lef> --def <d>.placed.def
+--guide <d>.guide --out-def <out> --reference <d>.drt.reference.json
+--no-self-drc [--res-hist-step N]` (gcd: `tests/designs/gcd/`;
+picorv32: `tests/designs/picorv32/`). **route_ms caveat**: a sibling
+ticket's picorv32 legs shared the host for most of the gcd sweep —
+sweep `route_ms`/`search=`/`commit=` wall times are contended;
+deterministic counts (`routed`/`unrouted`/`iter_prov`/digests) are
+unaffected. A cleaner step-4 point comes from the golden-generate
+run below (`route_ms=222,095` with only the colima container
+sharing).
+
+**Plateau metric (acceptance, before/after).** `iter_prov` full
+series + tail-3:
+
+| design | config | iter_prov | tail-3 | verdict |
+|---|---|---|---|---|
+| gcd | before (recorded) | 6153,4534,4438,4438,4438,4438,4438,0 | 4438,4438,4438 | flat nonzero plateau (fixed point) |
+| gcd | step 4 | 6153,4371,3957,4467,4578,5099,4531,0 | 4578,5099,4531 | **rises above before-tail** — §2.4 trigger |
+| picorv32 | before (recorded+rerun) | 349821,263770,235911,233745,233745,233745,233745,0 | 233745×3 | flat nonzero plateau |
+| picorv32 | step 4 | iter1 only: 349821 (identical — `pricing()` false until the map fills) | — | leg infeasible, see below |
+
+The gcd after-tail sits *above* the 4438 before-plateau on every
+sweep value — the literal §2.4 escalation trigger fires, so the
+displacer rip-up (`docs/e6-negotiation.md` §2.4) is the named next
+mechanism. The honest nuance: `iter_progress` (bad-set size) keeps
+descending under res-hist — gcd step-4 ends at 140 vs the base
+fixed-point 227 — and unrouted improves 80 → 57; the prov count
+stays high because res-hist keeps perturbing costs so collisions
+keep being *found* rather than frozen identical. Negotiation is
+still improving at the iteration cap; it is not converged.
+
+**K2 sweep** — `RES_HIST_STEP ∈ {4, 8, 16, 32}` × gcd (complete) +
+picorv32 (infeasible — below). Deterministic columns exact;
+`route_ms` contended per the caveat.
+
+| step | routed | unrouted | route_ms | iter_prov tail-3 | iter_progress end |
+|---|---|---|---|---|---|
+| base | 189 | 80 | ~112k (recorded) | 4438,4438,4438 | 227 (frozen) |
+| 4 | 212 | **57** | 228,337 | 4578,5099,4531 | 140 ↓ |
+| 8 | 210 | 59 | 154–163k | 4950,5344,4677 | 144 ↓ |
+| 16 | 209 | 60 | 310,847 | 5598,5708,5712 | 158 flat |
+| 32 | 204 | 65 | 314,341 | 5230,5328,6119 | 167 ↑ |
+
+**Chosen: `RES_HIST_STEP = 4`.** Smallest step whose plateau tail and
+unrouted are not worse than neighbors' on gcd — tail-3 max 5,099 <
+step-8's 5,344 < step-16's 5,712 and unrouted 57 < 59 < 60 < 65;
+larger steps additionally stall or reverse the bad-set descent
+(herd oscillation). The 8 tie-break does not apply since 4 is
+strictly better, and the smaller perturbation is also the safer
+choice on dense designs (see picorv32 below). Constant, `MazeConfig`
+default, and `--res-hist-step` CLI default all follow the const.
+
+**picorv32 — base leg complete, sweep infeasible this session.**
+The pre-change binary leg ran to completion and reproduces the
+recorded baseline exactly on every deterministic count:
+
+| metric | value |
+|---|---|
+| guided / routed / unrouted | 6,744 / 5,013 / **1,731** (matches recorded) |
+| iter_progress | 6744,6058,5656,5575,5569,5569,5569,5569 (frozen from iter 4) |
+| iter_prov | 349821,263770,235911,233745×4,0 |
+| route_ms | 3,266,663 (nice-0 rerun; recorded 4,130,770 on an earlier build) |
+| peak RSS (`post_route rss=`) | 1,032,060,928 B |
+| commit= iters 1–7 | 493, 369, 326, 298, 276, 292, 277 ms |
+
+The step-4 leg completed iteration 1 bit-identically to base
+(`bad=6058 failed=62 prov=349821` — `pricing()` is false while the
+map is empty, proving the read gate) but its **commit phase cost
+7.7× base**: `commit=3,799 ms` vs `493 ms` — the `demand(h)`
+cell-intersection work on picorv32's hit volume. Iteration 2 then
+ran >55 min without completing a single progress print (base iter-2
+`search=` was 255 s): the res term perturbs the cost landscape enough
+that the guided search expands far more of the ~300 K-node graphs —
+a search-time regression beyond the per-call enumeration cost,
+consistent with heuristic-guidance loss on contested cells. The leg
+was killed as infeasible; steps 8/16/32 were not run. This is the
+honest residual the sweep exists to find: **Mechanism A helps gcd
+(unrouted −29 %) but its read-side cost is not yet viable at
+picorv32 scale** — the named next mechanisms are the §2.4 displacer
+and/or a cost cap / coarser quantum revisit; recorded for reviewer
+decision, not silently shipped around.
+
+**Write-side cost watch (measurement.md §5).** `commit=` before/after:
+gcd improves (base ~23–25 ms/iter → step-4 ~10–14 ms/iter — the
+shrinking bad-set means fewer foreign hits to price); picorv32
+iter-1 regresses 7.7× (above) — over the ~2× trigger, so fallback
+(a), the per-`record_hits`-call foreign-bbox cell cache, is
+implemented (`fcache` in `record_hits`; semantics-preserving — same
+demand sets). Its picorv32 effect is **unmeasured** (legs
+infeasible); gcd unit pins cover correctness.
+
+**Default-config record (shipped step = 4).** gcd golden-generate
+run (`generate_drt_ours.sh gcd`, release binary): `guided=269
+routed=212 unrouted=57 projected=12 route_ms=222,095`,
+`iter_prov=6153,4371,3957,4467,4578,5099,4531,0`, peak RSS
+`post_route rss=78,086,144` (sweep leg, `GRUS_DRT_MEM=1`),
+`self_drc_verdict CLEAN findings_total=0`. commit= ~10–14 ms/iter
+(sweep legs, `GRUS_DRT_TIMING=1`).
+
+**Determinism.** Release spot-check: gcd DEF sha256 identical at
+`--threads 1` vs `--threads 8` vs the step-8 sweep binary —
+`62281e72eb9ac2e294b416da3049540ad78d91db5ebca6cb9b2246af030a78ce`
+(byte-identical output ⇒ identical route). At the shipped step the
+census `route_digest=0xf3f9e726c76ff07d` reproduced identically in
+the verify-profile `test_maze_census` and the release golden-generate
+run (same `iter_prov`/counts) — cross-profile determinism;
+`test_rayon_route_determinism` + `test_maze_determinism` pin it
+structurally (`&ResHist` is read-only inside `par_iter`).
+
+**Goldens.** `generate_drt_ours.sh gcd` → `check_drt_ours.sh gcd`
+regenerated `gcd.drt.ours.routed.def` (OURS-SHA
+`062136ad86071ee4529803a3140016f42cf83392f2120813f06dcb633434b9ac`)
+and `gcd.drt.ours.reference.json` — Magic deck `lef_expressible
+nonzero=0`, `count_total=305`, `magic_only_rows=3`, antenna=0;
+`test_e2e_ours_def_deterministic_gcd` re-emit is the byte-equal pin.
+**Deferred (named)**: `picorv32.drt.ours.reference.json` and the
+`#[ignore]`d `test_unrouted_probe_picorv32` literals (1,731 nets etc.)
+are stale under res-hist — picorv32 route legs are infeasible this
+session, same deferral class as the v0.16.1 golden staleness.
+
+**Docs decision**: `docs/e6-negotiation.md` stays "proposal" —
+Mechanisms B/C (`drt-attach-probes`, `drt-provisional-attach`) are
+sibling tickets not yet landed; flipping the shared header now would
+misstate them.
+
+**Ship posture (card outcome — appended same date; the sweep record
+above is immutable measurement history).** The card chose **option
+B, disabled by default**: `RES_HIST_STEP_DEFAULT = 0` feeds both
+`MazeConfig::default()` and `--res-hist-step`, while `RES_HIST_STEP
+= 4` stays the discoverable K2 pick — the picorv32 step-4 leg's
+infeasibility (above) makes a default-on step a
+feasible→infeasible regression. `dev` gained `drt-attach-probes`
+(v0.16.2) mid-ticket; the branch merged it before the flip, so the
+shipped tree is attach-probes + res-hist@step-0 and every opt-in
+(step > 0) number above is pre-attach-probes-base evidence —
+post-merge opt-in behavior is unmeasured (named residual).
+
+**Step-0 re-capture (proven by run on the merged tree).** With the
+shipped default the route reproduces dev@`013c6cd`'s attach-probes
+baseline exactly: `GCD_ROUTE_DIGEST = 0xb5e6912dae8f0634` green in
+`test_maze_census` / `test_unrouted_probe_gcd` /
+`test_maze_determinism` / `test_rayon_route_determinism`; probe
+literals 80 nets / 93 pins = 53 `neg_attach_stub` + 36 `neg_wave` +
+4 `geom_pocket`; `GCD_OCC_OFF_DIGEST = 0xb774792adf87d13e` holds
+(`test_maze_occupancy`); `generate_drt_ours.sh gcd` +
+`check_drt_ours.sh gcd` regenerated the goldens — the routed DEF is
+**byte-identical** to dev's committed file (empty `diff`; release
+`route_ms=3696`, `iter_prov=7165×7,0`,
+`iter_progress=269,250×7`, routed 189 / unrouted 80) and
+`gcd.drt.ours.reference.json` differs from dev's only in
+`grus_eda_version` (0.17.0) and `route_ms` — every route-derived
+block matches. `test_res_hist_step_divergence` pins step-4 ≠ step-0
+on the merged tree, and the explicit-0 leg equals the shared
+(default-config) leg's digest. The `EdgeProbe::Rect`
+(attach/closure fill) arm feeds `demand(h)` per spec §2.2's
+every-foreign-`Hit` rule (`own_rect = r` verbatim).
+
+**§2.4 escalation — accepted, follow-up named.** The recorded gcd
+after-tail rising above the before-plateau is the
+herd-oscillation signal `docs/e6-negotiation.md` §2.4 names as the
+displacer rip-up trigger; the card accepted it. The displacer
+rip-up (~50-line `bad`-construction change + tests per §2.4) is
+**follow-up scope, not implemented in this ticket**. The picorv32
+after-tail stays unknown (legs infeasible); a future feasible leg
+showing a rising tail hits the same trigger.
+
+**Residuals carried.** picorv32 K2 sweep legs {4, 8, 16, 32}:
+recorded infeasible (above). `picorv32.drt.ours.reference.json`
+takes dev's attach-probes version at merge; the `#[ignore]`d
+`test_unrouted_probe_picorv32` literals remain the v0.16.1
+measurement on both branches — stale-but-labeled (attach-probes
+moved picorv32 unrouted 1731 → 2137 without re-running the ~57 min
+probe leg). Post-merge opt-in (step > 0) numbers are unmeasured —
+the sweep is pre-attach-probes-base evidence.
+
+**Quantum disposition — fixed.** The review medium (merged-grid
+min diff quantizing ~60 DBU on split-pitch li1 vs ~340 pitch) is
+resolved in this ticket: `ResHist::quantum` is now per-axis
+(`[tracks_x gap, tracks_y gap]` per layer, per-axis tech-pitch
+fallback, floor 1) — `model.md` §2, pinned by
+`test_res_hist_quantum_per_axis`. Opt-in (step > 0) cell geometry
+only; the shipped step-0 route cannot move (proven by the
+re-capture above).
+
+### 2026-11-30 — drt-provisional-attach: soft-pass attach negotiation (Mechanism B, v0.17.1)
+
+`docs/e6-negotiation.md` §3 Mechanism B lands: `try_pin_paint` gains
+the iteration context it lacked (`hard`, `mode`, the net's `hist`,
+`&ResHist`) and pools every admissible untried `Proj`/`Access`
+candidate into one list ordered `(k_foreign > 0, score,
+Proj-before-Access, enumeration order)` — clean strictly precedes
+provisional regardless of score. A candidate refused *only* by
+foreign `Net`/`Pin` hits becomes provisionally attachable under the
+exact gate `!hard && mode == OccMode::Enabled`: painted, probed by
+the §3.1 attach/closure `EdgeProbe` pipeline, and recorded as
+`prov`/`prov_pins` collisions at commit so the attaching net
+re-queues. `Obs`/`ObsPin` refusals stay immovable and are the only
+consumers of `tried_proj`/`tried_arc` (the `tried_arc` insert on
+immovable `Access` refusals is new per spec); a
+`ClosureResult::Reject` consumes the painted candidate's try so the
+retry advances. Machine: Mac mini M4 (Mac16,10), 10 cores, 16 GB,
+macOS 27.2.1; release test binaries built pre-change
+(`drt-7f6100d9b32999f5`) and post-change
+(`drt-f4e2da8939dc6c09`) so BEFORE legs cannot be contaminated.
+**route_ms caveat**: the two picorv32 legs ran concurrently (plus
+the tail of the verify suite) — `route_ms`/`search=` wall times are
+contended; every deterministic count below is exact.
+
+**Headline: the mechanism is live and correct, and commit-inert on
+both measured designs.** Route digests are byte-identical
+before/after — gcd `0xb5e6912dae8f0634`, picorv32
+`0x1fd7693db8b786c4` — and `iter_prov` is bit-identical every soft
+iteration, which means **zero provisional attaches reached commit**
+on either design. That bounds only the commit side: a candidate
+pooled provisionally and then outscored by a clean one, or painted
+and `Reject`-consumed at `close_self_spacing`, leaves no trace in
+`RouteDb`. The attach census added in this revision — the
+`GRUS_DRT_TIMING` `drt: attach` lines (`AttachStats`:
+observational only — it counts per-`try_pin_paint`-call *events*,
+not distinct candidates; gate-scoped so `hard`/`Disabled` never
+contribute; never read by a routing decision or serialized into
+`RouteDb`) — measures the pool side: summed over soft iters 1–7,
+gcd `foreign_pooled=6 prov_painted=0 prov_rejected=0
+prov_committed=0` and picorv32 `foreign_pooled=66
+prov_painted=0 prov_rejected=0 prov_committed=0`. Foreign-carrying
+candidates **do** pool — the earlier "population is empty"
+reading was an artifact of the missing instrumentation — but a
+clean candidate always wins the sort on these designs, so no
+provisional paint is ever attempted and the commit side stays
+empty by construction. `prov_committed == 0` on both designs is
+the required cross-check: a committed provisional attach must
+move `iter_prov` (the §3.3 invariant), and `iter_prov` is
+bit-identical — nonzero `prov_committed` here would be an
+invariant violation, not a wording problem. The `neg_attach_stub`
+residue is therefore *not* explained by a missing attach
+soft-pass; its pins' attach refusals resolve identically to the
+pre-change path — immovable (`Obs`/`ObsPin`) skips, gate-off
+skips, clean-candidate wins (now measured: pooled foreign
+candidates always lose the sort), or `close_self_spacing`
+`Reject` exhaustion of clean candidates (the named §3.2
+fill-level edge case; provisional paints never reach that stage
+— `prov_rejected=0`). The unit pins prove the mechanism fires
+when the candidate situation arises
+(`test_provisional_attach_records_collision` end-to-end;
+`test_try_pin_paint_*` ordering/gating/tried-set).
+
+**gcd** (`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1` census+probe legs,
+release test binary):
+
+| metric | before | after |
+|---|---|---|
+| guided / routed / unrouted | 269 / 189 / 80 | identical |
+| pins_connected / projected | 515 / 8 | identical |
+| collisions / iterations | 0 / 8 | identical |
+| route digest | `0xb5e6912dae8f0634` | `0xb5e6912dae8f0634` |
+| `iter_progress` | 269,250×7 | identical |
+| `iter_prov` | 7165×7,0 | identical |
+| `route_ms` (contended) | 4,433 | 3,825 |
+| peak RSS `post_route` | 90,980,352 B | 97,255,424 B |
+| probe classes | 80 nets / 93 pins = 53 `neg_attach_stub` + 36 `neg_wave` + 4 `geom_pocket` | identical |
+
+Attach census this revision (`drt: attach` lines summed over soft
+iters 1–7): `foreign_pooled=6 prov_painted=0 prov_rejected=0
+prov_committed=0` — one foreign-carrying pooled candidate per
+soft iter 2–7, every one outscored by a clean candidate; census
+leg `ms=4,516` (verify profile — debug assertions on, hence above
+the release legs' 3,825–4,433), `post_route` RSS 92,930,048 B,
+digest unchanged; hard-arm residual ≈ 2,100 ms of 4,516 by the
+same `route_ms − topos − Σ soft-iter (search+commit) − patch −
+premark` method.
+
+`GCD_OCC_OFF_DIGEST = 0xb774792adf87d13e` holds
+(`test_maze_occupancy`) — `OccMode::Disabled` is byte-identical,
+proving the gate. `test_res_hist_step_divergence`,
+`test_rayon_route_determinism`, `test_maze_determinism`, and the
+e2e DEF determinism test all stay green unchanged. RSS delta
+(+6.9 MB, ~7 %) is allocator retention, not structure — the
+`occ`/`marks`/`routes`/`residuals` capacity census is
+byte-identical; the pooled `AttachCand` vec is transient per
+`try_pin_paint` call. **Hard-iteration wall time** (spec §5.3
+watch item): the `drt: iter` print sits after the `if hard break`,
+so the serial hard arm emits no line — residual =
+`route_ms − topos − Σ soft-iter (search+commit) − patch − premark`:
+before ≈ 1,975 ms of 4,433 (45 %), after ≈ 1,867 ms of 3,825
+(49 %) — the hard arm (serial re-route of the 250-net bad set plus
+final assembly) is roughly half the route wall on gcd.
+
+**picorv32** (census leg both binaries + probe leg both binaries,
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`, ~46 min route + ~3.8 min probe
+each, legs concurrent):
+
+| metric | before | after |
+|---|---|---|
+| guided / routed / unrouted | 6,744 / 4,607 / 2,137 | identical |
+| pins_connected / projected | 12,916 / 134 | identical |
+| collisions / iterations | 0 / 8 | identical |
+| route digest | `0x1fd7693db8b786c4` | `0x1fd7693db8b786c4` |
+| `iter_progress` | 6,744,6,261×7 | identical |
+| `iter_prov` | 378,248×7,0 | identical |
+| `route_ms` (contended) | 2,756,544 | 2,746,038 |
+| peak RSS `post_route` | 979,320,832 B | 1,018,150,912 B |
+| min-area patch | 13 patches, 1.91 s | 13 patches, 1.90 s |
+
+Attach census this revision (same `drt: attach` lines, soft iters
+1–7 summed): `foreign_pooled=66 prov_painted=0 prov_rejected=0
+prov_committed=0` — 11 foreign-carrying pooled candidates per
+soft iter 2–7 (0 on iter 1), every one outscored by a clean
+candidate; census leg `ms=2,615,424` (ran mostly uncontended —
+the verify suite had finished), `post_route` RSS 796,426,240 B,
+digest `0x1fd7693db8b786c4` and `iter_progress`/`iter_prov`
+bit-identical; hard-arm residual ≈ 772 s of 2,615 s by the same
+residual method (soft `search+commit` Σ ≈ 1,819.5 s, `topos`
+21.6 s, patch 1.9 s, premark 0.5 s).
+
+Probe decomposition (`drt::probe`, the acceptance leg —
+`neg_attach_stub` before/after): **identical on every class** —
+
+| class | pins (nets) before = after |
+|---|---|
+| `neg_attach_stub` | 1,539 (1,344) |
+| `neg_wave` | 1,312 (669) |
+| `neg_wave_obs_frontier` | 51 (47) |
+| `neg_wave_unattributed` | 48 (43) |
+| `neg_attach_port` | 0 |
+| `geom_met3_bridge` | 466 (32) |
+| `geom_pocket` | 73 (30) |
+| all other `geom_*`/`residual_*` | 0 |
+| **total** | 3,489 pins / 2,137 nets, unguided 67, bridged unions 136, rescued pins 568 |
+
+Negotiation share: 2,950 / 3,489 pins = **84.6 %** (unchanged).
+`probe_ms` 225,948 → 225,547. Hard-iteration wall time: same
+residual method — soft iters 1–7 `search+commit` sum ≈
+1,895 s, `topos` ≈ 22–25 s, patch ≈ 1.9 s → hard arm + assembly
+residual ≈ 2,746,038 − ~1,920,000 ≈ **~826 s** (contended estimate;
+the serial hard arm re-routes the frozen 6,261-net bad set — the
+dominant single block of the route wall, consistent with the
+pre-change profile).
+
+**Goldens.** `generate_drt_ours.sh gcd` + `check_drt_ours.sh gcd`
+(both committed-script legs): routed DEF **byte-identical** to the
+committed golden (OURS-SHA
+`9e58a68489b78a035cbe34496fb940ac4f34834bf6667f07e1644487fd9123ef`,
+empty `git diff`); `gcd.drt.ours.reference.json` regenerated —
+diff is `grus_eda_version` 0.17.0→0.17.1 and `route_ms`
+3696→4078 only, every route-derived block identical; Magic deck
+`lef_expressible_nonzero=0`, `count_total=305`,
+`magic_only_rows=3`, antenna=0. picorv32 golden needs no
+regeneration: the route digest is identical to the v0.16.2 emit
+leg's, so `picorv32.drt.ours.reference.json` (version 0.16.2,
+`route_ms=2755283`) still describes the same routed output — its
+informational fields are stale by one version, same deferral class
+as before, named not hidden. `--verify` re-emit not spent (a
+second ~46 min route buys nothing when the digest already pins
+byte-identity).
+
+**Literal re-pins.** `test_unrouted_probe_picorv32`'s ignored-leg
+literals were stale since `drt-attach-probes` (1,731-era pins vs
+the live 2,137-net census — the leg failed at its first assert on
+both BEFORE and AFTER runs, *after* printing the full table). The
+AFTER run produced the numbers, so per `design/tests.md` §2 the
+literals are re-pinned to the measured decomposition: 2,137 nets /
+3,489 pins, bridged unions 136, class counts
+1539/1312/466/73/51/48, zeros pinned, `unguided` 67. Caveat,
+stated honestly: the assert tail (the golden `ours_router.unguided`
+name-join) was never reached in this session's runs — it is
+data-driven, not a literal, and is expected to hold because the
+route digest is identical to the golden's source route; a future
+leg run is the proof.
+
+**Docs decision.** `docs/e6-negotiation.md` header flips to
+"partially landed" — §3.1 probe prerequisite, §2 Mechanism A
+(opt-in), and §3 Mechanism B are implemented; §2.4 displacer
+rip-up and §3.4 attach-cost-aware wave steering remain the named
+follow-ups.
+
+**Residuals carried.** The attach census resolves the pool-side
+question the first pass left open — foreign-carrying candidates
+pool on both designs (gcd 6, picorv32 66 events over soft iters
+1–7) but cleans always win the sort (`prov_painted=0`), so no
+provisional paint is attempted and the §3.2 fill-level edge case
+stays unexercised (`prov_rejected=0`). What remains unmeasured is
+the mechanism's effect under congestion that produces
+foreign-only candidate sets or paint-then-`Reject` outcomes — a
+denser design or a `RES_HIST_STEP`-style sweep would be needed.
+`neg_attach_port` stays 0 on both
+designs (topo-stage, different site — explicitly out of scope).
+Attach-cost-aware wave steering (§3.4) remains the named
+follow-up for the case where the first-reached attach corridor is
+the contested one.
+
+**What ran** (E0 rule 9): `cargo test --workspace --profile
+verify` — all green (incl. the six new `drt::maze::tests::
+test_attach_*`/`test_try_pin_paint_*`/`test_provisional_attach_*`
+pins and `test_provisional_attach_records_collision`); prove-it-red
+checks — sort-key flip, class-order flip, and gate-drop each turned
+the matching pin red and were reverted; `cargo clippy
+--workspace --all-targets -- -D warnings` clean; gcd census+probe
+legs on both release binaries with `GRUS_DRT_MEM=1
+GRUS_DRT_TIMING=1`; picorv32 census leg on both binaries and
+probe leg on both binaries (`--ignored`, detached, concurrent —
+`route_ms` contended, deterministic counts exact); the BEFORE
+probe leg on the pre-change binary printed the full decomposition
+before its stale-literal assert fired (expected — the assert
+predates `drt-attach-probes`); `generate_drt_ours.sh gcd` +
+`check_drt_ours.sh gcd` committed-script legs. picorv32
+`generate_drt_ours.sh`/`check_drt_ours.sh` not re-run — digest
+identical ⇒ golden content unchanged (named above).
+
+**Attach-census revision legs** (same 2026-11-30 entry, post-
+review): `AttachStats` is observational-only, so this revision's
+legs are census re-runs rather than a before/after pair —
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1` `test_maze_census` on gcd
+(verify profile: `ms=4,516`, `post_route` RSS 92,930,048 B,
+digest `0xb5e6912dae8f0634`) and the picorv32 census leg (release
+`--ignored`: `ms=2,615,424`, `post_route` RSS 796,426,240 B,
+digest `0x1fd7693db8b786c4`, `iter_progress`/`iter_prov`
+bit-identical); `cargo test --workspace --profile verify` all
+green; `cargo clippy --workspace --all-targets -- -D warnings`
+clean; prove-it-red — dropping `score` from the attach sort key
+turned `test_try_pin_paint_provisional_k_foreign_ordering` red
+(`Proj` wins the class tie), then reverted. Golden re-check:
+`generate_drt_ours.sh gcd` + `check_drt_ours.sh gcd` — routed
+DEF byte-identical (OURS-SHA
+`9e58a68489b78a035cbe34496fb940ac4f34834bf6667f07e1644487fd9123ef`);
+`gcd.drt.ours.reference.json` diff is `route_ms` 4078→5651 only —
+the informational wall-clock field, every route-derived block
+identical. The picorv32 *probe* leg was NOT re-run: probe
+occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
+0 ⇒ every attach counter is structurally 0 there, and the
+unchanged route digest means the unrouted input set is identical
+⇒ the probe decomposition stands by construction.
