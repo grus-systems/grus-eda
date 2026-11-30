@@ -1,141 +1,108 @@
-# steps — implementation order, verification, commits
+# steps — implementation order, verification, commits (rev 2)
 
-Three commits: (1) mechanism + unit pins + version bump (+ any
-forced re-pins/goldens if routed output moves — the e2e
-determinism test would otherwise fail), (2) docs + `results.md`.
-Measurement legs bracket the implementation: BEFORE numbers must
-be captured on the base commit *before* source edits land.
+Scope: the post-review fix-up on top of landed `39e4065`. Two
+commits: (1) `AttachStats` instrumentation + the ordering pin +
+stats assertions, (2) docs revisions with the measured census.
+No BEFORE baseline is needed — the counters did not exist before;
+the census legs run once, post-change, and `prov_committed == 0`
+is the prediction to confirm (`stats.md` §1, `overview.md` "What
+the census must answer").
 
-Pre-change baseline (this worktree, `c2862b6` = dev merge of
-`drt-res-hist` v0.17.0): gcd `unrouted=80` nets / 93 probe pins
-(53 `neg_attach_stub` / 36 `neg_wave` / 4 `geom_pocket` at the
-v0.16.1-era literals — refresh at step 0), `GCD_ROUTE_DIGEST =
-0xb5e6912dae8f0634`, `GCD_OCC_OFF_DIGEST = 0xb774792adf87d13e`.
+Preconditions: HEAD = `39e4065` (mechanism landed, verify green);
+working tree clean except `kurena/tasks/drt-provisional-attach/
+design/`; `dev` = `c2862b6`. Do not reset, rebase, or `git add -A`.
 
-## Step 0 — Preconditions and BEFORE baseline
+## Step 1 — Instrumentation + pins (commit 1)
 
-- HEAD contains the committed design docs; working tree clean
-  except `kurena/tasks/drt-provisional-attach/design/`.
-- `dev` = `c2862b6` (`drt-res-hist` merged, v0.17.0).
-- Do not reset, rebase, or `git add -A`.
+Per `stats.md` and `tests.md`:
 
-**BEFORE measurement (must precede step 1):**
+1. `AttachStats` struct + `AddAssign`/`add` (~L230, next to
+   `IterStat`).
+2. `try_pin_paint`: `stats`/`foreign` params; count sites —
+   `foreign_pooled` after sort, `prov_painted` + `*foreign` on the
+   pooled-paint path; total `*foreign` contract on all returns.
+3. `route_one_net`: `stats` param; `elem_foreign` vec; `Some(e)`
+   arm writes both; `Reject` arm counts `prov_rejected` + resets;
+   `prov_committed` counted on the `Routed` path only (after the
+   `stub_blocked` early return).
+4. `route_prepared`: per-iteration `attach_iter`; hard arm passes
+   `&mut` directly; soft arm per-attempt `st` in the outcomes
+   tuple + serial fold; `drt: attach iter={it} …` line inside the
+   existing `if timing` block (soft iters only, matching
+   `drt: iter`).
+5. `probe.rs`: `AttachStats` import + throwaway arg.
+6. Test call sites (~L6094, ~L7258, ~L7875, ~L7932): mechanical
+   `&mut AttachStats::default()`; `fx_paint` internal locals;
+   `test_provisional_attach_records_collision` stats assertions.
+7. New pin `test_try_pin_paint_provisional_k_foreign_ordering`
+   per `tests.md` §1 — run the prove-it-red flip (sort key without
+   `score`) during development, restore, note in commit message.
+8. `cargo test --workspace --profile verify` — expect **zero**
+   digest/literal/golden movement (observational diff); any move
+   is a bug, not a re-pin.
+9. `cargo clippy --workspace --all-targets -- -D warnings`.
+10. Commit 1: mechanism-neutral instrumentation + pins —
+    conventional message (`feat:`/`chore:` per repo log style),
+    explicit paths, agent trailer. No `Cargo.toml` bump (unmerged
+    branch, `v0.17.1` unshipped, no functional change — rationale
+    in the body).
 
-1. `cargo build --release -p grus-eda-core --tests` — the release
-   test binary is the base-commit artifact; later source edits
-   cannot contaminate a running binary.
-2. gcd legs (fast, foreground): `cargo test --profile verify -p
-   grus-eda-core --test drt test_maze_census` and
-   `test_unrouted_probe_gcd` — record unrouted census, class
-   counts, `route_ms`; `GRUS_DRT_MEM=1` for peak RSS.
-3. picorv32 probe leg (hours — detached):
-   `cargo test --release -p grus-eda-core --test drt
-   test_unrouted_probe_picorv32 -- --ignored --nocapture` on the
-   just-built binary. **Stale-assert caveat**: the leg's pinned
-   literals (`rep.nets.len() == 1731`, pins `== 3083`) predate
-   `drt-attach-probes` (unrouted is now ~2137) — `probe_report_
-   lines` prints the full decomposition *before* the asserts fire,
-   so the printed table is the measurement and the trailing assert
-   failure is expected, not a bug. Record `neg_attach_stub` count
-   + negotiation share + full class table for `docs/results.md`.
-   If it cannot finish inside the ticket window, record the
-   partial/last-known values with the staleness labeled —
-   acceptance requires the *attempt* and an honest record, not a
-   fabricated number.
+## Step 2 — Census measurement
 
-## Step 1 — Mechanism (commit 1, part A)
+11. gcd (foreground, fast): `GRUS_DRT_TIMING=1 cargo test
+    --profile verify -p grus-eda-core --test drt
+    test_maze_census` — capture the `drt: attach` lines, sum the
+    four counters across soft iters; also `test_unrouted_probe_gcd`
+    for completeness (its route leg prints the same lines).
+12. picorv32 (hours — detached, release binary):
+    `cargo test --release -p grus-eda-core --test drt
+    test_maze_census_picorv32 -- --ignored --nocapture` with
+    `GRUS_DRT_TIMING=1` (add `GRUS_DRT_MEM=1` only if RSS is being
+    re-reported — not required this round). Record summed
+    `foreign_pooled`/`prov_painted`/`prov_rejected`/
+    `prov_committed` + the per-iter lines if informative.
+    **The probe leg is not re-run**: probe occupancy carries no
+    `Net`/`Pin` marks ⇒ counters are structurally 0 there, and the
+    route digest is unchanged ⇒ the probe decomposition recorded
+    in `docs/results.md` still stands.
+13. Cross-check: `prov_committed` must be 0 on both designs
+    (flat `iter_prov` ⇒ invariant held). Nonzero ⇒ stop, that is
+    a mechanism bug — report, do not reword.
 
-Per `model.md`:
+## Step 3 — Docs (commit 2)
 
-1. `AttachVerdict`/`attach_verdict` helper (§3) — three-way
-   classification mirroring `fill_blocked`/`hit_verdict`.
-2. `AttachCand` struct (§2) + gather rewrite of `try_pin_paint`:
-   Proj gather (filters → adjacency → `scan_stub` → classify →
-   `seg_allowed` → pool), Access gather (filters → `pair.default`
-   → scans → classify → pool), immovable `tried_arc.insert` (new).
-3. Score computation (§4): `occ_term` + gated `res_term` over
-   `stub_committed_rect`/via-rect cells, deduped — mirror
-   `edge_cost` L1325–1334.
-4. Sort `(foreign > 0, score, class, seq)`, paint winner with
-   today's paint blocks verbatim (§5).
-5. Signature: `try_pin_paint` gains `hist`/`hard`/`mode`/
-   `res_hist`; the `'outer` call site passes them (§1).
-6. Doc comments: `try_pin_paint`'s header doc rewritten for the
-   pooled/provisional contract; `AttachElem` doc gains the
-   provisional note.
-7. `Cargo.toml` `[workspace.package]` 0.17.0 → 0.17.1 (same
-   commit, AGENTS.md §5).
+Per `docs.md` — all edits land in the existing 2026-11-30
+`docs/results.md` entry (unmerged branch, revise in place; do
+not append a second entry for the same ticket):
 
-## Step 2 — Unit pins (commit 1, part B)
+14. `docs/results.md`: rewrite the headline claim and the
+    `neg_attach_stub` residue paragraph to the precise form;
+    insert the attach-census numbers per design; update the
+    Residuals paragraph (the "not separately instrumented" sentence
+    is now stale — replace with the measured population verdict
+    per `overview.md`'s three cases).
+15. `docs/e6-drt.md`: the three missing updates — constants-table
+    note, probe-paragraph occupancy-marks sentence, unrouted
+    `Unattachable` parenthetical. Then re-check every `docs.md`
+    e6-drt.md bullet against the file (the rev-1 miss was an
+    unverified checklist — verify, don't assume).
+16. `crates/grus-eda-core/tests/drt.rs`: doc-comment reword per
+    `tests.md` §3 with the measured census numbers.
+17. `docs/status.md`: read the v0.17.1 entry — update only if it
+    repeats the overclaim or the "not instrumented" residual;
+    otherwise untouched.
+18. Commit 2: `docs:` — explicit paths.
 
-Per `tests.md` §1 — `test_attach_verdict_classes`,
-`test_attach_candidate_ordering` (incl. the inflated-clean
-prove-it-red), `test_attach_gating`,
-`test_attach_tried_set_discipline`,
-`test_provisional_attach_records_collision`. Run each red-check
-listed in `tests.md` §4 during development (flip the sort key,
-drop the gate, drop the `tried_arc` insert) and restore.
+## Step 4 — Final verify
 
-## Step 3 — Verify + re-pin triage (commit 1, part C)
+19. `cargo test --workspace --profile verify`
+20. `cargo clippy --workspace --all-targets -- -D warnings`
+21. `tests/designs/generate_drt_ours.sh gcd` +
+    `check_drt_ours.sh gcd` — expect empty `git diff` (proof the
+    observational diff moved nothing); record the run in
+    `docs/results.md` "What ran".
 
-8. `cargo test --workspace --profile verify` — expected moves:
-   `GCD_ROUTE_DIGEST`, `test_unrouted_probe_gcd` literals,
-   `test_maze_census` counts, possibly `test_res_hist_step_
-   divergence` digests, e2e golden tests. Triage each: legitimate
-   move (provisional attach changed the route) vs bug. **
-   `GCD_OCC_OFF_DIGEST` moving is always a bug** — `Disabled`
-   must be byte-identical.
-9. Re-pin moved literals to measured values; regenerate goldens:
-   `tests/designs/generate_drt_ours.sh gcd` then
-   `check_drt_ours.sh gcd`; `git diff` the routed DEF and record
-   the delta class in the commit message/results entry.
-10. `cargo clippy --workspace --all-targets -- -D warnings`.
-11. Commit 1: `feat:` — mechanism + pins + version bump +
-    forced re-pins/goldens, explicit paths only.
-
-## Step 4 — AFTER measurement
-
-12. picorv32 probe leg on the new tree (same ignored test,
-    release profile) — the before/after pair for
-    `neg_attach_stub`; record class table + negotiation share.
-    The leg's stale literals (`1731`/`3083`) are re-captured from
-    this run per step 14 — that is the re-capture the acceptance
-    asks for; the BEFORE values live in `docs/results.md` only
-    (they describe the pre-change tree).
-13. gcd + picorv32 census/`route_ms`/peak RSS (`GRUS_DRT_MEM=1`)
-    and `GRUS_DRT_TIMING=1` hard-iteration wall time — the
-    serial-arm watch item from spec §5.3.
-14. picorv32 literal re-pins (`tests/drt.rs` ignored-leg asserts)
-    land as a small `test:` commit **only** when the AFTER run
-    produced the numbers; if the leg is infeasible in the window
-    the literals stay stale-and-labeled in `docs/results.md`
-    (the `drt-res-hist` precedent) — never hand-write them.
-
-## Step 5 — Docs (commit 2)
-
-Per `docs.md`:
-
-15. `docs/results.md` dated entry — before/after probe
-    decomposition, census, `route_ms`, RSS, hard-iter wall time,
-    digest/golden moves, residual classes named, verify output.
-16. `docs/e6-drt.md` §7 — attach paragraph + Mechanism B
-    paragraph + probe-paragraph note.
-17. `docs/status.md` — `Last updated` header (v0.17.1) + E6 row
-    residual wording.
-18. `docs/e6-negotiation.md` — status header: mechanisms A
-    (opt-in), B, and the probe prerequisite landed; §2.4
-    displacer fallback and §3.4 wave steering remain the named
-    follow-ups.
-19. Commit 2: `docs:`.
-
-## Step 6 — Final verify
-
-20. `cargo test --workspace --profile verify`
-21. `cargo clippy --workspace --all-targets -- -D warnings`
-(`sta-regression` is not in this ticket's `## Verify` — the DRT
-change does not touch the STA path; if selected anyway, environment
-failure is reported, not marked verified.)
-
-`max_verify_attempts = 3` bounds the self-fix loop. Triage per
-step 3's rules: implementation bug → fix code; stale literal →
-re-capture through committed scripts only; environment → report.
+`max_verify_attempts = 3` bounds the self-fix loop. Triage:
+implementation bug → fix code; stale literal → cannot happen
+(route is byte-identical — a moved literal IS a bug); environment
+→ report.

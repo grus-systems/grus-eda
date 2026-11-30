@@ -1,8 +1,15 @@
 # model — candidate lifecycle inside `try_pin_paint`
 
+**Status: landed** in `39e4065` — this file documents the
+as-built mechanism (the sections below were written against the
+pre-change tree; line numbers are design-time and have drifted).
+The post-review revision adds only the observational
+`AttachStats` census — specified in `stats.md`; nothing in the
+mechanism described here changes.
+
 All changes in `crates/grus-eda-core/src/drt/maze.rs` unless noted.
-Line numbers are this worktree's HEAD (`try_pin_paint` L3695–3854,
-`'outer` loop L3459–3510, `route_one_net` L3042–3614).
+Design-time line numbers (`try_pin_paint` L3695–3854, `'outer`
+loop L3459–3510, `route_one_net` L3042–3614).
 
 ## 1. Signature plumbing
 

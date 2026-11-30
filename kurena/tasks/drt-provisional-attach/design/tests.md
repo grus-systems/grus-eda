@@ -1,149 +1,128 @@
-# tests — pins, prove-it-red, regression surface
+# tests — pins, prove-it-red, regression surface (rev 2)
 
-## 1. Helper-level pins (`maze.rs` `mod tests`)
+The rev-1 suite landed with `39e4065`: `test_attach_verdict`,
+`test_try_pin_paint_clean_beats_provisional` (incl. the
+inflated-clean prove-it-red), `test_try_pin_paint_proj_wins_score_tie`,
+`test_try_pin_paint_provisional_gate`,
+`test_try_pin_paint_tried_set_discipline`, and
+`test_provisional_attach_records_collision` — all in `maze.rs`
+`mod tests`. What remains: the dropped provisional-ordering pin,
+stats assertions, and the reworded `tests/drt.rs` comment.
 
-`attach_verdict`/`AttachVerdict` are private — tests live in the
-same file's `mod tests` (the `test_route_one_net_attach_probe_reject`
-pattern: hand-built `NetGraph`/`NetTopo`/`NetAdj`/`Occupancy`/
-`HullMask`/`ViaTable`, `route_one_net` or direct helper calls;
-`NetTopo` fields are same-module visible).
+## 1. New unit pin — provisional-vs-provisional ordering
 
-`test_attach_verdict_classes` — pure hits→verdict pins:
+`test_try_pin_paint_provisional_k_foreign_ordering` (name
+suggested; keep the `test_try_pin_paint_*` convention) — the pin
+rev-1 `tests.md` specified inside `test_attach_candidate_ordering`
+but the landed suite dropped. Two foreign-blocked candidates with
+`k_foreign` 1 vs 2 → the `k_foreign = 1` candidate wins on score
+(`(OCC_PENALTY + hist·HIST_STEP)·k` = `8·k` at `hist = 0`,
+`ResHist::default()`).
 
-- `Obs(_)` alone, foreign `ObsPin`, and `Obs` + foreign `Net`
-  mixed → `Immovable` (immovable dominates).
-- `Net(7)` + `Pin(9)` foreign → `Foreign(2)` — `Net`/`Pin` pool
-  into one distinct-net count.
-- `Net(own)`, `Pin(own)`, `ObsPin(own)` → `Clean` — own marks of
-  every kind are free.
-- empty hits → `Clean`.
+**Fixture — no surgery needed**: `attach_fx(true)` already yields
+one `Proj` candidate (vertical stub `x=1000, y∈[900,1000]` off
+node0 into the pin rect) and one `Access` candidate (via plate at
+`(2000,2000)` on both layers + degenerate upper stub — `node1`
+sits at `(2000,2000)` so `by == av.y` paints no stub interval).
+Block them asymmetrically:
 
-`test_attach_candidate_ordering` — `try_pin_paint`-level, literal
-`NetTopo` with two admissible candidates per class split:
+- `Proj` → `k_foreign = 2`: two foreign nets across its stub
+  window, e.g. `rasterize(0, RectDbu::new(950,700,1050,790),
+  Occupant::Net(7))` (the window the existing tests use) plus a
+  second `Net(8)` mark overlapping the same window.
+- `Access` → `k_foreign = 1`: one `Net(7)` mark inside its via
+  plate, e.g. `rasterize(1, RectDbu::new(1950,1950,2050,2050),
+  Occupant::Net(7))` (the window
+  `test_try_pin_paint_tried_set_discipline` (c) uses).
 
-- **Clean-beats-provisional (prove-it-red)**: pin with a
-  provisional `Proj` candidate (foreign `Net` mark across its
-  stub, committed via `commit_wire`) enumerated *before* a clean
-  `Access` candidate → returns `AttachElem::Access`. Then inflate
-  the clean candidate's `res_hist` score past every provisional
-  score (`ResHist::new(step = RES_HIST_STEP)` + direct
-  `hist.map.insert(key, RES_HIST_CAP)` on the cells
-  `stub_committed_rect`/via rects produce — `map`/`cells` are
-  same-module visible) → the clean candidate *still* wins:
-  `k_foreign > 0` dominates score. Red-check: flipping the sort
-  key to score-first must fail this test.
-- **Proj wins ties**: one clean `Proj` + one clean `Access`,
-  `ResHist::default()` (all scores 0) → `AttachElem::Proj`.
-- **Provisional ordering**: two foreign-blocked candidates with
-  `k_foreign` 1 vs 2 → the `k_foreign = 1` candidate's elem
-  returns (score `8·k` ordering, `hist = 0`).
+Expected: `fx_paint(.., hist=0, hard=false, Enabled,
+ResHist::default(), ..)` returns `Some(AttachElem::Access(0))` —
+score 8 beats 16 even though `Proj` wins class ties; this pins
+that *score* (carrying `k_foreign`) orders the provisional class,
+not enumeration order or class.
 
-`test_attach_gating` — same foreign-blocked-only fixture, three
-contexts:
+**Mark-window caveat**: the two candidates' scan windows are far
+apart (x≈1000 stub vs x≈2000 plate) so the marks above do not
+cross-contaminate; if a mark placement turns out to also clip the
+other candidate, adjust the mark bbox inside each candidate's
+exclusive window — the test run is the oracle. Keep `Net(7)` in
+*both* blocks deliberately: `k_foreign` dedups per candidate, so
+`Proj` sees `{7,8}` and `Access` sees `{7}`.
 
-- `hard = false, mode = Enabled` → `Some(elem)` — the pin
-  attaches provisionally.
-- `hard = true` → `None` → the caller's `stub_blocked` path.
-- `mode = Disabled` (soft) → `None` — `Disabled` keeps the
-  unconditional block even though `probe_collisions` is off.
+**Prove-it-red**: a sort key that drops `score` among provisionals
+(e.g. `(foreign > 0, class, seq)`) picks `Proj` → test fails.
+Record the flip in the commit message per E0 rule 7.
 
-`test_attach_tried_set_discipline` — `try_pin_paint` called
-repeatedly against the same `tried_*` sets (the `Reject`-advance
-simulation the `'outer` loop performs):
+**Same-class variant (optional)**: if review wants the purest
+form — two `Proj` candidates differing only in `k_foreign` — add a
+second io rect to `db.pin_io_rects[0]` in the test (shapes are
+`pin_io_rects` verbatim for io pins; both `(LayerId(0), rect)`
+shapes pair with attach node 0 → candidates `Proj(0,0)`/`Proj(1,0)`)
+and block each stub window with 2 vs 1 foreign nets. Only add this
+if the Access-vs-Proj pin is judged insufficient — the score
+formula makes `8·k` ordering class-independent anyway.
 
-- Pin whose only candidates are `Obs`-blocked → first call
-  `None` **and** `tried_proj`/`tried_arc` non-empty — immovable
-  refusals consumed.
-- Pin whose only candidate is foreign-blocked, gate open →
-  `Some(provisional)` **and** both tried sets still empty —
-  foreign evaluation consumed nothing. Manually insert the
-  returned elem's key (simulating `ClosureResult::Reject`), call
-  again → `None` — Reject-consumption advances to exhaustion.
-- Mixed fixture: `Obs`-blocked `Proj` + foreign `Access` →
-  `Some(Access)` with `tried_proj` holding the `Obs` entry and
-  `tried_arc` empty.
+## 2. Stats assertions (`stats.md` §6)
 
-`test_provisional_attach_records_collision` — the §3.3 safety
-invariant, end-to-end at `route_one_net` granularity:
+- `test_provisional_attach_records_collision`: bind
+  `let mut astats = AttachStats::default()`, pass `&mut astats`
+  to `route_one_net`, assert after `Routed`:
+  `prov_committed == 1`, `prov_painted == 1`, `prov_rejected == 0`,
+  `foreign_pooled >= 1`.
+- The `hard`/`Disabled` loop in the same test passes throwaway
+  stats — optionally assert they stay all-zero there (the gate
+  keeps foreign verdicts out of the pool; a nonzero counter under
+  `hard`/`Disabled` would be a gate bug).
+- The four other `route_one_net` test call sites (~L6094, ~L7258,
+  ~L7932 loop) pass `&mut AttachStats::default()` — mechanical.
 
-- Fixture: a net whose only attach path crosses a committed
-  foreign `Occupant::Net(7)` wire (`commit_wire` into `occ`
-  before `route_one_net`), `hard = false`,
-  `mode = OccMode::Enabled`, `hist = 0`, `ResHist::default()`.
-- Assert `NetOutcome::Routed(..)` — the pin attached
-  provisionally (pre-change this fixture returns `Failed`).
-- Replay `probe_collisions(&occ, &vias, &topo.cover, &probes,
-  g.net, &mut prov, &mut prov_pins, &mut hits,
-  &ResHist::default(), &mut demand)` over the outcome's probes →
-  assert `prov` (or `prov_pins` for a `Pin`-mark variant) is
-  non-empty and contains a `Collision` naming the attaching net —
-  ≥1 collision is exactly what `route_nets`' re-queue consumes.
-- Companion pin: same fixture with `hard = true` → `Failed`
-  (`Unattachable`), proving the hard iteration still names the
-  seal.
+## 3. `tests/drt.rs` — comment reword only
 
-## 2. `tests/drt.rs` integration pins
+`test_unrouted_probe_picorv32`'s doc comment currently claims
+"the foreign-only-blocked attach candidate set is empty on this
+design". Replace with the precise claim (fill in measured census
+numbers after step 2 of `steps.md`):
 
-- `GCD_ROUTE_DIGEST` — re-pin to the post-change value **only
-  after** triage: the digest may move (provisional attaches change
-  soft-iteration outcomes); it must not move for `Disabled` or
-  hard-iteration reasons.
-- `GCD_OCC_OFF_DIGEST` — must remain `0xb774792adf87d13e`
-  byte-identical; a move here is a gating bug, not a re-pin.
-- `test_unrouted_probe_gcd` literals (nets/pins + per-class
-  counts) — update to measured values; probe semantics are
-  unchanged so movement reflects only the new unrouted input set.
-- `test_maze_census` (gcd leg) — unrouted/routed counts and
-  `iter_stats` expectations update to measured values;
-  `prov_collisions` tail is the plateau metric to record.
-- `test_res_hist_step_divergence` — re-verify the step-vs-0
-  digest divergence still holds on the moved baseline (the test
-  compares two explicit steps, so it should; if the digests
-  coincide the mechanism's res-term path needs a second look).
-- `test_rayon_route_determinism`, e2e DEF determinism — must
-  stay green unchanged (determinism is structural).
-- picorv32 ignored legs (`test_maze_census_picorv32`,
-  `test_unrouted_probe_picorv32`, digest pins) — literals update
-  **only if** the measurement legs actually run (they are
-  `#[ignore]`d, ~hours each); otherwise deferred-and-labeled per
-  the `drt-res-hist` precedent, with the staleness named in
-  `docs/results.md`.
+> `drt-provisional-attach` measured the identical decomposition
+> before/after (route digest unchanged — **no provisional attach
+> committed** on this design; the `GRUS_DRT_TIMING` attach census
+> reports `foreign_pooled=… prov_painted=… prov_rejected=…
+> prov_committed=0` — whether foreign-only candidates were pooled
+> at all is exactly what those counters measure,
+> `docs/results.md`).
 
-## 3. Measurement legs (acceptance)
+All literals (`2137`/`3489`, class counts, union census `136`)
+stay — the route is byte-identical so nothing re-pins.
 
-- **`neg_attach_stub` before/after** — `drt::probe` on picorv32:
-  the ignored `test_unrouted_probe_picorv32` leg (routes the
-  design then probes every unrouted net; ~hours — run detached).
-  BEFORE runs on the base commit before any source edit (build
-  the release test binary first so later edits cannot contaminate
-  it); AFTER runs on the merged tree. Record class counts and
-  the negotiation share; name any new residual classes.
-- **Unrouted census** — `test_maze_census` prints on gcd
-  (seconds) and picorv32 (the ignored leg).
-- **`route_ms` / peak RSS** — census-test `route_ms` plus
-  `GRUS_DRT_MEM=1` RSS rows (`drt: mem` lines) on both designs.
-- **Hard-iteration wall time** — `GRUS_DRT_TIMING=1` `drt: iter`
-  lines give per-iteration `search=`/`commit=`; the hard arm is
-  serial — record its wall time explicitly (spec §5.3 watch
-  item).
-- **Goldens** — `tests/designs/generate_drt_ours.sh gcd` then
-  `check_drt_ours.sh gcd`; `git diff` the routed DEF — moves are
-  expected and recorded; picorv32 golden stays deferred per
-  precedent unless its leg runs.
+## 4. Regression surface — verify, don't re-derive
 
-## 4. Prove-it-red checklist
+Landed-and-green, must stay green unchanged (the diff is
+observational):
 
-- Sort-key flip (`score` before `k_foreign > 0`) must fail
-  `test_attach_candidate_ordering`'s inflated-clean case.
-- Dropping the `prov_enabled` gate (provisional under `hard` or
-  `Disabled`) must fail `test_attach_gating`.
-- Removing the `tried_arc.insert` on immovable `Access` refusals
-  must fail the mixed-fixture assertion (`tried_arc` stays empty
-  → next call re-picks the same blocked arc → observable as a
-  repeated `Some`/wrong-elem or, at route level, a hang — the
-  unit pin asserts the set directly).
-- Skipping `attach_probes` emission for provisional elems would
-  fail `test_provisional_attach_records_collision` — already
-  covered structurally by `drt-attach-probes`' pins; this test
-  pins the *composition* (provisional paint → probes → recorded
-  collision).
+- `GCD_ROUTE_DIGEST`, `GCD_OCC_OFF_DIGEST` (`OccMode::Disabled`
+  byte-identity), `test_rayon_route_determinism`,
+  `test_maze_determinism`, e2e DEF determinism,
+  `test_res_hist_step_divergence`, `test_maze_occupancy`.
+- `test_unrouted_probe_gcd` literals, `test_maze_census` counts —
+  unchanged (route identical).
+- Goldens: `generate_drt_ours.sh gcd` + `check_drt_ours.sh gcd`
+  must produce an empty `git diff` — run once as proof, not
+  because movement is expected.
+- picorv32 ignored-leg literals: unchanged; the leg is not
+  re-run for literals (see `steps.md` step 2 — only the census
+  leg re-runs, for the attach counters).
+
+## 5. Prove-it-red checklist (this revision)
+
+- Ordering pin: sort key `(foreign > 0, class, seq)` (score
+  dropped) must fail
+  `test_try_pin_paint_provisional_k_foreign_ordering`.
+- Stats honesty: temporarily count `prov_committed` before the
+  `stub_blocked` early return → a fixture with a provisional pin
+  on a stub-blocked net would over-count; the Routed-path-only
+  placement is the pin (`stats.md` §8). No dedicated red test —
+  code-review-level invariant, noted in commit message.
+- Gate regression is already pinned by
+  `test_try_pin_paint_provisional_gate`; the stats variant
+  (all-zero counters under `hard`/`Disabled`) is asserted in §2
+  if cheap.
