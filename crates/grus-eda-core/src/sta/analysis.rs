@@ -7336,110 +7336,143 @@ fn collect_endpoints(
             } else {
                 s.dom_max[pol]
             };
-            let mut max_pick: Option<(f32, f32, f32)> = None;
-            for d in 0..8usize {
-                if max_dom & (1 << d) == 0 {
-                    continue;
-                }
-                for g in 0..2usize {
-                    if max_mask & (1 << g) == 0 {
+            let min_mask = if s.par_min[pol] == 0 {
+                1
+            } else {
+                s.par_min[pol]
+            };
+            let min_dom = if s.dom_min[pol] == 0 {
+                dom_bit(cap as usize)
+            } else {
+                s.dom_min[pol]
+            };
+            // The setup side of a latch check is not monotone in arrival:
+            // a path arriving early inside the transparent window borrows to
+            // slack 0, while a later one can fall in the gap before the next
+            // open edge and report positive slack — OpenSTA scores every
+            // path, so a latch endpoint must be checked at its earliest
+            // arrival too, each extreme against the window its own launch
+            // parity selects (measured `latch_parasitic`: an `en`-launched
+            // arrival ~1.4 ns vs a latch-Q launch ~2.9 ns at `u_lb2/D`).
+            let eval_setup = |arrival: f32,
+                              par: u8,
+                              dom: u8,
+                              crpr: u8|
+             -> Option<(f32, f32, f32)> {
+                let mut pick: Option<(f32, f32, f32)> = None;
+                for d in 0..8usize {
+                    if dom & (1 << d) == 0 {
                         continue;
                     }
-                    let (arr, req, slack) = if d == cap as usize {
-                        let capture_extra = if cap_clk.edge_offset(c0) <= cap_clk.edge_offset(g) {
-                            cap_clk.period_ns
-                        } else {
-                            0.0
-                        };
-                        let closing_max = capture_extra + clk_state.arrival_min[edge]
-                            - late_time
-                            - sdc.uncertainty_ns(d, cap as usize, false)
-                            + credit_for(edge, s.crpr_max[pol]);
-                        // OpenSTA latch model: data arriving in the transparent phase borrows time. The required time
-                        // is reported at the opening edge and the slack is what remains before the closing edge.
-                        // The opening edge is the latest opening-polarity arrival before the
-                        // closing edge; edges recur every period, so align by whole periods —
-                        // the first arrival alone sits one period early when the closing edge
-                        // was shifted (inverting clock, parity-1 launch). Both clock modes read
-                        // the same seeded/propagated arrivals here.
-                        // The latch's opening edge is the opposite polarity of the setup check
-                        // edge (`dlxtn`: setup at rise, opens on fall; `dlxtp`: setup at fall,
-                        // opens on rise).
-                        let opening_max = if !check.latch {
-                            0.0 // only read on the latch branch below
-                        } else {
-                            let closing = clk_state.arrival_min[edge] + capture_extra;
-                            let open_pol = 1 - edge;
-                            let periods = ((closing - clk_state.arrival_min[open_pol])
-                                / cap_clk.period_ns)
-                                .floor()
-                                .max(0.0);
-                            clk_state.arrival_min[open_pol] + periods * cap_clk.period_ns
+                    for g in 0..2usize {
+                        if par & (1 << g) == 0 {
+                            continue;
+                        }
+                        let (arr, req, slack) = if d == cap as usize {
+                            let capture_extra =
+                                if cap_clk.edge_offset(c0) <= cap_clk.edge_offset(g) {
+                                    cap_clk.period_ns
+                                } else {
+                                    0.0
+                                };
+                            let closing_max = capture_extra + clk_state.arrival_min[edge]
+                                - late_time
                                 - sdc.uncertainty_ns(d, cap as usize, false)
-                                + credit_for(open_pol, s.crpr_max[pol])
-                        };
-                        let arr_max = s.arrival_max[pol];
-                        let (req, slack) = if !check.latch {
-                            (closing_max, closing_max - arr_max)
-                        } else if arr_max <= opening_max {
-                            // The data waits for the latch to open; the margin is the time until
-                            // the opening edge.
-                            (opening_max, opening_max - arr_max)
-                        } else {
-                            // OpenSTA latch model: arrival inside the transparent window borrows
-                            // time, so the required time equals the arrival (zero slack) until the
-                            // borrow cap — the closing required time of this transition (closing
-                            // edge minus uncertainty and the transition's setup constraint).
-                            let req = arr_max.min(closing_max);
-                            (req, req - arr_max)
-                        };
-                        (arr_max, req, slack)
-                    } else {
-                        // Cross-domain candidate: the min-gap edge pair on the
-                        // launch/capture grids shifts both sides of the check
-                        // (`docs/multi-clock.md` §1.2). A foreign launch never
-                        // shares the capture clock net — no CRPR credit.
-                        let Some(lclk) = sdc.clocks.get(d) else {
-                            continue;
-                        };
-                        let Some((lsh, csh)) = setup_edge_pair(lclk, cap_clk, g, c0)
-                        else {
-                            continue;
-                        };
-                        let arr = s.arrival_max[pol] + lsh;
-                        // A foreign launch still borrows through the latch's
-                        // own transparent window (measured `t2_xlat*`): the
-                        // same-domain decomposition applies with the paired
-                        // closing edge — `opening + min(arr - opening,
-                        // pulse - t_setup)` is `min(arr, closing_max)` where
-                        // `closing_max` is the closing required time.
-                        let closing = clk_state.arrival_min[edge] + csh;
-                        let closing_max = closing
-                            - late_time
-                            - sdc.uncertainty_ns(d, cap as usize, false);
-                        let req = if !check.latch {
-                            closing_max
-                        } else {
-                            let open_pol = 1 - edge;
-                            let periods = ((closing - clk_state.arrival_min[open_pol])
-                                / cap_clk.period_ns)
-                                .floor()
-                                .max(0.0);
-                            let opening_max = clk_state.arrival_min[open_pol]
-                                + periods * cap_clk.period_ns
-                                - sdc.uncertainty_ns(d, cap as usize, false);
-                            if arr <= opening_max {
-                                opening_max
+                                + credit_for(edge, crpr);
+                            // OpenSTA latch model: data arriving in the transparent phase borrows time. The required time
+                            // is reported at the opening edge and the slack is what remains before the closing edge.
+                            // The opening edge is the latest opening-polarity arrival before the
+                            // closing edge; edges recur every period, so align by whole periods —
+                            // the first arrival alone sits one period early when the closing edge
+                            // was shifted (inverting clock, parity-1 launch). Both clock modes read
+                            // the same seeded/propagated arrivals here.
+                            // The latch's opening edge is the opposite polarity of the setup check
+                            // edge (`dlxtn`: setup at rise, opens on fall; `dlxtp`: setup at fall,
+                            // opens on rise).
+                            let opening_max = if !check.latch {
+                                0.0 // only read on the latch branch below
                             } else {
-                                arr.min(closing_max)
-                            }
+                                let closing = clk_state.arrival_min[edge] + capture_extra;
+                                let open_pol = 1 - edge;
+                                let periods = ((closing - clk_state.arrival_min[open_pol])
+                                    / cap_clk.period_ns)
+                                    .floor()
+                                    .max(0.0);
+                                clk_state.arrival_min[open_pol] + periods * cap_clk.period_ns
+                                    - sdc.uncertainty_ns(d, cap as usize, false)
+                                    + credit_for(open_pol, crpr)
+                            };
+                            let (req, slack) = if !check.latch {
+                                (closing_max, closing_max - arrival)
+                            } else if arrival <= opening_max {
+                                // The data waits for the latch to open; the margin is the time until
+                                // the opening edge.
+                                (opening_max, opening_max - arrival)
+                            } else {
+                                // OpenSTA latch model: arrival inside the transparent window borrows
+                                // time, so the required time equals the arrival (zero slack) until the
+                                // borrow cap — the closing required time of this transition (closing
+                                // edge minus uncertainty and the transition's setup constraint).
+                                let req = arrival.min(closing_max);
+                                (req, req - arrival)
+                            };
+                            (arrival, req, slack)
+                        } else {
+                            // Cross-domain candidate: the min-gap edge pair on the
+                            // launch/capture grids shifts both sides of the check
+                            // (`docs/multi-clock.md` §1.2). A foreign launch never
+                            // shares the capture clock net — no CRPR credit.
+                            let Some(lclk) = sdc.clocks.get(d) else {
+                                continue;
+                            };
+                            let Some((lsh, csh)) = setup_edge_pair(lclk, cap_clk, g, c0)
+                            else {
+                                continue;
+                            };
+                            let arr = arrival + lsh;
+                            // A foreign launch still borrows through the latch's
+                            // own transparent window (measured `t2_xlat*`): the
+                            // same-domain decomposition applies with the paired
+                            // closing edge — `opening + min(arr - opening,
+                            // pulse - t_setup)` is `min(arr, closing_max)` where
+                            // `closing_max` is the closing required time.
+                            let closing = clk_state.arrival_min[edge] + csh;
+                            let closing_max = closing
+                                - late_time
+                                - sdc.uncertainty_ns(d, cap as usize, false);
+                            let req = if !check.latch {
+                                closing_max
+                            } else {
+                                let open_pol = 1 - edge;
+                                let periods = ((closing - clk_state.arrival_min[open_pol])
+                                    / cap_clk.period_ns)
+                                    .floor()
+                                    .max(0.0);
+                                let opening_max = clk_state.arrival_min[open_pol]
+                                    + periods * cap_clk.period_ns
+                                    - sdc.uncertainty_ns(d, cap as usize, false);
+                                if arr <= opening_max {
+                                    opening_max
+                                } else {
+                                    arr.min(closing_max)
+                                }
+                            };
+                            (arr, req, req - arr)
                         };
-                        (arr, req, req - arr)
-                    };
-                    if max_pick.is_none_or(|(_, _, sl)| slack < sl) {
-                        max_pick = Some((arr, req, slack));
+                        if pick.is_none_or(|(_, _, sl)| slack < sl) {
+                            pick = Some((arr, req, slack));
+                        }
                     }
                 }
+                pick
+            };
+            let mut max_pick = eval_setup(s.arrival_max[pol], max_mask, max_dom, s.crpr_max[pol]);
+            if check.latch
+                && let Some(c) =
+                    eval_setup(s.arrival_min[pol], min_mask, min_dom, s.crpr_min[pol])
+                && max_pick.is_none_or(|(_, _, sl)| c.2 < sl)
+            {
+                max_pick = Some(c);
             }
             let (arr_max, req_max, slack_max) = max_pick.unwrap();
             // The hold (early) constraint pairs with the capture clock's early slew; the
@@ -7453,17 +7486,9 @@ fn collect_endpoints(
             // hold realign on waveform instants, `+P` when the launch
             // parity's edge precedes the capture pin's first check edge
             // (`cap_clk.edge_offset(c0) > cap_clk.edge_offset(g)`); a
-            // foreign bit pairs min-gap (`hold_edge_pair`) instead.
-            let min_mask = if s.par_min[pol] == 0 {
-                1
-            } else {
-                s.par_min[pol]
-            };
-            let min_dom = if s.dom_min[pol] == 0 {
-                dom_bit(cap as usize)
-            } else {
-                s.dom_min[pol]
-            };
+            // foreign bit pairs min-gap (`hold_edge_pair`) instead. The
+            // `min_mask`/`min_dom` fallback pair is shared with the setup
+            // side's latch-min evaluation above.
             let mut min_pick: Option<(f32, f32, f32)> = None;
             for d in 0..8usize {
                 if min_dom & (1 << d) == 0 {
@@ -13260,6 +13285,184 @@ mod tests {
             None,
             "viol",
             Tol::STRICT,
+        );
+    }
+
+    /// Latch-dominant fixture (14 latches of five `dlx*`/`dlr*` shapes on two
+    /// pipes, one `dlclkp` ICG gating pipe A) with no parasitics: most latch-D
+    /// endpoints land inside the borrow window (slack 0), `u_la3/D` and
+    /// `u_lc4/D` arrive past the borrow cap, and `u_fb0/D` violates on the
+    /// ungated trunk. The `dlclkp` `CLK -> GCLK` arc propagates the gated clock
+    /// without landing in `unmapped_cells`.
+    ///
+    /// `#[ignore]`d: the endpoint *check* now matches OpenSTA on the
+    /// single-window latch-D endpoints (the setup side evaluates the earliest
+    /// arrival extreme too — `u_lb2/D`, `u_lc3/D` max rows agree), but the
+    /// latch-Q *launch* propagation still diverges: our borrow edge emits
+    /// `min(D_arr, open + pulse - unc - setup) + clk2q` while OpenSTA scores
+    /// each startpoint path against its own "time given to startpoint", so
+    /// chained latch-D arrivals (`u_la2/D`, `u_la3/D`, `u_lb3/D`, `u_lc4/D`)
+    /// and every latch-Q-fed FF endpoint land late. `pulse_width` also emits
+    /// one extra row (22 vs 21). Named residual — see `docs/results.md`
+    /// 2026-12-01 `latch_parasitic` entry.
+    #[test]
+    #[ignore = "latch-Q borrow-launch propagation diverges from OpenSTA (docs/results.md)"]
+    fn test_sta_edge_latch_parasitic_zero_wire() {
+        compare_sta_edge(
+            "latch_parasitic",
+            "latch_parasitic/latch_parasitic.def",
+            "propagated.sdc",
+            None,
+            "zero_wire",
+            Tol::STRICT,
+        );
+    }
+
+    /// Same fixture under `latch_parasitic.spef`: hand-written IEEE 1481
+    /// parasitics on every net plus a 0.1 pF coupling cap on `d_la3` aggressed
+    /// by `gclk_net`. The coupling pushes `u_la3/D` well past its borrow cap
+    /// (`max_arr` moves ~0.3 ns vs the zero-wire run on both tools).
+    ///
+    /// `#[ignore]`d for the same named residual as the zero-wire twin —
+    /// plus a SPEF-mode slew divergence on the propagated gated clock
+    /// (`u_fa*/CLK` pulse rows read ~2x `required_ns` vs OpenSTA).
+    #[test]
+    #[ignore = "latch-Q borrow-launch propagation diverges from OpenSTA (docs/results.md)"]
+    fn test_sta_edge_latch_parasitic_spef() {
+        compare_sta_edge(
+            "latch_parasitic",
+            "latch_parasitic/latch_parasitic.def",
+            "propagated.sdc",
+            Some("latch_parasitic.spef"),
+            "spef",
+            Tol::STRICT,
+        );
+    }
+
+    /// Structural checks the golden comparison cannot see: `dlclkp` resolves
+    /// to a Liberty cell (zero unmapped/unmodelled cells, propagated gated
+    /// clock reaches every pipe-A latch), the latch-D census is dominant, the
+    /// `u_icg/GATE` enable check is an endpoint, and the SPEF coupling cap
+    /// moves the victim endpoint's arrival on our side just as it does in the
+    /// golden's `spef` vs `zero_wire` modes.
+    #[test]
+    fn test_sta_edge_latch_parasitic_icg_latches_spef() {
+        let lib_dir = sky130_hd();
+        let case_dir = design_dir("sta_edge").join("latch_parasitic");
+
+        let lib =
+            load_liberty(&lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib")).expect("Liberty");
+        let mut interner = StringInterner::new();
+        let tech = load_tech_db(
+            &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
+            &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
+            &mut interner,
+        )
+        .expect("LEF")
+        .0;
+        let design = parse_def(
+            &design_dir("sta_edge").join("latch_parasitic/latch_parasitic.def"),
+            &tech,
+            Some(&lib),
+        )
+        .expect("DEF");
+        let sdc = load_sdc(&case_dir.join("propagated.sdc")).expect("SDC");
+        let spef_doc = crate::readers::load_spef(&case_dir.join("latch_parasitic.spef"))
+            .expect("SPEF");
+        let parasitics = crate::sta::spef_parasitics(&design, &spef_doc).expect("SPEF parasitics");
+
+        let (report_zero, _, _) =
+            run_sta_detail(&design, &lib, &sdc, None, false, 0).expect("STA zero-wire");
+        let (report_spef, _, _) =
+            run_sta_detail(&design, &lib, &sdc, Some(&parasitics), false, 0).expect("STA spef");
+
+        for (name, report) in [("zero_wire", &report_zero), ("spef", &report_spef)] {
+            let skipped = &report.skipped;
+            assert_eq!(
+                skipped.unmapped_cells, 0,
+                "{name}: unmapped cells (dlclkp must resolve)"
+            );
+            assert_eq!(
+                skipped.unmodelled_latch_cells, 0,
+                "{name}: unmodelled latch cells"
+            );
+            assert_eq!(
+                skipped.cell_driven_clock_nets, 0,
+                "{name}: unreached cell-driven clock nets (gclk_net must propagate)"
+            );
+            assert!(
+                skipped.unsupported_arcs.is_empty(),
+                "{name}: unsupported arcs {:?}",
+                skipped.unsupported_arcs
+            );
+            assert!(
+                skipped.latch_arcs_dropped.is_empty(),
+                "{name}: dropped latch arcs {:?}",
+                skipped.latch_arcs_dropped
+            );
+            assert!(
+                report.endpoints.iter().any(|e| e.pin == "u_icg/GATE"),
+                "{name}: u_icg/GATE enable check missing from endpoints"
+            );
+        }
+
+        // Borrowing is the common case, not an edge case: the golden's
+        // latch-D endpoint census (u_l*/D) dominates the 25 endpoints.
+        let reference: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(case_dir.join("latch_parasitic.reference.json"))
+                .expect("golden file"),
+        )
+        .expect("golden JSON");
+        let endpoints = reference["spef"]["endpoints"].as_array().expect("endpoints");
+        let count_matching = |pred: &dyn Fn(&str) -> bool| {
+            endpoints
+                .iter()
+                .filter(|e| pred(e["pin"].as_str().unwrap()))
+                .count()
+        };
+        assert!(
+            count_matching(&|p| p.starts_with("u_l") && p.ends_with("/D")) >= 10,
+            "latch-D endpoint census"
+        );
+        assert!(
+            count_matching(&|p| p.ends_with("/RESET_B")) >= 2,
+            "RESET_B endpoint census"
+        );
+        // u_ffn/D is launched through u_lc2's Q_N (dlxbn second output).
+        assert!(
+            endpoints.iter().any(|e| e["pin"] == "u_ffn/D"),
+            "Q_N-driven endpoint u_ffn/D missing"
+        );
+
+        // Coupling-cap proof on the designated victim u_la3/D: the SPEF run's
+        // arrival must move vs zero-wire on our side (>20 ps) and the golden's
+        // own spef-vs-zero_wire delta must agree in sign.
+        let arr_of = |report: &StaReport, pin: &str| {
+            report
+                .endpoints
+                .iter()
+                .find(|e| e.pin == pin)
+                .and_then(|e| e.max_arr_ns)
+                .expect("victim endpoint") as f64
+        };
+        let golden_arr = |mode: &str| {
+            reference[mode]["endpoints"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["pin"] == "u_la3/D")
+                .and_then(|e| e["max_arr_ns"].as_f64())
+                .expect("golden victim endpoint")
+        };
+        let ours_delta = arr_of(&report_spef, "u_la3/D") - arr_of(&report_zero, "u_la3/D");
+        let golden_delta = golden_arr("spef") - golden_arr("zero_wire");
+        assert!(
+            ours_delta.abs() > 0.02,
+            "coupling cap did not move u_la3/D arrival: ours delta {ours_delta}"
+        );
+        assert!(
+            ours_delta.signum() == golden_delta.signum() && golden_delta.abs() > 0.02,
+            "golden coupling delta {golden_delta} disagrees with ours {ours_delta}"
         );
     }
 

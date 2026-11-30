@@ -12161,3 +12161,69 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+### 2026-12-01 — sta-latch-parasitic: latch-borrow + `dlclkp` ICG + SPEF fixture (v0.17.2)
+
+`sta_edge/latch_parasitic` lands the latch-heavy fixture the stage
+needed: 14 latches of five `dlx*`/`dlr*` shapes on two pipes (8 on a
+`dlclkp` ICG-gated `gclk_net`, 5 on the ungated `clk_trunk`), a
+`dfrtn` sink on `CLK_N`, `RESET_B` endpoints, a `Q_N`-driven capture
+flop, and a full propagated-clock SDC. `latch_parasitic.spef` is a
+hand-written IEEE 1481 covering every net with a 0.1 pF coupling cap
+on `d_la3` aggressed by `gclk_net`. Golden emitted by the committed
+`generate_ref.sh` in `zero_wire` and `spef` modes (25 endpoints,
+21 OpenSTA pulse rows; `wns_max` −0.311 / −0.695, 3 setup + 0 hold
+violations both modes).
+
+**What runs strict.** `test_sta_edge_latch_parasitic_icg_latches_spef`
+passes: `dlclkp` resolves to a Liberty cell (`unmapped_cells`,
+`unmodelled_latch_cells`, `cell_driven_clock_nets` all 0, no dropped
+latch arcs), the latch-D census holds, `u_icg/GATE` is an endpoint,
+and the coupling cap moves `u_la3/D` `max_arr` ~0.3 ns on our side
+matching the golden's `spef`−`zero_wire` delta in sign.
+
+**Endpoint-check fix that landed.** The fixture exposed that the
+setup side of a latch check was evaluated only at `arrival_max`,
+but latch borrow is *not* monotone in arrival — an early arrival
+inside the transparent window borrows to slack 0 while a later one
+can fall in the gap before the next open edge and report positive
+slack (OpenSTA scores every path). `collect_endpoints` now runs the
+(domain, parity) candidate loop through an `eval_setup` closure for
+*both* arrival extremes on latch checks, each against the window its
+own launch parity selects (`min_mask`/`min_dom`/`crpr_min` shared
+with the hold side). This fixed `u_lb2/D` and `u_lc3/D` max rows to
+match OpenSTA exactly, with **zero regressions across the 207
+`sta::` tests** (`latch_borrow`, all `sta_edge`, `sta_clocks`,
+picorv32/aes/ibex/jpeg/gcd goldens).
+
+**Named residual — the two `compare_sta_edge` tests are
+`#[ignore]`d.** zero_wire still shows 27 field mismatches, spef 101.
+The remaining divergence is on the *propagation* side, not the check:
+
+- **Latch-Q borrow-launch timing.** Our `D -> Q` borrow edge emits
+  `min(D_arr, open + pulse − unc − setup) + clk2q` — a single
+  arrival-extreme launch clamped to one window's borrow cap
+  (`analysis.rs` ~3541). OpenSTA instead scores each startpoint path
+  against its own "time given to startpoint" budget, so chained
+  latch-D endpoints (`u_la2/D`, `u_la3/D`, `u_lb3/D`, `u_lc4/D`) and
+  every latch-Q-fed FF endpoint (`u_fa0/u_fa1/u_fb0/u_ffn`) arrive
+  systematically late on our side (e.g. `u_la3/D` ours 4.25 vs ref
+  2.13). `PinTimingState` keeps only `arrival_{max,min}` per
+  polarity, so intermediate-window arrivals are invisible to the
+  check — the same collapse the `eval_setup` fix mitigated at the
+  extremes.
+- **Pulse-width row count.** We emit 22 rows vs OpenSTA's 21 (one
+  extra `min_pulse_width` arc reaches a check OpenSTA does not
+  report); under SPEF the propagated gated clock's slew also reads
+  ~2x `required_ns` on `u_fa*/CLK` rows.
+- **Hold side.** spef-mode `wns_min` ours −0.128 vs ref +0.234 and
+  `hold_violations` 2 vs 0 — same launch-propagation root cause.
+
+**What ran** (E0 rule 9): `generate_ref.sh` re-run clean in the
+pinned container (byte-stable `latch_parasitic.reference.json`);
+`cargo test -p grus-eda-core --lib sta::` — 207 passed, 2
+`#[ignore]`d, 0 regressions; OpenSTA `report_checks` probes on
+`u_lb2/D` (three startpoint paths: `en`-port 1.37 slack 0,
+`u_lb1.Q` 2.89 slack +1.04) pinned the endpoint-vs-propagation split.
+The propagation-side borrow-launch model is the follow-up ticket —
+it needs per-launch-event arrival state, not just the two extremes.
