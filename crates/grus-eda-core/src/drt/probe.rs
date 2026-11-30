@@ -23,7 +23,8 @@ use super::graph::{
 };
 use super::maze::{
     AttachStats, FailKind, NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb,
-    UnroutedNet, covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
+    RoutePhases, UnroutedNet, covered_range, fill_blocked, premark_marks, route_one_net,
+    scan_stub,
 };
 use super::pool::drt_pool;
 use super::tracks::LayerTracks;
@@ -441,8 +442,10 @@ fn probe_net(
         &ResHist::default(),
         // Probe occupancy carries no `Net`/`Pin` marks, so every
         // attach-pool counter stays structurally 0 — the throwaway
-        // documents that.
+        // documents that. The probe is not a phase-attribution
+        // target: `RoutePhases` is likewise discarded.
         &mut AttachStats::default(),
+        &mut RoutePhases::default(),
     );
 
     let pin_index: BTreeMap<PinId, usize> = g

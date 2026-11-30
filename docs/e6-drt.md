@@ -956,6 +956,40 @@ linear in net count. Routed DEF stays byte-identical;
 bulk per net plus the streamed census ≡ the bulk `RouteGraphs`
 fields.
 
+**Phase instrumentation + hard probe** (perf-drt-jpeg): under
+`GRUS_DRT_TIMING`, every rip-up iteration prints a `drt: phases`
+line summing the per-attempt `RoutePhases` record — `graph`/`adj`
+rebuild, `route_one_net` wall (`route`) split into `hop`/`wave`/
+`death`/`extract`/`attach`/`closure`/`geom`, and the commit-side
+`commit_probe`/`commit_route` — plus work counters (`rounds`,
+`pq_pops`, `deaths`, `paint`, `closure_calls`). The serial hard arm
+additionally prints a cumulative `drt: hard bi/N …` line every
+1,000 nets, a `drt: hard done` phase-sum line, and a bounded
+top-24 slowest-net table (`bi`, net name, pins/nodes/edges,
+elapsed, sub-phase split) — under probe mode the same table comes
+from the parallel arm's carried per-attempt records. The min-area
+patch line splits `graph=`/`net=` and a `drt: census` line times
+the two overlap censuses. All of it is observational (`AttachStats`
+precedent): written through `&mut`, printed to stderr, never read
+by a routing decision.
+
+`GRUS_DRT_HARD_PROBE` (any value) replaces the serial hard
+iteration's live-occupancy interleave with the snapshot arm's
+shape priced `hard=true`: every bad net searches against the
+iteration-entry occupancy on the rayon pool, then commits serially
+in `bad` order with `probe_collisions` skipped (hard mode records
+no provisionals, so `prov_collisions` reports an honest 0). The
+result is a **measurement artifact, never a golden**: searches
+cannot see same-iteration commits, so nets that would have blocked
+on an earlier hard-arm commit may overlap — the `collisions`
+census reports that honestly, and the emitted DEF is deterministic
+(ordered commit) but describes a different route than the serial
+arm would produce. The banner `drt: HARD-PROBE …` prints
+unconditionally when the var is set; unset, the serial arm runs
+bit-identically. The probe exists to price the serial-interleave
+residual (`docs/results.md` perf-drt-jpeg entries) — the real arm
+is semantics, not accident.
+
 ## 8. Routed DEF emission
 
 `drt::emit` turns a `RouteDb` into routed DEF in two steps:

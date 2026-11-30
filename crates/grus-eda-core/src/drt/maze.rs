@@ -285,6 +285,75 @@ impl std::ops::AddAssign for AttachStats {
     }
 }
 
+/// Per-attempt phase timing + work counters — observational only,
+/// the `AttachStats` precedent: written by `route_one_net` (inner
+/// fields) and the arm loops (`graph`/`adj`/`route`/`commit_*`),
+/// printed under `GRUS_DRT_TIMING`, never read by a routing
+/// decision and never serialized into `RouteDb`. `route` is the
+/// `route_one_net` wall measured by the caller — it cross-checks
+/// the sum of the inner fields (seed/`absorb_taps`/fail exits are
+/// the uninstrumented remainder).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct RoutePhases {
+    /// `mk_graph`/`build_net_graph` — caller-side.
+    pub graph: std::time::Duration,
+    /// `NetAdj::new` — caller-side.
+    pub adj: std::time::Duration,
+    /// `route_one_net` wall — caller-side.
+    pub route: std::time::Duration,
+    /// `probe_collisions` replay — soft-arm commit only (never
+    /// runs under `hard`: foreign hits block during search).
+    pub commit_probe: std::time::Duration,
+    /// `commit_route` rasterize.
+    pub commit_route: std::time::Duration,
+    /// `extend_once` goal-direction `hop` fill + BFS.
+    pub hop_bfs: std::time::Duration,
+    /// `extend_once` weighted PQ + `edge_cost` wave.
+    pub wave: std::time::Duration,
+    /// Wave-death reachability BFS + blocker attribution.
+    pub death: std::time::Duration,
+    /// `used_edges` → hlines/vlines/vplaced extraction.
+    pub extract: std::time::Duration,
+    /// `try_pin_paint` calls across `'outer` passes.
+    pub attach: std::time::Duration,
+    /// `close_self_spacing`/`close_voids` fixpoint calls.
+    pub closure: std::time::Duration,
+    /// Wire/via/fill assembly + probe build → `NetOutcome::Routed`.
+    pub geom: std::time::Duration,
+    /// `extend_once` calls — wave rounds attempted.
+    pub rounds: u64,
+    /// PQ pops inside `extend_once`.
+    pub pq_pops: u64,
+    /// Wave-death postmortems run.
+    pub deaths: u64,
+    /// `try_pin_paint` calls.
+    pub paint_calls: u64,
+    /// `close_self_spacing` calls.
+    pub closure_calls: u64,
+}
+
+impl std::ops::AddAssign for RoutePhases {
+    fn add_assign(&mut self, o: Self) {
+        self.graph += o.graph;
+        self.adj += o.adj;
+        self.route += o.route;
+        self.commit_probe += o.commit_probe;
+        self.commit_route += o.commit_route;
+        self.hop_bfs += o.hop_bfs;
+        self.wave += o.wave;
+        self.death += o.death;
+        self.extract += o.extract;
+        self.attach += o.attach;
+        self.closure += o.closure;
+        self.geom += o.geom;
+        self.rounds += o.rounds;
+        self.pq_pops += o.pq_pops;
+        self.deaths += o.deaths;
+        self.paint_calls += o.paint_calls;
+        self.closure_calls += o.closure_calls;
+    }
+}
+
 /// One attempted net's completion snapshot — the router's only
 /// live-progress channel, emitted once per `bad`-loop attempt to
 /// the `route_nets_with_progress` sink. `elapsed` is observational
@@ -2951,11 +3020,13 @@ impl<'t> NetRun<'t> {
         hard: bool,
         mode: OccMode,
         res_hist: &ResHist,
+        phases: &mut RoutePhases,
     ) -> Option<usize> {
         let topo = self.topo;
         let adj = self.adj;
         // Hop field: BFS from every unconnected attachable pin's
         // attach set, all arcs unit weight.
+        let th = std::time::Instant::now();
         self.hop.fill(u32::MAX);
         let mut bfs: VecDeque<u32> = VecDeque::new();
         for (pi, ids) in topo.attach.iter().enumerate() {
@@ -2981,6 +3052,8 @@ impl<'t> NetRun<'t> {
                 }
             }
         }
+        phases.hop_bfs += th.elapsed();
+        phases.rounds += 1;
 
         self.stamp += 1;
         let stamp = self.stamp;
@@ -2993,7 +3066,9 @@ impl<'t> NetRun<'t> {
         let mut hits: Vec<Hit> = Vec::new();
         let mut keys: Vec<ResKey> = Vec::new();
         let mut found = None;
+        let tw = std::time::Instant::now();
         while let Some(Reverse((f, v))) = pq.pop() {
+            phases.pq_pops += 1;
             let vi = v as usize;
             if self.dstamp[vi] == stamp && self.dist[vi].saturating_add(self.hop[vi]) < f {
                 continue; // a better `g + hop` was pushed after this entry
@@ -3048,6 +3123,7 @@ impl<'t> NetRun<'t> {
                 }
             }
         }
+        phases.wave += tw.elapsed();
         let (mut v, pi) = found?;
         // Backtracked path is simple: parents record the arriving edge
         // of a strictly decreasing `dist` chain and terminate on the
@@ -3090,6 +3166,7 @@ pub(crate) fn route_one_net(
     mode: OccMode,
     res_hist: &ResHist,
     stats: &mut AttachStats,
+    phases: &mut RoutePhases,
 ) -> NetOutcome {
     let m = g.pin_nodes.len();
     let debug = std::env::var_os("DRT_DEBUG_NET")
@@ -3185,9 +3262,12 @@ pub(crate) fn route_one_net(
         .any(|(pi, &c)| !c && topo.attachable[pi])
     {
         if run
-            .extend_once(g, tracks, tech, vias, occ, g.net.0, hist, hard, mode, res_hist)
+            .extend_once(
+                g, tracks, tech, vias, occ, g.net.0, hist, hard, mode, res_hist, phases,
+            )
             .is_none()
         {
+            let td = std::time::Instant::now();
             // Graph-only reachability from the tree — separates a
             // disconnected pocket from occupancy-blocked search. Also
             // feeds the blocker census below, so it runs on every
@@ -3381,6 +3461,8 @@ pub(crate) fn route_one_net(
                     }
                 }
             }
+            phases.death += td.elapsed();
+            phases.deaths += 1;
             return fail(
                 ordered_pins(&run.connected),
                 ordered_failed(&run.connected, &topo.attachable),
@@ -3405,6 +3487,7 @@ pub(crate) fn route_one_net(
     // and via placement carries its `PaintSrc` so the self-spacing
     // closure can reject the access element that painted a notch
     // prong (`self-spacing.md`).
+    let te = std::time::Instant::now();
     let mut hlines: PaintLines = BTreeMap::new();
     let mut vlines: PaintLines = BTreeMap::new();
     let mut vplaced: BTreeMap<(u8, i32, i32), PaintSrc> = BTreeMap::new();
@@ -3475,6 +3558,7 @@ pub(crate) fn route_one_net(
             }
         }
     }
+    phases.extract += te.elapsed();
     // Painted-connection check per connected pin: a strict attach
     // node in the tree means committed metal inside the pin rect
     // already; a projected pin needs its access stub painted; a pin
@@ -3503,7 +3587,8 @@ pub(crate) fn route_one_net(
                 continue;
             }
             let mut foreign = 0u32;
-            match try_pin_paint(
+            let ta = std::time::Instant::now();
+            let painted = try_pin_paint(
                 db,
                 tech,
                 tracks,
@@ -3526,7 +3611,10 @@ pub(crate) fn route_one_net(
                 &mut tried_arc[pi],
                 stats,
                 &mut foreign,
-            ) {
+            );
+            phases.attach += ta.elapsed();
+            phases.paint_calls += 1;
+            match painted {
                 Some(e) => {
                     elem[pi] = Some(e);
                     elem_foreign[pi] = foreign;
@@ -3534,9 +3622,13 @@ pub(crate) fn route_one_net(
                 None => stub_blocked.push(pi as u32),
             }
         }
-        match close_self_spacing(
+        let tcl = std::time::Instant::now();
+        let closure = close_self_spacing(
             db, tech, g, occ, mask, &topo.cover, vias, &hlines, &vlines, &vplaced,
-        ) {
+        );
+        phases.closure += tcl.elapsed();
+        phases.closure_calls += 1;
+        match closure {
             ClosureResult::Done {
                 fills: f,
                 residuals: res,
@@ -3587,6 +3679,7 @@ pub(crate) fn route_one_net(
                 .collect(),
         };
     }
+    let tg = std::time::Instant::now();
     let mut wires: Vec<WireSeg> = Vec::new();
     let mut emit = |l: u8, t: i32, mut ivs: Vec<(i32, i32, PaintSrc)>, vertical: bool| {
         ivs.sort_unstable();
@@ -3656,6 +3749,7 @@ pub(crate) fn route_one_net(
         .zip(&elem_foreign)
         .filter(|(e, f)| e.is_some() && **f > 0)
         .count() as u64;
+    phases.geom += tg.elapsed();
     NetOutcome::Routed(
         NetRoute {
             net: g.net,
@@ -5193,6 +5287,67 @@ pub fn route_nets_with_progress(
     (graphs, route_db)
 }
 
+/// One hard-iteration attempt's slow-net record — the `drt: hard
+/// top` table's row. Kept only for the 24 slowest attempts (the
+/// `note_slow` heap), so the per-net name stays unresolved until
+/// print time.
+struct SlowNet {
+    /// Position in the iteration's `bad` list.
+    bi: usize,
+    /// `join.nets` index — resolves the net name at print time.
+    i: usize,
+    pins: usize,
+    nodes: usize,
+    edges: usize,
+    /// graph + adj + route_one_net + commit wall for the attempt.
+    elapsed: std::time::Duration,
+    hop: std::time::Duration,
+    wave: std::time::Duration,
+    death: std::time::Duration,
+    attach: std::time::Duration,
+    closure: std::time::Duration,
+}
+
+/// One parallel-arm attempt's carried result: the outcome plus the
+/// per-attempt phase record, attach census, mem footprint, and graph
+/// dimensions the serial commit fold and the hard-probe top-24 table
+/// consume (the graph itself is dropped after the search).
+struct ArmOutcome {
+    outcome: NetOutcome,
+    attempt_b: usize,
+    stats: AttachStats,
+    phases: RoutePhases,
+    nodes: usize,
+    edges: usize,
+    pins: usize,
+}
+
+/// Bounded top-`K` slowest-attempt table: `heap` is a min-heap of
+/// `(elapsed, slow-index)` pairs — the common case (elapsed below
+/// the current minimum) allocates nothing.
+fn note_slow(
+    slow: &mut Vec<SlowNet>,
+    heap: &mut BinaryHeap<Reverse<(std::time::Duration, usize)>>,
+    rec: SlowNet,
+) {
+    const K: usize = 24;
+    if slow.len() < K {
+        heap.push(Reverse((rec.elapsed, slow.len())));
+        slow.push(rec);
+        return;
+    }
+    let Some(&Reverse((min_el, idx))) = heap.peek() else {
+        return;
+    };
+    if rec.elapsed <= min_el {
+        return;
+    }
+    let elapsed = rec.elapsed;
+    heap.pop();
+    slow[idx] = rec;
+    heap.push(Reverse((elapsed, idx)));
+}
+
 /// `route_nets_with_progress` minus the streamed attach pass: drives
 /// the rip-up loop over caller-prepared `topos` against the
 /// pre-premarked `occ`, rebuilding each attempt's graph through
@@ -5214,6 +5369,20 @@ fn route_prepared(
     t0: std::time::Instant,
 ) -> RouteDb {
     let timing = std::env::var_os("GRUS_DRT_TIMING").is_some();
+    // `GRUS_DRT_HARD_PROBE` (any value): the hard iteration runs the
+    // parallel arm's structure with `hard=true` pricing — snapshot
+    // search + serial commit — instead of the live-occupancy serial
+    // interleave. A measurement artifact only: searches cannot see
+    // same-iteration commits, so contested nets may overlap; the
+    // emitted DEF is deterministic but never a golden. Unset ⇒ the
+    // serial arm runs bit-identically.
+    let hard_probe = std::env::var_os("GRUS_DRT_HARD_PROBE").is_some();
+    if hard_probe {
+        eprintln!(
+            "drt: HARD-PROBE — hard iteration runs snapshot-parallel hard-priced \
+             search + serial commit; output is a measurement artifact"
+        );
+    }
     let mem_on = crate::drt::mem::enabled();
     let n = join.nets.len();
     let pool = drt_pool(cfg.threads);
@@ -5263,6 +5432,14 @@ fn route_prepared(
         let mut failed: Vec<(usize, UnroutedNet)> = Vec::new();
         let mut routed = 0u32;
         let mut search_el = std::time::Duration::ZERO;
+        // This iteration's summed `RoutePhases` — the `drt: phases`
+        // line's row; observational only.
+        let mut phases_iter = RoutePhases::default();
+        // Hard-iteration slow-net table state (fed under `hard` in
+        // either arm shape; empty on soft iterations).
+        let mut slow: Vec<SlowNet> = Vec::new();
+        let mut slow_heap: BinaryHeap<Reverse<(std::time::Duration, usize)>> =
+            BinaryHeap::new();
         // `drt: mem` "outcomes" row — the transient all-nets buffer
         // exists only in the snapshot arm; the hard arm commits inline
         // (outcomes stays 0). `attempt_hi` is measured in both arms.
@@ -5271,29 +5448,41 @@ fn route_prepared(
         // (NetGraph, NetAdj) pair this iteration; the transient bound
         // is `threads × attempt_hi`, not `nets × graphs+topos`.
         let mut attempt_hi = 0usize;
-        let commit_el = if hard {
+        let commit_el = if hard && !hard_probe {
             // The hard iteration keeps the serial interleave: foreign
             // hits are blocks *during* search, which requires live
             // occupancy — this iteration does not snapshot, and its
             // provisional scan would have no legal disposition.
+            // `GRUS_DRT_HARD_PROBE` swaps this arm for the snapshot
+            // shape below (measurement artifact — see the env read).
             for (bi, &i) in bad.iter().enumerate() {
                 let &(net, _) = &join.nets[i];
                 let tn = std::time::Instant::now();
                 // Per-attempt rebuild — the serial arm holds one
                 // (graph, adjacency) pair at a time.
                 let mut scratch = Vec::new();
+                let mut ph = RoutePhases::default();
+                let tg = std::time::Instant::now();
                 let g = mk_graph(i, &mut scratch);
+                ph.graph = tg.elapsed();
+                let ta = std::time::Instant::now();
                 let adj = NetAdj::new(&g, &topos[i], tech, tracks, vias, hull);
+                ph.adj = ta.elapsed();
                 if mem_on {
                     attempt_hi = attempt_hi.max(net_graph_bytes(&g) + net_adj_bytes(&adj));
                 }
-                match route_one_net(
+                let tr = std::time::Instant::now();
+                let outcome = route_one_net(
                     db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true,
-                    cfg.occ, &res_hist, &mut attach_iter,
-                ) {
+                    cfg.occ, &res_hist, &mut attach_iter, &mut ph,
+                );
+                ph.route = tr.elapsed();
+                match outcome {
                     NetOutcome::Routed(route, _probes, res) => {
                         routed += 1;
+                        let tc = std::time::Instant::now();
                         commit_route(&mut occ, vias, &route, &mut marks[i]);
+                        ph.commit_route = tc.elapsed();
                         res_of[i] = res;
                         routes[i] = Some(route);
                     }
@@ -5308,6 +5497,28 @@ fn route_prepared(
                         failed.push((i, unrouted));
                     }
                 }
+                phases_iter += ph;
+                note_slow(
+                    &mut slow,
+                    &mut slow_heap,
+                    SlowNet {
+                        bi,
+                        i,
+                        pins: g.pin_nodes.len(),
+                        nodes: g.nodes.len(),
+                        edges: g.edges.len(),
+                        elapsed: ph.graph
+                            + ph.adj
+                            + ph.route
+                            + ph.commit_probe
+                            + ph.commit_route,
+                        hop: ph.hop_bfs,
+                        wave: ph.wave,
+                        death: ph.death,
+                        attach: ph.attach,
+                        closure: ph.closure,
+                    },
+                );
                 if let Some(sink) = progress.as_deref_mut() {
                     sink(RouteProgress {
                         iteration: it,
@@ -5319,6 +5530,19 @@ fn route_prepared(
                 }
                 if timing {
                     let el = tn.elapsed();
+                    if (bi + 1) % 1000 == 0 {
+                        eprintln!(
+                            "drt: hard {}/{} graph={:?} adj={:?} route={:?} commit={:?} \
+                             elapsed={:?}",
+                            bi + 1,
+                            bad.len(),
+                            phases_iter.graph,
+                            phases_iter.adj,
+                            phases_iter.route,
+                            phases_iter.commit_route,
+                            ti.elapsed(),
+                        );
+                    }
                     if el.as_millis() > 500 || bi % 500 == 0 {
                         eprintln!(
                             "drt:   net[{bi}/{}] nodes={} edges={} pins={} {:?}",
@@ -5343,18 +5567,29 @@ fn route_prepared(
             // rebuilds its `NetGraph`/`NetAdj` inside the map — at
             // most `threads` pairs are in flight — and the carried
             // `EdgeProbe`s let the commit scan run with no graph
-            // reference.
-            let outcomes: Vec<(NetOutcome, usize, AttachStats)> = pool.install(|| {
+            // reference. Under `hard` (`GRUS_DRT_HARD_PROBE` only —
+            // soft iterations pass `false`) the same shape serves the
+            // hard-priced snapshot probe: `probe_collisions` is
+            // skipped (`!hard` guard below), `prov`/`res_demand`
+            // stay empty, and the commit pass is the serial tail.
+            let outcomes: Vec<ArmOutcome> = pool.install(|| {
                 bad.par_iter()
                     .map_init(Vec::new, |hull_scratch, &i| {
                         let tn = std::time::Instant::now();
+                        let mut ph = RoutePhases::default();
+                        let tg = std::time::Instant::now();
                         let g = mk_graph(i, hull_scratch);
+                        ph.graph = tg.elapsed();
+                        let ta = std::time::Instant::now();
                         let adj = NetAdj::new(&g, &topos[i], tech, tracks, vias, hull);
+                        ph.adj = ta.elapsed();
                         let mut st = AttachStats::default();
+                        let tr = std::time::Instant::now();
                         let out = route_one_net(
                             db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i],
-                            false, cfg.occ, &res_hist, &mut st,
+                            hard, cfg.occ, &res_hist, &mut st, &mut ph,
                         );
+                        ph.route = tr.elapsed();
                         if timing {
                             let el = tn.elapsed();
                             if el.as_millis() > 500 || i % 500 == 0 {
@@ -5373,20 +5608,29 @@ fn route_prepared(
                         } else {
                             0
                         };
-                        (out, attempt_b, st)
+                        ArmOutcome {
+                            outcome: out,
+                            attempt_b,
+                            stats: st,
+                            phases: ph,
+                            nodes: g.nodes.len(),
+                            edges: g.edges.len(),
+                            pins: g.pin_nodes.len(),
+                        }
                     })
                     .collect()
             });
             if mem_on {
-                outcomes_b = outcomes.iter().map(|(o, _, _)| net_outcome_bytes(o)).sum();
-                attempt_hi = outcomes.iter().map(|(_, b, _)| *b).max().unwrap_or(0);
+                outcomes_b = outcomes.iter().map(|o| net_outcome_bytes(&o.outcome)).sum();
+                attempt_hi = outcomes.iter().map(|o| o.attempt_b).max().unwrap_or(0);
             }
             search_el = ti.elapsed();
             let tc = std::time::Instant::now();
             let mut hits = Vec::new();
-            for (bi, ((outcome, _, st), &i)) in outcomes.into_iter().zip(&bad).enumerate() {
-                attach_iter += st;
-                match outcome {
+            for (bi, (ao, &i)) in outcomes.into_iter().zip(&bad).enumerate() {
+                attach_iter += ao.stats;
+                let mut ph = ao.phases;
+                match ao.outcome {
                     NetOutcome::Routed(route, probes, res) => {
                         routed += 1;
                         // Stale-collision detection: parallel searches
@@ -5394,8 +5638,12 @@ fn route_prepared(
                         // resolved probes against live `occ` (prior
                         // marks plus earlier same-iteration commits)
                         // before rasterizing, recording canonical
-                        // net×net plus directed wire→pin.
-                        if cfg.occ == OccMode::Enabled {
+                        // net×net plus directed wire→pin. Hard mode
+                        // records no provisionals — foreign hits
+                        // blocked during search — so the replay has
+                        // no legal disposition and is skipped.
+                        if cfg.occ == OccMode::Enabled && !hard {
+                            let tp = std::time::Instant::now();
                             probe_collisions(
                                 &occ,
                                 vias,
@@ -5408,8 +5656,11 @@ fn route_prepared(
                                 &res_hist,
                                 &mut res_demand,
                             );
+                            ph.commit_probe = tp.elapsed();
                         }
+                        let tr = std::time::Instant::now();
                         commit_route(&mut occ, vias, &route, &mut marks[i]);
+                        ph.commit_route = tr.elapsed();
                         res_of[i] = res;
                         routes[i] = Some(route);
                     }
@@ -5423,6 +5674,30 @@ fn route_prepared(
                         res_of[i] = ClosureResiduals::default();
                         failed.push((i, unrouted));
                     }
+                }
+                phases_iter += ph;
+                if hard {
+                    note_slow(
+                        &mut slow,
+                        &mut slow_heap,
+                        SlowNet {
+                            bi,
+                            i,
+                            pins: ao.pins,
+                            nodes: ao.nodes,
+                            edges: ao.edges,
+                            elapsed: ph.graph
+                                + ph.adj
+                                + ph.route
+                                + ph.commit_probe
+                                + ph.commit_route,
+                            hop: ph.hop_bfs,
+                            wave: ph.wave,
+                            death: ph.death,
+                            attach: ph.attach,
+                            closure: ph.closure,
+                        },
+                    );
                 }
                 // The per-attempt progress point is the commit — the
                 // only moment an attempt's disposition exists in
@@ -5439,6 +5714,32 @@ fn route_prepared(
             }
             tc.elapsed()
         };
+        if timing {
+            let p = &phases_iter;
+            eprintln!(
+                "drt: phases iter={it} graph={:?} adj={:?} hop={:?} wave={:?} death={:?} \
+                 extract={:?} attach={:?} closure={:?} geom={:?} route={:?} \
+                 commit_probe={:?} commit_route={:?} rounds={} pq_pops={} deaths={} \
+                 paint={} closure_calls={} threads={nthreads}",
+                p.graph,
+                p.adj,
+                p.hop_bfs,
+                p.wave,
+                p.death,
+                p.extract,
+                p.attach,
+                p.closure,
+                p.geom,
+                p.route,
+                p.commit_probe,
+                p.commit_route,
+                p.rounds,
+                p.pq_pops,
+                p.deaths,
+                p.paint_calls,
+                p.closure_calls,
+            );
+        }
         iter_stats.push(IterStat {
             attempted,
             routed,
@@ -5454,6 +5755,54 @@ fn route_prepared(
             );
         }
         if hard {
+            if timing {
+                let p = &phases_iter;
+                eprintln!(
+                    "drt: hard done bad={} graph={:?} adj={:?} route={:?} commit={:?} \
+                     hop={:?} wave={:?} death={:?} extract={:?} attach={:?} closure={:?} \
+                     geom={:?} rounds={} pq_pops={} deaths={} paint={} closure_calls={} \
+                     elapsed={:?}",
+                    bad.len(),
+                    p.graph,
+                    p.adj,
+                    p.route,
+                    p.commit_probe + p.commit_route,
+                    p.hop_bfs,
+                    p.wave,
+                    p.death,
+                    p.extract,
+                    p.attach,
+                    p.closure,
+                    p.geom,
+                    p.rounds,
+                    p.pq_pops,
+                    p.deaths,
+                    p.paint_calls,
+                    p.closure_calls,
+                    ti.elapsed(),
+                );
+                let mut order: Vec<&SlowNet> = slow.iter().collect();
+                order.sort_by(|a, b| b.elapsed.cmp(&a.elapsed).then_with(|| a.bi.cmp(&b.bi)));
+                for rec in order {
+                    let (net, _) = &join.nets[rec.i];
+                    eprintln!(
+                        "drt: hard top bi={} net={} pins={} nodes={} edges={} \
+                         elapsed={:?} hop={:?} wave={:?} death={:?} attach={:?} \
+                         closure={:?}",
+                        rec.bi,
+                        db.strings.resolve(db.net_names[net.0 as usize]),
+                        rec.pins,
+                        rec.nodes,
+                        rec.edges,
+                        rec.elapsed,
+                        rec.hop,
+                        rec.wave,
+                        rec.death,
+                        rec.attach,
+                        rec.closure,
+                    );
+                }
+            }
             unrouted = failed.into_iter().map(|(_, u)| u).collect();
             break;
         }
@@ -5536,11 +5885,16 @@ fn route_prepared(
     // enumerate); each patched net's graph is rebuilt here — serial
     // per net, bounded — since the loop needs only `g`'s nodes.
     let mut patch_scratch = Vec::new();
+    let mut patch_graph = std::time::Duration::ZERO;
+    let mut patch_net = std::time::Duration::ZERO;
     for (i, route) in routes.iter_mut().enumerate() {
         let Some(route) = route else {
             continue;
         };
+        let tg = std::time::Instant::now();
         let g = mk_graph(i, &mut patch_scratch);
+        patch_graph += tg.elapsed();
+        let tn = std::time::Instant::now();
         area_patches += patch_net_min_area(
             db,
             tech,
@@ -5551,10 +5905,12 @@ fn route_prepared(
             route,
             &mut area_residuals,
         );
+        patch_net += tn.elapsed();
     }
     if timing {
         eprintln!(
-            "drt: min-area patch patches={area_patches} residuals={} {:?}",
+            "drt: min-area patch patches={area_patches} residuals={} graph={patch_graph:?} \
+             net={patch_net:?} {:?}",
             area_residuals.len(),
             tp.elapsed()
         );
@@ -5593,17 +5949,26 @@ fn route_prepared(
     stub_outside_cover.dedup();
 
     let nets: Vec<NetRoute> = routes.into_iter().flatten().collect();
+    let (collisions, census_overlap) = if cfg.occ == OccMode::Enabled {
+        let t = std::time::Instant::now();
+        let c = overlap_census(&nets, tech, tracks, vias);
+        (c, t.elapsed())
+    } else {
+        (Vec::new(), std::time::Duration::ZERO)
+    };
+    let (pin_collisions, census_pin) = if cfg.occ == OccMode::Enabled {
+        let t = std::time::Instant::now();
+        let c = pin_overlap_census(db, tech, tracks, vias, &nets);
+        (c, t.elapsed())
+    } else {
+        (Vec::new(), std::time::Duration::ZERO)
+    };
+    if timing {
+        eprintln!("drt: census overlap={census_overlap:?} pin={census_pin:?}");
+    }
     RouteDb {
-        collisions: if cfg.occ == OccMode::Enabled {
-            overlap_census(&nets, tech, tracks, vias)
-        } else {
-            Vec::new()
-        },
-        pin_collisions: if cfg.occ == OccMode::Enabled {
-            pin_overlap_census(db, tech, tracks, vias, &nets)
-        } else {
-            Vec::new()
-        },
+        collisions,
+        pin_collisions,
         nets,
         unrouted,
         iterations,
@@ -6182,6 +6547,7 @@ mod tests {
             &db, &tech, &tracks, &g, &topo, &adj, &vias, &occ, &mask, 0, false, cfg.occ,
             &ResHist::default(),
             &mut AttachStats::default(),
+            &mut RoutePhases::default(),
         );
         let NetOutcome::Routed(route, _, _) = outcome else {
             panic!("square must route");
@@ -7347,6 +7713,7 @@ mod tests {
             &db, &tech, &tracks, &g, &topo, &adj, &vias, &occ, &mask, 0, false,
             OccMode::Enabled, &ResHist::default(),
             &mut AttachStats::default(),
+            &mut RoutePhases::default(),
         );
         let NetOutcome::Routed(route, probes, res) = outcome else {
             panic!("fixture must route");
@@ -8025,6 +8392,7 @@ mod tests {
             OccMode::Enabled,
             &ResHist::default(),
             &mut astats,
+            &mut RoutePhases::default(),
         );
         let NetOutcome::Routed(route, probes, _res) = outcome else {
             panic!("provisional attach must route");
@@ -8090,6 +8458,7 @@ mod tests {
                 mode,
                 &ResHist::default(),
                 &mut st,
+                &mut RoutePhases::default(),
             );
             assert!(
                 matches!(out, NetOutcome::Failed { .. }),
