@@ -1,61 +1,83 @@
-# docs — record spec for the continuation
+# docs — record spec for the implementation
 
-The 2026-11-30 `drt-res-hist` entry in `docs/results.md`, the
-`docs/e6-drt.md` §7 paragraph, and the `docs/status.md` line are
-already written at checkpoint `0686813`. This file says what may still
-need to change — and what must not be rewritten.
+The 2026-11-30 `drt-res-hist` entry in `docs/results.md` and the
+`docs/e6-drt.md`/`docs/status.md` text are committed measurement
+history — the sweep tables and plateau numbers are immutable. This
+revision adds the ship-posture record on top; it does not rewrite
+what was measured.
 
-## `docs/results.md` — do not rewrite the measurement entry
+## `docs/results.md` — append, don't rewrite
 
-The dated entry already records: plateau before/after, the gcd K2
-sweep table and the step-4 pick, the picorv32 base leg + infeasible
-step-4 leg, the `fcache` fallback, the default-config record,
-determinism, goldens, and the named picorv32 deferral. Treat it as
-immutable measurement history.
+Keep the existing entry intact (plateau table, K2 sweep, picorv32
+infeasibility, `fcache`, determinism, step-4 goldens, deferrals).
+Append a **ship-posture paragraph** at the end of the entry (same
+date, clearly marked) recording:
 
-Allowed additions only:
-
-- A short **verify addendum** if Step 1–3 of `steps.md` fixes
-  something that changes a recorded claim (name the fix and the new
-  run; do not silently edit the table).
-- A **ship-posture decision paragraph** after the card decides
-  `decision.md` §1 — chosen option, one-line rationale, and any
-  contingent step-0 re-capture numbers if disabled-by-default was
-  chosen.
+- **Card outcome**: option B — disabled-by-default
+  (`RES_HIST_STEP_DEFAULT = 0`; `RES_HIST_STEP = 4` stays the
+  discoverable K2 pick via `--res-hist-step`).
+- **Dev-merge note**: `drt-attach-probes` (v0.16.2) landed on dev
+  mid-ticket; the branch merged it before the posture flip, so the
+  shipped tree is attach-probes + res-hist@step-0.
+- **Step-0 re-capture numbers** (from `steps.md` §4, proven by run):
+  `GCD_ROUTE_DIGEST` vs dev's `0xb5e6912dae8f0634`, probe literals
+  80/93 (53/36/4), routed DEF byte-diff vs dev's golden (empty),
+  `GCD_OCC_OFF_DIGEST` result, `reference.json` regeneration note.
+- **§2.4 escalation**: the accepted gcd `iter_prov` tail rise is
+  recorded as the trigger; the **displacer rip-up is named as
+  follow-up scope** (`docs/e6-negotiation.md` §2.4, ~50-line
+  `bad`-construction change + tests) — explicitly not implemented.
+- **Residuals carried**: picorv32 sweep legs infeasible (recorded);
+  picorv32 golden takes dev's attach-probes version at merge while
+  the `#[ignore]`d probe literals remain the v0.16.1 measurement
+  (stale-but-labeled on dev too — attach-probes moved picorv32
+  unrouted 1731 → 2137 without re-running the probe leg);
+  post-merge opt-in (step > 0) numbers unmeasured — the sweep is
+  pre-attach-probes-base evidence.
+- **Quantum disposition**: per-axis fix landed (or, if deferred,
+  named here as follow-up with the medium's evidence — never
+  silently).
 
 Never remove or soften the picorv32 infeasibility record or the §2.4
 trigger note.
 
 ## `docs/e6-drt.md`
 
-§7 already describes Mechanism A as implemented (`RES_HIST_STEP = 4`,
-`RES_HIST_CAP = 1 << 20`, `--res-hist-step`). Update only if the card
-changes the shipped default:
+§7's res-hist paragraph and the cost-table row (`RES_HIST_STEP`)
+currently say step 4 is the value. Update to the shipped posture:
 
-- Keep step 4 → no change needed; optionally add the ship-posture
-  decision pointer to `docs/results.md`.
-- Disabled-by-default → the cost-table row and paragraph must say the
-  shipped default is `0` (mechanism inert unless `--res-hist-step N`
-  is passed), while `4` remains the recorded K2 sweep pick for opt-in.
-  Keep the formula and gating text unchanged — the mechanism is the
-  same, only the default differs.
+- Cost-table row: `RES_HIST_STEP | 4 (opt-in K2 pick; shipped
+  default 0) | added per demanded committed cell, soft iterations`
+  — also fixes the review's cosmetic note (the term is
+  `step · Σ stored demand over the edge's cells`, not "per demanded
+  cell").
+- §7 paragraph: mechanism description unchanged (formula, gating,
+  demand, apply); the constants sentence becomes "`RES_HIST_STEP =
+  4` is the K2 sweep pick (`docs/results.md`), shipped **off** by
+  default (`RES_HIST_STEP_DEFAULT = 0`) — opt in via
+  `--res-hist-step N`; `RES_HIST_CAP = 1 << 20`". Mention the
+  per-axis quantum if Step 2 lands it.
+- Merge may also bring dev's attach-probes edits to neighboring
+  sections — union, don't drop either.
 
 ## `docs/status.md`
 
-The E6 row already names Mechanism A at v0.17.0, the gcd unrouted
-improvement, the rising prov tail / §2.4 trigger, and the picorv32
-infeasibility + deferred golden. Update only if the card changes the
-posture:
+The "Last updated" header line conflicts at merge; resolution:
 
-- Keep step 4 → likely no change; the residuals are already named.
-- Disabled-by-default → rewrite the clause to "mechanism landed
-  opt-in (`--res-hist-step`), default off pending picorv32-scale
-  viability" and keep the §2.4/displacer follow-up named.
+- First sentence: `v0.17.0` `drt-res-hist` — mechanism landed
+  **opt-in** (`--res-hist-step`, default off pending picorv32-scale
+  viability), gcd sweep evidence recorded, §2.4 trigger accepted
+  with displacer rip-up named as follow-up, picorv32 legs
+  infeasible.
+- `Previous:` chain: dev's `v0.16.2` `drt-attach-probes` sentence
+  verbatim (it already carries the v0.16.1-and-earlier chain — do
+  not duplicate or drop entries). Only the header line conflicts;
+  no table rows were touched by either side.
 
 ## `docs/e6-negotiation.md`
 
-Stays "proposal, not implemented" — decided at the checkpoint because
-Mechanisms B/C (`drt-attach-probes`, `drt-provisional-attach`) are
-sibling tickets not yet landed; flipping the shared header now would
-misstate them. The §2.4 displacer remains proposal scope; this ticket
-only names it as the escalation follow-up.
+Stays "proposal, not implemented" — Mechanisms B/C
+(`drt-attach-probes` landed on dev but `drt-provisional-attach` is
+still a sibling worktree; flipping the shared header would misstate
+them). The §2.4 displacer remains proposal scope; this ticket only
+names it as the escalation follow-up. No edit.

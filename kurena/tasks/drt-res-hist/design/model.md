@@ -1,10 +1,11 @@
 # model — ResKey, quantum, shape_cells, demand(h)
 
-As-built model at checkpoint `0686813`. The arithmetic mirrors
+Model of record for the mechanism. The arithmetic mirrors
 `Occupancy::rasterize`, `scan_wire`, `scan_rect`, `hit_bbox`, and
 `commit_route`; all coordinates are DBU `i32`. The spec of record is
-`docs/e6-negotiation.md` §2.1–2.2 — this file pins what the code does,
-including the checkpoint's `fcache` and the K2-chosen step.
+`docs/e6-negotiation.md` §2.1–2.2. §1, §3–§6 describe the landed
+mechanism (checkpoint `0686813` + `f4e596a`); §2 is updated for the
+per-axis quantum this revision lands (`decision.md` §5).
 
 ## 1. ResKey
 
@@ -20,7 +21,7 @@ pub(crate) struct ResKey {
     /// coordinate (`Hit.line` is resolved through `partition_point`
     /// only for the §5 fallback).
     line_idx: u32,
-    /// Along-line bucket at `quantum[layer]`, `coord.div_euclid(q)`.
+    /// Along-line bucket at `quantum[layer][axis]`, `coord.div_euclid(q)`.
     seg: i32,
 }
 ```
@@ -30,30 +31,40 @@ pub(crate) struct ResKey {
 `i32` is load-bearing: sky130 offsets put track coordinates below 0
 and `u32` would wrap them.
 
-## 2. Per-layer quantum
+## 2. Per-layer, per-axis quantum (updated)
 
-`ResHist::new(tech, tracks, step)` computes `quantum: Vec<i32>`
-parallel to `tech.routing_layers`:
+`ResHist::new(tech, tracks, step)` computes
+`quantum: Vec<[i32; 2]>` parallel to `tech.routing_layers`:
 
 ```
-quantum[l] = min positive consecutive diff over
-             (tracks_x[l] ++ tracks_y[l])          // merged grid
-           | fallback: min(pitch_x_dbu, pitch_y_dbu).max(1)
-           | floor:    1
+quantum[l][0] = min positive consecutive diff over tracks_x[l]
+                | fallback: pitch_x_dbu.max(1)
+quantum[l][1] = min positive consecutive diff over tracks_y[l]
+                | fallback: pitch_y_dbu.max(1)
 ```
 
-- Primary source is the merged coordinate lists, not the LEF `PITCH`
-  fields: `drt::tracks::layer_tracks` merges LEF `TRACKS` and DEF
-  `TRACKS`, and DEF `TRACKS` can override LEF pitch — the lists are
-  the grid the router actually walks. On sky130 the LEF side is empty,
-  so the lists are the DEF grid at exact pitch.
-- A layer whose two lists hold <2 coordinates total has no measurable
-  gap → tech-pitch fallback (`pitch_x_dbu.min(pitch_y_dbu)`), then a
-  floor of 1 DBU. The fallback is unreachable on real PDKs but keeps
-  `div_euclid` total.
-- The spec's "layer min track pitch" reads as the *minimum* spacing on
-  either axis — one quantum per layer covering both orientations,
-  matching `ResKey`'s single `seg` field.
+- **Per-axis, not merged.** The landed version diffed the merged
+  `tracks_x ++ tracks_y` list; on split-pitch layers (sky130 li1
+  pitches 460/340) interleaved grids yield diffs far below either
+  axis pitch (~60 DBU), multiplying `seg` buckets and `ResKey` count
+  per rect — the review medium, a plausible contributor to the
+  picorv32 `commit=` 7.7×. Each axis now gets its own along-line
+  granularity: `x_axis = false` cells (horizontal lines, along-line
+  x) bucket at `quantum[l][0]` (tracks_x-derived); `x_axis = true`
+  cells (vertical lines, along-line y) bucket at `quantum[l][1]`
+  (tracks_y-derived).
+- Source stays the coordinate lists, not the LEF `PITCH` fields:
+  `drt::tracks::layer_tracks` merges LEF `TRACKS` and DEF `TRACKS`,
+  and DEF `TRACKS` can override LEF pitch — the lists are the grid
+  the router actually walks. On sky130 the LEF side is empty, so the
+  lists are the DEF grid at exact pitch.
+- A list with <2 coordinates has no measurable gap → that axis's
+  tech-pitch fallback, then a floor of 1 DBU. The fallback is
+  unreachable on real PDKs but keeps `div_euclid` total.
+- This sharpens the spec's "layer min track pitch" to *per
+  along-line axis* — the merged reading was the medium's defect.
+  Only opt-in (step > 0) cell geometry moves; the shipped step-0
+  route cannot change.
 
 ## 3. shape_cells — the rasterize projection
 
@@ -69,14 +80,15 @@ layer as usize >= occ.coords_x.len()` → return. Non-routing layers
 never reach here (via loops already filter `DrcLayer::Routing`), but
 the bound is cheap insurance at a boundary.
 
-Per layer `l`, `(w2, s) = (occ.halfw[l], occ.spc[l])`, `q =
-self.quantum[l]`:
+Per layer `l`, `(w2, s) = (occ.halfw[l], occ.spc[l])`, and `q`
+selected per arm from `self.quantum[l]`:
 
 **`x_axis = true` (`lines_x`, vertical lines at `coords_x`):**
 
 ```
 a = coords_x[l].partition_point(|&t| t <= r.xl - w2 - s)
 b = coords_x[l].partition_point(|&t| t <  r.xh + w2 + s)
+q = quantum[l][1]   // along-line y → tracks_y-derived
 for i in a..b:
     for seg in r.yl.div_euclid(q) ..= (r.yh - 1).max(r.yl).div_euclid(q):
         out.push(ResKey { layer, x_axis: true, line_idx: i as u32, seg })
@@ -84,7 +96,7 @@ for i in a..b:
 
 **`x_axis = false` (`lines_y`, horizontal lines at `coords_y`):** the
 same with `yl/yh` in the band predicates and `xl/xh` in the bucket
-range, `x_axis: false`, `coords_y`/`lines_y`.
+range, `x_axis: false`, `coords_y`/`lines_y`, `q = quantum[l][0]`.
 
 This is `rasterize` verbatim minus the `Interval` payload: identical
 `partition_point` bounds (strict `w2 + s` band — `<=` start, `<` end),
@@ -101,11 +113,9 @@ line or the cell would be invisible to both sides.
 **Committed-rect discipline** (`e6-negotiation.md` §2.1): callers pass
 the *committed* rect — wires/stubs with ±`w/2` square endcaps
 (`span_rect`, the rect `commit_route` rasterizes), via rects as
-placed, `RelaxedVia` implied stub legs via `stub_committed_rect`.
-Fills emit no probes today (`drt-attach-probes` territory). The
-un-endcapped `exempt_obs` paint (`[c, line−w2, d, line+w2]` in
-`edge_cost`, `paint` in `EdgeProbe::Stub`) is for the
-OBS-exemption test only and must never feed `cells`.
+placed, `RelaxedVia` implied stub legs via `stub_committed_rect`,
+and post-merge `EdgeProbe::Rect` fill rects as `r` verbatim. The
+un-endcapped `exempt_obs` paint never feeds `cells`.
 
 ## 4. ResHist store
 
@@ -113,16 +123,18 @@ OBS-exemption test only and must never feed `cells`.
 #[derive(Default)]
 pub(crate) struct ResHist {
     map: HashMap<ResKey, u32>,
-    quantum: Vec<i32>,   // §2, indexed by layer
-    step: u32,           // configured price; 0 disables both sides
+    quantum: Vec<[i32; 2]>,   // §2, indexed by layer then axis
+    step: u32,                // configured price; 0 disables both sides
 }
 
-pub const RES_HIST_STEP: u32 = 4;        // K2 sweep pick (was spec-initial 8)
-pub const RES_HIST_CAP:  u32 = 1 << 20;  // per-cell stored-value cap
+pub const RES_HIST_STEP: u32 = 4;         // K2 sweep pick — opt-in, not default
+pub const RES_HIST_STEP_DEFAULT: u32 = 0; // shipped default (posture B)
+pub const RES_HIST_CAP:  u32 = 1 << 20;   // per-cell stored-value cap
 ```
 
 - `Default` = empty map, empty quantum, `step = 0` — `pricing()` is
-  false, so probe/test call sites that pass it cost nothing.
+  false, so probe/test call sites that pass it cost nothing, and the
+  shipped default route is bit-identical to the pre-change baseline.
 - `enabled()` = `step > 0` — the **write-side** gate (demand is
   collected from iteration 1 even while the map is still empty).
 - `pricing()` = `enabled() && !map.is_empty()` — the **read-side**
@@ -163,6 +175,11 @@ spacing bands meet), and the two terms are the two directions of
 threat — symmetric pressure, so a re-routed foreign net pays history
 on *its own* track cells.
 
+**Post-merge probe coverage**: dev's `EdgeProbe::Rect { l, r }`
+(attach/closure fills) computes `own = r` — the fill rect is the
+committed shape verbatim. Every probe class feeds demand; spec
+§2.2's every-foreign-Hit rule has no carve-out (`merge.md` rule 5).
+
 **Fallback** — `e6-negotiation.md` §2.2's boundary case:
 `scan_rect`/`scan_wire` query lines with *inclusive* bounds while
 `rasterize`/`cells` use *strict* bounds, so a hit on a track exactly
@@ -178,7 +195,10 @@ fallback = { ResKey { layer: h.layer, x_axis: h.x_axis, line_idx, seg } }
 
 One `ResKey` per seg on the hit's own scanned line — every hit then
 records ≥1 key. `Hit.x_axis`/`Hit.line` are used **only** here;
-keys otherwise come from shape geometry.
+keys otherwise come from shape geometry. The fallback's `q` is
+`quantum[l][h.x_axis as usize]` — the same per-axis pick `cells`
+makes (`h.x_axis` names the scanned line's orientation, so the
+along-line axis and the quantum index coincide).
 
 **Aggregation and cache**: all demand keys of an iteration collect
 into one `BTreeSet<ResKey>` (`route_prepared`'s `res_demand`, declared
@@ -191,11 +211,12 @@ is never called so the set stays empty; under `step = 0`
 
 `record_hits` computes the committing probe's `(plain, ⊕s)` cell sets
 lazily on the first foreign hit (`own_cells`). Foreign committed
-rects recur across the hits of one scan, so the checkpoint added
-`fcache: HashMap<(layer, xl, yl, xh, yh), (BTreeSet, BTreeSet)>`
-inside the call — semantics-preserving (same demand sets), motivated
-by the picorv32 `commit=` 7.7× measurement (`measurement.md` §5). The
-route-level `(layer, rect)` cache is still deferred.
+rects recur across the hits of one scan, so `fcache:
+HashMap<(layer, xl, yl, xh, yh), (BTreeSet, BTreeSet)>` (the
+`CellPairCache` alias) lives inside the call — semantics-preserving
+(same demand sets), motivated by the picorv32 `commit=` 7.7×
+measurement (`measurement.md` §5). The route-level `(layer, rect)`
+cache is still deferred.
 
 ## 6. Read side — the edge term
 
@@ -207,8 +228,10 @@ extra(edge) = (OCC_PENALTY + hist_net·HIST_STEP) · k_foreign
 - `shape_cells(edge)` is the **union** over the edge's committed
   rects — in-plane: one `span_rect`; strict via: the pair-default
   routing rects; relaxed via: those **plus** both implied stub legs.
-  Distinct-key dedup across the edge's rects matters: a relaxed via's
-  stub and footprint can share cells on the lower layer.
+  Post-merge attach probes do not reach `edge_cost` (they are
+  commit-time `EdgeProbe`s, not search edges). Distinct-key dedup
+  across the edge's rects matters: a relaxed via's stub and
+  footprint can share cells on the lower layer.
 - The term is added **after** `hit_verdict` returns `Some` —
   `Obs`/foreign-`ObsPin`/hard-blocked edges return `None` and skip
   the map lookups entirely. Occupied-but-not-blocked edges and clean
@@ -219,8 +242,8 @@ extra(edge) = (OCC_PENALTY + hist_net·HIST_STEP) · k_foreign
   Hard mode neither reads nor updates; `Disabled` returns `Some(0)`
   inside `hit_verdict` before the foreign-net cost scan, and
   `res_active` is false so `cells` never enumerates. `pricing()`
-  being false under `step = 0`/empty map gives iteration 1 the same
-  skip for free.
+  being false under `step = 0`/empty map gives iteration 1 and the
+  shipped default the same skip for free.
 - Arithmetic safety: per-edge sum ≤ ~30 cells × `RES_HIST_CAP`
   ≈ 3.1e7, × `step` ≤ 32 ≈ 1e9 < `u32::MAX`; computed with
   `saturating_add`/`saturating_mul`, and `extend_once`'s

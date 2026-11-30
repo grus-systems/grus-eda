@@ -1,117 +1,138 @@
-# tests — as-built pins and verify triage
+# tests — pins, re-capture targets, and verify triage
 
-Three layers are already landed: maze.rs internal unit pins,
-tests/drt.rs integration pins, and the digest/golden re-pins the route
-change forced. This file records what they prove and how to triage a
-verify failure without weakening them.
+Three layers exist: maze.rs internal unit pins, tests/drt.rs
+integration pins, and the digest/golden re-pins. This revision
+changes the *expected values* of the route-level pins — post-merge
+the shipped default is step 0, so the Enabled pins must equal dev's
+attach-probes baseline — and adds the posture-B strengthening to
+`test_res_hist_step_divergence`.
 
 ## 1. Internal unit pins — `maze.rs` `#[cfg(test)] mod tests`
 
 Fixtures: `toy_tech` (1 layer, `pitch=340`, `w=140`, `s=140` →
 `w2=70`, `halfw[0]=70`, `spc[0]=140`), `toy_tracks` (coords
-`{0,1000,2000,3000}` both axes → `quantum[0]=1000`), `toy_occ`,
-`commit_wire` (commits `[lo-70, t-70, hi+70, t+70]` as
-`Occupant::Net(7)`).
+`{0,1000,2000,3000}` both axes → per-axis quantum `[1000, 1000]`),
+`toy_occ`, `commit_wire`.
 
 - `test_shape_cells_buckets` — `cells` vs `rasterize` window parity,
   half-open bucket boundaries, negative-coordinate `div_euclid`,
-  degenerate `lo == hi`, and the layer bound.
-- `test_shape_cells_endcap` — committed-rect discipline: the exact
-  7-key `span_rect` set vs the 5-key un-endcapped paint set, proving
-  callers must pass committed rects.
-- `test_res_hist_demand_and_apply` — demand nonempty, cross-hit dedup,
-  `apply` +1/key/iteration, accumulation, `RES_HIST_CAP` saturation.
-- `test_res_hist_fallback` — the strict/inclusive window-edge case,
-  including a `lo > hi` gap hit, emits scanned-line keys.
-- `test_edge_cost_res_hist` — exact `base + step·Σhist` delta on
-  clean and occupied edges; `hard`, `Disabled`, and `Obs`-blocked
-  gates; prove-it-red core.
-- `test_res_hist_step_zero_inert` — `step = 0` never prices even with
-  a populated map (`pricing()` false).
+  degenerate `lo == hi`, layer bound. Unaffected by per-axis quantum
+  (uniform fixture pitch) — if it moves, the quantum indexing is
+  wrong.
+- `test_shape_cells_endcap` — committed-rect discipline: exact
+  7-key `span_rect` set vs 5-key un-endcapped paint set.
+- `test_res_hist_demand_and_apply` — demand nonempty, cross-hit
+  dedup, `apply` +1/key/iteration, `RES_HIST_CAP` saturation.
+- `test_res_hist_fallback` — window-edge case incl. `lo > hi` gap
+  hit; the fallback's `q` index follows `h.x_axis`.
+- `test_edge_cost_res_hist` — exact `base + step·Σhist` delta;
+  `hard`/`Disabled`/`Obs` gates; prove-it-red core (red evidence
+  recorded in `644afbb`).
+- `test_res_hist_step_zero_inert` — `step = 0` never prices even
+  with a populated map.
+- Optional (Step 2): one split-pitch fixture asserting
+  `quantum[l] = [q_x, q_y]` per-axis values — small or skip.
+- Post-merge: dev's `test_stub_probe`/`test_attach_probes_*` pins
+  merge in unchanged (`merge.md`).
 - `drt_search_inputs_are_sync_send` — includes
   `assert_sync_send::<ResHist>()`.
 
-Prove-it-red already recorded (`644afbb` commit body): forcing the res
-term off turned `test_edge_cost_res_hist` and
-`test_res_hist_step_zero_inert` red — the clean-edge cost dropped to
-`Some(1)` (`Some(57)` at the original step-8 pin, `Some(29)` after the
-K2 step-4 re-pin). Do not rerun the break-check unless a verify fix
-touches the term.
-
 ## 2. Integration pins — `tests/drt.rs`
 
-- `GCD_ROUTE_DIGEST = 0xf3f9e726c76ff07d` — re-pinned at the K2 step
-  (`routed=189 → 212`, `unrouted=80 → 57`); identical across thread
-  counts by the ordered-commit contract. A drift means routed
-  geometry, connectivity, or iteration stats changed — find the cause,
-  do not re-pin blindly.
-- `GCD_OCC_OFF_DIGEST = 0xb774792adf87d13e` — the `OccMode::Disabled`
-  leg captured on the pre-change tree; byte-identity acceptance made
-  checkable. A drift here is always an implementation bug (demand
-  leaked under `Disabled`, or the read side priced a store it should
-  never populate).
-- `test_unrouted_probe_gcd` literals — 57 unrouted nets / 78 failed
-  pins (`neg_attach_stub` 45, `neg_wave` 29, `geom_pocket` 4) at
-  `RES_HIST_STEP = 4`, joined to the golden `ours_router.unguided`.
-- `test_res_hist_step_divergence` — identical inputs, enabled step vs
-  `0` must produce different gcd route digests. This is the
-  route-level prove-it-red. **If the ship posture becomes
-  disabled-by-default, this test must compare an explicit enabled
-  step (the K2 pick 4) vs `0` — not default-vs-`0`.**
-- `test_rayon_route_determinism` / `test_maze_determinism` — gcd
-  route digest identical across `threads = 1/8/8` and across repeat
-  runs; `&ResHist` is read-only inside `par_iter`.
-- `test_maze_census` — asserts `iter_stats` invariants and prints the
-  `iter_progress`/`iter_prov` series transcribed into
-  `docs/results.md`.
+Post-merge + post-flip expected values — **dev's baseline**, proven
+by run in Step 4 (`steps.md`):
 
-Not pinned: `iter_stats.prov_collisions` direction (the plateau
-metric is a measurement, not a test assertion — a "prov decreased"
-assert would be flaky across designs); `res_hist` contents (transient
-router state — the *effect* is pinned via digest divergence + the
-results entry).
+- `GCD_ROUTE_DIGEST = 0xb5e6912dae8f0634` — dev's attach-probes
+  Enabled digest. Step-0 res-hist must reproduce it exactly; a
+  drift means the mechanism leaked into the default path — a code
+  bug, never a pin to move.
+- `GCD_OCC_OFF_DIGEST = 0xb774792adf87d13e` — expected to hold:
+  `OccMode::Disabled` never calls `probe_collisions`, so
+  attach-probes cannot have moved the Disabled route and res-hist
+  is inert under it. If red post-merge, find the cause before
+  re-pinning (attach-probes *could* have moved Disabled routing
+  itself — then the correct value is dev's Disabled output,
+  captured by run and commented as such).
+- `test_unrouted_probe_gcd` literals — dev's: 80 unrouted nets /
+  93 failed pins; `neg_attach_stub` 53, `neg_wave` 36,
+  `geom_pocket` 4 (attach-probes moved one pin's death class;
+  dev's comment carries the note).
+- `test_res_hist_step_divergence` — explicit `RES_HIST_STEP` (4)
+  vs explicit `0` must produce different gcd digests on the merged
+  tree; **plus** `assert_eq!(route_digest(&off),
+  route_digest(&gcd_leg().route))` pinning that the shipped default
+  *is* the step-0 baseline. Docstring updated: the enabled step is
+  the K2 pick, not "the production step".
+- `test_rayon_route_determinism` / `test_maze_determinism` —
+  digest identical across thread counts; `&ResHist` read-only
+  inside `par_iter`.
+- `test_maze_census` — `iter_stats` invariants; prints the
+  `iter_progress`/`iter_prov` series. On the merged step-0 route
+  the series should equal dev's recorded attach-probes values
+  (`iter_prov=7165×7,0` plateau per dev's golden `cli_lines`) —
+  res-hist step-0 cannot move collision recording.
+- picorv32 literals — identical on both branches (1,731 nets etc.)
+  and `#[ignore]`d; they remain the **v0.16.1 measurement** on dev
+  too — attach-probes moved picorv32 unrouted 1731 → 2137 without
+  re-running the ~57 min probe leg (named in dev's results entry),
+  so the literals are stale-but-labeled on both sides. Not re-run
+  this ticket; step-0 merged route = dev's route.
+
+Not pinned: `iter_stats.prov_collisions` direction (measurement,
+not assertion); `res_hist` contents (transient state — the *effect*
+is pinned via digest divergence + the results entry).
 
 ## 3. Goldens and digest files
 
-- `tests/designs/gcd/gcd.drt.ours.reference.json` +
-  `gcd.drt.ours.routed.def` — regenerated via
-  `tests/designs/generate_drt_ours.sh gcd` then verified by
-  `check_drt_ours.sh gcd`; `test_e2e_ours_def_deterministic_gcd`
-  re-emits byte-equal.
-- `tests/designs/picorv32/picorv32.drt.ours.reference.json` and the
-  `#[ignore]`d picorv32 probe literals — **deferred**: picorv32 route
-  legs are infeasible under res-hist this session (measurement.md §2).
-  Do not run the ignored picorv32 legs as part of verify; they are
-  stale by name, not silently.
+- `tests/designs/gcd/gcd.drt.ours.routed.def` — regenerated via
+  `tests/designs/generate_drt_ours.sh gcd` (release binary, CLI
+  defaults = step 0 post-flip) then `check_drt_ours.sh gcd`.
+  **Expected: byte-identical to dev's committed file** —
+  `git diff` against `git show
+  dev:tests/designs/gcd/gcd.drt.ours.routed.def` must be empty.
+  `test_e2e_ours_def_deterministic_gcd` re-emit is the byte-equal
+  pin.
+- `tests/designs/gcd/gcd.drt.ours.reference.json` — regenerated by
+  `check_drt_ours.sh`; embeds `grus_eda_version` (0.17.0) and
+  `route_ms`, so it differs from dev's committed copy in run
+  metadata only — `iter_*` series, unrouted decomposition, and
+  DRC blocks must match dev's values.
+- `tests/designs/picorv32/picorv32.drt.ours.reference.json` —
+  dev's attach-probes version taken at merge; the picorv32 route
+  leg is not re-run (infeasible at nonzero step; step-0 equals
+  dev's measured route).
 
 ## 4. Verify-failure triage
 
-- `GCD_OCC_OFF_DIGEST` red → code bug; fix `maze.rs`, never the pin.
-- `GCD_ROUTE_DIGEST` / probe-literal red → first prove whether a
-  verify fix changed route output. If yes, re-capture through the
-  committed scripts/tests and name the run in the comment. If no code
-  changed, the pin was already stale — find the real cause.
-- `test_res_hist_step_divergence` red → the term is inert; check
-  `res_hist.pricing()` is reached on iter 2+ and demand is nonempty —
-  a design defect, not a test to weaken.
-- Determinism red → `&ResHist` must stay read-only inside `par_iter`
-  and mutation must stay in the serial commit tail; fix the sharing,
-  not the test.
-- Golden/script mismatch → rerun the exact committed script, `git
-  diff` the output, and find the cause (E0 rule 1); never hand-edit
-  golden numbers.
+- `GCD_OCC_OFF_DIGEST` red → code bug (demand leaked under
+  `Disabled`, or the read side priced a store it should never
+  populate) — fix `maze.rs`, never the pin. Post-merge first
+  check whether attach-probes itself moved the Disabled baseline.
+- `GCD_ROUTE_DIGEST` / probe-literal red at step 0 → the mechanism
+  is not inert: `enabled()`/`pricing()`/`res_active` gating or the
+  merge dropped/duplicated a block. Find the leak; re-pin only
+  through a fresh run with the cause named.
+- `test_res_hist_step_divergence` red → the term is inert at step
+  4 on the merged tree — check `res_hist.pricing()` is reached on
+  iter 2+ and demand is nonempty (incl. the `EdgeProbe::Rect`
+  arm's `own_rect`).
+- Determinism red → `&ResHist` must stay read-only inside
+  `par_iter`; mutation stays in the serial commit tail.
+- Golden/script mismatch → rerun the exact committed script,
+  `git diff` the output, find the cause (E0 rule 1); never
+  hand-edit golden numbers.
+- Merge-resolution defect (missing `Rect` arm demand, dropped
+  attach-probes block) → fix the merge resolution, not the pins.
 
-## 5. Contingent posture-change pins
+## 5. Posture-change pins — now concrete
 
-Only if `decision.md` §1 chooses disabled-by-default:
+The former "contingent" section is the Step-4 procedure
+(`steps.md`, "Step-4 re-capture"). Summary of what must hold on the merged
+default (step 0):
 
-- `GCD_ROUTE_DIGEST` is expected to return to the pre-res-hist Enabled
-  digest (the `0xef2b3ff70271a2e9` value named in the test comment),
-  but must be re-captured by a fresh run — expected, not assumed.
-- `test_unrouted_probe_gcd` literals are expected to return to the
-  pre-change decomposition (80 unrouted nets / 93 failed pins;
-  `neg_attach_stub` 54, `neg_wave` 35, `geom_pocket` 4 — the totals
-  are `e6-negotiation.md` §1, the class split is the `e6-drt.md` §7
-  probe paragraph), again proven by run.
-- The gcd golden pair is regenerated via the committed scripts for the
-  step-0 Enabled route; picorv32 stays deferred.
+- Enabled route = dev's attach-probes route: digest
+  `0xb5e6912dae8f0634`, 80/93 literals (53/36/4), routed DEF
+  byte-identical to dev's golden.
+- Disabled digest `0xb774792adf87d13e` expected unchanged.
+- `reference.json` regenerated; route-derived blocks match dev's.
+- picorv32 untouched (dev's files, identical literals).
