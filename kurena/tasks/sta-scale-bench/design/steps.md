@@ -6,6 +6,34 @@ commit each; sizes here are bigger than the 50–150-line guideline where
 the artifact demands it (a generator script, a measurement script) —
 keep each ticket to one concern.
 
+## Revision 2 — review fixes (current step list)
+
+Steps 1–6 below all landed in `6951c06`; review rejected on file
+placement + script/docs defects. The remaining work is one small
+fix-up ticket — specs and verified numbers in `review-fixes.md`:
+
+1. **F1 logs**: `git mv` both `sta-scale-*.log` from repo root into
+   `tests/designs/latchscale/`; update the results.md citation;
+   change `measure.sh`'s default `OUT` into the same directory;
+   add root-anchored `/sta-scale-*.log` to `.gitignore`.
+2. **F2 generate.sh**: `want="${1:-all}"` + up-front `case` size
+   validation before the `SIZES` loop (exit 2 + usage on unknown).
+   Verify with `bash -n` and `generate.sh bogus` (must fail in <1 s,
+   before docker). Do not run bare `generate.sh`.
+3. **F3+F4 results.md**: "+3-line"→"+2-line"; rewrite the
+   untimed-residue sentence with the recomputed per-size percentages;
+   rewrite the contention paragraph from the two committed logs only
+   (the `elapsed=586 ms` figure is in neither — drop or re-measure).
+4. **F5 verify**: `cargo test --workspace --profile verify`,
+   `cargo clippy --workspace --all-targets -- -D warnings`,
+   `sh -n`/`bash -n` on the two scripts, `git status` shows no root
+   logs. One commit for the whole fix-up (single review-response
+   unit). No version bump — no functional code change.
+
+---
+
+## Original plan (landed in `6951c06` — record, not to-do)
+
 ## 1. Probe: does yosys produce `dlxt*` latches?
 
 - Write minimal `latchpipe_probe.v` (one lane, few stages,
@@ -70,14 +98,19 @@ keep each ticket to one concern.
 
 ## Files
 
-- `tests/designs/latchscale/` — generator script(s), `latchscale.sdc`,
-  committed small DEFs, `latchscale.counts.txt`, `generate.sh`
-- `tests/designs/README.md` — provenance entry
-- `.gitignore` — large-artifact patterns
-- `crates/grus-eda-core/src/sta/analysis.rs` — `sta.prepare.clock.parity`
-  scope only (conditional)
-- `Cargo.toml`, `Cargo.lock` — patch bump iff code lands
-- `kurena/tasks/sta-scale-bench/measure.sh`
+Revision-2 touch list (operative — details in `review-fixes.md`):
+
+- `tests/designs/latchscale/sta-scale-final-20261201-002952.log` — moved from repo root
+- `tests/designs/latchscale/sta-scale-s123-20261130-235904.log` — moved from repo root
+- `tests/designs/latchscale/generate.sh` — arg validation fix
+- `kurena/tasks/sta-scale-bench/measure.sh` — default OUT path fix
+- `docs/results.md` — numeric corrections + log citations + contention rewrite
+- `.gitignore` — `/sta-scale-*.log` root-anchored insurance
 - `kurena/tasks/sta-scale-bench/design/` — these docs
-- `docs/results.md`
-- `docs/benchmarks.md`
+
+Landed in `6951c06`, no further change expected: `tests/designs/latchscale/`
+(fixture family), `tests/designs/README.md`, `.gitignore` latchscale
+patterns, `crates/grus-eda-core/src/sta/analysis.rs` (+2-line parity
+scope), `Cargo.toml`/`Cargo.lock` (0.17.2), `docs/results.md` +
+`docs/benchmarks.md` entries (revision edits two figures in
+results.md only).

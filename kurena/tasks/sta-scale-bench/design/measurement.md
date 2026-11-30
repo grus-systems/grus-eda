@@ -5,6 +5,15 @@ measure.sh` + `design/measurement.md`), scoped to the latchscale family.
 The committed driver lives at `kurena/tasks/sta-scale-bench/measure.sh`
 — keep it runnable end-to-end so results.md numbers trace to a script.
 
+**Landed + revision-2 fix**: the first run's raw logs were committed at
+the repo root by accident — `measure.sh`'s default `OUT` was a bare
+`sta-scale-<ts>.log` in the cwd. Revision 2 moves both logs into
+`tests/designs/latchscale/` (fixture-dir evidence, matching the
+`*.openroad.txt`/`dcalc_*.txt` precedent) and changes the default `OUT`
+to `tests/designs/latchscale/sta-scale-<ts>.log` so future logs land
+next to the committed evidence instead of at root. See
+`review-fixes.md` F1.
+
 ## Environment
 
 - Binary: `target/release/grus-eda` (release, like every benchmarks
@@ -69,11 +78,17 @@ From the `GRUS_PHASE_TIMING` stderr report, per size record:
   dominant; `walk x1` count is the borrowing-iteration evidence.
 - `sta.assemble`, `sta.report.json`(if emitted), `sta.partition.*`
   (absent — 1 class).
-- **Untimed residue** = wall − Σphases − CLI/parse overhead. If residue
-  >5 % of wall on the largest size, it must be named (per
-  `instrumentation.md` decision rule — likely the `ideal_clock_parity`
-  gap, fixed by the phase scope; anything beyond that gets investigated
-  before results.md is written).
+- **Untimed residue** = wall − Σphases (= wall − `elapsed=` − load
+  phases; `elapsed=` covers the non-load phases, verified on the
+  landed log to within a few ms). Landed outcome (revision-2
+  corrected figures):
+  5–35 ms per rep, roughly flat vs size — ~2–10% of wall on s1's
+  sub-second runs, ≤2.5% on s2, <1.5% on s3/s4. Constant absolute
+  residue across a 76× cell range ⇒ fixed startup/teardown +
+  contention descheduling, not a scaling term; the
+  `instrumentation.md` 5%-of-wall tripwire is exceeded only in
+  relative terms on s1 and resolves the same way (no size-dependent
+  untimed work). No further instrumentation was needed.
 
 ## Optional legs (run only if cheap; name the skip otherwise)
 

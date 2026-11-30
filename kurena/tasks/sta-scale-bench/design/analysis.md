@@ -1,5 +1,11 @@
 # sta-scale-bench — analysis & deliverables
 
+> **Status**: landed in `6951c06`; the results.md entry implements this
+> method (linear-to-mildly-sublinear wall, borrowing structurally `x1`,
+> labelled 100k extrapolation). Revision 2 (`review-fixes.md`) corrects
+> two figures in that entry — the scaling-law conclusions are
+> unaffected.
+
 ## What the numbers must answer
 
 1. **Where does wall go at scale?** Phase split per size

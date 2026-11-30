@@ -5,6 +5,14 @@ scopes + `GRUS_PHASE_TIMING` cover the bench. The one exception found
 in recon is generally useful enough to commit; anything beyond it needs
 a measurement that demands it.
 
+> **Landed (6951c06)**: the parity scope went in as exactly **+2
+> lines** (`let t_cpar = timing::phase(...)` + `drop(t_cpar)`), not
+> the ~3 estimated below; version bumped 0.17.1 → 0.17.2 in the same
+> commit. Post-measurement residue check: untimed residue is a flat
+> ~5–35 ms across all sizes (<1.5% of wall at s3/s4) → decision rule
+> resolved as "done, no more instrumentation" (see
+> `measurement.md` for the revision-2-corrected figures).
+
 ## Commit: `sta.prepare.clock.parity` phase scope
 
 `crates/grus-eda-core/src/sta/analysis.rs` ~line 2918:

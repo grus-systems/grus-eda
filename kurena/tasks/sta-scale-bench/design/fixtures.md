@@ -3,6 +3,21 @@
 `tests/designs/latchscale/` — a parameterized family of latch-dominated,
 feed-forward netlists at ≥3 sizes (~1k → ~50k+ cells target).
 
+> **As landed (6951c06, Path A)**: yosys synthesis via LibreLane
+> 3.0.16 `Yosys.Synthesis` → `grus-eda floorplan` + `grus-eda place`.
+> Achieved sizes: s1 64×8 = 1,109 cells / 512 latches; s2 128×16 =
+> 4,608 / 2,048; s3 256×32 = 18,773 / 8,192; s4 512×64 = 76,032 /
+> 32,768 — s4 exceeded the ~50k target. Two landed divergences from
+> this plan: (a) s4's top instantiates `latchpipe` as 256 `W=2`
+> instances (`gen_top.py`'s `inst_w` arg) because a single 512-lane
+> instance never leaves the yosys AST frontend (generate unrolling
+> superlinear per module); (b) only `latchscale_s1.placed.def`
+> (358 KB) is committed — s2's DEF is 1.5 MB and s3/s4 larger, all
+> gitignored per the <1 MB policy. s4 placement ended at the
+> iteration limit (`final_overflow=0.0992`, all cells placed) —
+> immaterial to STA, stated in results.md. Per-size census:
+> `latchscale.counts.txt`.
+
 ## Topology
 
 **Latch pipeline array**: `W` independent lanes × `D` feed-forward

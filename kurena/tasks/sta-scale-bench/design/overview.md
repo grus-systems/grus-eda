@@ -142,16 +142,53 @@ scoped to the new fixture family.
 - Machine contention on shared host → label machine + any concurrent
   load; median-of-N absorbs scheduling noise, bimodal reps are stated.
 
+## Revision 2 — review fixes (2026-12-01)
+
+The first implementation landed as `6951c06 kurena: implement
+sta-scale-bench` and was **rejected in review**. The remaining work is
+a fix-up on the landed tree — no re-synthesis, no re-measurement:
+
+- Medium: two raw `sta-scale-*.log` files were committed at the repo
+  root → `git mv` them into `tests/designs/latchscale/` (fixture-dir
+  evidence, matching the `*.openroad.txt`/`dcalc_*.txt` precedent),
+  fix `measure.sh`'s default output path so it can't recur, cite the
+  new paths from results.md.
+- Low: `generate.sh` — `want="${1:-all}"` + up-front `case`
+  validation (fixes the `set -u` unbound crash on the no-arg form and
+  the silent-success invalid-size path).
+- Low: `docs/results.md` — "+3-line" → "+2-line" (verified: the
+  analysis.rs diff is 2 added lines); untimed-residue claim corrected
+  to the recomputed per-rep figures (5–35 ms absolute is right, but
+  "<1% of wall at every size" is wrong — s1 is ~2–10%); the
+  contention paragraph's `elapsed=586 ms` figure appears in no
+  committed log → rewritten from logged evidence only.
+
+Full fix specs with verified numbers: `review-fixes.md`. Everything
+below this section describes the original (landed) plan and stays as
+the record of what was built.
+
 ## Files
 
-- `tests/designs/latchscale/` — new fixture dir (generator script[s],
-  SDC, committed small DEFs, counts file, large-DEF gitignore entries)
-- `tests/designs/README.md` — provenance entry (hard rule)
-- `.gitignore` — large-artifact patterns
-- `crates/grus-eda-core/src/sta/analysis.rs` — only the
-  `sta.prepare.clock.parity` phase scope (conditional per
-  `instrumentation.md`); `Cargo.toml` patch bump iff it lands
-- `kurena/tasks/sta-scale-bench/measure.sh` — committed driver
-  (perf-profile precedent)
-- `docs/results.md` — dated measurement entry
-- `docs/benchmarks.md` — scale table section
+Revision-2 touch list (the operative one — see `review-fixes.md`):
+
+- `tests/designs/latchscale/sta-scale-final-20261201-002952.log` — moved from repo root
+- `tests/designs/latchscale/sta-scale-s123-20261130-235904.log` — moved from repo root
+- `tests/designs/latchscale/generate.sh` — arg validation fix
+- `kurena/tasks/sta-scale-bench/measure.sh` — default OUT path fix
+- `docs/results.md` — numeric corrections + log citations + contention rewrite
+- `.gitignore` — `/sta-scale-*.log` root-anchored insurance
+- `kurena/tasks/sta-scale-bench/design/` — these docs
+
+Already landed in `6951c06` (no further change expected):
+
+- `tests/designs/latchscale/` — fixture family (landed: Path A
+  synthesis, s1 committed DEF, s2–s4 gitignored)
+- `tests/designs/README.md` — provenance entry (landed)
+- `.gitignore` — latchscale artifact patterns (landed; revision adds
+  the root-log guard above)
+- `crates/grus-eda-core/src/sta/analysis.rs` — `sta.prepare.clock.parity`
+  scope (landed, +2 lines); `Cargo.toml`/`Cargo.lock` 0.17.2 (landed)
+- `kurena/tasks/sta-scale-bench/measure.sh` — committed driver (landed;
+  revision fixes its default OUT path)
+- `docs/results.md`, `docs/benchmarks.md` — measurement entries (landed;
+  revision corrects two figures in results.md)
