@@ -1,15 +1,18 @@
 # E6 — Negotiated congestion in detailed routing (design proposal)
 
-**Status: proposal, not implemented — rev 5.** This document designs
+**Status: partially landed — rev 5.** This document designs
 the negotiation-side fix for the unrouted residue measured by
 `drt-unrouted-analysis` (v0.16.1) and the DRT scale baselines
 (`docs/results.md` 2026-11-28/29). Revs 1–4 were each reviewed by an
 external model (`subcon review`, gemini-4-hydrogen-high): rev 1–3
 reject (9, 6, 6 findings), rev 4 **changes** (0×S1 / 1×S2 / 3×S3).
 Every finding was verified against the code and this revision
-incorporates them. It changes no behavior by itself; implementation
-lands as kurena tickets against this spec (`kurena/tasks/drt-attach-probes`,
-`drt-res-hist`, `drt-provisional-attach`).
+incorporates them. Landed so far: the §3.1 probe prerequisite
+(`drt-attach-probes`, v0.16.2), §2 Mechanism A opt-in
+(`drt-res-hist`, v0.17.0 — shipped `RES_HIST_STEP_DEFAULT = 0`),
+and §3 Mechanism B (`drt-provisional-attach`, v0.17.1). The named
+follow-ups are the §2.4 displacer rip-up and §3.4 attach-cost-aware
+wave steering; the measurement record lives in `docs/results.md`.
 
 The current mechanism is documented in `docs/e6-drt.md` §7; this
 document only describes the delta.
