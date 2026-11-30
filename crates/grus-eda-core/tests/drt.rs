@@ -2978,8 +2978,9 @@ fn test_unrouted_probe_geom_obs_sealed() {
 /// candidates pool but cleans always win the sort on this
 /// design, `docs/results.md`). The attach-refusal census
 /// (`AttachCensus` + `attach_crosstab`, asserted below) attributes
-/// each unrouted pin's real-run attach outcome —
-/// `docs/results.md` `drt-attach-refusal-census` entry.
+/// each unrouted pin's real-run attach outcome — cells and skip
+/// sums literal-pinned — `docs/results.md`
+/// `drt-attach-refusal-census` entry.
 #[test]
 #[ignore]
 fn test_unrouted_probe_picorv32() {
@@ -2996,7 +2997,46 @@ fn test_unrouted_probe_picorv32() {
     );
     probe_report_lines("picorv32", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
-    attach_crosstab_lines("picorv32", &rep, &leg.attach);
+    let xt = attach_crosstab_lines("picorv32", &rep, &leg.attach);
+    // The census cells and skip sums are literal-pinned from the
+    // recorded 5,227.63 s leg (`docs/results.md`
+    // `drt-attach-refusal-census`) — a regression pin for future
+    // routing changes, not a re-measurement (the leg is not re-run
+    // here).
+    assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 1539);
+    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 1312);
+    assert_eq!(
+        xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
+        51
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
+        48
+    );
+    assert_eq!(
+        xt.cells[&("geom_met3_bridge", "not_attempted_pre_attach")],
+        466
+    );
+    assert_eq!(xt.cells[&("geom_pocket", "not_attempted_pre_attach")], 73);
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
+        9213
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
+        3099
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
+        1503
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
+        1539
+    );
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
     assert_eq!(rep.nets.len(), 2137);
     assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 3489);
     // The met3-bridge anchor pinned as the union census (136 bridged

@@ -12303,8 +12303,12 @@ verify --no-fail-fast` — all green (587 lib + 43 drt + 18 drc +
 8 bin + 2 irdrop; incl. the 9 new `drt::maze::tests::
 test_*_census_*` pins, the gcd crosstab literal asserts, the
 `hard == true` sweep, and the census determinism assert);
-`cargo clippy --workspace --all-targets --profile verify --
--D warnings` clean; prove-it-red — dropping the `immovable == 0`
+`cargo clippy --workspace --all-targets -- -D warnings` clean
+(the `--profile verify` variant also clean); the picorv32
+crosstab cells and skip sums are literal-pinned in
+`test_unrouted_probe_picorv32` — transcribed literals from the
+recorded leg above, a regression pin, not a new measurement leg;
+prove-it-red — dropping the `immovable == 0`
 conjunct from `RejectExhausted` turned
 `test_route_one_net_census_mixed_stays_empty` red, and dropping
 the `foreign_gate_off` skip increment turned
