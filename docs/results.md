@@ -12161,3 +12161,146 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+## 2026-12-01 — drt-res-hist-read-cost: pre-fix profile split (ResStats + PhaseStats census)
+
+Machine: Mac mini M4 (Mac16,10), 10 cores, 16 GB, macOS 27.2.1;
+release `cargo build --release -p grus-eda` on
+`kurena/drt-res-hist-read-cost` @ instrumentation HEAD (ResStats +
+PhaseStats counters, observational only). Legs ran with
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`; the host was shared with
+~10 sibling kurena worktree legs (drt-*, sta-*) — **all wall times
+below are contended**; counters are contention-immune.
+
+Invocation (all legs):
+
+```sh
+target/release/grus-eda drt \
+  --tlef $HOME/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef \
+  --lef  $HOME/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef \
+  --def tests/designs/<d>/<d>.placed.def --guide tests/designs/<d>/<d>.guide \
+  --out-def <out> --reference tests/designs/<d>/<d>.drt.reference.json \
+  --no-self-drc [--res-hist-step N]
+```
+
+### Leg A — gcd, full both arms (counter validation + first post-attach-probes step-4)
+
+| arm | route_ms | unrouted | iter_prov tail | pops | ecalls | ecalls_res | edges_priced | cells_edge | keys_edge | gets | map_len |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| step 0 | 10,272 | 80 | 7165×7,0 | 5,568,954 | 43,954,949 | 0 | 0 | 0 | 0 | 0 | 0 |
+| step 4 | 2,440,793 | **57** | 7165,6800,7003,8032,8354,8880,9788,0 | 15,511,608 | 106,928,419 | 94,028,804 | 85,485,681 | 243,077,837 | 1,849,259,555 | 1,300,838,254 | 45,346 |
+
+Step-0 res counters are exactly 0 (write side gated by
+`enabled()`, read side by `pricing()`) — instrumentation sanity
+confirmed. Step-4 per-iter deltas show the read volume directly:
+iter-2 `ecalls_res=10.9M, edges_priced=9.8M, cells_edge=29.0M,
+keys_edge=253.3M, gets=179.0M` → ~26 `cells()` emissions and ~18
+deduped `get()`s per priced edge. `pops`/`ecalls` grow ~2.4×/iter
+vs iter-1 on gcd — mild wave expansion *and* heavy per-call read
+cost coexist here. unrouted gain preserved on the merged tree:
+80 → 57 (`guided=269 routed=212`).
+
+### Leg B — picorv32 step-0 (baseline; still running at entry time)
+
+iter-1 complete: `bad=6261 failed=62 prov=378248
+search=2473.97s commit=10.93s`; `phase iter=1 wave=3298.0s
+extract=50ms attach=539ms close=16.6s tail=59ms` (CPU sums).
+`res iter=1` all read counters 0, `pops=158,867,798
+ecalls=1,199,480,304`. iter-2 in progress at kill-of-record time
+(~40 min in): cumulative `pops=273.6M ecalls=2,065M`, phase
+`w=5811 c=53 t=166` (ms units; iter-2 deltas ≈ wave 2513 CPU-s,
+close ≈ 36 CPU-s). `route_ms`/final census pending — Leg B
+continues on the pre-fix binary.
+
+### Leg C — picorv32 step-4, bounded + sampled (iter-2 window, killed)
+
+iter-1 complete: `bad=6261 failed=62 prov=378248
+search=2428.31s commit=53.96s` — **identical outcomes to step-0**
+(`pricing()` false until `apply` fills; expected). Write side
+iter-1: `cells_write=867,804 keys_write=250,434,289
+fhits=409,147 demand_keys=481,971` → `map_len=481,971`;
+`commit=` 54.0s vs 10.9s step-0 (≈5×, the known write-side cost).
+
+iter-2 ran ~38 min wall (01:20→01:58 JST) then killed per
+`profile.md` §3 (≥30 min, 3 `sample` windows, unambiguous counter
+growth). Final cumulative counters at kill:
+`pops=209,934,725 ecalls=1,560,624,945 gets=15,166,919,564
+att=19,358`; iter-2 deltas ≈ `pops +51M, ecalls +361M,
+gets +15.2B`. Phase cumulative at kill: `w=8901 c=11915 x=294
+a=1080 t=433` → iter-2 partial ≈ **wave 5,620 CPU-s vs close
+11,898 CPU-s** (step-0 iter-2 partial: wave ≈2,513, close ≈36).
+
+Per-net stragglers (same nets both arms — the ~300 K-node monsters
+exist at step-0 too): `net[7] nodes=296,848 pins=257` — step-0
+334.5s vs step-4 **2049.9s**; `net[1571] nodes=159,035 pins=105` —
+89.6s vs **1121.5s**. Uniform ~4–12× per-net slowdown on the big
+nets, not a new failure class.
+
+`sample` attribution (iter-2 windows, `/tmp/rescost/pico.s4.iter2.*`):
+leaf histogram shows `BTreeMap<RectDbu, BTreeSet<PaintSrc>>::insert`
+(the `close_self_spacing` pieces path — `maze.rs` ~4559–4660,
+O(pieces²) fixpoint inside the `'outer` attach/close retry loop)
+as the single largest leaf, plus `RandomState::hash_one`/
+`Sip13Rounds` (~27 K samples — the `HashMap<ResKey,u32>` `get()`
+probes) and `quicksort<ResKey>` (~14 K — the per-edge
+`sort_unstable`+`dedup`). `ResHist::res_term`/`edge_cost` frames
+confirm the wave read path is hot; release inlining folds
+`cells`/`get` into callers — counter split carries the volume.
+
+### The split — what the profile names
+
+Two distinct costs, both step-4-only:
+
+1. **Wave read side (per-call volume)**: `gets` reached **15.2B**
+   in a 38-min iter-2 partial (~400× the gcd step-4 *total* per
+   unit progress). Every priced edge pays `cells()` full-grid
+   enumeration (~26 keys/edge on gcd, more on picorv32's longer
+   wires) + `sort_unstable`/`dedup` + one SipHash `get()` per
+   deduped key — over a map of only 482 K entries, i.e. the
+   enumeration is ~99% zeros. `pops`/`ecalls` iter-2 are *below*
+   step-0's at comparable progress — **no search expansion
+   disease on picorv32** (the res term is not inflating the wave
+   here; gcd's ~2.4× pops growth is the mild exception).
+2. **`close_self_spacing` fixpoint (post-wave)**: Phase::Close
+   accumulated ~11.9 K CPU-s in the iter-2 partial vs ~36 CPU-s at
+   step-0 — the `'outer` attach→close retry loop and/or the
+   O(pieces²) pair scan runs far more on res-altered routes.
+   This is *not* the read side the task scoped, but it is inside
+   `route_one_net` wall time and is the larger CPU consumer in
+   the killed window.
+
+### Fix chosen (decision-matrix row: "per-call cost" → R2 family + R1)
+
+- **R2b dense/nonzero read**: `ResHist.map` `HashMap` →
+  `BTreeMap<ResKey,u32>`; new `cells_nonzero()` range-scans only
+  *stored* cells inside the same band×bucket window (the
+  `(layer, x_axis, line_idx, seg)` key order is the range order).
+  Read sites (`edge_cost` ×3, `try_pin_paint` ×2) switch to it;
+  `cells()`/`cells_sorted` keep full-grid enumeration for the
+  write side (the R2c trap — demand discovery needs empty cells).
+  **Output-invariant**: stored values are all ≥1, absent cells sum
+  to 0 ⇒ identical deduped `res_term` sums ⇒ identical routes.
+- **R1 per-attempt `edge_cost` memo**: `NetRun.cost_cache:
+  HashMap<u32, Option<u32>>` consulted in `extend_once` (the only
+  wave caller; the `NoPath` diagnostic still calls `edge_cost`
+  directly for `hits`). `edge_cost` is pure within an attempt
+  (occ snapshot + frozen `res_hist` + constant `own`/`hist`/
+  `hard`/`mode`); `extend_once` rounds re-stamp and re-price the
+  same edges — the 257-pin monsters re-evaluate each edge per
+  round. `cost_calls`/`cost_hits` counters (reserved slots) now
+  measure the removed re-evaluations on both step values.
+  **Output-invariant everywhere**, including step-0 (wall-only
+  change, recorded honestly).
+
+Not chosen: R2a quantum (cost-model move, needs gcd sweep —
+insufficient alone at 15 B gets), R3a cap/R3c (no expansion
+disease to treat), R2c per-layer gate (subsumed by R2b's
+nonzero-only enumeration at finer granularity). The close-phase
+finding is recorded as a **residual risk**: the fix does not
+touch `close_self_spacing`; if the post-fix leg still misses the
+~3× bound on close-dominated stragglers, the gate reports it
+honestly rather than extending scope silently.
+
+Unit pin added: `test_cells_nonzero_read_write_agreement` —
+nonzero-only read emission == stored ∩ window, `res_term` sums
+identical, and the write path still enumerates empty cells.
