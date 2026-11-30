@@ -1456,6 +1456,15 @@ fn fallback_line_keys(hist: &ResHist, occ: &Occupancy, h: &Hit) -> Vec<ResKey> {
         .collect()
 }
 
+/// A committed rect's projected cell set — plain and `⊕ s` expanded,
+/// the two terms `demand(h)` intersects on each side.
+type CellPair = (BTreeSet<ResKey>, BTreeSet<ResKey>);
+
+/// `(layer, xl, yl, xh, yh)` of a foreign committed rect → its
+/// `CellPair` — the `record_hits` foreign-bbox cache (`measurement.md`
+/// §5 fallback a).
+type CellPairCache = HashMap<(u8, i32, i32, i32, i32), CellPair>;
+
 /// The write-side context `record_hits` needs beyond its collision
 /// outputs: the occupancy (per-layer geometry + spacing for `⊕ s`),
 /// the history store (the `enabled()` gate and `cells`), and the
@@ -1491,13 +1500,12 @@ fn record_hits(
 ) {
     // The committing probe's cell sets, computed lazily on the first
     // foreign hit — most probes record none.
-    let mut own_cells: Option<(BTreeSet<ResKey>, BTreeSet<ResKey>)> = None;
+    let mut own_cells: Option<CellPair> = None;
     // Foreign committed rects recur across the hits of one scan (the
     // same wire is met on several lines) — cache their cell sets for
     // the call (`measurement.md` §5 fallback a: picorv32 `commit=`
     // measured >2× base without it).
-    let mut fcache: HashMap<(u8, i32, i32, i32, i32), (BTreeSet<ResKey>, BTreeSet<ResKey>)> =
-        HashMap::new();
+    let mut fcache: CellPairCache = HashMap::new();
     for h in hits {
         let m = match h.iv.who {
             Occupant::Net(m) | Occupant::Pin(m) if m != own.0 => m,
