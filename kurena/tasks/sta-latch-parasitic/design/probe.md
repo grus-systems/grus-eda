@@ -1,77 +1,79 @@
-# sta-latch-parasitic — OpenSTA probes & unknowns
+# sta-latch-parasitic — OpenSTA probes & unknowns (revision 2: outcomes recorded)
 
-Everything below is measured inside `ghcr.io/librelane/librelane:3.0.16`
-(`openroad -no_init` Tcl, the `sta_clocks/probe.sh` /
-`check_arcs/probe_*.txt` precedent). Probe transcripts are NOT committed
-unless a finding needs pinning; the golden JSON is the committed record.
+Everything below was measured inside `ghcr.io/librelane/librelane:3.0.16`
+(`openroad -no_init` Tcl) and on our side via the `sta` CLI / tests.
+Probe transcripts are NOT committed; the golden JSON is the committed
+record. All probes below are **resolved** — this file now records the
+outcomes the first pass produced.
 
-## P1 — `read_spef` on the hand-written file
+## P1 — `read_spef` on the hand-written file — RESOLVED
 
-Before writing the full SPEF, probe acceptance on a minimal file:
+- Bare port-name nodes (`d0`, `clk`, `d_la3`, `y_*`) in `*CAP`/`*RES`
+  accepted as-is; `*P <port> I` CONN lines included anyway.
+- `net:idx` internal-node naming worked; no `STA-1656` drops.
+- `*D_NET` header totals set to the sum of listed caps; no SPEF
+  warnings from OpenSTA.
+- **Coupling caps**: OpenSTA applies the measured rule (full value on
+  the first node + half on the second node in its owning net) on this
+  literal-name file too — the `spef` mode golden moved exactly as
+  predicted. Coupling-dominated net: `d_la3` (`k d_la3:0 gclk_net:0
+  0.1 pF`).
 
-- Bare port-name nodes (`d0`, `clk`) in `*CAP`/`*RES` — accepted, or does
-  OpenSTA need `*P <port> I` in `*CONN`? (`gcd.rcx.spef` has `*P` lines;
-  `resistor_loop/edge.spef` has no ports at all.) Include `*P`/`*I` CONN
-  lines regardless — they cost nothing.
-- `net:idx` internal-node naming — confirmed convention
-  (`docs/e3-sta.md` E3.3: bare `n1`-style names get `STA-1656` drops).
-- `*D_NET` header total — informational or validated? Watch for
-  warnings; set header = sum of listed caps.
-- **Coupling caps**: does OpenSTA's delay move match our measured rule
-  (full value on first node + half on second node in its owning net)?
-  Evidence exists on `gcd.rcx.spef` (0 failing fields, results.md
-  2026-11-15 ticket 14) but that was extractor output; confirm on the
-  fixture's literal-name file. If OpenSTA ignores or double-grounds
-  coupling differently, the `spef` mode diverges — that is a named
-  residual or a reader fix, decided by the numbers, not by tuning.
+## P2 — `dlclkp` reporting surface — RESOLVED
 
-## P2 — `dlclkp` reporting surface on this fixture
+- `u_icg/GATE` is an endpoint (enable check timed through `en_net`);
+  CLK→GCLK propagates under `set_propagated_clock` — all pipe-A latch
+  `GATE`/`GATE_N` pins sit on `gclk_net` and their endpoints match
+  OpenSTA where the launch is not residual.
+- `report_pulse_width_checks`: OpenSTA emits **21 rows**; we emit
+  **22** (one extra `min_pulse_width` arc reaches a check OpenSTA does
+  not report). Under SPEF the propagated gated clock's slew also reads
+  ~2x `required_ns` on `u_fa*/CLK` rows. `pulse_width` stays in the
+  golden; the row-count/slew divergences are part of the named
+  residual (ignored strict tests own that family).
+- `recognized_check_arcs` on our side: `{Clear: 3, Preset: 1,
+  MinPulseWidth: 3}` both modes — deferred arcs OpenSTA does not row
+  either; asserted exactly in the dedicated test.
 
-- `find_timing_paths` endpoint set: expect `u_icg/GATE` (setup/hold
-  check, `clock_gate` golden proves the shape) plus every latch `D`,
-  latch `RESET_B`, FF `D`, output port.
-- `report_pulse_width_checks`: does OpenSTA emit rows for `u_icg/CLK`
-  and each latch `GATE`/`GATE_N` `min_pulse_width` arc? Count them —
-  this decides whether `pulse_width` stays in the golden (default: yes).
-- `cell_driven_clock_nets` analogue: under `set_propagated_clock`,
-  `gclk_net` must propagate through `u_icg` CLK→GCLK — downstream latch
-  enables see the ICG delay + slew. The golden comparison on pipe-A
-  endpoints is the proof; no separate probe needed beyond eyeballing
-  `report_checks -path_delay max -endpoint u_la0/D` startpoint/capture.
+## P3 — Borrow-window sizing — RESOLVED (final numbers)
 
-## P3 — Borrow-window sizing (iterative, before golden)
+Final `propagated.sdc`: `create_clock -period 3.4` (half-window
+1.7 ns), staggered `set_input_delay` 0.4/0.7/1.1 ns on `d_a0`/`d_c0`/
+`d_b0`, clock latency 1.0/0.2, transition 0.1, uncertainty 0.1,
+propagated.
 
-With the DEF+SDC drafted (SPEF optional for this probe — zero-wire
-first):
+OpenSTA golden latch-D census (`u_l*/D`, 13 endpoints), **identical
+shape in both modes**: 5 borrow-saturated (`max_slack == 0`:
+`u_lb0`, `u_lb2`, `u_lc0`, `u_lc2`, `u_lc3`), 2 past the cap
+(`u_la3/D` −0.695, `u_lc4/D` −0.476 spef; `u_lc4/D` −0.311 is the
+zero-wire WNS), 6 positive. These fractions are recorded in
+`docs/results.md` per the review.
 
-```
-report_checks -path_delay max -endpoint <each u_l*/D>
-```
+## P4 — Through-latch `dly` clamp / borrow-launch propagation — RESOLVED AS NAMED RESIDUAL
 
-Goal slack distribution: majority small-positive (inside window),
-1–3 negative (past cap). Knobs, in order: clock period → comb depth per
-stage → `set_input_delay` stagger → SPEF R/C. Record the final period
-and the arrival-vs-window fractions in `docs/results.md`.
+The predicted gap surfaced exactly where expected: pipe-interior
+latch-D endpoints whose launch is a latch-Q open-edge launch
+(`u_la2/D`, `u_la3/D`, `u_lb3/D`, `u_lc4/D`) and every latch-Q-fed FF
+endpoint (`u_fa0/u_fa1/u_fb0/u_ffn`) arrive systematically ~2x late on
+our side (e.g. `u_la3/D` ours 4.25 vs ref 2.13 zero-wire). Root cause
+named: the `D -> Q` borrow edge emits
+`min(D_arr, open + pulse − unc − setup) + clk2q` — one arrival extreme
+clamped to one window — while OpenSTA scores each startpoint path
+against its own "time given to startpoint" budget; `PinTimingState`
+keeps only `arrival_{max,min}` per polarity so intermediate-window
+launch events are invisible. **Human review accepted this residual
+and filed a follow-up spec** (per-launch-event arrival state); the
+strict tests stay `#[ignore]`d and the new golden-subset gate guards
+the agreeing endpoints (api.md §3). Do NOT reshape the fixture.
 
-## P4 — Through-latch `dly` clamp (the named risk)
+Endpoint-check side note: the same fixture exposed that latch setup
+was evaluated only at `arrival_max`; `eval_setup` now also scores
+`arrival_min` for latch checks, which fixed `u_lb2/D`/`u_lc3/D` max
+rows to match OpenSTA exactly. The remaining `eval_setup` low — the
+min-arrival call reusing `late_time` at `slew_max` — is api.md §4
+(fix-or-name).
 
-`docs/path-delays.md` §5: "the `D -> Q` borrow cap clamps `dly_max`
-through the same absolute-time window as `arrival_max`… a through-latch
-launch feeds a launch-edge-relative `dly` into the absolute window;
-whether OpenSTA re-bases before clamping is unverified. The fixture has
-no latch-Q -> latch-D chain."
-
-This fixture HAS latch-Q→latch-D chains. After the first golden run,
-diff ours vs OpenSTA per endpoint. If the pipe-interior latch-D endpoints
-(the ones whose launch is a through-latch open-edge launch) diverge while
-port-launched ones match, that is the predicted gap surfacing — per the
-spec it is a bug report: fix the re-basing or name the divergence with
-per-endpoint numbers in `docs/results.md`. Do not reshape the fixture to
-avoid it.
-
-## P5 — Borrow/iteration cost measurement (not a correctness probe)
-
-After tests pass:
+## P5 — Borrow/iteration cost — RESOLVED
 
 ```
 GRUS_PHASE_TIMING=1 cargo run --release -p grus-eda -- sta \
@@ -80,9 +82,8 @@ GRUS_PHASE_TIMING=1 cargo run --release -p grus-eda -- sta \
   --spef latch_parasitic.spef --json /tmp/lp.json
 ```
 
-Record: total wall ms, `sta.eval.walk` phase count (expect `x1` —
-`eval_sta` runs once; borrowing is inline in the levelized walk, there
-is no latch-D re-convergence iteration; latch `D -> Q` cycles are
-rejected outright). Also record latch count / latch-D endpoint count
-from the golden as the "borrow-active" census. This feeds
-`sta-scale-bench`.
+Debug-build preview (re-measure on `--release` for results.md):
+`sta.eval.walk` **x1** both modes (0.09 ms zero-wire, 3.47 ms spef) —
+no latch-D re-convergence iteration exists; borrowing is inline in
+the levelized walk and `D -> Q` cycles are rejected outright. Wall
+time, census and coupling deltas recorded in `docs/results.md`.

@@ -13,8 +13,8 @@ existing fixtures).
 
 ### Naming convention (load-bearing for the tests)
 
-- Latch instances prefixed `u_l*` (`u_la0`…`u_lb4`): the dedicated test
-  counts latch-D endpoints via this prefix.
+- Latch instances prefixed `u_l*` (`u_la0`–`u_lc4`): the dedicated
+  test counts latch-D endpoints via this prefix.
 - FF instances `u_f*`; combinational cells `u_*` anything else.
 - Net names: clock `clk`/`clk_trunk`/`gclk_net`, enables `en_net`,
   reset `rst_n`/`rst_b`, data `d*`/`q*`/`n_*`, outputs on `y*`.
@@ -37,15 +37,16 @@ existing fixtures).
 
 ### Latch pipes (feed-forward only — no `D -> Q` cycles)
 
-**Pipe A — gated bank, 8 latches, master/slave alternation.** Two
-sub-pipes of 4 stages; stage 0 of each sub-pipe takes a data port,
-odd stages take the previous latch's `Q`. `dlxtn_1`/`dlxtp_1`
-alternating (`GATE_N`/`GATE` on `gclk_net` — pin names per
-`latch_borrow.def`). Each stage: driver → 3–5 series combinational
-cells (`buf_2`/`inv_2`/`and2_1`/`or2_1`, mix polarities) → latch `D`.
-Stage `u_la6`'s chain deliberately longer (6+ cells or a
-high-fanout branch) to push its arrival past the borrow cap → small
-negative slack, so WNS/TNS/violation counts are nonzero.
+**Pipe A — gated bank, 8 latches (`u_la0`–`u_la3`, `u_lb0`–`u_lb3`),
+master/slave alternation.** Two sub-pipes of 4 stages; stage 0 of each
+sub-pipe takes a data port, odd stages take the previous latch's `Q`.
+`dlxtn_1`/`dlxtp_1` alternating (`GATE_N`/`GATE` on `gclk_net` — pin
+names per `latch_borrow.def`). Each stage: driver → 3–5 series
+combinational cells (`buf_2`/`inv_2`/`and2_1`/`or2_1`, mix polarities)
+→ latch `D`. The chains into `u_la3/D` and `u_lc4/D` are the longest,
+so their arrivals land past the borrow cap → small negative slack, so
+WNS/TNS/violation counts are nonzero (built `max_slack`: `u_la3/D`
+−0.141/−0.695, `u_lc4/D` −0.311/−0.476 zero-wire/spef).
 
 **Pipe B — ungated bank, 5 latches, shape coverage.** On `clk_trunk`:
 `t0 dlxtp_1` ← port; `t1 dlxtn_1` ← `t0.Q`; `t2 dlxbn_1` ← `t1.Q`
@@ -57,11 +58,12 @@ negative slack, so WNS/TNS/violation counts are nonzero.
 **Sinks/outputs.** `u_fa0` `dfxtp_1` ← pipe-A last `Q`; `u_fb0`
 `dfrtn_1` ← pipe-B last `Q`; `u_ffn` `dfxtp_1` ← `dlxbn` `Q_N`;
 `u_rstbuf` `clkbuf_2` `rst_n`→`rst_b` (mirror `clock_gate.def`).
-Output ports `y_a`/`y_b`/`y_n` on the sink `Q`s (or last latch `Q`s).
+Output ports `y_a`/`y_b`/`y_c`/`y_n` on the sink `Q`s (built: 4).
 
-Target: ≥12 latches, ≥10 latch-`D` endpoints (`u_l*/D`), ≥2 latch
-`RESET_B` endpoints, ≥1 `Q_N` endpoint, ~4 FF-`D`, ~3 output ports,
-1 `u_icg/GATE` check. Total ~60–80 components.
+Target: 13 latches (built: 5 `dlxtn` + 5 `dlxtp` + `dlxbn` + `dlrtp`
++ `dlrbp`), ≥10 latch-`D` endpoints (`u_l*/D`), ≥2 latch
+`RESET_B` endpoints, ≥1 `Q_N` endpoint, 4 FF-`D`, 4 output ports,
+1 `u_icg/GATE` check. Total ~60–80 components (built: 80).
 
 ### Hard topology rules
 
@@ -92,17 +94,16 @@ set_input_transition 0.15 [all_inputs]
 set_load 0.05 [all_outputs]
 ```
 
-- Start `T = 4.0` ns (half-window 2.0 ns); tune down/up after the first
-  OpenSTA run so latch-D arrivals span the window: some before open,
-  most inside (borrow region → zero/near-zero slack), 1–3 past the
-  close cap (negative slack). Iterate via OpenSTA
-  `report_checks -path_delay max -endpoint <pin>` probes, not by
-  guessing.
+- Final `T = 3.4` ns (half-window 1.7 ns) — tuned from the initial 4.0
+  via OpenSTA `report_checks -path_delay max -endpoint <pin>` probes
+  until latch-D arrivals spanned the window (built census: 5 saturated
+  / 2 past cap / 6 positive of 13, both modes).
 - **No** `set_false_path`/`set_max_delay`/`set_min_delay`/exceptions —
   keeps `run_sta_detail` on the single `eval_sta` pass (one eval, no
   partition), which is what the iteration-count record reports.
-- Stagger `set_input_delay` across data ports (e.g. 0.3–1.4 ns spread)
-  so stage-0 arrivals cover different window positions.
+- Stagger `set_input_delay` across data ports (built: 0.4/0.7/1.1 ns
+  on `d_a0`/`d_c0`/`d_b0`, 0.8 `en`, 0.5 `rst_n`) so stage-0 arrivals
+  cover different window positions.
 
 ## 3. `latch_parasitic.spef`
 
@@ -174,8 +175,14 @@ into `u_la3/D` or a dedicated `u_lc` stage):
 - Effect under the measured rule: `n_c:0` gains the full `C`,
   `gclk_net:0` gains `C/2` in `gclk_net`'s net — the victim's arrival
   moves by ~0.1–0.4 ns depending on driver strength. Tune `C` so the
-  ours-SPEF vs ours-zero-wire arrival delta lands ~0.1–0.3 ns (well
-  above the 20 ps proof threshold, inside strict tolerance vs OpenSTA).
+  ours-SPEF vs ours-zero-wire arrival delta lands well above the
+  proof threshold and inside strict tolerance vs OpenSTA.
+- **Measured (built fixture)**: `C = 0.1` pF on `d_la3` moves
+  `u_la3/D` `max_arr` spef-minus-zero-wire by **+1.227 ns ours /
+  +0.624 ns OpenSTA** — larger than the ~0.3 ns estimate because the
+  victim is itself a latch-Q borrow-launch endpoint inside the named
+  residual (ours ~2x OpenSTA). The nonzero-both-tools proof holds;
+  record the actuals, not the estimate.
 - The aggressor identity is irrelevant to the delay model (coupling is
   grounded, not switched) — `gclk_net` is chosen because a clock-net
   aggressor is the realistic case.

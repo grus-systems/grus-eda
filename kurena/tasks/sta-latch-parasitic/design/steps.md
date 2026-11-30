@@ -1,74 +1,77 @@
-# sta-latch-parasitic — Steps
+# sta-latch-parasitic — Steps (revision 2)
 
-Ordered so each step leaves the tree runnable. Commit boundaries follow
-the kurena one-ticket-one-commit convention; the implementer commits,
-this doc only sequences the work.
+The fixture/golden/scripts are committed; this revision is test +
+engine-detail + docs work. Order matters: the `eval_setup` item can
+move endpoint values, so it goes first and the subset lists are
+derived from the post-fix state. Commit boundaries follow kurena
+one-ticket-one-commit; the implementer commits.
 
-## Step 0 — Fixture skeleton + OpenSTA acceptance probes
+## Step 1 — `eval_setup` min-extreme slew pairing (api.md §4)
 
-- Write `latch_parasitic.def` (fixture.md §1) and `propagated.sdc`
-  (§2, initial `T = 4.0` ns, placeholder delays).
-- Probe P1/P2 (`probe.md`) in the container on the DEF alone:
-  endpoint census, `u_icg/GATE` presence, `report_pulse_width_checks`
-  row count, borrow-window slack distribution via
-  `report_checks -path_delay max -endpoint <pin>`.
-- Tune period / comb depth / `set_input_delay` until latch-D arrivals
-  span the window with 1–3 past the cap (probe.md P3). Record the
-  final numbers for `docs/results.md`.
+- Implement the fix-or-name in `collect_endpoints` (~line 7317): pass
+  the constraint time (or slew pair) into `eval_setup`; the
+  `arrival_min` latch call uses `s.slew_min[pol]` +
+  `clk_state.slew_min[edge]`, the `arrival_max` call unchanged.
+- Re-run the fixture both modes (debug CLI is enough for iteration;
+  commands in api.md §5) and diff `report.endpoints` vs the pre-change
+  `/tmp/lp_*.json` captures — record per-endpoint min-side deltas.
+- Keep iff: no §3-list pin regresses beyond GATE_TOL AND
+  `cargo test -p grus-eda-core --lib sta::` stays green. Otherwise
+  revert and prep the "name precisely" paragraph for results.md.
+- If kept: this is a functional change — check whether
+  `[workspace.package]` needs the patch bump (it is already 0.17.2 for
+  this ticket; same-ticket revisions do not re-bump — record the
+  decision in the commit message).
 
-## Step 1 — SPEF + coupling probe
+## Step 2 — Re-measure + docstring/count/delta corrections
 
-- Write `latch_parasitic.spef` (fixture.md §3) covering all signal
-  nets; designated coupling net with `C ≈ 0.2–0.4` pF.
-- Probe P1: `read_spef` acceptance, port-node handling, header-total
-  warnings, coupling-cap delay signature vs the zero-wire run
-  (`report_checks`/endpoint arrival on the victim pin).
+- With the final engine state, regenerate `/tmp/lp_zero.json` +
+  `/tmp/lp_spef.json`; recompute the STRICT-tolerance agreement sets
+  (the api.md §3 lists) and the strict-test `failures` counts.
+- `analysis.rs` test docstrings (~13291-13340): 14 -> 13 latches;
+  residual named per api.md §1 (per-launch-event arrival state,
+  follow-up ticket); spef coupling "~0.3 ns" -> +1.227 ours /
+  +0.624 OpenSTA; updated `failures` counts if moved.
+- `test_sta_edge_latch_parasitic_icg_latches_spef`: add the
+  `recognized_check_arcs == {Clear:3, Preset:1, MinPulseWidth:3}`
+  assert inside the per-mode loop (api.md §2).
 
-## Step 2 — `generate_ref.sh` + golden
+## Step 3 — Golden-subset gate test
 
-- Write the script per fixture.md §4 (scratch-dir intermediates,
-  `zero_wire` + `spef` modes, endpoints + pulse rows).
-- Run it in the container; inspect the golden: endpoint count,
-  violation counts, pulse rows, per-endpoint ours-vs-OpenSTA preview.
-- Commit fixture + script + golden together (golden must come from the
-  committed script, run as written — AGENTS.md §7.1; rerun and
-  `git diff` before committing).
+- Add `test_sta_edge_latch_parasitic_golden_subset` per api.md §3:
+  pin-set equality + FULL/MAX_ONLY field asserts at GATE_TOL, both
+  modes; lists taken from the step-2 measurement.
+- Prove it fails (api.md §3.4): rename `u_icg` in the DEF, watch the
+  pin-set assert go red, restore; note the run in the commit message.
 
-## Step 3 — Golden tests
+## Step 4 — Measurement records + docs
 
-- Add the two `compare_sta_edge` tests (api.md §1).
-- `cargo test -p grus-eda-core sta_edge_latch_parasitic` — iterate.
-  Divergence on the pipe-interior latch-D endpoints → probe.md P4:
-  this is the through-latch `dly` gap; fix or name precisely, never
-  widen `Tol`.
+- Release-build timing run (api.md §5 command, both modes): wall ms +
+  `sta.eval.walk` count into `docs/results.md`.
+- `docs/results.md` 2026-12-01 `latch_parasitic` entry — extend in
+  place (same date/ticket):
+  - 14 -> 13 latches;
+  - coupling deltas corrected to +1.227 ours / +0.624 OpenSTA;
+  - `recognized_check_arcs` named;
+  - wall time + `sta.eval.walk` x1 (no latch-D re-convergence
+    iteration — borrowing is inline in the levelized walk);
+  - period 3.4 ns + latch-D census (5 saturated / 2 past cap / 6
+    positive, both modes);
+  - eval_setup outcome (kept-with-deltas or named residual);
+  - subset-gate description + the lists' provenance;
+  - refreshed strict `failures` counts.
+- `tests/designs/README.md` `sta_edge` bullet: 14 -> 13 latches;
+  mention the active golden-subset gate alongside the ignored strict
+  tests.
+- `docs/e3-sta.md` "Not scheduled" bullet: 14 -> 13 latches; add the
+  subset gate to the coverage sentence.
 
-## Step 4 — Dedicated checks test
-
-- Add `test_sta_edge_latch_parasitic_icg_latches_spef` (api.md §2):
-  skipped-count asserts, latch-D census, `u_icg/GATE` presence,
-  coupling-nonzero proof (ours delta + golden delta).
-- Prove the test can fail (AGENTS.md §7.7): e.g. zero the coupling cap
-  in the SPEF → coupling assert must go red; restore.
-
-## Step 5 — Measurement + docs
-
-- probe.md P5 timing run; record wall ms + `sta.eval.walk` count +
-  latch/latch-D census.
-- `docs/results.md` dated entry: design, both modes' WNS/TNS/
-  violations, per-endpoint worst residuals, coupling deltas (ours +
-  OpenSTA), wall time, eval count, named residuals (incl. the
-  through-latch `dly` status), what ran vs untested.
-- `docs/e3-sta.md` "Not scheduled" latch bullet: add one sentence —
-  borrowing under SPEF + ICG now covered by `sta_edge/latch_parasitic`.
-- `tests/designs/README.md` `sta_edge` section: add the
-  `latch_parasitic` bullet (deferred-check-arcs precedent).
-- `Cargo.toml` `[workspace.package] version` 0.17.1 → 0.17.2 (+
-  `Cargo.lock` via `cargo check`/`build`).
-
-## Step 6 — Verify
+## Step 5 — Verify
 
 - `cargo test --workspace --profile verify`
 - `cargo clippy --workspace --all-targets -- -D warnings`
 - Rerun `tests/designs/sta_edge/latch_parasitic/generate_ref.sh`
-  end-to-end → `git diff --exit-code` on the fixture dir (CI `generate`
-  job does the same for all `sta_edge/*`).
+  end-to-end -> `git diff --exit-code` on the fixture dir (golden is
+  OpenSTA output; engine changes must not move it — a diff here means
+  the container/tooling drifted, investigate before committing).
+- `git status` clean except the intended files; no `git add -A`.
