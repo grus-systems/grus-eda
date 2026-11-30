@@ -16,6 +16,60 @@ This document breaks E3 into implementation steps `E3.1`–`E3.3` (done) and the
 
 > **Scope Rule**: E3 targets edge-triggered flip-flop designs (`dfxtp`, `dfrtp`, `dfxbp`, etc.). Transparent level-sensitive latches (`dlxtp`, time borrowing across cycle boundaries) are out of initial scope; if a design instantiates a latch, emit a clear diagnostic warning.
 
+### Multi-corner sweep (`grus-eda sta-sweep`)
+
+`grus-eda sta` takes one setup lib + one hold lib per run. `sta-sweep` is a thin
+wrapper for signoff iteration: it loops the *same* computation `sta` performs
+(`sta_compute` in `crates/grus-eda/src/main.rs`) once per corner of a JSON table
+and prints one aggregated WNS/TNS table — no scheduling, caching, or result
+database. Stdout is a Markdown pipe table (paste-ready into `docs/results.md`)
+plus a `worst:` summary line naming the argmin corner per slack metric.
+
+```
+grus-eda sta-sweep --corners <table.json> \
+    --tlef <tlef> --lef <lef> --def <def> --sdc <sdc> \
+    --lib <lib> [--lib-hold <lib>] [--parasitics <mode>] \
+    [--wire-layer <layer>] [--spef <spef>] [--guide <guide>] \
+    [--json <out.json>] [--strict]
+```
+
+Corner table schema (`{"corners": [...]}`, `deny_unknown_fields`):
+
+```json
+{
+  "corners": [
+    { "name": "tt",  "lib": ".../sky130_fd_sc_hd__tt_025C_1v80.lib" },
+    { "name": "ss",  "lib": ".../sky130_fd_sc_hd__ss_100C_1v60.lib",
+      "lib_hold": ".../sky130_fd_sc_hd__ss_n40C_1v76.lib" },
+    { "name": "ff_spef", "lib": ".../sky130_fd_sc_hd__ff_100C_1v95.lib",
+      "spef": "gcd.routed.spef" }
+  ]
+}
+```
+
+- `name` (required, unique, non-blank) labels the row; `lib`, `lib_hold`,
+  `spef`, `sdc` are per-corner **overrides** of the corresponding base flag —
+  absent = inherit the base value (`lib_hold`/`spef` absent everywhere means
+  `sta` semantics: hold runs on the setup lib, zero-wire parasitics).
+- `tlef`/`lef`/`def`/`parasitics`/`wire_layer`/`guide` are shared base values,
+  never overridable. Paths in the table are used verbatim — relative to the
+  process CWD, exactly like CLI arguments (not rebased to the table file).
+- `--paths` and `--spef-out` are deliberately not exposed: critical-path
+  traces and SPEF dumps have nowhere to go in an aggregate — run `sta` per
+  corner for those.
+- `--json` writes the aggregate report: `inputs` (the shared base values),
+  `corners` (table order; per-corner effective `lib`/`lib_hold`/`spef`/`sdc`,
+  parasitic-mode string, `wns_*`/`tns_*` setup/hold slack, violation and
+  endpoint counts, `wall_ms` around the whole per-corner run, `skipped_clean`),
+  and `worst` (argmin corner name per metric, ties to earliest row).
+  Non-finite slack (`INFINITY` on a side with no checks) serializes as `null`.
+- **Error policy**: a corner whose inputs fail records an `error` row and the
+  sweep continues, so one typo'd path doesn't hide the other corners' numbers.
+  The table and `--json` are still emitted; the command then exits non-zero
+  naming the failed corners. `--strict` composes on top: non-zero when any
+  *successful* row has `skipped_clean: false` (error rows are vacuously clean).
+- Determinism: same inputs ⇒ same table, modulo the `wall_ms` column.
+
 ---
 
 ## 2. Concrete Data Structures (`crates/grus-core/src/sta/`)

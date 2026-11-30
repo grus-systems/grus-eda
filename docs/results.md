@@ -12161,3 +12161,122 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+### 2026-11-30 — sta-sweep: multi-corner WNS/TNS aggregation (gcd)
+
+`grus-eda sta-sweep` lands: a thin multi-corner wrapper around `sta`. The
+`Commands::Sta` compute path (parasitics-mode check through the setup+hold
+merge) was first extracted verbatim into `sta_compute(&StaArgs) ->
+StaComputation` so `sta` and the sweep run literally the same computation;
+the sweep then loops it once per corner of a JSON corner table
+(`{"corners": [{name, lib?, lib_hold?, spef?, sdc?}]}`, every field but
+`name` an override of the base flag) and prints one Markdown table —
+per-corner WNS setup/hold, TNS, violation + endpoint counts, wall time —
+plus a `worst:` argmin summary. `--json` emits the aggregate report
+(`inputs`/`corners`/`worst`); `--strict` exits non-zero when any successful
+corner has `skipped_clean: false`. A corner whose inputs fail records an
+`error` row and the sweep continues, exiting non-zero afterwards naming the
+failures. This is a QoL wrapper, not a signoff manager: no OpenSTA/container
+comparison was run or needed — per-corner correctness is inherited from the
+already-verified `sta` stage (E3, R8), and the equivalence evidence is the
+refactor diff below.
+
+**Refactor equivalence ("existing `sta` behavior unchanged")**: `grus-eda
+sta` on `gcd.placed.def` + `gcd.sdc`, zero-wire and `--spef
+gcd.routed.spef`, built from the pre-refactor tree vs the refactored tree —
+stdout byte-identical except the `elapsed=` wall-clock field (e.g.
+`elapsed=2.05ms` → `2.28ms`; every timing number, endpoint count, violation
+count, domain table, histogram and skip summary identical).
+
+**Method**: release binary (`cargo build --release -p grus-eda`,
+`v0.17.2`), host PDK `~/.ciel/sky130A/libs.ref/sky130_fd_sc_hd` (the same
+files the container mounts at `/pdk`), design `tests/designs/gcd/gcd.placed.def`
++ `gcd.sdc`. Corner table file `/tmp/gcd-corners.json`, verbatim:
+
+```json
+{
+  "corners": [
+    { "name": "tt_025C_1v80", "lib": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib" },
+    { "name": "ss_100C_1v60",  "lib": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_100C_1v60.lib" },
+    { "name": "ff_100C_1v95",  "lib": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_100C_1v95.lib" }
+  ]
+}
+```
+
+```bash
+./target/release/grus-eda sta-sweep \
+    --corners /tmp/gcd-corners.json \
+    --lib "$PDK/lib/sky130_fd_sc_hd__tt_025C_1v80.lib" \
+    --tlef "$PDK/techlef/sky130_fd_sc_hd__nom.tlef" \
+    --lef  "$PDK/lef/sky130_fd_sc_hd.lef" \
+    --def  tests/designs/gcd/gcd.placed.def \
+    --sdc  tests/designs/gcd/gcd.sdc \
+    --json /tmp/gcd-sweep.json
+```
+
+(stdout verbatim; stderr carried the per-corner `lef: skipped 35
+statements` line and the `unmapped_cells=93` warning, same as N manual
+`sta` runs — gcd.placed.def's 93 unmapped welltap cells make
+`skipped_clean: false` on every row, so `--strict` would fail on this
+design; the sweep itself exits 0.)
+
+```
+| corner | parasitics | wns_max | tns_max | wns_min | tns_min | v_setup | v_hold | endpoints | wall_ms |
+|---|---|---|---|---|---|---|---|---|---|
+| tt_025C_1v80 | zero wire | +1.757771 | +0.000000 | +0.470473 | +0.000000 | 0 | 0 | 53 | 261.7 |
+| ss_100C_1v60 | zero wire | -0.460441 | -8.402494 | +0.932422 | +0.000000 | 36 | 0 | 53 | 22.7 |
+| ff_100C_1v95 | zero wire | +2.583434 | +0.000000 | +0.305030 | +0.000000 | 0 | 0 | 53 | 66.5 |
+worst: setup wns=ss_100C_1v60 (-0.460441 ns), hold wns=ff_100C_1v95 (+0.305030 ns), setup tns=ss_100C_1v60 (-8.402494 ns), hold tns=tt_025C_1v80 (+0.000000 ns) (1 corner(s) with violations)
+```
+
+Corner choice: `tt_025C_1v80` (typical), `ss_100C_1v60` (slow — the corner
+the committed `multicorner/sta_ss.tcl` reference used; correctly the
+setup-worst with 36 setup violations), `ff_100C_1v95` (fast — matches
+`multicorner/sta_ff.tcl`; correctly the hold-worst at +0.305 ns). The
+aggregate `worst` block in `/tmp/gcd-sweep.json` names the same four
+corners; per-corner `wall_ms` covers the whole `sta_compute` call
+(liberty/LEF/DEF/SDC loads + parasitics + analysis) — what N manual `sta`
+invocations would cost wall-clock, sequential and honestly contended (the
+`tt` liberty cache file makes its first-in-process load cheaper on some
+runs; 261.7 ms here vs 17.0 ms on an earlier identical run — wall_ms is
+reported, not gated).
+
+**Sanity cross-check** (sweep composes the real run, not a lookalike):
+plain `grus-eda sta` with the ss lib on the same inputs printed
+
+```
+STA (zero wire): endpoints=53, setup wns=-0.460441 tns=-8.402494 viol=36, hold wns=0.932422 tns=0.000000 viol=0, elapsed=3.42ms
+```
+
+— `wns_max_ns`/`tns_max_ns`/`wns_min_ns`/`tns_min_ns`, both violation
+counts and `endpoints` equal the `ss_100C_1v60` sweep row exactly.
+
+**Mechanics demo — heterogeneous overrides + error row** (not a signoff
+comparison; mixed parasitic models). Same three libs, `ff_100C_1v95` given
+`"spef": "tests/designs/gcd/gcd.routed.spef"`, plus a `bad_corner` with a
+nonexistent lib:
+
+```
+| corner | parasitics | wns_max | tns_max | wns_min | tns_min | v_setup | v_hold | endpoints | wall_ms |
+|---|---|---|---|---|---|---|---|---|---|
+| tt_025C_1v80 | zero wire | +1.757771 | +0.000000 | +0.470473 | +0.000000 | 0 | 0 | 53 | 373.7 |
+| ss_100C_1v60 | zero wire | -0.460441 | -8.402494 | +0.932422 | +0.000000 | 36 | 0 | 53 | 26.5 |
+| ff_100C_1v95+spef | SPEF | +2.525766 | +0.000000 | +0.311508 | +0.000000 | 0 | 0 | 53 | 167.5 |
+| bad_corner | - | error: Failed to open Liberty file at "/nonexistent.lib": No such file or directory (os error 2) | - | - | - | - | - | - | 0.1 |
+worst: setup wns=ss_100C_1v60 (-0.460441 ns), hold wns=ff_100C_1v95+spef (+0.311508 ns), setup tns=ss_100C_1v60 (-8.402494 ns), hold tns=tt_025C_1v80 (+0.000000 ns) (1 corner(s) with violations)
+```
+
+Exit code 1 naming `bad_corner`; the SPEF row proves per-corner `spef`
+override end-to-end (mode column reads `SPEF`, numbers differ from the
+zero-wire ff row as expected). `worst` excluded the error row.
+
+**What ran**: `cargo build --release -p grus-eda`; the two `sta-sweep`
+commands above verbatim; one plain `sta` cross-check; `cargo test
+--workspace --profile verify`; `cargo clippy --workspace --all-targets --
+-D warnings`. Unit tests added (no PDK needed): clap parsing/required
+flags, corner-table load + validation (`deny_unknown_fields`, empty/
+blank/duplicate names, missing file), `effective_sta_args`
+inherit/override, `worst_corners` argmin/tie/exclusion, table+JSON
+formatting. **Not run**: picorv32 leg (gcd satisfies ≥2 real corners —
+three were run), `--strict`/`--lib-hold` live runs (mechanics covered by
+unit tests; `lib_hold` shares the already-verified hold-merge path).

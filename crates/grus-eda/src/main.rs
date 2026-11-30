@@ -1,4 +1,6 @@
+use anyhow::Context as _;
 use clap::{Args, Parser, Subcommand};
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Loads the tech DB and reports skipped top-level LEF statements on stderr.
@@ -62,6 +64,10 @@ enum Commands {
 
     /// E3: Static timing analysis (zero-wire, placement-based RC, or SPEF)
     Sta(StaArgs),
+
+    /// E3: Multi-corner STA sweep — per-corner WNS/TNS aggregation over a corner table
+    #[command(name = "sta-sweep")]
+    StaSweep(StaSweepArgs),
 
     /// N7: Power estimation from VCD or SAIF switching activity (leakage + switching + internal)
     #[command(name = "power")]
@@ -334,6 +340,80 @@ struct StaArgs {
     #[arg(
         long,
         help = "Exit non-zero when any cell, arc, endpoint or SDC option was skipped"
+    )]
+    strict: bool,
+}
+
+/// `sta-sweep` declares its flags explicitly rather than flattening
+/// `StaArgs`: the sweep's `--json` is the aggregate table, while `sta
+/// --json` is the per-run endpoint dump. `--paths` and `--spef-out` have
+/// nowhere to go in an aggregate and are deliberately absent.
+#[derive(Args, Debug)]
+struct StaSweepArgs {
+    #[arg(long, help = "Path to the corner table JSON file")]
+    corners: PathBuf,
+
+    #[arg(
+        long,
+        help = "Path to Liberty (.lib) file (setup corner; corners may override)"
+    )]
+    lib: PathBuf,
+
+    #[arg(
+        long,
+        help = "Path to Liberty (.lib) file for hold checks (default: same as --lib; corners may override)"
+    )]
+    lib_hold: Option<PathBuf>,
+
+    #[arg(long, help = "Path to technology LEF (.tlef) file")]
+    tlef: PathBuf,
+
+    #[arg(long, help = "Path to standard cell LEF (.lef) file")]
+    lef: PathBuf,
+
+    #[arg(long, help = "Path to placed DEF (.def) file")]
+    def: PathBuf,
+
+    #[arg(
+        long,
+        help = "Path to SDC (.sdc) timing constraints file (corners may override)"
+    )]
+    sdc: PathBuf,
+
+    #[arg(
+        long,
+        value_enum,
+        help = "Parasitic interconnect model (default: zero wire unless --spef is given)"
+    )]
+    parasitics: Option<ParasiticsMode>,
+
+    #[arg(
+        long,
+        default_value = "met2",
+        help = "Routing layer whose RC is used for --parasitics placement"
+    )]
+    wire_layer: String,
+
+    #[arg(long, help = "Path to extracted SPEF (.spef) file (corners may override)")]
+    spef: Option<PathBuf>,
+
+    #[arg(
+        long,
+        requires = "parasitics",
+        help = "Path to a route guide file (OpenROAD global_route -guide_file format) \
+                for --parasitics guide. Default: derive guides internally via route_design"
+    )]
+    guide: Option<PathBuf>,
+
+    #[arg(
+        long,
+        help = "Write the aggregate sweep report (per-corner WNS/TNS table) as JSON to this path"
+    )]
+    json: Option<PathBuf>,
+
+    #[arg(
+        long,
+        help = "Exit non-zero when any corner's run skipped inputs (same rule as sta --strict)"
     )]
     strict: bool,
 }
@@ -865,6 +945,488 @@ fn check_top_name(expected: Option<&str>, kind: &str, actual: &str) -> anyhow::R
     Ok(())
 }
 
+/// One `sta` computation's result: the merged report, the parasitic-mode
+/// label printed on stdout, and the analysis-phase time (parasitics + STA
+/// runs; loads are excluded, matching what `sta` has always printed).
+struct StaComputation {
+    report: grus_eda_core::sta::StaReport,
+    mode: &'static str,
+    elapsed_ms: f64,
+}
+
+/// The compute half of `Commands::Sta`: everything from the parasitics-mode
+/// check through the setup+hold merge. Extracted so `sta-sweep` runs the
+/// identical computation once per corner; printing and `--json`/`--strict`
+/// stay in the `sta` arm.
+fn sta_compute(args: &StaArgs) -> anyhow::Result<StaComputation> {
+    let mode = match (args.parasitics, &args.spef, &args.guide) {
+        (None | Some(ParasiticsMode::None), None, None) => "zero wire",
+        (Some(ParasiticsMode::Placement), None, None) => "placement RC",
+        (None | Some(ParasiticsMode::Spef), Some(_), None) => "SPEF",
+        (Some(ParasiticsMode::Guide), None, _) => "guide RC",
+        (parasitics, spef, _) => anyhow::bail!(
+            "unsupported --parasitics {:?} with --spef {:?} and --guide {:?}",
+            parasitics,
+            spef,
+            args.guide
+        ),
+    };
+    let lib_db = {
+        let _p = grus_eda_core::timing::phase("sta.load.liberty");
+        grus_eda_core::readers::load_liberty(&args.lib)?
+    };
+    let lib_hold_db = match &args.lib_hold {
+        Some(path) => {
+            let _p = grus_eda_core::timing::phase("sta.load.liberty");
+            Some(grus_eda_core::readers::load_liberty(path)?)
+        }
+        None => None,
+    };
+    let mut interner = grus_eda_core::interner::StringInterner::new();
+    let tech_db = {
+        let _p = grus_eda_core::timing::phase("sta.load.lef");
+        load_lef_tech_db(&args.tlef, &args.lef, &mut interner)?
+    };
+    let design = {
+        let _p = grus_eda_core::timing::phase("sta.load.def");
+        grus_eda_core::readers::parse_def(&args.def, &tech_db, Some(&lib_db))?
+    };
+    let design_hold = match &lib_hold_db {
+        Some(lib) => {
+            let _p = grus_eda_core::timing::phase("sta.load.def");
+            Some(grus_eda_core::readers::parse_def(
+                &args.def,
+                &tech_db,
+                Some(lib),
+            )?)
+        }
+        None => None,
+    };
+    let sdc = {
+        let _p = grus_eda_core::timing::phase("sta.load.sdc");
+        grus_eda_core::sta::load_sdc(&args.sdc)?
+    };
+    let t0 = std::time::Instant::now();
+    let compute_parasitics = |d: &grus_eda_core::design_db::DesignDb| -> anyhow::Result<
+        Option<grus_eda_core::sta::NetParasitics>,
+    > {
+        match (mode, &args.spef) {
+            ("placement RC", _) => {
+                let _p = grus_eda_core::timing::phase("sta.parasitics");
+                let rc = grus_eda_core::sta::WireRc::from_layer(&tech_db, &args.wire_layer)?;
+                Ok(Some(grus_eda_core::sta::estimate_placement_parasitics(
+                    d, &tech_db, rc,
+                )))
+            }
+            ("guide RC", _) => {
+                let _p = grus_eda_core::timing::phase("sta.parasitics");
+                match &args.guide {
+                    Some(guide_path) => {
+                        let grid = grus_eda_core::congestion::GCellGrid::build(
+                            d, &tech_db, None, None,
+                        );
+                        let parsed = grus_eda_core::congestion::parse_guides(
+                            &std::fs::read_to_string(guide_path)?,
+                            &tech_db,
+                        )?;
+                        let net_boxes =
+                            grus_eda_core::congestion::resolve_guide_nets(d, &parsed)?;
+                        Ok(Some(grus_eda_core::sta::estimate_guide_parasitics(
+                            d, &tech_db, &grid, &net_boxes,
+                        )))
+                    }
+                    None => {
+                        // Our guide -> our RC: route internally and feed
+                        // build_guides' boxes through the same builder.
+                        let routed = grus_eda_core::congestion::route_design(
+                            d, &tech_db, None, None,
+                        );
+                        let guides =
+                            grus_eda_core::congestion::build_guides(d, &tech_db, &routed);
+                        let net_boxes: Vec<_> = guides
+                            .iter()
+                            .map(|g| (g.net, g.boxes.clone()))
+                            .collect();
+                        Ok(Some(grus_eda_core::sta::estimate_guide_parasitics(
+                            d, &tech_db, &routed.grid, &net_boxes,
+                        )))
+                    }
+                }
+            }
+            (_, Some(spef_path)) => {
+                let spef = {
+                    let _p = grus_eda_core::timing::phase("sta.spef.read");
+                    grus_eda_core::readers::load_spef(spef_path)?
+                };
+                let _p = grus_eda_core::timing::phase("sta.parasitics");
+                Ok(Some(grus_eda_core::sta::spef_parasitics(d, &spef)?))
+            }
+            _ => Ok(None),
+        }
+    };
+    let parasitics = compute_parasitics(&design)?;
+    let parasitics_hold = match &design_hold {
+        Some(d) => compute_parasitics(d)?,
+        None => None,
+    };
+    if let Some(p) = &parasitics
+        && p.pd_check_failed_nets > 0
+    {
+        eprintln!(
+            "warning: {} nets failed the placement tree check; OpenROAD would use FLUTE there, we keep the PD tree",
+            p.pd_check_failed_nets
+        );
+    }
+    if let Some(path) = &args.spef_out {
+        let Some(p) = &parasitics else {
+            anyhow::bail!(
+                "--spef-out needs parasitics: pass --parasitics placement or --spef"
+            );
+        };
+        let _p = grus_eda_core::timing::phase("sta.spef.write");
+        let spef_text = grus_eda_core::sta::write_spef(&design, &lib_db, p)?;
+        std::fs::write(path, spef_text)?;
+        println!("Wrote SPEF to {:?}", path);
+    }
+    let report = match (&lib_hold_db, &design_hold, &parasitics_hold) {
+        (Some(hold_lib), Some(hold_design), Some(hold_parasitics)) => {
+            let setup = grus_eda_core::sta::run_sta_with_paths(
+                &design,
+                &lib_db,
+                &sdc,
+                parasitics.as_ref(),
+                args.paths,
+            )?;
+            let hold = grus_eda_core::sta::run_sta_quiet_with_paths(
+                hold_design,
+                hold_lib,
+                &sdc,
+                Some(hold_parasitics),
+                args.paths,
+            )?;
+            grus_eda_core::sta::merge_corner_reports(setup, hold)?
+        }
+        _ => grus_eda_core::sta::run_sta_with_paths(
+            &design,
+            &lib_db,
+            &sdc,
+            parasitics.as_ref(),
+            args.paths,
+        )?,
+    };
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    Ok(StaComputation {
+        report,
+        mode,
+        elapsed_ms,
+    })
+}
+
+/// Corner table input for `sta-sweep`: `{"corners": [{"name": ..., ...}]}`.
+/// Every field except `name` overrides the corresponding base flag; an
+/// absent field inherits the base value.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+struct CornerTable {
+    corners: Vec<CornerSpec>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+struct CornerSpec {
+    name: String,
+    lib: Option<PathBuf>,
+    lib_hold: Option<PathBuf>,
+    spef: Option<PathBuf>,
+    sdc: Option<PathBuf>,
+}
+
+/// Reads and validates the corner table. Paths inside are used verbatim —
+/// relative to the process CWD, exactly like CLI arguments (not rebased to
+/// the table file's directory).
+fn load_corner_table(path: &Path) -> anyhow::Result<CornerTable> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read corner table {}", path.display()))?;
+    let table: CornerTable = serde_json::from_str(&text)
+        .with_context(|| format!("invalid corner table {}", path.display()))?;
+    if table.corners.is_empty() {
+        anyhow::bail!("corner table {} has no corners", path.display());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for c in &table.corners {
+        if c.name.trim().is_empty() {
+            anyhow::bail!(
+                "corner table {} has a corner with an empty name",
+                path.display()
+            );
+        }
+        if !seen.insert(c.name.as_str()) {
+            anyhow::bail!(
+                "corner table {} has duplicate corner name {:?}",
+                path.display(),
+                c.name
+            );
+        }
+    }
+    Ok(table)
+}
+
+/// The `sta` arguments one corner actually runs with: every table field is
+/// an override of the base flag, absent = inherit. `strict` is evaluated by
+/// the sweep per row, not per run, so the effective args always carry
+/// `false`.
+fn effective_sta_args(base: &StaSweepArgs, corner: &CornerSpec) -> StaArgs {
+    StaArgs {
+        lib: corner.lib.clone().unwrap_or_else(|| base.lib.clone()),
+        lib_hold: corner
+            .lib_hold
+            .clone()
+            .or_else(|| base.lib_hold.clone()),
+        tlef: base.tlef.clone(),
+        lef: base.lef.clone(),
+        def: base.def.clone(),
+        sdc: corner.sdc.clone().unwrap_or_else(|| base.sdc.clone()),
+        parasitics: base.parasitics,
+        wire_layer: base.wire_layer.clone(),
+        spef: corner.spef.clone().or_else(|| base.spef.clone()),
+        guide: base.guide.clone(),
+        spef_out: None,
+        json: None,
+        paths: 0,
+        strict: false,
+    }
+}
+
+/// `sta` reports `INFINITY` slack on a side with no checks; the sweep
+/// schema serializes that as `null` rather than failing `serde_json`.
+fn finite_or_none(v: f32) -> Option<f32> {
+    v.is_finite().then_some(v)
+}
+
+/// One corner's aggregate row. Slack metrics are `None` on error rows and
+/// for non-finite values; violation/endpoint counts are `None` only on
+/// error rows.
+#[derive(Serialize)]
+struct CornerRow {
+    name: String,
+    /// Effective paths actually used; known even when the run failed.
+    lib: PathBuf,
+    lib_hold: Option<PathBuf>,
+    spef: Option<PathBuf>,
+    sdc: PathBuf,
+    /// The parasitic-mode string `sta_compute` returns; `None` when the run
+    /// failed (the mode check itself can be the failure).
+    parasitics: Option<&'static str>,
+    wns_max_ns: Option<f32>,
+    tns_max_ns: Option<f32>,
+    wns_min_ns: Option<f32>,
+    tns_min_ns: Option<f32>,
+    setup_violations: Option<u32>,
+    hold_violations: Option<u32>,
+    endpoints: Option<usize>,
+    /// Wall time of the whole `sta_compute` call — loads + parasitics +
+    /// analysis, i.e. what N manual `sta` invocations would cost.
+    wall_ms: f64,
+    /// `report.skipped.is_clean()`; `true` on error rows (vacuous — there is
+    /// no run to judge), so `--strict` only evaluates successful corners.
+    skipped_clean: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+impl CornerRow {
+    fn from_result(
+        corner: &CornerSpec,
+        eff: &StaArgs,
+        comp: &StaComputation,
+        wall: std::time::Duration,
+    ) -> Self {
+        let r = &comp.report;
+        Self {
+            name: corner.name.clone(),
+            lib: eff.lib.clone(),
+            lib_hold: eff.lib_hold.clone(),
+            spef: eff.spef.clone(),
+            sdc: eff.sdc.clone(),
+            parasitics: Some(comp.mode),
+            wns_max_ns: finite_or_none(r.wns_max_ns),
+            tns_max_ns: finite_or_none(r.tns_max_ns),
+            wns_min_ns: finite_or_none(r.wns_min_ns),
+            tns_min_ns: finite_or_none(r.tns_min_ns),
+            setup_violations: Some(r.setup_violations),
+            hold_violations: Some(r.hold_violations),
+            endpoints: Some(r.endpoints.len()),
+            wall_ms: wall.as_secs_f64() * 1000.0,
+            skipped_clean: r.skipped.is_clean(),
+            error: None,
+        }
+    }
+
+    fn from_error(
+        corner: &CornerSpec,
+        eff: &StaArgs,
+        err: &anyhow::Error,
+        wall: std::time::Duration,
+    ) -> Self {
+        Self {
+            name: corner.name.clone(),
+            lib: eff.lib.clone(),
+            lib_hold: eff.lib_hold.clone(),
+            spef: eff.spef.clone(),
+            sdc: eff.sdc.clone(),
+            parasitics: None,
+            wns_max_ns: None,
+            tns_max_ns: None,
+            wns_min_ns: None,
+            tns_min_ns: None,
+            setup_violations: None,
+            hold_violations: None,
+            endpoints: None,
+            wall_ms: wall.as_secs_f64() * 1000.0,
+            skipped_clean: true,
+            error: Some(format!("{err:#}")),
+        }
+    }
+}
+
+/// Per-metric argmin corner name over successful rows; `None` when no row
+/// has a finite value for that metric. Ties resolve to the earliest row in
+/// table order (`min_by` keeps the first of equal minima).
+#[derive(Serialize)]
+struct WorstCorners {
+    wns_max_ns: Option<String>,
+    tns_max_ns: Option<String>,
+    wns_min_ns: Option<String>,
+    tns_min_ns: Option<String>,
+}
+
+fn worst_corners(rows: &[CornerRow]) -> WorstCorners {
+    fn argmin(rows: &[CornerRow], f: impl Fn(&CornerRow) -> Option<f32>) -> Option<String> {
+        rows.iter()
+            .filter(|r| r.error.is_none())
+            .filter_map(|r| f(r).map(|v| (v, r.name.as_str())))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, n)| n.to_string())
+    }
+    WorstCorners {
+        wns_max_ns: argmin(rows, |r| r.wns_max_ns),
+        tns_max_ns: argmin(rows, |r| r.tns_max_ns),
+        wns_min_ns: argmin(rows, |r| r.wns_min_ns),
+        tns_min_ns: argmin(rows, |r| r.tns_min_ns),
+    }
+}
+
+/// The aggregate `--json` document: shared base inputs, per-corner rows in
+/// table order, and the worst-corner summary.
+#[derive(Serialize)]
+struct SweepReport<'a> {
+    inputs: SweepInputs<'a>,
+    corners: &'a [CornerRow],
+    worst: &'a WorstCorners,
+}
+
+#[derive(Serialize)]
+struct SweepInputs<'a> {
+    tlef: &'a Path,
+    lef: &'a Path,
+    def: &'a Path,
+    /// The *base* SDC; a corner's `sdc` override is recorded per row.
+    sdc: &'a Path,
+    wire_layer: &'a str,
+    guide: Option<&'a Path>,
+}
+
+/// Markdown pipe table for stdout (paste-ready into `docs/results.md`)
+/// followed by the worst-corner summary line.
+fn format_sweep_table(rows: &[CornerRow], worst: &WorstCorners) -> String {
+    let mut out = String::new();
+    out.push_str(
+        "| corner | parasitics | wns_max | tns_max | wns_min | tns_min | v_setup | v_hold | endpoints | wall_ms |\n",
+    );
+    out.push_str("|---|---|---|---|---|---|---|---|---|---|\n");
+    for r in rows {
+        let wall = format!("{:.1}", r.wall_ms);
+        match &r.error {
+            Some(e) => {
+                // One `error:` cell stands in for the metric columns; `|`
+                // and newlines are escaped so the row stays a single line.
+                let msg = e.replace('|', "\\|").replace('\n', " ");
+                out.push_str(&format!(
+                    "| {} | - | error: {} | - | - | - | - | - | - | {} |\n",
+                    r.name, msg, wall
+                ));
+            }
+            None => {
+                let slack = |v: Option<f32>| match v {
+                    Some(x) => format!("{x:+.6}"),
+                    None => "-".to_string(),
+                };
+                let count = |v: Option<u32>| v.map(|n| n.to_string()).unwrap_or_else(|| "-".into());
+                let endpoints = r
+                    .endpoints
+                    .map(|n| n.to_string())
+                    .unwrap_or_else(|| "-".into());
+                out.push_str(&format!(
+                    "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+                    r.name,
+                    r.parasitics.unwrap_or("-"),
+                    slack(r.wns_max_ns),
+                    slack(r.tns_max_ns),
+                    slack(r.wns_min_ns),
+                    slack(r.tns_min_ns),
+                    count(r.setup_violations),
+                    count(r.hold_violations),
+                    endpoints,
+                    wall,
+                ));
+            }
+        }
+    }
+    out.push_str(&worst_line(rows, worst));
+    out
+}
+
+/// The `worst:` summary: per-side argmin corner for each of the four slack
+/// metrics, with the slack value shown, then the sweep's violation status.
+fn worst_line(rows: &[CornerRow], worst: &WorstCorners) -> String {
+    fn entry(
+        rows: &[CornerRow],
+        corner: Option<&str>,
+        metric: impl Fn(&CornerRow) -> Option<f32>,
+    ) -> String {
+        let Some(name) = corner else {
+            return "-".to_string();
+        };
+        match rows.iter().find(|r| r.name == name).and_then(metric) {
+            Some(v) => format!("{name} ({v:+.6} ns)"),
+            None => name.to_string(),
+        }
+    }
+    let line = format!(
+        "worst: setup wns={}, hold wns={}, setup tns={}, hold tns={}",
+        entry(rows, worst.wns_max_ns.as_deref(), |r| r.wns_max_ns),
+        entry(rows, worst.wns_min_ns.as_deref(), |r| r.wns_min_ns),
+        entry(rows, worst.tns_max_ns.as_deref(), |r| r.tns_max_ns),
+        entry(rows, worst.tns_min_ns.as_deref(), |r| r.tns_min_ns),
+    );
+    let succeeded = rows.iter().filter(|r| r.error.is_none()).count();
+    if succeeded == 0 {
+        return format!("{line} (no successful corners)\n");
+    }
+    let violating = rows
+        .iter()
+        .filter(|r| {
+            r.error.is_none()
+                && (r.setup_violations.unwrap_or(0) > 0 || r.hold_violations.unwrap_or(0) > 0)
+        })
+        .count();
+    if violating == 0 {
+        format!("{line} (all MET)\n")
+    } else {
+        format!("{line} ({violating} corner(s) with violations)\n")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     run(Cli::parse())
 }
@@ -1221,162 +1783,11 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
         }
         Commands::Sta(args) => {
-            let mode = match (args.parasitics, &args.spef, &args.guide) {
-                (None | Some(ParasiticsMode::None), None, None) => "zero wire",
-                (Some(ParasiticsMode::Placement), None, None) => "placement RC",
-                (None | Some(ParasiticsMode::Spef), Some(_), None) => "SPEF",
-                (Some(ParasiticsMode::Guide), None, _) => "guide RC",
-                (parasitics, spef, _) => anyhow::bail!(
-                    "unsupported --parasitics {:?} with --spef {:?} and --guide {:?}",
-                    parasitics,
-                    spef,
-                    args.guide
-                ),
-            };
-            let lib_db = {
-                let _p = grus_eda_core::timing::phase("sta.load.liberty");
-                grus_eda_core::readers::load_liberty(&args.lib)?
-            };
-            let lib_hold_db = match &args.lib_hold {
-                Some(path) => {
-                    let _p = grus_eda_core::timing::phase("sta.load.liberty");
-                    Some(grus_eda_core::readers::load_liberty(path)?)
-                }
-                None => None,
-            };
-            let mut interner = grus_eda_core::interner::StringInterner::new();
-            let tech_db = {
-                let _p = grus_eda_core::timing::phase("sta.load.lef");
-                load_lef_tech_db(&args.tlef, &args.lef, &mut interner)?
-            };
-            let design = {
-                let _p = grus_eda_core::timing::phase("sta.load.def");
-                grus_eda_core::readers::parse_def(&args.def, &tech_db, Some(&lib_db))?
-            };
-            let design_hold = match &lib_hold_db {
-                Some(lib) => {
-                    let _p = grus_eda_core::timing::phase("sta.load.def");
-                    Some(grus_eda_core::readers::parse_def(
-                        &args.def,
-                        &tech_db,
-                        Some(lib),
-                    )?)
-                }
-                None => None,
-            };
-            let sdc = {
-                let _p = grus_eda_core::timing::phase("sta.load.sdc");
-                grus_eda_core::sta::load_sdc(&args.sdc)?
-            };
-            let t0 = std::time::Instant::now();
-            let compute_parasitics = |d: &grus_eda_core::design_db::DesignDb| -> anyhow::Result<
-                Option<grus_eda_core::sta::NetParasitics>,
-            > {
-                match (mode, &args.spef) {
-                    ("placement RC", _) => {
-                        let _p = grus_eda_core::timing::phase("sta.parasitics");
-                        let rc =
-                            grus_eda_core::sta::WireRc::from_layer(&tech_db, &args.wire_layer)?;
-                        Ok(Some(grus_eda_core::sta::estimate_placement_parasitics(
-                            d, &tech_db, rc,
-                        )))
-                    }
-                    ("guide RC", _) => {
-                        let _p = grus_eda_core::timing::phase("sta.parasitics");
-                        match &args.guide {
-                            Some(guide_path) => {
-                                let grid = grus_eda_core::congestion::GCellGrid::build(
-                                    d, &tech_db, None, None,
-                                );
-                                let parsed = grus_eda_core::congestion::parse_guides(
-                                    &std::fs::read_to_string(guide_path)?,
-                                    &tech_db,
-                                )?;
-                                let net_boxes =
-                                    grus_eda_core::congestion::resolve_guide_nets(d, &parsed)?;
-                                Ok(Some(grus_eda_core::sta::estimate_guide_parasitics(
-                                    d, &tech_db, &grid, &net_boxes,
-                                )))
-                            }
-                            None => {
-                                // Our guide -> our RC: route internally and feed
-                                // build_guides' boxes through the same builder.
-                                let routed = grus_eda_core::congestion::route_design(
-                                    d, &tech_db, None, None,
-                                );
-                                let guides =
-                                    grus_eda_core::congestion::build_guides(d, &tech_db, &routed);
-                                let net_boxes: Vec<_> = guides
-                                    .iter()
-                                    .map(|g| (g.net, g.boxes.clone()))
-                                    .collect();
-                                Ok(Some(grus_eda_core::sta::estimate_guide_parasitics(
-                                    d, &tech_db, &routed.grid, &net_boxes,
-                                )))
-                            }
-                        }
-                    }
-                    (_, Some(spef_path)) => {
-                        let spef = {
-                            let _p = grus_eda_core::timing::phase("sta.spef.read");
-                            grus_eda_core::readers::load_spef(spef_path)?
-                        };
-                        let _p = grus_eda_core::timing::phase("sta.parasitics");
-                        Ok(Some(grus_eda_core::sta::spef_parasitics(d, &spef)?))
-                    }
-                    _ => Ok(None),
-                }
-            };
-            let parasitics = compute_parasitics(&design)?;
-            let parasitics_hold = match &design_hold {
-                Some(d) => compute_parasitics(d)?,
-                None => None,
-            };
-            if let Some(p) = &parasitics
-                && p.pd_check_failed_nets > 0
-            {
-                eprintln!(
-                    "warning: {} nets failed the placement tree check; OpenROAD would use FLUTE there, we keep the PD tree",
-                    p.pd_check_failed_nets
-                );
-            }
-            if let Some(path) = &args.spef_out {
-                let Some(p) = &parasitics else {
-                    anyhow::bail!(
-                        "--spef-out needs parasitics: pass --parasitics placement or --spef"
-                    );
-                };
-                let _p = grus_eda_core::timing::phase("sta.spef.write");
-                let spef_text = grus_eda_core::sta::write_spef(&design, &lib_db, p)?;
-                std::fs::write(path, spef_text)?;
-                println!("Wrote SPEF to {:?}", path);
-            }
-            let report = match (&lib_hold_db, &design_hold, &parasitics_hold) {
-                (Some(hold_lib), Some(hold_design), Some(hold_parasitics)) => {
-                    let setup = grus_eda_core::sta::run_sta_with_paths(
-                        &design,
-                        &lib_db,
-                        &sdc,
-                        parasitics.as_ref(),
-                        args.paths,
-                    )?;
-                    let hold = grus_eda_core::sta::run_sta_quiet_with_paths(
-                        hold_design,
-                        hold_lib,
-                        &sdc,
-                        Some(hold_parasitics),
-                        args.paths,
-                    )?;
-                    grus_eda_core::sta::merge_corner_reports(setup, hold)?
-                }
-                _ => grus_eda_core::sta::run_sta_with_paths(
-                    &design,
-                    &lib_db,
-                    &sdc,
-                    parasitics.as_ref(),
-                    args.paths,
-                )?,
-            };
+            let StaComputation {
+                report,
+                mode,
+                elapsed_ms,
+            } = sta_compute(&args)?;
             println!(
                 "STA ({}): endpoints={}, setup wns={:.6} tns={:.6} viol={}, hold wns={:.6} tns={:.6} viol={}, elapsed={:.2}ms",
                 mode,
@@ -1387,7 +1798,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 report.wns_min_ns,
                 report.tns_min_ns,
                 report.hold_violations,
-                t0.elapsed().as_secs_f64() * 1000.0,
+                elapsed_ms,
             );
             if !report.pulse_width_checks.is_empty() {
                 let violating = report
@@ -1488,6 +1899,61 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             if args.strict && !report.skipped.is_clean() {
                 anyhow::bail!("strict: the run skipped inputs; see the summary above");
+            }
+            if grus_eda_core::timing::enabled() {
+                grus_eda_core::timing::print_report();
+            }
+        }
+        Commands::StaSweep(args) => {
+            let table = load_corner_table(&args.corners)?;
+            // A corner whose inputs are bad records an `error` row and the
+            // sweep keeps going, so one typo'd path doesn't hide the other
+            // corners' numbers; the command exits non-zero afterwards.
+            let mut rows = Vec::with_capacity(table.corners.len());
+            for corner in &table.corners {
+                let eff = effective_sta_args(&args, corner);
+                let t = std::time::Instant::now();
+                let row = match sta_compute(&eff) {
+                    Ok(comp) => CornerRow::from_result(corner, &eff, &comp, t.elapsed()),
+                    Err(e) => CornerRow::from_error(corner, &eff, &e, t.elapsed()),
+                };
+                rows.push(row);
+            }
+            let worst = worst_corners(&rows);
+            print!("{}", format_sweep_table(&rows, &worst));
+            if let Some(path) = &args.json {
+                let report = SweepReport {
+                    inputs: SweepInputs {
+                        tlef: args.tlef.as_path(),
+                        lef: args.lef.as_path(),
+                        def: args.def.as_path(),
+                        sdc: args.sdc.as_path(),
+                        wire_layer: args.wire_layer.as_str(),
+                        guide: args.guide.as_deref(),
+                    },
+                    corners: &rows,
+                    worst: &worst,
+                };
+                let json = serde_json::to_string_pretty(&report)?;
+                std::fs::write(path, json)?;
+                println!("Wrote sweep report JSON to {:?}", path);
+            }
+            if args.strict && rows.iter().any(|r| !r.skipped_clean) {
+                anyhow::bail!(
+                    "strict: one or more corners skipped inputs; see skipped_clean in the table"
+                );
+            }
+            let failed: Vec<&str> = rows
+                .iter()
+                .filter(|r| r.error.is_some())
+                .map(|r| r.name.as_str())
+                .collect();
+            if !failed.is_empty() {
+                anyhow::bail!(
+                    "{} corner(s) failed: {}",
+                    failed.len(),
+                    failed.join(", ")
+                );
             }
             if grus_eda_core::timing::enabled() {
                 grus_eda_core::timing::print_report();
@@ -3263,5 +3729,263 @@ mod tests {
 
         let _ = std::fs::remove_file(&out_def);
         let _ = std::fs::remove_file(&report_path);
+    }
+
+    #[test]
+    fn cli_sta_sweep_parses() {
+        let full = [
+            "grus-eda",
+            "sta-sweep",
+            "--corners",
+            "c.json",
+            "--lib",
+            "l.lib",
+            "--tlef",
+            "t.tlef",
+            "--lef",
+            "le.lef",
+            "--def",
+            "d.def",
+            "--sdc",
+            "s.sdc",
+            "--json",
+            "out.json",
+            "--strict",
+        ];
+        let cli = Cli::try_parse_from(full).expect("sta-sweep argv parses");
+        let Commands::StaSweep(args) = cli.command else {
+            panic!("expected Commands::StaSweep");
+        };
+        assert_eq!(args.corners, PathBuf::from("c.json"));
+        assert_eq!(args.lib, PathBuf::from("l.lib"));
+        assert_eq!(args.json, Some(PathBuf::from("out.json")));
+        assert!(args.strict);
+        assert_eq!(args.wire_layer, "met2");
+
+        for drop in ["--corners", "--lib", "--tlef", "--lef", "--def", "--sdc"] {
+            // Rebuild argv without the flag/value pair.
+            let mut argv: Vec<&str> = vec!["grus-eda", "sta-sweep"];
+            let mut skip = false;
+            for s in &full[2..] {
+                if skip {
+                    skip = false;
+                    continue;
+                }
+                if *s == drop {
+                    skip = true;
+                    continue;
+                }
+                argv.push(s);
+            }
+            assert!(
+                Cli::try_parse_from(argv).is_err(),
+                "sta-sweep without {drop} must fail"
+            );
+        }
+    }
+
+    fn sweep_base_args() -> StaSweepArgs {
+        let cli = Cli::try_parse_from([
+            "grus-eda",
+            "sta-sweep",
+            "--corners",
+            "c.json",
+            "--lib",
+            "base.lib",
+            "--lib-hold",
+            "base_hold.lib",
+            "--tlef",
+            "t.tlef",
+            "--lef",
+            "le.lef",
+            "--def",
+            "d.def",
+            "--sdc",
+            "base.sdc",
+            "--spef",
+            "base.spef",
+        ])
+        .expect("sta-sweep argv parses");
+        let Commands::StaSweep(args) = cli.command else {
+            panic!("expected Commands::StaSweep");
+        };
+        args
+    }
+
+    #[test]
+    fn sta_sweep_effective_args_inherit_and_override() {
+        let base = sweep_base_args();
+
+        // A bare corner inherits every base value.
+        let c: CornerSpec = serde_json::from_str(r#"{"name":"a"}"#).unwrap();
+        let eff = effective_sta_args(&base, &c);
+        assert_eq!(eff.lib, PathBuf::from("base.lib"));
+        assert_eq!(eff.lib_hold, Some(PathBuf::from("base_hold.lib")));
+        assert_eq!(eff.sdc, PathBuf::from("base.sdc"));
+        assert_eq!(eff.spef, Some(PathBuf::from("base.spef")));
+        assert_eq!(eff.tlef, PathBuf::from("t.tlef"));
+        assert_eq!(eff.def, PathBuf::from("d.def"));
+        assert_eq!(eff.wire_layer, "met2");
+        // Per-run-only fields are neutralized for the sweep.
+        assert!(eff.spef_out.is_none() && eff.json.is_none());
+        assert_eq!(eff.paths, 0);
+        assert!(!eff.strict);
+
+        // Overrides win per field; absent fields still inherit.
+        let c: CornerSpec = serde_json::from_str(
+            r#"{"name":"b","lib":"b.lib","spef":"b.spef","sdc":"b.sdc"}"#,
+        )
+        .unwrap();
+        let eff = effective_sta_args(&base, &c);
+        assert_eq!(eff.lib, PathBuf::from("b.lib"));
+        assert_eq!(eff.spef, Some(PathBuf::from("b.spef")));
+        assert_eq!(eff.sdc, PathBuf::from("b.sdc"));
+        assert_eq!(eff.lib_hold, Some(PathBuf::from("base_hold.lib")));
+    }
+
+    #[test]
+    fn sta_sweep_load_corner_table_validation() {
+        let dir = std::env::temp_dir().join("grus_cli_test_sta_sweep");
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, body: &str| {
+            let p = dir.join(name);
+            std::fs::write(&p, body).unwrap();
+            p
+        };
+
+        let ok = write("ok.json", r#"{"corners":[{"name":"a"},{"name":"b","lib":"x.lib"}]}"#);
+        let table = load_corner_table(&ok).expect("minimal table loads");
+        assert_eq!(table.corners.len(), 2);
+        assert_eq!(table.corners[1].lib, Some(PathBuf::from("x.lib")));
+
+        // Unknown fields are rejected (typo guard, e.g. `libhold`).
+        let bad = write("bad.json", r#"{"corners":[{"name":"a","libhold":"x"}]}"#);
+        assert!(load_corner_table(&bad).is_err());
+
+        for (name, body) in [
+            ("empty.json", r#"{"corners":[]}"#),
+            ("blank.json", r#"{"corners":[{"name":"   "}]}"#),
+            (
+                "dup.json",
+                r#"{"corners":[{"name":"a"},{"name":"a"}]}"#,
+            ),
+            ("notjson.json", "this is not json"),
+        ] {
+            let p = write(name, body);
+            assert!(
+                load_corner_table(&p).is_err(),
+                "{name} must be rejected"
+            );
+        }
+        assert!(load_corner_table(&dir.join("missing.json")).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn sweep_row(name: &str, wns_max: f32, wns_min: f32) -> CornerRow {
+        CornerRow {
+            name: name.to_string(),
+            lib: PathBuf::from("l.lib"),
+            lib_hold: None,
+            spef: None,
+            sdc: PathBuf::from("s.sdc"),
+            parasitics: Some("zero wire"),
+            wns_max_ns: finite_or_none(wns_max),
+            tns_max_ns: Some(0.0),
+            wns_min_ns: finite_or_none(wns_min),
+            tns_min_ns: Some(0.0),
+            setup_violations: Some(0),
+            hold_violations: Some(0),
+            endpoints: Some(53),
+            wall_ms: 1.0,
+            skipped_clean: true,
+            error: None,
+        }
+    }
+
+    #[test]
+    fn sta_sweep_worst_corners_argmin_and_exclusions() {
+        let mut rows = vec![
+            sweep_row("tt", 1.5, 0.4),
+            sweep_row("ss", -0.5, 0.9),
+            sweep_row("ff", 0.2, -0.1),
+        ];
+        let worst = worst_corners(&rows);
+        assert_eq!(worst.wns_max_ns.as_deref(), Some("ss"));
+        assert_eq!(worst.wns_min_ns.as_deref(), Some("ff"));
+        assert_eq!(worst.tns_max_ns.as_deref(), Some("tt")); // all tns = 0.0, first wins
+
+        // Ties resolve to the earliest row in file order.
+        let tied = vec![sweep_row("a", -0.5, 0.0), sweep_row("b", -0.5, 0.0)];
+        assert_eq!(worst_corners(&tied).wns_max_ns.as_deref(), Some("a"));
+
+        // Error rows and null metrics are excluded; a metric with no
+        // eligible row reports None.
+        let mut err = sweep_row("bad", 1.0, 1.0);
+        err.error = Some("boom".to_string());
+        err.wns_max_ns = None;
+        err.wns_min_ns = None;
+        let mut inf = sweep_row("inf", f32::INFINITY, f32::NEG_INFINITY);
+        inf.tns_max_ns = None;
+        inf.tns_min_ns = None;
+        rows.push(err);
+        rows.push(inf);
+        let worst = worst_corners(&rows);
+        assert_eq!(worst.wns_max_ns.as_deref(), Some("ss"));
+        assert_eq!(worst.wns_min_ns.as_deref(), Some("ff"));
+        // "inf" has finite wns? INFINITY -> finite_or_none -> None, so its
+        // metrics never compete; tns_max_ns is None on it too.
+        assert_eq!(worst.tns_max_ns.as_deref(), Some("tt"));
+
+        let all_err = vec![CornerRow {
+            error: Some("x".into()),
+            ..sweep_row("e", 1.0, 1.0)
+        }];
+        let worst = worst_corners(&all_err);
+        assert!(worst.wns_max_ns.is_none() && worst.tns_min_ns.is_none());
+    }
+
+    #[test]
+    fn sta_sweep_format_table_and_json() {
+        let rows = vec![
+            sweep_row("tt", 1.5, 0.4),
+            {
+                let mut r = sweep_row("bad", 0.0, 0.0);
+                r.error = Some("failed to load lib |with| pipe\nsecond line".to_string());
+                r.parasitics = None;
+                r.wns_max_ns = None;
+                r.setup_violations = None;
+                r.endpoints = None;
+                r
+            },
+        ];
+        let worst = worst_corners(&rows);
+        let table = format_sweep_table(&rows, &worst);
+        assert!(table.contains("| corner | parasitics |"));
+        assert!(table.contains("| tt | zero wire |"));
+        assert!(table.contains("| bad | - | error: failed to load lib \\|with\\| pipe second line |"));
+        assert!(table.contains("worst: setup wns=tt"));
+        assert!(table.contains("(all MET)"));
+
+        // The aggregate JSON round-trips with null metrics on the error row.
+        let report = SweepReport {
+            inputs: SweepInputs {
+                tlef: Path::new("t.tlef"),
+                lef: Path::new("l.lef"),
+                def: Path::new("d.def"),
+                sdc: Path::new("s.sdc"),
+                wire_layer: "met2",
+                guide: None,
+            },
+            corners: &rows,
+            worst: &worst,
+        };
+        let json = serde_json::to_string_pretty(&report).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["corners"][1]["error"].as_str().unwrap(), "failed to load lib |with| pipe\nsecond line");
+        assert!(v["corners"][1]["wns_max_ns"].is_null());
+        assert!(v["corners"][1]["setup_violations"].is_null());
+        assert_eq!(v["worst"]["wns_max_ns"].as_str().unwrap(), "tt");
+        assert_eq!(v["corners"][0]["endpoints"].as_u64().unwrap(), 53);
     }
 }
