@@ -38,6 +38,14 @@ for pass in 0..BALANCE_MAX_PASSES {
 if best_spread < spread(initial) { *db = best; }
 ```
 
+The `?`s in the sketch are per-*root* skips in the implementation, not
+`run_cts` failures: cell-driven roots are skipped before measuring
+(`clock_pin_delays` only replays port seeds), a root with <2 sinks or
+unmeasurable delays keeps its built tree, and any plan/apply/measure
+failure abandons that pass's trial while the best spread so far stays
+adoptable. The pass must be conservative — an input that built a legal
+tree without balancing is never made worse by it.
+
 - **Adopt-if-better** on the *estimated* spread (the breakdown replay
   == STA arrivals to ~1e-6, validated in diagnosis). If no pass
   improves, `db` keeps the pre-balance tree byte-for-byte — the gcd

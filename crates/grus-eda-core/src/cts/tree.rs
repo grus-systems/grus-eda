@@ -370,6 +370,11 @@ fn measure_root(
         min_arrival: 0.0,
         median_arrival: 0.0,
     };
+    // A root whose tree built no sinks (or whose walk reached none)
+    // has no spread to balance — leave the zeroed stats.
+    if measure.sinks.is_empty() {
+        return Ok(measure);
+    }
     let (lo, med, spread) = arrival_stats(&measure);
     measure.min_arrival = lo;
     measure.median_arrival = med;
@@ -443,6 +448,8 @@ fn retarget_cell_macro(
         );
     }
     let pins: Vec<PinId> = db.cell_pins(cell).to_vec();
+    // Resolve every pin before mutating anything — a mid-loop bail must
+    // not leave the cell half-retargeted.
     if pins.len() != pin_map.len() {
         bail!(
             "cts balance: macro `{macro_name}` has {} pins, cell has {} — retarget impossible",
@@ -450,6 +457,7 @@ fn retarget_cell_macro(
             pins.len()
         );
     }
+    let mut resolved = Vec::with_capacity(pins.len());
     for q in pins {
         let qi = q.0 as usize;
         let name = db.strings.resolve(db.pin_names[qi]).to_string();
@@ -463,6 +471,9 @@ fn retarget_cell_macro(
                 .position(|lp| lib.strings.resolve(lp.name) == name)
                 .map(|idx| LibPinId((lcell.pin_offset as usize + idx) as u16))
         });
+        resolved.push((qi, mpin_idx, ox, oy, dir, sym, lib_pin));
+    }
+    for (qi, mpin_idx, ox, oy, dir, sym, lib_pin) in resolved {
         db.pin_names[qi] = sym;
         db.pin_dirs[qi] = dir;
         db.pin_macro_pins[qi] = Some(MacroPinId(mpin_idx));
@@ -475,6 +486,26 @@ fn retarget_cell_macro(
     db.cell_macros[ci] = macro_id;
     db.cell_lib_ids[ci] = lib_cell_id;
     Ok(())
+}
+
+/// Plan-time mirror of `retarget_cell_macro`'s pin-name-set precondition:
+/// an incompatible `(cell, macro)` pair is skipped here so the apply
+/// loop cannot bail mid-plan.
+fn retarget_compatible(db: &DesignDb, tech: &TechDb, cell: CellId, macro_id: MacroId) -> bool {
+    let mac = &tech.macros[macro_id.0 as usize];
+    // `retarget_cell_macro` keys on a name→pin map, so duplicate macro
+    // pin names would collapse it — require distinct names too.
+    let names: HashSet<String> = tech
+        .macro_pins(mac)
+        .iter()
+        .map(|m| tech.strings.resolve(m.name).to_string())
+        .collect();
+    let pins = db.cell_pins(cell);
+    names.len() == tech.macro_pins(mac).len()
+        && pins.len() == names.len()
+        && pins.iter().all(|&p| {
+            names.contains(db.strings.resolve(db.pin_names[p.0 as usize]))
+        })
 }
 
 /// Per-buffer subtree stats accumulated bottom-up: real-sink count,
@@ -496,7 +527,7 @@ fn plan_balance(
     measure: &RootMeasure,
     inserted: &HashSet<CellId>,
     strength: &[(String, MacroId)],
-) -> Result<BalancePlan> {
+) -> BalancePlan {
     let mut plan = BalancePlan::default();
     let slow_line = measure.median_arrival + BALANCE_OUTLIER_NS;
     // The measured sink set is the membership test — it already encodes
@@ -602,7 +633,11 @@ fn plan_balance(
         if pos == 0 {
             continue; // already strongest
         }
-        cands.push((arc * st.slow as f32, cell, strength[pos - 1].1));
+        let target = strength[pos - 1].1;
+        if !retarget_compatible(db, tech, cell, target) {
+            continue; // pin layouts differ — retarget impossible for this pair
+        }
+        cands.push((arc * st.slow as f32, cell, target));
     }
     cands.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.0.cmp(&b.1.0)));
     plan.resizes = cands
@@ -611,7 +646,7 @@ fn plan_balance(
         .map(|(_, c, m)| (c, m))
         .collect();
 
-    Ok(plan)
+    plan
 }
 
 /// Post-build latency balancing per `design/balancing.md`: measure the
@@ -627,7 +662,7 @@ pub(super) fn balance_clock_trees(
     lib: &LibDb,
     sdc: &Sdc,
     cfg: &CtsConfig,
-    inserted: &mut HashSet<CellId>,
+    inserted: &HashSet<CellId>,
 ) -> Result<()> {
     let roots = clock_roots(db, sdc)?;
     let rc = WireRc::from_layer(tech, &cfg.wire_layer)
@@ -647,33 +682,51 @@ pub(super) fn balance_clock_trees(
     }
 
     for root in &roots {
-        let mut measure = measure_root(db, tech, lib, sdc, rc, root, inserted)?;
+        // Cell-driven roots (internally generated clocks) have no port
+        // seed for the delay replay — `clock_pin_delays` refuses them,
+        // so leave their trees untouched.
+        if db.pin_cells[root.driver_pin.0 as usize].is_some() {
+            continue;
+        }
+        // Adopt-if-better makes every per-root failure a skip, never a
+        // run_cts error: an input that built a legal tree (e.g. an
+        // inverting buffer the RISE-only replay cannot follow) keeps
+        // its unbalanced tree.
+        let Ok(mut measure) = measure_root(db, tech, lib, sdc, rc, root, inserted) else {
+            continue;
+        };
         if measure.sinks.len() < 2 || measure.spread <= BALANCE_SKIP_NS {
             continue;
         }
         let initial_spread = measure.spread;
         let mut best_db = db.clone();
-        let mut best_inserted = inserted.clone();
         let mut best_spread = measure.spread;
         let mut trial = db.clone();
-        let trial_inserted = inserted.clone();
 
         for _pass in 0..BALANCE_MAX_PASSES {
-            let plan = plan_balance(&trial, tech, &measure, &trial_inserted, &strength)?;
+            let plan = plan_balance(&trial, tech, &measure, inserted, &strength);
             if plan.resizes.is_empty() {
                 break;
             }
-            for &(cell, mid) in &plan.resizes {
-                retarget_cell_macro(&mut trial, tech, lib, cell, mid)
-                    .context("cts balance: buffer retarget failed")?;
+            // A retarget failure abandons this pass's trial state; the
+            // best spread measured so far is still adoptable.
+            if plan
+                .resizes
+                .iter()
+                .any(|&(cell, mid)| retarget_cell_macro(&mut trial, tech, lib, cell, mid).is_err())
+            {
+                break;
             }
-            legalize_inserted_only(&mut trial, tech, &trial_inserted)
-                .context("cts balance: legalization failed")?;
-            measure = measure_root(&trial, tech, lib, sdc, rc, root, &trial_inserted)?;
+            if legalize_inserted_only(&mut trial, tech, inserted).is_err() {
+                break;
+            }
+            let Ok(m) = measure_root(&trial, tech, lib, sdc, rc, root, inserted) else {
+                break;
+            };
+            measure = m;
             if measure.spread < best_spread {
                 best_spread = measure.spread;
                 best_db = trial.clone();
-                best_inserted = trial_inserted.clone();
             }
             if measure.spread <= BALANCE_TARGET_NS {
                 break;
@@ -681,7 +734,6 @@ pub(super) fn balance_clock_trees(
         }
         if best_spread < initial_spread {
             *db = best_db;
-            *inserted = best_inserted;
         }
     }
     Ok(())
@@ -842,7 +894,7 @@ pub fn run_cts(
     legalize_inserted_only(db, tech, &inserted)
         .context("cts: legalization of inserted clock buffers failed")?;
 
-    balance_clock_trees(db, tech, lib, sdc, cfg, &mut inserted)
+    balance_clock_trees(db, tech, lib, sdc, cfg, &inserted)
         .context("cts: post-build clock balancing failed")?;
 
     // Buffer census is read back after balancing: retargets rewrite

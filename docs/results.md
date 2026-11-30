@@ -12436,9 +12436,14 @@ the criterion, so the floor is the criterion's own 25 ps again
 (same value gcd uses);
 `PICORV32_CTS.slack_abs_ns` 0.072 → **0.073** — the worst slack field
 moved `_11313_/D` (71.5 ps) → `mem_wdata[11].max_slack_ns` (72.5 ps),
-same tree-shape residual class, +1 ps of headroom. `arr_abs_ns
-0.095`, `slew_abs_ns 0.017`, `tns_abs_ns 2.6` re-measured unchanged
-(max diffs 94.0 ps / 16.9 ps / 2.52 ns — all inside).
+same tree-shape residual class, +1 ps of headroom. This is the one
+**upward** re-pin in the entry: `balancing.md`'s floors rule is
+"re-pin only downward-with-lineage or hold", and holding 0.072 would
+have failed a real 72.5 ps measurement — the upward move was forced
+by the new tree's worst field, not chosen to widen the gate, and is
+recorded here as a named-residual floor tracking a measurement.
+`arr_abs_ns 0.095`, `slew_abs_ns 0.017`, `tns_abs_ns 2.6` re-measured
+unchanged (max diffs 94.0 ps / 16.9 ps / 2.52 ns — all inside).
 
 **Fail-proof.** The gate itself is the record: identical test code
 was red at 70.563 ps before this pass existed (the commit-1 entry

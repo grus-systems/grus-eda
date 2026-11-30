@@ -76,7 +76,11 @@ pub struct CtsReport {
     pub inserted_instances: usize,
     /// Inserted cells censused by macro name.
     pub tree_buffers: BTreeMap<String, usize>,
-    /// Always empty: `repair_clock_nets` dummy loads are deferred work.
+    /// Inserted buffer-shaped cells whose output drives at most one
+    /// pin (the reference `repair_clock_nets` `outfan <= 1` census
+    /// rule). Empty today — no operator inserts dummy loads — but
+    /// populated by the same census, so a future dummy-shaped
+    /// inserted cell is counted, not silently missed.
     pub dummy_loads: BTreeMap<String, usize>,
     /// `clknet_*` nets created — equals the `tree_buffers` total since
     /// each tree buffer creates exactly one net (the reference's

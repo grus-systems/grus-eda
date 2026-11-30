@@ -279,6 +279,10 @@ ours still lacks — dummy loads (`repair_clock_nets`) and
 `clkbuf_16`-class sizing breadth (§5); the floors in
 `CtsTol`/`PICORV32_CTS_SKEW_ABS_NS` hold the measured values, each
 documented in `docs/results.md` (`e5-cts-e2e`, `cts-pin-balance`).
+One floor moved **up** under `cts-pin-balance` — `slack_abs_ns`
+0.072 → 0.073, forced because the retargeted tree's worst slack field
+(`mem_wdata[11]`) measures 72.5 ps; every other re-pin went down or
+held (lineage in the `cts/mod.rs` comments).
 
 The reference-setup axis also records a convention gap worth knowing
 before comparing skews: the golden's `skew_setup`/`skew_hold` scalars

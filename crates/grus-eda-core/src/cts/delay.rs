@@ -496,6 +496,14 @@ impl<'a> Walk<'a> {
 /// (`cell_ns`) parts. `cap_scale(pin)` multiplies cell-pin capacitance —
 /// `|_| 1.0` normally, `0.0` on dummy-load pins for the no-dummy
 /// counterfactual.
+///
+/// Named limitation: `unified_slew` is not replicated — the replay
+/// propagates only the clock-path slew, while STA merges slew over all
+/// incoming arcs. Verified bitwise on buffer-only clock trees (every
+/// arc into a clock pin is a clock arc); a pin with a non-clock
+/// incoming arc would skew the estimate. The balancing pass's
+/// adopt-if-better compares like-for-like measurements, so the bias
+/// cancels there; treat absolute numbers on exotic trees with care.
 pub(crate) fn clock_pin_delays(
     db: &DesignDb,
     tech: &TechDb,
