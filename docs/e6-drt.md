@@ -567,6 +567,21 @@ never a hang. `absorb_taps` then marks unconnected pins whose attach
 set already touches the tree (shared attach nodes connect for free).
 Wave exhaustion with targets left ⇒ the remaining pins are `NoPath`.
 
+**Attach-cost-aware steering** (`wave_steer`, opt-in —
+`docs/e6-negotiation.md` §3.4, `drt-wave-steer`): when enabled, each
+attempt first builds an attach-offer table — `attach_offer(pi, v)`
+prices the cheapest §3.2 attach candidate `v` alone could commit
+for pin `pi` (the `try_pin_paint` Proj/Access arms restricted to
+one node, `ATTACH_BLOCK_PRICE` when nothing is admissible). Each
+extension round then charges `attach_w[to]` — the min offer over
+the round's unconnected attachable member pins — inside the
+relaxation (`nd = d + ec + attach_w[to]`), so the first-target-pop
+means cheapest *path+attach*, not cheapest path. `hop`, `found`,
+backtrack, and `absorb_taps` are unchanged; `OccMode::Disabled`
+never builds the table (byte-identical). Measured on gcd: +10
+routed nets at ≥16× `route_ms` — shipped opt-in
+(`docs/results.md` 2026-12-01).
+
 **Costs** — hop count, not distance (recorded simplification):
 
 | constant | value | meaning |
@@ -577,13 +592,17 @@ Wave exhaustion with targets left ⇒ the remaining pins are `NoPath`.
 | `OCC_PENALTY` | 8 | per distinct foreign net hit, soft iterations |
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
 | `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
+| `ATTACH_BLOCK_PRICE` | 1<<16 | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` only) |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode |
 
 Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
 `OCC_PENALTY`, `HIST_STEP`, and `res_hist.step` through the same
 `(OCC_PENALTY + hist·HIST_STEP) · k_foreign +
 RES_HIST_STEP · Σ res_hist[cells]` formula the wave edge cost
-uses — it adds no constants of its own.
+uses — it adds no constants of its own. `attach_offer` (the
+`wave_steer` price table) scores through the identical formula, so
+the wave's attach-entry surcharge and `try_pin_paint`'s candidate
+ranking can never disagree about what an attach costs.
 
 The preferred axis follows §1's direction-to-axis flip: a
 `Horizontal` layer's `Axis::X` edges cost `PREF_COST`; `Vertical`'s

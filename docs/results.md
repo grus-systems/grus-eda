@@ -12161,3 +12161,95 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+### 2026-12-01 — drt-wave-steer: attach-cost-aware wave steering (§3.4, v0.17.2, opt-in)
+
+**Mechanism (as built).** `MazeConfig.wave_steer` (default `false`,
+CLI `--wave-steer`) builds a per-attempt attach-offer table —
+`attach_offer(pi, v)` mirrors `try_pin_paint`'s two candidate arms
+(Proj shape×node stub, Access default-via+stub) restricted to one
+in-tree node, returning the cheapest §3.2 score
+`(OCC_PENALTY + hist·HIST_STEP)·k_foreign + res_hist.step·Σcells`
+or `ATTACH_BLOCK_PRICE = 1<<16` when `v` offers no admissible
+candidate. `extend_once` then charges `attach_w[to]` — the min
+offer over this round's unconnected attachable member pins — on
+every relaxation (`nd = d + ec + attach_w[to]`), so the wave's
+first-target-pop now means cheapest *path+attach*, not cheapest
+path. Gates are `try_pin_paint`'s own: foreign offers exist only
+under `!hard && OccMode::Enabled`; `res_active` adds the res-hist
+term only when pricing. `OccMode::Disabled` never builds the table
+(`wave_steer && mode == Enabled` conjunct) — the Disabled route is
+byte-identical (`GCD_OCC_OFF_DIGEST` holds under
+`wave_steer: true`, `test_wave_steer_disabled_inert`). `probe_unrouted`
+gained a trailing `wave_steer` mirroring the route leg.
+`AttachStats` gained observational `steer_paid`/`steer_blocked`,
+printed on the `drt: attach` timing line — now including the hard
+iteration, which previously broke before the timing block.
+
+**gcd measurement (release, this host — contended: ~7 unrelated
+`grus-eda` legs from sibling sessions were running)**. Same-session
+unsteered baseline re-run on this build for a fair ratio:
+
+| metric | unsteered | steered |
+|---|---|---|
+| guided / routed / unrouted | 269 / 189 / 80 | 269 / **199** / **70** |
+| `iter_progress` | 269,250×7 | identical |
+| `iter_prov` | 7165×7,0 | identical |
+| `route_ms` | 37,650 (timing run) | 587,761 and 1,212,688 (two runs, contended) |
+| peak RSS (`time -l`) | 86.4 MB | 77.4 MB |
+| soft-iter `steer_paid`/`steer_blocked` | — | **0 / 0 every soft iter** |
+
+The steered route is a *different, better* route: 10 fewer unrouted
+nets. But the cost is prohibitive — ~16–32× `route_ms`. The
+decomposition shows why: `steer_paid=steer_blocked=0` on every soft
+iteration (offers are uniform-clean where the wave actually
+chooses — steering is inert there), so the entire effect and the
+entire cost concentrate in the **hard iteration**: with
+`prov_enabled=false`, foreign-only attach candidates collapse to
+`ATTACH_BLOCK_PRICE`, contested corridors become last-resort, and
+waves whose remaining pins have only contested attaches settle
+essentially the whole reachable graph per round before the first
+target pops. One extreme data point: hard-iter `net[187]` — a
+3,765-node / 6-pin graph — consumed **1,166 s of the ~1,211 s**
+hard iteration alone (unsteered's slowest net was ~4 s). Soft
+iterations were *not* slower (search= 1.7–2.7 s/iter, same band as
+unsteered) — the offer-table build is not the cost; the repriced
+wave frontier is.
+
+**Posture: opt-in.** `decision.md`'s default-on bar fails
+decisively on `route_ms` (bound ≤ ~1.5×; measured ≥16× even before
+contention) and the picorv32 leg was not run — at the gcd ratio it
+is infeasible by extrapolation (~55 min baseline → many hours).
+The mechanism demonstrably works (+10 routed nets on gcd) but the
+surcharge-in-`dist` cost model makes last-resort attach nodes pay
+a full-graph settle per wave round. Follow-up candidates named,
+not implemented: bound the surcharge relative to path scale
+(cap `attach_w`), windowed/tie-break steering (prefer cheapest
+offer only among near-equal-f targets), or hard-iteration-only
+steering with an explicit flood bound.
+
+**Residuals.** picorv32 steered census/probe legs: not run
+(infeasible by extrapolation — named, not hidden). Steered gcd
+probe leg (`test_unrouted_probe_gcd_steer`, release `--ignored`,
+1,552 s wall): on the steered route's 70 unrouted nets / 84 pins,
+`neg_attach_stub`=40, `neg_wave`=40, `geom_pocket`=4, every other
+class 0 (`probe_ms`=2,208; `bridged_union_nets`=2,
+`rescued_pins`=2 — identical to the unsteered probe's counts).
+Versus the unsteered literals (80 nets / 93 pins:
+53 `neg_attach_stub` + 36 `neg_wave` + 4 `geom_pocket`) the
+negotiation share is compositionally unchanged — 80/84 = 95.2 %
+vs 89/93 = 95.7 %: the ten rescued nets took their pins with
+them, and `neg_attach_stub` falling 53→40 while `neg_wave` rose
+36→40 is the same attach↔wave frontier shift
+`drt-attach-probes` recorded. The steering benefit is upstream —
+fewer nets reach the unrouted set — not a smaller negotiation
+residue per surviving pin.
+`test_wave_steer_divergence`/`test_wave_steer_determinism` are
+`#[ignore]`d measurement legs for the same runtime bound; the
+in-suite pins are the `drt::maze::tests::test_attach_offer_*` /
+`test_extend_once_steer_*` fixtures plus
+`test_wave_steer_disabled_inert`.
+`ATTACH_BLOCK_PRICE` was not swept. res_hist×steer interaction:
+under opt-in `res_hist_step > 0` the offer's res term is a scalar
+min over candidates while `try_pin_paint` ranks clean-first — a
+named divergence (`model.md` §4), unexercised at shipped step 0.
