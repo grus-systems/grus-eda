@@ -680,6 +680,17 @@ enum OccArg {
     Disabled,
 }
 
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum RipupArg {
+    /// Current behavior: failed ∪ both parties of `prov` ∪ `a` of
+    /// `prov_pins` (the shipped default).
+    BothParties,
+    /// §2.4 option 2: re-queues only committers that recorded a hit.
+    Displacer,
+    /// Displacer iff --res-hist-step > 0, else both-parties.
+    ResHist,
+}
+
 /// `drt` stderr progress cadence — every N completed nets or T
 /// seconds since the last line, whichever fires first; the last
 /// net of each iteration always prints.
@@ -760,6 +771,16 @@ struct DrtArgs {
                 RES_HIST_STEP = 4, docs/results.md)"
     )]
     res_hist_step: u32,
+
+    #[arg(
+        long = "ripup-mode",
+        value_enum,
+        default_value_t = RipupArg::BothParties,
+        help = "Rip-up bad-set rule — `displacer` re-queues only nets whose \
+                commit probes recorded a foreign hit (docs/e6-negotiation.md \
+                §2.4); `res-hist` applies it only when --res-hist-step > 0"
+    )]
+    ripup: RipupArg,
 }
 
 /// Shared load path of the `congestion` and `route` arms: tech + placed DEF
@@ -2133,6 +2154,11 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 OccArg::Enabled => grus_eda_core::drt::OccMode::Enabled,
                 OccArg::Disabled => grus_eda_core::drt::OccMode::Disabled,
             };
+            let ripup = match args.ripup {
+                RipupArg::BothParties => grus_eda_core::drt::RipupMode::BothParties,
+                RipupArg::Displacer => grus_eda_core::drt::RipupMode::Displacer,
+                RipupArg::ResHist => grus_eda_core::drt::RipupMode::ResHistOnly,
+            };
             let t_route = std::time::Instant::now();
             let mut last = std::time::Instant::now();
             let mut sink = move |p: grus_eda_core::drt::RouteProgress| {
@@ -2163,6 +2189,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     max_iters: args.max_iters,
                     threads,
                     res_hist_step: args.res_hist_step,
+                    ripup,
                 },
                 Some(&mut sink),
             );
@@ -2793,6 +2820,7 @@ mod tests {
         assert_eq!(args.self_drc_tolerance, 0);
         assert!(args.preemit_check);
         assert!(matches!(args.occ, OccArg::Disabled));
+        assert!(matches!(args.ripup, RipupArg::BothParties));
         assert_eq!(args.reference, Some(PathBuf::from("r.json")));
         assert_eq!(args.max_iters, 3);
 
@@ -2852,6 +2880,36 @@ mod tests {
             )
             .is_err(),
             "--self-drc-tolerance on a skipped check must fail at parse"
+        );
+
+        // `--ripup-mode`: every posture parses; an unknown value is a
+        // parse error, not a silent default.
+        for (value, want) in [
+            ("both-parties", RipupArg::BothParties),
+            ("displacer", RipupArg::Displacer),
+            ("res-hist", RipupArg::ResHist),
+        ] {
+            let cli = Cli::try_parse_from(
+                base.iter()
+                    .chain(["--ripup-mode", value].iter())
+                    .copied()
+                    .collect::<Vec<_>>(),
+            )
+            .expect("drt argv parses");
+            let Commands::Drt(args) = cli.command else {
+                panic!("expected Commands::Drt");
+            };
+            assert_eq!(args.ripup, want, "--ripup-mode {value}");
+        }
+        assert!(
+            Cli::try_parse_from(
+                base.iter()
+                    .chain(["--ripup-mode", "bogus"].iter())
+                    .copied()
+                    .collect::<Vec<_>>(),
+            )
+            .is_err(),
+            "--ripup-mode bogus must fail at parse"
         );
     }
 

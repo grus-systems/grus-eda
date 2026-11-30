@@ -62,6 +62,23 @@ pub enum OccMode {
     Disabled,
 }
 
+/// `bad`-set construction rule (`docs/e6-negotiation.md` §2.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RipupMode {
+    /// Current behavior: failed ∪ both parties of `prov` ∪ `a` of
+    /// `prov_pins`. The shipped default — this ticket does not move
+    /// default routing.
+    BothParties,
+    /// §2.4 option 2: failed ∪ committers with ≥1 recorded
+    /// `probe_collisions` hit. The foreign party keeps its route.
+    Displacer,
+    /// `Displacer` iff `res_hist_step > 0`, else `BothParties` —
+    /// the res-hist-only posture: step-0 output stays
+    /// both-parties-identical, opt-in res-hist gets the displacer
+    /// rule.
+    ResHistOnly,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct MazeConfig {
     pub occ: OccMode,
@@ -77,6 +94,10 @@ pub struct MazeConfig {
     /// (`RES_HIST_STEP_DEFAULT`); `RES_HIST_STEP` is the opt-in K2
     /// sweep pick.
     pub res_hist_step: u32,
+    /// `bad`-set construction rule — see `RipupMode`. Default
+    /// `BothParties`: the displacer rule is opt-in until the card's
+    /// ship-posture decision lands.
+    pub ripup: RipupMode,
 }
 
 impl Default for MazeConfig {
@@ -86,6 +107,7 @@ impl Default for MazeConfig {
             max_iters: MAX_ITERS,
             threads: 0,
             res_hist_step: RES_HIST_STEP_DEFAULT,
+            ripup: RipupMode::BothParties,
         }
     }
 }
@@ -1536,7 +1558,9 @@ struct ResCtx<'a> {
 /// alone. `ObsPin` stays unrecorded (already a hard block — a hit
 /// means the edge was never committed, or a bug). `own_rect` is the
 /// committing probe's committed rect on `layer` — the `span_rect` of
-/// a wire/stub probe, the placed via rect of a `ViaFp` arm.
+/// a wire/stub probe, the placed via rect of a `ViaFp` arm. Returns
+/// `true` iff ≥1 foreign `Net`/`Pin` hit was seen — the commit-loop
+/// displacer signal (`docs/e6-negotiation.md` §2.4).
 #[allow(clippy::too_many_arguments)]
 fn record_hits(
     layer: LayerId,
@@ -1546,7 +1570,7 @@ fn record_hits(
     out: &mut BTreeSet<Collision>,
     out_pins: &mut BTreeSet<Collision>,
     rctx: &mut ResCtx<'_>,
-) {
+) -> bool {
     // The committing probe's cell sets, computed lazily on the first
     // foreign hit — most probes record none.
     let mut own_cells: Option<CellPair> = None;
@@ -1555,11 +1579,13 @@ fn record_hits(
     // the call (`measurement.md` §5 fallback a: picorv32 `commit=`
     // measured >2× base without it).
     let mut fcache: CellPairCache = HashMap::new();
+    let mut saw = false;
     for h in hits {
         let m = match h.iv.who {
             Occupant::Net(m) | Occupant::Pin(m) if m != own.0 => m,
             _ => continue,
         };
+        saw = true;
         match h.iv.who {
             Occupant::Net(_) => {
                 out.insert(Collision {
@@ -1614,6 +1640,7 @@ fn record_hits(
         }
         rctx.demand.extend(d);
     }
+    saw
 }
 
 /// One committed paint's commit-time collision scan, its parameters
@@ -1813,7 +1840,9 @@ fn attach_probes(
 /// `coords_*`, never the un-endcapped `paint`; the placed via rect
 /// for `ViaFp`) feeds `record_hits`' `demand(h)` accumulation into
 /// `demand` — empty under `res.step == 0` or `OccMode::Disabled`
-/// (the caller never invokes this then).
+/// (the caller never invokes this then). Returns `true` iff `own`
+/// recorded ≥1 foreign `Net`/`Pin` hit across all probes — the
+/// commit-loop displacer signal (`docs/e6-negotiation.md` §2.4).
 #[allow(clippy::too_many_arguments)]
 fn probe_collisions(
     occ: &Occupancy,
@@ -1826,7 +1855,8 @@ fn probe_collisions(
     hits: &mut Vec<Hit>,
     res: &ResHist,
     demand: &mut BTreeSet<ResKey>,
-) {
+) -> bool {
+    let mut hit = false;
     let mut rctx = ResCtx {
         occ,
         hist: res,
@@ -1848,7 +1878,7 @@ fn probe_collisions(
                 hits.clear();
                 occ.scan_wire(axis, l, ti, c, d, hits);
                 let own_rect = span_rect(axis, occ.halfw[l as usize], line_coord(axis, l, ti), c, d);
-                record_hits(LayerId(l), hits, own, own_rect, out, out_pins, &mut rctx);
+                hit |= record_hits(LayerId(l), hits, own, own_rect, out, out_pins, &mut rctx);
             }
             EdgeProbe::Stub {
                 axis,
@@ -1862,7 +1892,7 @@ fn probe_collisions(
                 occ.scan_wire(axis, l, ti, c, d, hits);
                 exempt_obs(cover, &paint, hits, 0);
                 let own_rect = span_rect(axis, occ.halfw[l as usize], line_coord(axis, l, ti), c, d);
-                record_hits(LayerId(l), hits, own, own_rect, out, out_pins, &mut rctx);
+                hit |= record_hits(LayerId(l), hits, own, own_rect, out, out_pins, &mut rctx);
             }
             EdgeProbe::ViaFp { k, x, y } => {
                 let pair = &vias.pairs[k as usize];
@@ -1877,7 +1907,7 @@ fn probe_collisions(
                     let shift = RectDbu::new(x + r.xl, y + r.yl, x + r.xh, y + r.yh);
                     hits.clear();
                     occ.scan_rect(lid.0, &shift, hits);
-                    record_hits(*lid, hits, own, shift, out, out_pins, &mut rctx);
+                    hit |= record_hits(*lid, hits, own, shift, out, out_pins, &mut rctx);
                 }
             }
             EdgeProbe::Rect { l, r } => {
@@ -1887,10 +1917,11 @@ fn probe_collisions(
                 // The fill rect *is* the committed shape — fills commit
                 // `r` verbatim, so `cells` prices it directly with no
                 // endcap transform.
-                record_hits(LayerId(l), hits, own, r, out, out_pins, &mut rctx);
+                hit |= record_hits(LayerId(l), hits, own, r, out, out_pins, &mut rctx);
             }
         }
     }
+    hit
 }
 
 /// A via transition synthesized by the maze outside the strict
@@ -5233,6 +5264,14 @@ fn route_prepared(
     // by the serial commit tail below — accumulates across soft
     // iterations like `hist`, never reset.
     let mut res_hist = ResHist::new(tech, tracks, cfg.res_hist_step);
+    // `RipupMode` resolved once — `ResHistOnly` keys on the configured
+    // step, not `res_hist.enabled()` (same truth today, but the
+    // resolution stays a pure config function).
+    let displacer = match cfg.ripup {
+        RipupMode::BothParties => false,
+        RipupMode::Displacer => true,
+        RipupMode::ResHistOnly => cfg.res_hist_step > 0,
+    };
     let mut bad: Vec<usize> = (0..n).collect();
     let mut unrouted: Vec<UnroutedNet> = Vec::new();
     let mut iterations = 0u32;
@@ -5249,6 +5288,11 @@ fn route_prepared(
         let ti = std::time::Instant::now();
         let mut prov: BTreeSet<Collision> = BTreeSet::new();
         let mut prov_pins: BTreeSet<Collision> = BTreeSet::new();
+        // Committers that recorded ≥1 foreign hit this soft iteration —
+        // the §2.4 displacer set. Consumed only when `displacer` is true;
+        // collected unconditionally under `OccMode::Enabled` so the A/B
+        // surface sees identical probe work in both modes.
+        let mut displacers: BTreeSet<NetId> = BTreeSet::new();
         // This iteration's attach-pool census (`AttachStats`) —
         // observational only, folded from per-attempt counts in both
         // arms and printed under `GRUS_DRT_TIMING` below.
@@ -5395,8 +5439,8 @@ fn route_prepared(
                         // marks plus earlier same-iteration commits)
                         // before rasterizing, recording canonical
                         // net×net plus directed wire→pin.
-                        if cfg.occ == OccMode::Enabled {
-                            probe_collisions(
+                        if cfg.occ == OccMode::Enabled
+                            && probe_collisions(
                                 &occ,
                                 vias,
                                 &topos[i].cover,
@@ -5407,7 +5451,9 @@ fn route_prepared(
                                 &mut hits,
                                 &res_hist,
                                 &mut res_demand,
-                            );
+                            )
+                        {
+                            displacers.insert(join.nets[i].0);
                         }
                         commit_route(&mut occ, vias, &route, &mut marks[i]);
                         res_of[i] = res;
@@ -5465,19 +5511,37 @@ fn route_prepared(
         // collision ∪ the wire side only of every wire×pin one — a
         // pin's net is never re-queued on its own port being hit: the
         // port cannot move, so re-queuing it would only waste a route
-        // attempt and escalate `hist[b]` unfairly.
+        // attempt and escalate `hist[b]` unfairly. Under the §2.4
+        // displacer rule (`RipupMode::Displacer`, or `ResHistOnly`
+        // resolved) `bad` is instead failed ∪ the committers that
+        // recorded ≥1 hit: the later committer re-queues, the
+        // already-committed foreign party keeps its route, so every
+        // contested resource retains ≥1 claimant in `occ`.
         let mut next: BTreeSet<usize> = failed.iter().map(|(i, _)| *i).collect();
-        for c in &prov {
-            if let Some(&i) = net_idx.get(&c.a.0) {
-                next.insert(i);
+        if displacer {
+            // `prov_pins.a == own` already lands here — the directed
+            // wire→pin re-queue is preserved by construction, no
+            // special case needed. The foreign party is never
+            // inserted, so its marks stay in `occ` (≥1 claimant per
+            // contested resource).
+            for &net in &displacers {
+                if let Some(&i) = net_idx.get(&net.0) {
+                    next.insert(i);
+                }
             }
-            if let Some(&i) = net_idx.get(&c.b.0) {
-                next.insert(i);
+        } else {
+            for c in &prov {
+                if let Some(&i) = net_idx.get(&c.a.0) {
+                    next.insert(i);
+                }
+                if let Some(&i) = net_idx.get(&c.b.0) {
+                    next.insert(i);
+                }
             }
-        }
-        for c in &prov_pins {
-            if let Some(&i) = net_idx.get(&c.a.0) {
-                next.insert(i);
+            for c in &prov_pins {
+                if let Some(&i) = net_idx.get(&c.a.0) {
+                    next.insert(i);
+                }
             }
         }
         bad = next.into_iter().collect();
@@ -8995,5 +9059,409 @@ mod tests {
         let mut cells = Vec::new();
         hist.cells(&occ, 0, &span_rect(Axis::X, 70, 0, 0, 1000), &mut cells);
         (tech, tracks, g, vias, cover, occ, cells.into_iter().collect())
+    }
+
+    // -----------------------------------------------------------------
+    // Displacer rip-up pins (drt-displacer-ripup, tests.md §1–§2)
+    // -----------------------------------------------------------------
+
+    /// `record_hits`' return is the commit-loop displacer signal
+    /// (`docs/e6-negotiation.md` §2.4): `true` iff ≥1 foreign
+    /// `Net`/`Pin` hit was seen. `Obs`, `ObsPin`, and own-net
+    /// occupants report `false`; `Pin` hits count (they land in
+    /// `out_pins`, and `saw` is set before the `Net`/`_` split);
+    /// duplicate hits still report `true` — the flag means "hits
+    /// seen", not "set grew".
+    #[test]
+    fn test_record_hits_reports_foreign() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = Occupancy::new(&tech, &tracks);
+        let hist = ResHist::default();
+        let own_rect = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        let mk = |who: Occupant| Hit {
+            iv: Interval {
+                lo: 0,
+                hi: 0,
+                perp_lo: 0,
+                perp_hi: 0,
+                who,
+            },
+            line: 1000,
+            layer: 0,
+            x_axis: true,
+            lo: 0,
+            hi: 0,
+        };
+        let mut out = BTreeSet::new();
+        let mut out_pins = BTreeSet::new();
+        let mut demand = BTreeSet::new();
+        // Fixed walls, own-net marks — no foreign `Net`/`Pin`.
+        {
+            let mut rctx = ResCtx {
+                occ: &occ,
+                hist: &hist,
+                demand: &mut demand,
+            };
+            assert!(!record_hits(
+                LayerId(0),
+                &[mk(Occupant::Obs(0)), mk(Occupant::ObsPin(3)), mk(Occupant::Net(9))],
+                NetId(9),
+                own_rect,
+                &mut out,
+                &mut out_pins,
+                &mut rctx,
+            ));
+        }
+        assert!(out.is_empty() && out_pins.is_empty());
+        // Foreign `Net` hits → true; two identical hits still report
+        // true (hits seen, not deduped-set growth).
+        {
+            let mut rctx = ResCtx {
+                occ: &occ,
+                hist: &hist,
+                demand: &mut demand,
+            };
+            assert!(record_hits(
+                LayerId(0),
+                &[mk(Occupant::Net(7)), mk(Occupant::Net(7))],
+                NetId(9),
+                own_rect,
+                &mut out,
+                &mut out_pins,
+                &mut rctx,
+            ));
+        }
+        assert_eq!(out.len(), 1);
+        out.clear();
+        // Foreign `Pin` hits → true through `out_pins` — `saw` must be
+        // set before the `Net`/`_` split.
+        {
+            let mut rctx = ResCtx {
+                occ: &occ,
+                hist: &hist,
+                demand: &mut demand,
+            };
+            assert!(record_hits(
+                LayerId(0),
+                &[mk(Occupant::Pin(7))],
+                NetId(9),
+                own_rect,
+                &mut out,
+                &mut out_pins,
+                &mut rctx,
+            ));
+        }
+        assert!(out.is_empty());
+        assert_eq!(out_pins.len(), 1);
+    }
+
+    /// `probe_collisions` ORs the per-arm `record_hits` flags: `true`
+    /// iff `own` recorded ≥1 foreign hit across all probes — the
+    /// `Wire` and `Rect` arms are covered here; `ViaFp`/`Stub` share
+    /// the same `hit |=` accumulation.
+    #[test]
+    fn test_probe_collisions_reports_hit() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let mut occ = Occupancy::new(&tech, &tracks);
+        commit_wire(&mut occ, 1500, 1600, 1000);
+        let vias = ViaTable::default();
+        let cover = PinCover::new();
+        let res = ResHist::default();
+        let run = |probes: &[EdgeProbe]| {
+            let mut prov = BTreeSet::new();
+            let mut prov_pins = BTreeSet::new();
+            let mut hits = Vec::new();
+            let mut demand = BTreeSet::new();
+            let hit = probe_collisions(
+                &occ,
+                &vias,
+                &cover,
+                probes,
+                NetId(9),
+                &mut prov,
+                &mut prov_pins,
+                &mut hits,
+                &res,
+                &mut demand,
+            );
+            (hit, prov, prov_pins)
+        };
+        // Clean probes — an empty line and a far rect — report false.
+        let (hit, prov, prov_pins) = run(&[
+            EdgeProbe::Wire {
+                axis: Axis::X,
+                l: 0,
+                ti: 2,
+                c: 0,
+                d: 500,
+            },
+            EdgeProbe::Rect {
+                l: 0,
+                r: RectDbu::new(0, 2500, 500, 2600),
+            },
+        ]);
+        assert!(!hit && prov.is_empty() && prov_pins.is_empty());
+        // The `Wire` arm hits the committed foreign wire on y=1000.
+        let (hit, prov, _) = run(&[EdgeProbe::Wire {
+            axis: Axis::X,
+            l: 0,
+            ti: 1,
+            c: 1000,
+            d: 2000,
+        }]);
+        assert!(hit);
+        assert!(prov.iter().any(|c| c.a == NetId(7) && c.b == NetId(9)));
+        // The `Rect` arm hits the same mark through `scan_rect`.
+        let (hit, prov, _) = run(&[EdgeProbe::Rect {
+            l: 0,
+            r: RectDbu::new(1400, 900, 1700, 1100),
+        }]);
+        assert!(hit);
+        assert!(!prov.is_empty());
+        // A duplicated probe still reports true.
+        let (hit, _, _) = run(&[
+            EdgeProbe::Wire {
+                axis: Axis::X,
+                l: 0,
+                ti: 1,
+                c: 1000,
+                d: 2000,
+            },
+            EdgeProbe::Wire {
+                axis: Axis::X,
+                l: 0,
+                ti: 1,
+                c: 1000,
+                d: 2000,
+            },
+        ]);
+        assert!(hit);
+    }
+
+    /// Two guided nets forced through the same single-track corridor:
+    /// both snapshot-searches pick the identical path, the first
+    /// committer's marks are live when the second's `probe_collisions`
+    /// runs, and `prov` records the (net0, net1) collision. The
+    /// `RipupMode` branch then decides `bad`: `BothParties` re-queues
+    /// both parties (attempted 2 next iteration), `Displacer`
+    /// re-queues only the hitting committer (attempted 1) — the
+    /// direct bad-set membership proof (`docs/e6-negotiation.md`
+    /// §2.4).
+    #[test]
+    fn test_displacer_ripup_bad_set() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        // Net k's graph: four nodes on the y=1000 line at x = 0..3000,
+        // driver pin at node 0, sink pin at node 3.
+        let corridor = |net: NetId, p0: PinId, p1: PinId| NetGraph {
+            net,
+            nodes: (0..4)
+                .map(|ix| RouteNode {
+                    layer: LayerId(0),
+                    ix,
+                    iy: 1,
+                })
+                .collect(),
+            edges: (0..3)
+                .map(|a| crate::drt::graph::RouteEdge {
+                    a,
+                    b: a + 1,
+                    axis: Axis::X,
+                })
+                .collect(),
+            via_edges: vec![],
+            pin_nodes: vec![(p0, vec![0]), (p1, vec![3])],
+        };
+        let graphs = [
+            corridor(NetId(0), PinId(0), PinId(1)),
+            corridor(NetId(1), PinId(2), PinId(3)),
+        ];
+        let mut db = DesignDb::new();
+        for i in 0..4u32 {
+            db.pin_names.push(db.strings.intern(&format!("p{i}")));
+            db.pin_dirs.push(crate::interner::PinDir::Input);
+            db.pin_cells.push(None);
+            db.pin_macro_pins.push(None);
+            db.pin_lib_pins.push(None);
+            db.pin_nets.push(Some(NetId(i / 2)));
+            db.pin_offset_x_dbu.push(0);
+            db.pin_offset_y_dbu.push(0);
+            db.pin_io_layer.push(None);
+            db.pin_io_rects.push(vec![]);
+            db.pin_is_driver.push(i % 2 == 0);
+        }
+        db.net_names.push(db.strings.intern("n0"));
+        db.net_names.push(db.strings.intern("n1"));
+        db.net_pin_offsets = vec![0, 2, 4];
+        db.net_pin_ids = vec![PinId(0), PinId(1), PinId(2), PinId(3)];
+        let join = GuideJoin {
+            nets: vec![(NetId(0), Vec::new()), (NetId(1), Vec::new())],
+            ..Default::default()
+        };
+        let topo = || NetTopo {
+            attach: vec![vec![0], vec![3]],
+            projected: vec![false, false],
+            attachable: vec![true, true],
+            access: vec![vec![], vec![]],
+            cover: PinCover::new(),
+        };
+        let topos = vec![topo(), topo()];
+        let vias = ViaTable::default();
+        let mask = HullMask::new(&db, &tech);
+        let run = |ripup: RipupMode| {
+            route_prepared(
+                &db,
+                &tech,
+                &tracks,
+                &join,
+                &topos,
+                Occupancy::new(&tech, &tracks),
+                &mask,
+                &|i, _| graphs[i].clone(),
+                &vias,
+                &MazeConfig {
+                    ripup,
+                    max_iters: 3,
+                    threads: 1,
+                    ..MazeConfig::default()
+                },
+                None,
+                std::time::Instant::now(),
+            )
+        };
+        let both = run(RipupMode::BothParties);
+        let disp = run(RipupMode::Displacer);
+        // The fixture really produced a provisional collision —
+        // without it the bad-set difference proves nothing.
+        assert!(both.iter_stats[0].prov_collisions > 0);
+        assert!(disp.iter_stats[0].prov_collisions > 0);
+        // bad-set membership: BothParties re-queues both parties of
+        // the prov collision (attempted 2); Displacer re-queues only
+        // the hitting committer net1 (attempted 1) — net0's marks
+        // were never cleared, so its route survives untouched.
+        assert_eq!(both.iter_stats[1].attempted, 2);
+        assert_eq!(disp.iter_stats[1].attempted, 1);
+        // `bad[i+1] ⊆ bad[i]` under Displacer — a kept net can never
+        // be pulled back in.
+        assert!(
+            disp
+                .iter_stats
+                .windows(2)
+                .all(|w| w[0].attempted >= w[1].attempted),
+            "{:?}",
+            disp.iter_stats
+        );
+        // Same end state: net0 keeps its route, net1 cannot coexist
+        // on the corridor and lands unrouted; the final occ is clean.
+        for r in [&both, &disp] {
+            assert_eq!(r.nets.len(), 1);
+            assert_eq!(r.nets[0].net, NetId(0));
+            assert_eq!(r.unrouted.len(), 1);
+            assert_eq!(r.unrouted[0].net, NetId(1));
+            assert!(r.collisions.is_empty());
+            assert!(r.pin_collisions.is_empty());
+        }
+        assert_ne!(route_digest(&both), route_digest(&disp));
+    }
+
+    /// `RipupMode::ResHistOnly` resolves on the configured
+    /// `res_hist_step`: step 0 must produce the both-parties route
+    /// byte-identically — the "res-hist-only keeps step-0 identical"
+    /// proof — while a nonzero step takes the displacer rule.
+    #[test]
+    fn test_ripup_res_hist_only_resolution() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let corridor = |net: NetId, p0: PinId, p1: PinId| NetGraph {
+            net,
+            nodes: (0..4)
+                .map(|ix| RouteNode {
+                    layer: LayerId(0),
+                    ix,
+                    iy: 1,
+                })
+                .collect(),
+            edges: (0..3)
+                .map(|a| crate::drt::graph::RouteEdge {
+                    a,
+                    b: a + 1,
+                    axis: Axis::X,
+                })
+                .collect(),
+            via_edges: vec![],
+            pin_nodes: vec![(p0, vec![0]), (p1, vec![3])],
+        };
+        let graphs = [
+            corridor(NetId(0), PinId(0), PinId(1)),
+            corridor(NetId(1), PinId(2), PinId(3)),
+        ];
+        let mut db = DesignDb::new();
+        for i in 0..4u32 {
+            db.pin_names.push(db.strings.intern(&format!("p{i}")));
+            db.pin_dirs.push(crate::interner::PinDir::Input);
+            db.pin_cells.push(None);
+            db.pin_macro_pins.push(None);
+            db.pin_lib_pins.push(None);
+            db.pin_nets.push(Some(NetId(i / 2)));
+            db.pin_offset_x_dbu.push(0);
+            db.pin_offset_y_dbu.push(0);
+            db.pin_io_layer.push(None);
+            db.pin_io_rects.push(vec![]);
+            db.pin_is_driver.push(i % 2 == 0);
+        }
+        db.net_names.push(db.strings.intern("n0"));
+        db.net_names.push(db.strings.intern("n1"));
+        db.net_pin_offsets = vec![0, 2, 4];
+        db.net_pin_ids = vec![PinId(0), PinId(1), PinId(2), PinId(3)];
+        let join = GuideJoin {
+            nets: vec![(NetId(0), Vec::new()), (NetId(1), Vec::new())],
+            ..Default::default()
+        };
+        let topo = || NetTopo {
+            attach: vec![vec![0], vec![3]],
+            projected: vec![false, false],
+            attachable: vec![true, true],
+            access: vec![vec![], vec![]],
+            cover: PinCover::new(),
+        };
+        let topos = vec![topo(), topo()];
+        let vias = ViaTable::default();
+        let mask = HullMask::new(&db, &tech);
+        let run = |ripup: RipupMode, res_hist_step: u32| {
+            route_prepared(
+                &db,
+                &tech,
+                &tracks,
+                &join,
+                &topos,
+                Occupancy::new(&tech, &tracks),
+                &mask,
+                &|i, _| graphs[i].clone(),
+                &vias,
+                &MazeConfig {
+                    ripup,
+                    res_hist_step,
+                    max_iters: 3,
+                    threads: 1,
+                    ..MazeConfig::default()
+                },
+                None,
+                std::time::Instant::now(),
+            )
+        };
+        // step 0 → both-parties: identical `iter_stats` to the
+        // explicit `BothParties` run (digest equality covers the
+        // whole `RouteDb`).
+        let rh0 = run(RipupMode::ResHistOnly, 0);
+        let bp = run(RipupMode::BothParties, 0);
+        assert_eq!(route_digest(&rh0), route_digest(&bp));
+        // step > 0 → displacer: identical to the explicit `Displacer`
+        // run at the same step.
+        let rh4 = run(RipupMode::ResHistOnly, RES_HIST_STEP);
+        let dp = run(RipupMode::Displacer, RES_HIST_STEP);
+        assert_eq!(route_digest(&rh4), route_digest(&dp));
+        assert_eq!(rh4.iter_stats[1].attempted, 1);
     }
 }
