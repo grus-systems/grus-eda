@@ -579,6 +579,12 @@ Wave exhaustion with targets left ⇒ the remaining pins are `NoPath`.
 | `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode |
 
+Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
+`OCC_PENALTY`, `HIST_STEP`, and `res_hist.step` through the same
+`(OCC_PENALTY + hist·HIST_STEP) · k_foreign +
+RES_HIST_STEP · Σ res_hist[cells]` formula the wave edge cost
+uses — it adds no constants of its own.
+
 The preferred axis follows §1's direction-to-axis flip: a
 `Horizontal` layer's `Axis::X` edges cost `PREF_COST`; `Vertical`'s
 `Axis::Y` edges.
@@ -808,8 +814,10 @@ edges only — a component needing off-axis metal or a detour through
 an index gap is residual-bound even when legal metal could reach.
 
 **Unrouted taxonomy**: `UnroutedNet` names `connected` pins plus
-`failed` per-pin `(PinId, FailKind)` — `Unattachable` (strict +
-projection attach empty) vs `NoPath` (attachable but unreachable:
+`failed` per-pin `(PinId, FailKind)` — `Unattachable` (no attach
+candidate cleared: strict + projection sets empty, or every pooled
+candidate immovably refused, gate-off foreign, or
+`Reject`-exhausted) vs `NoPath` (attachable but unreachable:
 pocket walls, region-component splits, or hard-mode blocking). An
 empty region is `NoPath`, never a panic; a leftover `Unattachable`
 member after the loop still lands the net in the report.
@@ -832,7 +840,11 @@ is equivalent to dropping foreign ones), then re-runs one
 `route_one_net` attempt per `route_db.unrouted` net inside
 `drt_pool(threads)` (`hist=0`, `hard=false`, `OccMode::Enabled` — no
 negotiable marks exist in the probe occupancy, so hard-vs-soft is
-moot and `Obs`/`ObsPin` walls block in every mode); the net's
+moot and `Obs`/`ObsPin` walls block in every mode; with no
+`Net`/`Pin` marks `k_foreign` is always 0, provisional attach
+never engages, and probe `route_one_net` output is byte-identical —
+class-count movement reflects only the changed unrouted input
+set); the net's
 `NetGraph`/`NetTopo`/`NetAdj` are rebuilt against that occupancy
 (the topo rebuild is legal exactly because it never leaves the
 analysis). Each `u.failed` pin then
@@ -878,7 +890,13 @@ is unconditional `Cell` bumps inside every scan — not zero-cost
 single-thread adds per query, measured below timer noise against
 the BTreeMap work being replaced; only the emission is gated. The
 totals record the query shape behind the `Vec<Line>` pick in
-`docs/results.md`.
+`docs/results.md`. The same flag prints a per-soft-iteration
+`drt: attach` census line — `foreign_pooled`/`prov_painted`/
+`prov_rejected`/`prov_committed` attach-pool event counts
+(`AttachStats`: events, not distinct candidates; gate-scoped —
+foreign verdicts under `hard`/`Disabled` never reach the pool).
+It is observational only — never read by a routing decision, never
+serialized into `RouteDb`.
 Separately, `route_nets_with_progress` emits a `RouteProgress`
 snapshot per attempted net to an opt-in sink; `grus-eda drt` wires
 that sink to stderr and prints `drt: iter N nets k/q unrouted=u

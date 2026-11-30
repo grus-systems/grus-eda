@@ -2894,8 +2894,11 @@ fn test_unrouted_probe_geom_obs_sealed() {
 /// moved unrouted 1,731 → 2,137 (attach/closure paints now emit
 /// probes, so overlapping attach paint re-queues instead of
 /// committing); `drt-provisional-attach` measured the identical
-/// decomposition before/after (route digest unchanged — the
-/// foreign-only-blocked attach candidate set is empty on this
+/// decomposition before/after — **no provisional attach
+/// committed** (route digest unchanged; the `drt: attach` census
+/// reads `foreign_pooled=66 prov_painted=0 prov_rejected=0
+/// prov_committed=0` over soft iters 1–7 — foreign-carrying
+/// candidates pool but cleans always win the sort on this
 /// design, `docs/results.md`).
 #[test]
 #[ignore]

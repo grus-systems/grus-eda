@@ -11938,20 +11938,41 @@ macOS 27.2.1; release test binaries built pre-change
 the tail of the verify suite) — `route_ms`/`search=` wall times are
 contended; every deterministic count below is exact.
 
-**Headline: the mechanism is live and correct, and inert on both
-measured designs.** Route digests are byte-identical before/after —
-gcd `0xb5e6912dae8f0634`, picorv32 `0x1fd7693db8b786c4` — and
-`iter_prov` is bit-identical every soft iteration, which means
-**zero provisional attaches reached commit**: the
-foreign-`Net`/`Pin`-only attach-candidate population is empty in
-practice on these designs. The `neg_attach_stub` residue is
-therefore *not* explained by a missing attach soft-pass; its pins'
-attach refusals resolve identically to the pre-change path —
-immovable (`Obs`/`ObsPin`) skips, gate-off skips, clean-candidate
-wins, or `close_self_spacing` `Reject` exhaustion (the named §3.2
-fill-level edge case; not separately instrumented — named
-residual). The unit pins prove the mechanism fires when the
-candidate situation arises
+**Headline: the mechanism is live and correct, and commit-inert on
+both measured designs.** Route digests are byte-identical
+before/after — gcd `0xb5e6912dae8f0634`, picorv32
+`0x1fd7693db8b786c4` — and `iter_prov` is bit-identical every soft
+iteration, which means **zero provisional attaches reached commit**
+on either design. That bounds only the commit side: a candidate
+pooled provisionally and then outscored by a clean one, or painted
+and `Reject`-consumed at `close_self_spacing`, leaves no trace in
+`RouteDb`. The attach census added in this revision — the
+`GRUS_DRT_TIMING` `drt: attach` lines (`AttachStats`:
+observational only — it counts per-`try_pin_paint`-call *events*,
+not distinct candidates; gate-scoped so `hard`/`Disabled` never
+contribute; never read by a routing decision or serialized into
+`RouteDb`) — measures the pool side: summed over soft iters 1–7,
+gcd `foreign_pooled=6 prov_painted=0 prov_rejected=0
+prov_committed=0` and picorv32 `foreign_pooled=66
+prov_painted=0 prov_rejected=0 prov_committed=0`. Foreign-carrying
+candidates **do** pool — the earlier "population is empty"
+reading was an artifact of the missing instrumentation — but a
+clean candidate always wins the sort on these designs, so no
+provisional paint is ever attempted and the commit side stays
+empty by construction. `prov_committed == 0` on both designs is
+the required cross-check: a committed provisional attach must
+move `iter_prov` (the §3.3 invariant), and `iter_prov` is
+bit-identical — nonzero `prov_committed` here would be an
+invariant violation, not a wording problem. The `neg_attach_stub`
+residue is therefore *not* explained by a missing attach
+soft-pass; its pins' attach refusals resolve identically to the
+pre-change path — immovable (`Obs`/`ObsPin`) skips, gate-off
+skips, clean-candidate wins (now measured: pooled foreign
+candidates always lose the sort), or `close_self_spacing`
+`Reject` exhaustion of clean candidates (the named §3.2
+fill-level edge case; provisional paints never reach that stage
+— `prov_rejected=0`). The unit pins prove the mechanism fires
+when the candidate situation arises
 (`test_provisional_attach_records_collision` end-to-end;
 `test_try_pin_paint_*` ordering/gating/tried-set).
 
@@ -11969,6 +11990,16 @@ release test binary):
 | `route_ms` (contended) | 4,433 | 3,825 |
 | peak RSS `post_route` | 90,980,352 B | 97,255,424 B |
 | probe classes | 80 nets / 93 pins = 53 `neg_attach_stub` + 36 `neg_wave` + 4 `geom_pocket` | identical |
+
+Attach census this revision (`drt: attach` lines summed over soft
+iters 1–7): `foreign_pooled=6 prov_painted=0 prov_rejected=0
+prov_committed=0` — one foreign-carrying pooled candidate per
+soft iter 2–7, every one outscored by a clean candidate; census
+leg `ms=4,516` (verify profile — debug assertions on, hence above
+the release legs' 3,825–4,433), `post_route` RSS 92,930,048 B,
+digest unchanged; hard-arm residual ≈ 2,100 ms of 4,516 by the
+same `route_ms − topos − Σ soft-iter (search+commit) − patch −
+premark` method.
 
 `GCD_OCC_OFF_DIGEST = 0xb774792adf87d13e` holds
 (`test_maze_occupancy`) — `OccMode::Disabled` is byte-identical,
@@ -12001,6 +12032,17 @@ each, legs concurrent):
 | `route_ms` (contended) | 2,756,544 | 2,746,038 |
 | peak RSS `post_route` | 979,320,832 B | 1,018,150,912 B |
 | min-area patch | 13 patches, 1.91 s | 13 patches, 1.90 s |
+
+Attach census this revision (same `drt: attach` lines, soft iters
+1–7 summed): `foreign_pooled=66 prov_painted=0 prov_rejected=0
+prov_committed=0` — 11 foreign-carrying pooled candidates per
+soft iter 2–7 (0 on iter 1), every one outscored by a clean
+candidate; census leg `ms=2,615,424` (ran mostly uncontended —
+the verify suite had finished), `post_route` RSS 796,426,240 B,
+digest `0x1fd7693db8b786c4` and `iter_progress`/`iter_prov`
+bit-identical; hard-arm residual ≈ 772 s of 2,615 s by the same
+residual method (soft `search+commit` Σ ≈ 1,819.5 s, `topos`
+21.6 s, patch 1.9 s, premark 0.5 s).
 
 Probe decomposition (`drt::probe`, the acceptance leg —
 `neg_attach_stub` before/after): **identical on every class** —
@@ -12063,12 +12105,16 @@ leg run is the proof.
 rip-up and §3.4 attach-cost-aware wave steering remain the named
 follow-ups.
 
-**Residuals carried.** The mechanism's *effect* is unmeasured
-beyond "inert at this scale" — whether foreign-only attach
-candidates arise and die at `close_self_spacing` `Reject` (the
-§3.2 fill-level edge case) versus never pooling is not separately
-instrumented; a `DRT_DEBUG`-style counter or a denser design would
-be needed to distinguish. `neg_attach_port` stays 0 on both
+**Residuals carried.** The attach census resolves the pool-side
+question the first pass left open — foreign-carrying candidates
+pool on both designs (gcd 6, picorv32 66 events over soft iters
+1–7) but cleans always win the sort (`prov_painted=0`), so no
+provisional paint is attempted and the §3.2 fill-level edge case
+stays unexercised (`prov_rejected=0`). What remains unmeasured is
+the mechanism's effect under congestion that produces
+foreign-only candidate sets or paint-then-`Reject` outcomes — a
+denser design or a `RES_HIST_STEP`-style sweep would be needed.
+`neg_attach_port` stays 0 on both
 designs (topo-stage, different site — explicitly out of scope).
 Attach-cost-aware wave steering (§3.4) remains the named
 follow-up for the case where the first-reached attach corridor is
@@ -12091,3 +12137,27 @@ predates `drt-attach-probes`); `generate_drt_ours.sh gcd` +
 `check_drt_ours.sh gcd` committed-script legs. picorv32
 `generate_drt_ours.sh`/`check_drt_ours.sh` not re-run — digest
 identical ⇒ golden content unchanged (named above).
+
+**Attach-census revision legs** (same 2026-11-30 entry, post-
+review): `AttachStats` is observational-only, so this revision's
+legs are census re-runs rather than a before/after pair —
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1` `test_maze_census` on gcd
+(verify profile: `ms=4,516`, `post_route` RSS 92,930,048 B,
+digest `0xb5e6912dae8f0634`) and the picorv32 census leg (release
+`--ignored`: `ms=2,615,424`, `post_route` RSS 796,426,240 B,
+digest `0x1fd7693db8b786c4`, `iter_progress`/`iter_prov`
+bit-identical); `cargo test --workspace --profile verify` all
+green; `cargo clippy --workspace --all-targets -- -D warnings`
+clean; prove-it-red — dropping `score` from the attach sort key
+turned `test_try_pin_paint_provisional_k_foreign_ordering` red
+(`Proj` wins the class tie), then reverted. Golden re-check:
+`generate_drt_ours.sh gcd` + `check_drt_ours.sh gcd` — routed
+DEF byte-identical (OURS-SHA
+`9e58a68489b78a035cbe34496fb940ac4f34834bf6667f07e1644487fd9123ef`);
+`gcd.drt.ours.reference.json` diff is `route_ms` 4078→5651 only —
+the informational wall-clock field, every route-derived block
+identical. The picorv32 *probe* leg was NOT re-run: probe
+occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
+0 ⇒ every attach counter is structurally 0 there, and the
+unchanged route digest means the unrouted input set is identical
+⇒ the probe decomposition stands by construction.

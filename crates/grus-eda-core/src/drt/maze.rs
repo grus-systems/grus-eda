@@ -249,6 +249,42 @@ pub struct IterStat {
     pub prov_collisions: u32,
 }
 
+/// Attach-pool census — observational only: counted per
+/// `route_one_net` attempt, emitted under `GRUS_DRT_TIMING`, never
+/// read by a routing decision and never serialized into `RouteDb`.
+/// Answers whether Mechanism B's provisional pool ever forms:
+/// `iter_prov`/`route_digest` identity bounds only the commit
+/// side, while pool-then-`Reject` leaves no trace without these
+/// counters. Counts *events* — a candidate re-pooled on a `Reject`
+/// retry counts again — not distinct candidates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AttachStats {
+    /// Pooled candidates with `k_foreign > 0`, summed over every
+    /// `try_pin_paint` call (gate-open iterations only — foreign
+    /// verdicts under `hard`/`Disabled` never reach the pool).
+    pub foreign_pooled: u64,
+    /// `try_pin_paint` calls whose sorted winner had
+    /// `k_foreign > 0` — provisional paints attempted, whether the
+    /// paint later `Reject`s or commits.
+    pub prov_painted: u64,
+    /// Provisional paints consumed by `ClosureResult::Reject`.
+    pub prov_rejected: u64,
+    /// Provisional attach elements on `NetOutcome::Routed` — these
+    /// commit and each must record ≥1 `prov`/`prov_pins` collision
+    /// (`iter_prov` moving is the cross-check; `prov_committed > 0`
+    /// with flat `iter_prov` is an invariant violation, not noise).
+    pub prov_committed: u64,
+}
+
+impl std::ops::AddAssign for AttachStats {
+    fn add_assign(&mut self, o: Self) {
+        self.foreign_pooled += o.foreign_pooled;
+        self.prov_painted += o.prov_painted;
+        self.prov_rejected += o.prov_rejected;
+        self.prov_committed += o.prov_committed;
+    }
+}
+
 /// One attempted net's completion snapshot — the router's only
 /// live-progress channel, emitted once per `bad`-loop attempt to
 /// the `route_nets_with_progress` sink. `elapsed` is observational
@@ -3053,6 +3089,7 @@ pub(crate) fn route_one_net(
     hard: bool,
     mode: OccMode,
     res_hist: &ResHist,
+    stats: &mut AttachStats,
 ) -> NetOutcome {
     let m = g.pin_nodes.len();
     let debug = std::env::var_os("DRT_DEBUG_NET")
@@ -3454,6 +3491,10 @@ pub(crate) fn route_one_net(
     let mut tried_arc: Vec<BTreeSet<usize>> =
         (0..g.pin_nodes.len()).map(|_| BTreeSet::new()).collect();
     let mut elem: Vec<Option<AttachElem>> = vec![None; g.pin_nodes.len()];
+    // Parallel to `elem`: the painted candidate's `k_foreign` — `> 0`
+    // marks a live provisional attach so the `Reject` arm and the
+    // `Routed` commit can count them (`AttachStats`).
+    let mut elem_foreign: Vec<u32> = vec![0; g.pin_nodes.len()];
     let mut fills: Vec<(LayerId, RectDbu)>;
     let residuals: ClosureResiduals;
     'outer: loop {
@@ -3461,6 +3502,7 @@ pub(crate) fn route_one_net(
             if !run.connected[pi] || elem[pi].is_some() {
                 continue;
             }
+            let mut foreign = 0u32;
             match try_pin_paint(
                 db,
                 tech,
@@ -3482,8 +3524,13 @@ pub(crate) fn route_one_net(
                 &mut vplaced,
                 &mut tried_proj[pi],
                 &mut tried_arc[pi],
+                stats,
+                &mut foreign,
             ) {
-                Some(e) => elem[pi] = Some(e),
+                Some(e) => {
+                    elem[pi] = Some(e);
+                    elem_foreign[pi] = foreign;
+                }
                 None => stub_blocked.push(pi as u32),
             }
         }
@@ -3499,6 +3546,10 @@ pub(crate) fn route_one_net(
                 break 'outer;
             }
             ClosureResult::Reject { pin, src } => {
+                if elem_foreign[pin] > 0 {
+                    stats.prov_rejected += 1;
+                }
+                elem_foreign[pin] = 0;
                 match elem[pin].take() {
                     Some(AttachElem::Proj(si, v)) => {
                         tried_proj[pin].insert((si, v));
@@ -3597,6 +3648,14 @@ pub(crate) fn route_one_net(
         edge_probe(g, tracks, &adj.relax, occ, eidx, &mut probes);
     }
     attach_probes(db, tech, g, topo, tracks, occ, &elem, &fills, &mut probes);
+    // Counted here, on the `Routed` path only — a net that
+    // provisional-attached pins then died `stub_blocked` committed
+    // nothing, so the census name stays honest.
+    stats.prov_committed += elem
+        .iter()
+        .zip(&elem_foreign)
+        .filter(|(e, f)| e.is_some() && **f > 0)
+        .count() as u64;
     NetOutcome::Routed(
         NetRoute {
             net: g.net,
@@ -3768,6 +3827,12 @@ enum ClosureResult {
 /// they consume `tried_proj`/`tried_arc` — foreign-hit evaluation
 /// alone consumes none, so `hard` and `OccMode::Disabled` keep
 /// today's unconditional foreign-mark block byte-identically.
+///
+/// `stats` accumulates the observational `AttachStats` census;
+/// `foreign` is an out-param carrying the winning candidate's
+/// `k_foreign` (`0` for `Strict`/clean/`None`) so the caller's
+/// parallel `elem_foreign` vec can mark live provisional paints for
+/// the `Reject` arm and the `Routed` commit count.
 #[allow(clippy::too_many_arguments)]
 fn try_pin_paint(
     db: &DesignDb,
@@ -3790,7 +3855,10 @@ fn try_pin_paint(
     vplaced: &mut BTreeMap<(u8, i32, i32), PaintSrc>,
     tried_proj: &mut BTreeSet<(usize, u32)>,
     tried_arc: &mut BTreeSet<usize>,
+    stats: &mut AttachStats,
+    foreign: &mut u32,
 ) -> Option<AttachElem> {
+    *foreign = 0;
     let (pin, ref strict) = g.pin_nodes[pi];
     if strict.iter().any(|&v| run.in_tree[v as usize]) {
         return Some(AttachElem::Strict);
@@ -4002,7 +4070,12 @@ fn try_pin_paint(
     // score ties (today's preference); `seq` is the within-class
     // enumeration order.
     cands.sort_by_key(|c| (c.foreign > 0, c.score, c.class, c.seq));
+    stats.foreign_pooled += cands.iter().filter(|c| c.foreign > 0).count() as u64;
     let w = cands.first()?;
+    if w.foreign > 0 {
+        stats.prov_painted += 1;
+    }
+    *foreign = w.foreign;
     match w.elem {
         AttachElem::Proj(si, v) => {
             let &(lid, r) = &pin_shapes(db, tech, pin)[si];
@@ -5176,6 +5249,10 @@ fn route_prepared(
         let ti = std::time::Instant::now();
         let mut prov: BTreeSet<Collision> = BTreeSet::new();
         let mut prov_pins: BTreeSet<Collision> = BTreeSet::new();
+        // This iteration's attach-pool census (`AttachStats`) —
+        // observational only, folded from per-attempt counts in both
+        // arms and printed under `GRUS_DRT_TIMING` below.
+        let mut attach_iter = AttachStats::default();
         // This soft iteration's contested `ResKey`s — collected by
         // `probe_collisions` at commit, applied to `res_hist` once at
         // iteration end. Stays empty under `OccMode::Disabled`
@@ -5212,7 +5289,7 @@ fn route_prepared(
                 }
                 match route_one_net(
                     db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true,
-                    cfg.occ, &res_hist,
+                    cfg.occ, &res_hist, &mut attach_iter,
                 ) {
                     NetOutcome::Routed(route, _probes, res) => {
                         routed += 1;
@@ -5267,15 +5344,16 @@ fn route_prepared(
             // most `threads` pairs are in flight — and the carried
             // `EdgeProbe`s let the commit scan run with no graph
             // reference.
-            let outcomes: Vec<(NetOutcome, usize)> = pool.install(|| {
+            let outcomes: Vec<(NetOutcome, usize, AttachStats)> = pool.install(|| {
                 bad.par_iter()
                     .map_init(Vec::new, |hull_scratch, &i| {
                         let tn = std::time::Instant::now();
                         let g = mk_graph(i, hull_scratch);
                         let adj = NetAdj::new(&g, &topos[i], tech, tracks, vias, hull);
+                        let mut st = AttachStats::default();
                         let out = route_one_net(
                             db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i],
-                            false, cfg.occ, &res_hist,
+                            false, cfg.occ, &res_hist, &mut st,
                         );
                         if timing {
                             let el = tn.elapsed();
@@ -5295,18 +5373,19 @@ fn route_prepared(
                         } else {
                             0
                         };
-                        (out, attempt_b)
+                        (out, attempt_b, st)
                     })
                     .collect()
             });
             if mem_on {
-                outcomes_b = outcomes.iter().map(|(o, _)| net_outcome_bytes(o)).sum();
-                attempt_hi = outcomes.iter().map(|(_, b)| *b).max().unwrap_or(0);
+                outcomes_b = outcomes.iter().map(|(o, _, _)| net_outcome_bytes(o)).sum();
+                attempt_hi = outcomes.iter().map(|(_, b, _)| *b).max().unwrap_or(0);
             }
             search_el = ti.elapsed();
             let tc = std::time::Instant::now();
             let mut hits = Vec::new();
-            for (bi, ((outcome, _), &i)) in outcomes.into_iter().zip(&bad).enumerate() {
+            for (bi, ((outcome, _, st), &i)) in outcomes.into_iter().zip(&bad).enumerate() {
+                attach_iter += st;
                 match outcome {
                     NetOutcome::Routed(route, probes, res) => {
                         routed += 1;
@@ -5430,6 +5509,14 @@ fn route_prepared(
                 st.get(|s| &s.hits_pushed),
                 st.get(|s| &s.marks_inserted),
                 st.get(|s| &s.marks_removed),
+            );
+            eprintln!(
+                "drt: attach iter={it} foreign_pooled={} prov_painted={} \
+                 prov_rejected={} prov_committed={}",
+                attach_iter.foreign_pooled,
+                attach_iter.prov_painted,
+                attach_iter.prov_rejected,
+                attach_iter.prov_committed,
             );
         }
     }
@@ -6094,6 +6181,7 @@ mod tests {
         let outcome = route_one_net(
             &db, &tech, &tracks, &g, &topo, &adj, &vias, &occ, &mask, 0, false, cfg.occ,
             &ResHist::default(),
+            &mut AttachStats::default(),
         );
         let NetOutcome::Routed(route, _, _) = outcome else {
             panic!("square must route");
@@ -7258,6 +7346,7 @@ mod tests {
         let outcome = route_one_net(
             &db, &tech, &tracks, &g, &topo, &adj, &vias, &occ, &mask, 0, false,
             OccMode::Enabled, &ResHist::default(),
+            &mut AttachStats::default(),
         );
         let NetOutcome::Routed(route, probes, res) = outcome else {
             panic!("fixture must route");
@@ -7483,6 +7572,8 @@ mod tests {
         let mut hlines = PaintLines::new();
         let mut vlines = PaintLines::new();
         let mut vplaced = BTreeMap::new();
+        let mut stats = AttachStats::default();
+        let mut foreign = 0u32;
         let elem = try_pin_paint(
             &fx.db,
             &fx.tech,
@@ -7504,6 +7595,8 @@ mod tests {
             &mut vplaced,
             tried_proj,
             tried_arc,
+            &mut stats,
+            &mut foreign,
         );
         (elem, hlines, vlines, vplaced)
     }
@@ -7662,6 +7755,50 @@ mod tests {
             &mut ta,
         );
         assert_eq!(elem, Some(AttachElem::Proj(0, 0)));
+    }
+
+    /// Provisional-vs-provisional ordering: `score` carries
+    /// `k_foreign`, so inside the foreign-blocked class the candidate
+    /// hitting fewer distinct foreign nets wins — `Access` (k=1,
+    /// score 8) beats `Proj` (k=2, score 16) even though `Proj`
+    /// wins class ties (prove-it-red: a sort key dropping `score`
+    /// among provisionals picks `Proj`).
+    #[test]
+    fn test_try_pin_paint_provisional_k_foreign_ordering() {
+        let mut fx = attach_fx(true);
+        // Proj stub window: two foreign nets across the x=1000 stub
+        // scan — the proven window the other pins use, distinct
+        // occupants so `k_foreign` dedups to 2.
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        fx.occ
+            .rasterize(0, &RectDbu::new(960, 710, 1040, 780), Occupant::Net(8), None);
+        // Access via plate: one foreign net inside the layer-1 plate
+        // rect — `k_foreign` dedups per candidate, so Access sees
+        // only {7} → k=1.
+        fx.occ.rasterize(
+            1,
+            &RectDbu::new(1950, 1950, 2050, 2050),
+            Occupant::Net(7),
+            None,
+        );
+        let mut tp = BTreeSet::new();
+        let mut ta = BTreeSet::new();
+        let (elem, ..) = fx_paint(
+            &fx,
+            0,
+            false,
+            OccMode::Enabled,
+            &ResHist::default(),
+            &mut tp,
+            &mut ta,
+        );
+        assert_eq!(
+            elem,
+            Some(AttachElem::Access(0)),
+            "k_foreign=1 (score 8) beats k_foreign=2 (score 16) \
+             inside the provisional class"
+        );
     }
 
     /// The provisional gate is exactly `!hard && OccMode::Enabled`:
@@ -7872,6 +8009,7 @@ mod tests {
             cover: PinCover::new(),
         };
         let adj = NetAdj::new(&g, &topo, &tech, &tracks, &vias, &mask);
+        let mut astats = AttachStats::default();
         let outcome = route_one_net(
             &db,
             &tech,
@@ -7886,10 +8024,17 @@ mod tests {
             false,
             OccMode::Enabled,
             &ResHist::default(),
+            &mut astats,
         );
         let NetOutcome::Routed(route, probes, _res) = outcome else {
             panic!("provisional attach must route");
         };
+        // The census agrees with the collision replay below: exactly
+        // one provisional pool/paint/commit on this fixture.
+        assert_eq!(astats.prov_committed, 1);
+        assert_eq!(astats.prov_painted, 1);
+        assert_eq!(astats.prov_rejected, 0);
+        assert!(astats.foreign_pooled >= 1);
         // The attach stub committed as metal: vertical x=1000
         // y∈[900,1000] joining node1 to the pin rect.
         assert!(
@@ -7929,6 +8074,7 @@ mod tests {
         // The hard iteration and Disabled keep the pre-change
         // refusal: unattachable, never a silent violation.
         for (hard, mode) in [(true, OccMode::Enabled), (false, OccMode::Disabled)] {
+            let mut st = AttachStats::default();
             let out = route_one_net(
                 &db,
                 &tech,
@@ -7943,10 +8089,16 @@ mod tests {
                 hard,
                 mode,
                 &ResHist::default(),
+                &mut st,
             );
             assert!(
                 matches!(out, NetOutcome::Failed { .. }),
                 "hard={hard} mode={mode:?} must refuse"
+            );
+            assert_eq!(
+                st,
+                AttachStats::default(),
+                "the closed gate keeps foreign verdicts out of the pool"
             );
         }
     }

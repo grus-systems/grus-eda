@@ -22,8 +22,8 @@ use super::graph::{
     GraphOpts, GuideJoin, GuideUnion, HullMask, NetGraph, PinCover, build_net_graph, guide_union,
 };
 use super::maze::{
-    FailKind, NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb, UnroutedNet,
-    covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
+    AttachStats, FailKind, NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb,
+    UnroutedNet, covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
 };
 use super::pool::drt_pool;
 use super::tracks::LayerTracks;
@@ -439,6 +439,10 @@ fn probe_net(
         false,
         OccMode::Enabled,
         &ResHist::default(),
+        // Probe occupancy carries no `Net`/`Pin` marks, so every
+        // attach-pool counter stays structurally 0 — the throwaway
+        // documents that.
+        &mut AttachStats::default(),
     );
 
     let pin_index: BTreeMap<PinId, usize> = g
