@@ -12290,3 +12290,174 @@ to converge, `cyclic_unconverged=0`). Remaining named items: the
 parity, not a gap), the picorv32 cyclic fixed-point overshoot
 above, zero-wire switching and state-weighted `when` leakage
 (residuals unchanged by this ticket).
+
+## 2026-12-01 — n7-power-gap: review follow-up
+
+Revision-2 follow-up on the same branch: the estimator code did not
+move. This entry records (1) the retirement of the earned picorv32
+VGND named floor, (2) the VCD-annotated gcd `report_power`
+re-measurement review feedback required, and (3) the accepted
+picorv32 cyclic-iteration runtime as a named performance follow-up.
+
+### `PICORV32_VGND_PIN_FLOOR_V` disposition — retired as earned
+
+- **Lineage.** The floor was earned on 2026-11-23 (`e8-e2e`):
+  picorv32 VGND had 146/10,205 rows over the strict
+  `max(5% |V_ref|, 1 mV)` rule, worst 3.164 mV, so
+  `PICORV32_VGND_PIN_FLOOR_V = 0.0032` was introduced as a named
+  residual — not a silent widening.
+- **Trigger for retirement.** After `n7-power-gap` the same
+  diagnostic prints `over_strict=0` — the strict bound passes on
+  every row of every map, so the floor absorbs nothing.
+- **Change.** `PICORV32_VGND_PIN_FLOOR_V` and `pin_floor_v` are
+  removed from `crates/grus-eda-core/tests/irdrop.rs`; every per-pin
+  bound is `max(5% |V_ref|, 1 mV)`, the same strict rule the
+  reference-power axis already used. This is a **tightening**: no
+  solve input, CSV, or golden changed — the emitted voltage maps are
+  byte-identical (the gate's own stale-artifact byte check confirms
+  it), only the bound moved.
+- **Gate re-run** (`cargo test -p grus-eda-core --test irdrop --
+  --nocapture`, debug, this machine — 40.5 s for the three tests).
+  Stats lines verbatim:
+
+  ```
+  gcd VGND (bounce): rows=384 over_tol=0 over_strict=0 max=1.421e-4 mean=2.336e-5 median=1.316e-5 p99=1.102e-4
+  gcd VPWR (drop):   rows=384 over_tol=0 over_strict=0 max=1.284e-4 mean=2.261e-5 median=1.312e-5 p99=9.981e-5
+  picorv32 VGND (bounce): rows=10205 over_tol=0 over_strict=0 max=7.429e-4 mean=5.781e-5 median=3.268e-5 p99=3.546e-4
+  picorv32 VPWR (drop):   rows=10205 over_tol=0 over_strict=0 max=6.822e-4 mean=5.913e-5 median=3.341e-5 p99=3.801e-4
+  ```
+
+  Worst-drop/bounce deltas are identical to the 2026-12-01 AFTER
+  table (gcd drop −3.169e-5 / bounce +6.036e-5; picorv32 drop
+  −1.839e-4 / bounce −1.009e-4) because the solve did not move.
+  picorv32 VGND's worst |dV| is 7.429e-4 V — inside the strict 1 mV
+  floor with ~26 % headroom. `over_strict` stays in `map_stats` as
+  the diagnostic that proved both directions (146 over on
+  2026-11-23, 0 now).
+- **Version.** Workspace patch bump `0.17.2 → 0.17.3` rides with
+  this gate change.
+
+### VCD-annotated gcd `report_power` re-measurement
+
+Run on this branch (v0.17.3) because the ~2 % annotated claim was
+recorded in the 2026-11-22 AP4 entry and review required an actual
+re-run, not an assumption. Precondition `tests/designs/gcd/power/gcd.vcd` present
+(seeded worktree artifact, 18.8 MB, untracked).
+
+Ours (release build `cargo build --release -p grus-eda`,
+`PDK_ROOT=$HOME/.ciel/sky130A`):
+
+```sh
+target/release/grus-eda power \
+  --lib "$PDK/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib" \
+  --tlef "$PDK/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef" \
+  --lef "$PDK/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef" \
+  --def tests/designs/gcd/gcd.placed.def \
+  --sdc tests/designs/gcd/gcd.sdc \
+  --vcd tests/designs/gcd/power/gcd.vcd \
+  --json /tmp/gcd.power.n7-review.json
+```
+
+Reference (LibreLane container, Colima already running):
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" \
+  -v "$PWD:/work" -v "$HOME/.ciel:/pdk" -e PDK_ROOT=/pdk \
+  ghcr.io/librelane/librelane:3.0.16 \
+  openroad -exit /work/tests/designs/gcd/power/power_vcd_check.tcl
+```
+
+OpenROAD output (verbatim, `report_power` section):
+
+```
+[WARNING STA-1453] clock core_clk vcd period 10.000 differs from SDC clock period 5.000
+Annotated 931 pin activities.
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential             2.98e-04   1.07e-05   2.99e-10   3.09e-04  67.6%
+Combinational          5.88e-05   8.93e-05   8.14e-10   1.48e-04  32.4%
+Clock                  0.00e+00   0.00e+00   1.88e-10   1.88e-10   0.0%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  3.57e-04   1.00e-04   1.30e-09   4.57e-04 100.0%
+                          78.1%      21.9%       0.0%
+```
+
+Ours (verbatim stdout + diagnostics):
+
+```
+Power (zero wire parasitics, activity window 3.174e-4 s): internal=3.571582e-4 W, switching=9.789302e-5 W, leakage=1.300373e-9 W, total=4.550525e-4 W (461.15 ms)
+  Sequential     internal=2.984318e-4 switching=1.023917e-5 leakage=2.986440e-10 total=3.086712e-4 W
+  Combinational  internal=5.872638e-5 switching=8.765385e-5 leakage=1.001729e-9 total=1.463812e-4 W
+  Clock          internal=0.000000e0 switching=0.000000e0 leakage=0.000000e0 total=0.000000e0 W
+activity: annotated=268 clock=1 dead_annotation=1286 dead_user=0
+```
+
+```
+power: 93 cells without lib cell, 0 driven nets unresolved by activity seeds, 36 active nets without cell driver, 0 internal-power lookups missing slew, 0 unresolved related pins, 0 conditional power blocks, 0 unmatched SAIF scopes, 0 unmatched SAIF signals, 0 cyclic activity candidates unconverged at the sweep cap
+```
+
+JSON `diagnostics`: `activity_origin_counts =
+{"annotated": 268, "clock": 1}`, `cyclic_unconverged = 0`.
+
+**Comparison 1 — ours vs OpenSTA `report_power`** (OpenSTA prints
+3 significant digits; deltas computed against those):
+
+| group / column | ours (W) | OpenSTA (W) | delta |
+|---|---|---|---|
+| Sequential internal | 2.984318e-4 | 2.98e-4 | +0.1 % |
+| Sequential switching | 1.023917e-5 | 1.07e-5 | −4.3 % |
+| Sequential total | 3.086712e-4 | 3.09e-4 | −0.1 % |
+| Combinational internal | 5.872638e-5 | 5.88e-5 | −0.1 % |
+| Combinational switching | 8.765385e-5 | 8.93e-5 | −1.8 % |
+| Combinational leakage | 1.001729e-9 | 8.14e-10 | +23 % (1.9e-10 abs) |
+| Combinational total | 1.463812e-4 | 1.48e-4 | −1.1 % |
+| Clock total | 0 | 1.88e-10 | ~0 absolute |
+| Total internal | 3.571582e-4 | 3.57e-4 | +0.04 % |
+| Total switching | 9.789302e-5 | 1.00e-4 | −2.1 % |
+| Total leakage | 1.300373e-9 | 1.30e-9 | +0.03 % |
+| **Total** | **4.550525e-4** | **4.57e-4** | **−0.4 %** |
+
+The ~2 % claim is **re-verified**: every power column lands inside
+~2 % of OpenSTA except the two already-named residuals —
+sequential switching −4.3 % (zero-wire-parasitics switching model)
+and combinational leakage +23 % at 1.9e-10 W absolute (state-weighted
+`when` attribution; our Clock group reads 0 where OpenSTA puts
+1.88e-10 leakage — total leakage matches). These are the same
+residuals the AP4 entry named; nothing moved.
+
+**Comparison 2 — ours vs the recorded ours VCD table** (the AP4
+entry above, 2026-11-22): every printed value agrees at its recorded
+precision — Sequential internal 2.984e-4 / switching 1.024e-5;
+Combinational internal 5.873e-5 / switching 8.765e-5; totals
+internal 3.572e-4 / switching 9.789e-5 / leakage 1.3004e-9 /
+total 4.5505e-4. No watt column moved. Bit-identity also follows by
+construction: see comparison 3 — in this regime no estimator code
+path beyond annotation executes.
+
+**Comparison 3 — phase-2 early-out evidence.** `activity_origin_counts`
+contains only `annotated`/`clock` — no `propagated`, `unknown`, or
+`default` origins — and `cyclic_unconverged = 0`. Every gcd net
+resolves before `propagate`, so `is_candidate` is empty and
+`cyclic_fixed_point` exits at the `!leftover.any` guard; the
+expectation recorded in the design held exactly
+(`annotated=268 clock=1`). The annotated path is unchanged.
+
+### picorv32 cyclic-iteration runtime — accepted residual, follow-up named
+
+Restating the measured cost from the 2026-12-01 entry: the picorv32
+cyclic phase runs 512 sweeps × ~6.6k candidates ≈ **23 s** standalone
+debug `grus-eda power`; the `test_n7_power_decomposition` diagnostic
+measured 41.5 s for gcd+picorv32 together (debug, this machine). gcd
+converges in 34 sweeps. This is acceptable for the ticket: all
+correctness gates are green, the four microbenchmarks (`mb`, `mbw`,
+`mba`, `mbs`) are unaffected (they never reach the sweep cap —
+`mbs` asserts `cyclic_unconverged == 0`), and the cost is now
+documented here as review required.
+
+Named follow-up (candidate, not committed): `perf-activity-cyclic`
+under N8/performance — worklist/early-exit iteration that evaluates
+only candidates whose inputs changed, with a per-candidate budget —
+recorded in `docs/roadmap.md`.

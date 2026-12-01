@@ -6,8 +6,7 @@
 //! no parasitics, N7 per-instance feed), byte-checks the committed ours CSVs,
 //! asserts an identical `(Instance, Terminal)` row set before any value
 //! comparison, and applies the roadmap bounds: per-pin `max(5%, 1 mV)` and
-//! worst drop/bounce `max(5%, 5 mV)`. picorv32 VGND runs against the named
-//! `PICORV32_VGND_PIN_FLOOR_V` residual instead of the strict floor.
+//! worst drop/bounce `max(5%, 5 mV)`.
 //!
 //! `test_irdrop_reference_power_axis` is the diagnostic decomposition: it
 //! re-solves each mesh on the committed OpenSTA per-instance feed
@@ -34,16 +33,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const CSV_HEADER: &str = "Instance,Terminal,Layer,X location,Y location,Voltage";
-
-/// Named picorv32 VGND residual floor. The strict rule `max(5%, 1 mV)` is
-/// unmeetable on this near-zero map: the committed starting point measures
-/// max |dV| = 3.164 mV with 146/10,205 rows over the strict bound.
-/// `test_irdrop_reference_power_axis` names the cause **power estimator** —
-/// on the OpenSTA per-instance feed the mesh axis stays inside the strict
-/// bound (max 0.505 mV) while the estimator axis carries the deviation
-/// (max 3.094 mV); recorded in docs/results.md (2026-11-23). This constant
-/// bounds the measured map, it does not widen silently.
-const PICORV32_VGND_PIN_FLOOR_V: f64 = 0.0032;
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -379,7 +368,6 @@ fn read_inst_power_components(
 // ---------------------------------------------------------------------------
 
 struct NetSolve {
-    use_kind: PdnUse,
     rows: Vec<VoltageRow>,
     solve: PdnSolve,
 }
@@ -406,11 +394,7 @@ fn solve_net(
     .unwrap_or_else(|e| panic!("{} {name}: solve_pdn_net: {e:#}", ld.name));
     let rows = voltage_rows(&ld.design, &ld.tech_db, mesh, &solve)
         .unwrap_or_else(|e| panic!("{} {name}: voltage_rows: {e:#}", ld.name));
-    NetSolve {
-        use_kind: net.use_kind.unwrap(),
-        rows,
-        solve,
-    }
+    NetSolve { rows, solve }
 }
 
 // ---------------------------------------------------------------------------
@@ -611,18 +595,9 @@ struct MapStats {
     top5: Vec<Deviation>,
 }
 
-/// Per-pin bound: `max(5% of |V_ref|, floor)`. `floor` is the strict
-/// 1 mV rule everywhere except the named picorv32 VGND residual.
-fn pin_floor_v(design: &str, use_kind: PdnUse) -> f64 {
-    match (design, use_kind) {
-        ("picorv32", PdnUse::Ground) => PICORV32_VGND_PIN_FLOOR_V,
-        _ => 0.001,
-    }
-}
-
 /// Joined deviations: `delta_v = left − right`, tolerance and coordinates
 /// taken from the right (reference) side. Call after `check_row_sets`.
-fn deviations(left: &RowMap, right: &RowMap, pin_floor_v: f64) -> Vec<Deviation> {
+fn deviations(left: &RowMap, right: &RowMap) -> Vec<Deviation> {
     right
         .iter()
         .map(|(key, r)| {
@@ -637,7 +612,7 @@ fn deviations(left: &RowMap, right: &RowMap, pin_floor_v: f64) -> Vec<Deviation>
                 ours_v: o.voltage_v,
                 reference_v: r.voltage_v,
                 delta_v,
-                tolerance_v: (0.05 * r.voltage_v.abs()).max(pin_floor_v),
+                tolerance_v: (0.05 * r.voltage_v.abs()).max(0.001),
                 coord_note: (o.x_um - r.x_um).abs() > 1e-9 || (o.y_um - r.y_um).abs() > 1e-9,
             }
         })
@@ -791,8 +766,7 @@ fn test_irdrop_matches_reference() {
             }
             println!("{ctx}: row set identical ({} keys)", ref_rows.len());
 
-            let floor = pin_floor_v(design_name, ns.use_kind);
-            let devs = deviations(&our_rows, &ref_rows, floor);
+            let devs = deviations(&our_rows, &ref_rows);
             let stats = map_stats(&devs);
             print_stats(&ctx, &semantics, "ours", "ref", &stats);
             let worst_tol = (0.05 * ref_worst.abs()).max(0.005);
@@ -801,7 +775,7 @@ fn test_irdrop_matches_reference() {
             if stats.over_tolerance > 0 {
                 failures.push(format!(
                     "{ctx}: {} of {} pins over per-pin bound \
-                     (floor {floor:.3e} V; max |dV| {:.3e})",
+                     (max |dV| {:.3e})",
                     stats.over_tolerance, stats.rows, stats.max_abs_v
                 ));
             }
@@ -860,10 +834,10 @@ fn test_irdrop_reference_power_axis() {
             }
 
             // Three maps, three pairwise axes (right side is the
-            // "reference" of each comparison; strict floor for reporting).
-            let est = map_stats(&deviations(&rp_rows, &n7_rows, 0.001));
-            let mesh_ax = map_stats(&deviations(&rp_rows, &ref_rows, 0.001));
-            let tot = map_stats(&deviations(&n7_rows, &ref_rows, 0.001));
+            // "reference" of each comparison).
+            let est = map_stats(&deviations(&rp_rows, &n7_rows));
+            let mesh_ax = map_stats(&deviations(&rp_rows, &ref_rows));
+            let tot = map_stats(&deviations(&n7_rows, &ref_rows));
 
             print_stats(
                 &format!("{ctx} axis=estimator (refpwr − n7)"),
