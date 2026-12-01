@@ -15248,6 +15248,209 @@ mod tests {
         }
     }
 
+    /// Cap sensitivity (`design/tests.md`): `EVENT_CAP` vs `usize::MAX` on
+    /// `latchscale` s1 — the fixture whose census hit the cap boundary
+    /// (max 8 events/(pin,pol)). Compares the full `StaDetail` (scalar
+    /// state is cap-invariant by the keep-set guarantee; events are not
+    /// returned) and counts moved endpoint fields for `docs/results.md`.
+    #[test]
+    fn borrow_event_cap_sensitivity_latchscale() {
+        let lib_dir = sky130_hd();
+        let dir = design_dir("latchscale");
+        let lib =
+            load_liberty(&lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib")).expect("Liberty");
+        let mut interner = StringInterner::new();
+        let tech = load_tech_db(
+            &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
+            &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
+            &mut interner,
+        )
+        .expect("LEF")
+        .0;
+        let design = parse_def(
+            &dir.join("latchscale_s1.placed.def"),
+            &tech,
+            Some(&lib),
+        )
+        .expect("DEF");
+        let sdc = load_sdc(&dir.join("latchscale.sdc")).expect("SDC");
+        let capped =
+            run_sta_detail_cap(&design, &lib, &sdc, None, false, 0, EVENT_CAP).expect("capped STA");
+        let uncapped =
+            run_sta_detail_cap(&design, &lib, &sdc, None, false, 0, usize::MAX)
+                .expect("uncapped STA");
+        assert_eq!(
+            format!("{:?}", capped.1),
+            format!("{:?}", uncapped.1),
+            "EVENT_CAP={EVENT_CAP} changed scalar state on latchscale/s1"
+        );
+        let mut moved = 0usize;
+        for (a, b) in capped.0.endpoints.iter().zip(&uncapped.0.endpoints) {
+            assert_eq!(a.pin, b.pin);
+            for (x, y) in [
+                (a.max_arr_ns, b.max_arr_ns),
+                (a.max_req_ns, b.max_req_ns),
+                (a.max_slack_ns, b.max_slack_ns),
+                (a.max_slew_ns, b.max_slew_ns),
+                (a.min_arr_ns, b.min_arr_ns),
+                (a.min_req_ns, b.min_req_ns),
+                (a.min_slack_ns, b.min_slack_ns),
+                (a.min_slew_ns, b.min_slew_ns),
+            ] {
+                moved += usize::from(x != y);
+            }
+        }
+        println!(
+            "latchscale/s1 EVENT_CAP={EVENT_CAP} vs uncapped: {} moved endpoint fields",
+            moved
+        );
+        assert_eq!(moved, 0, "EVENT_CAP pruning moved endpoint fields");
+    }
+
+    /// Borrow-launch coverage (`design/tests.md`): every `ArrivalEvent`
+    /// `origin` decodes to a seed in `(port, launch, latch)` order whose
+    /// pin is itself a cone member, and `u_la3/D` carries a multi-launch
+    /// table per polarity — the 4–8 distinct launches `probe_borrow.txt`
+    /// lists per endpoint, not the scalar two-extreme collapse.
+    #[test]
+    fn borrow_launch_coverage_latch_parasitic() {
+        let lib_dir = sky130_hd();
+        let case_dir = design_dir("sta_edge").join("latch_parasitic");
+        let lib =
+            load_liberty(&lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib")).expect("Liberty");
+        let mut interner = StringInterner::new();
+        let tech = load_tech_db(
+            &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
+            &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
+            &mut interner,
+        )
+        .expect("LEF")
+        .0;
+        let design = parse_def(
+            &design_dir("sta_edge").join("latch_parasitic/latch_parasitic.def"),
+            &tech,
+            Some(&lib),
+        )
+        .expect("DEF");
+        let sdc = load_sdc(&case_dir.join("propagated.sdc")).expect("SDC");
+        let prepared = prepare_sta(&design, &lib, &sdc, None, false).expect("prepare");
+        let outcome = eval_sta(
+            &prepared,
+            None,
+            &HashSet::new(),
+            prepared.skipped.clone(),
+            usize::MAX,
+        )
+        .expect("eval_sta");
+        let n_ports = prepared.port_seeds.len() as u32;
+        let n_launch = prepared.launch_seeds.len() as u32;
+        let n_seeds = n_ports + n_launch + prepared.latch_seeds.len() as u32;
+        let seed_pin = |origin: u32| -> PinId {
+            if origin < n_ports {
+                prepared.port_seeds[origin as usize].pin
+            } else if origin < n_ports + n_launch {
+                prepared.launch_seeds[(origin - n_ports) as usize].q
+            } else {
+                prepared.latch_seeds[(origin - n_ports - n_launch) as usize].q
+            }
+        };
+        let mut n_events = 0usize;
+        for (p, evs) in outcome.events.iter().enumerate() {
+            for e in evs {
+                n_events += 1;
+                assert!(
+                    e.origin < n_seeds,
+                    "pin {p} event origin {} out of range ({n_seeds} seeds)",
+                    e.origin
+                );
+                let seed = seed_pin(e.origin);
+                assert!(
+                    prepared.borrow_cone[seed.0 as usize],
+                    "pin {p} event origin {} decodes to non-cone seed {}",
+                    e.origin,
+                    prepared.cx.pin_name(seed)
+                );
+            }
+        }
+        assert!(n_events > 0, "no events on the borrow cone");
+        let d_pin = (0..design.num_pins() as u32)
+            .map(PinId)
+            .find(|&p| prepared.cx.pin_name(p) == "u_la3/D")
+            .expect("u_la3/D pin");
+        let mut total = 0usize;
+        for pol in [RISE, FALL] {
+            let n = outcome.events[d_pin.0 as usize]
+                .iter()
+                .filter(|e| e.pol as usize == pol)
+                .count();
+            println!("u_la3/D pol={pol} events={n}");
+            assert!(
+                n >= 3,
+                "u_la3/D pol={pol}: {n} events — the scalar collapse keeps <= 2"
+            );
+            total += n;
+        }
+        println!("u_la3/D total events={total} (probe_borrow.txt lists 8 paths)");
+    }
+
+    /// Determinism (`design/tests.md`): two uncapped `eval_sta` runs on
+    /// `latch_parasitic` SPEF produce bit-identical scalar state and event
+    /// tables — `merge_event`'s cap ranking and the event walk order must
+    /// not depend on hash iteration.
+    #[test]
+    fn borrow_event_determinism_latch_parasitic_spef() {
+        let lib_dir = sky130_hd();
+        let case_dir = design_dir("sta_edge").join("latch_parasitic");
+        let lib =
+            load_liberty(&lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib")).expect("Liberty");
+        let mut interner = StringInterner::new();
+        let tech = load_tech_db(
+            &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
+            &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
+            &mut interner,
+        )
+        .expect("LEF")
+        .0;
+        let design = parse_def(
+            &design_dir("sta_edge").join("latch_parasitic/latch_parasitic.def"),
+            &tech,
+            Some(&lib),
+        )
+        .expect("DEF");
+        let sdc = load_sdc(&case_dir.join("propagated.sdc")).expect("SDC");
+        let spef_doc = crate::readers::load_spef(&case_dir.join("latch_parasitic.spef"))
+            .expect("SPEF");
+        let parasitics = crate::sta::spef_parasitics(&design, &spef_doc).expect("SPEF parasitics");
+        let prepared =
+            prepare_sta(&design, &lib, &sdc, Some(&parasitics), false).expect("prepare");
+        let a = eval_sta(
+            &prepared,
+            None,
+            &HashSet::new(),
+            prepared.skipped.clone(),
+            usize::MAX,
+        )
+        .expect("eval_sta");
+        let b = eval_sta(
+            &prepared,
+            None,
+            &HashSet::new(),
+            prepared.skipped.clone(),
+            usize::MAX,
+        )
+        .expect("eval_sta");
+        assert_eq!(
+            format!("{:?}", a.state),
+            format!("{:?}", b.state),
+            "scalar state differs between eval_sta runs"
+        );
+        assert_eq!(
+            format!("{:?}", a.events),
+            format!("{:?}", b.events),
+            "event tables differ between eval_sta runs"
+        );
+    }
+
     struct ReproSweepRow {
         input_slew: f64,
         out_pol: usize,

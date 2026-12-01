@@ -546,9 +546,11 @@ reference tool), write the rule in `docs/` before the code, record every compari
 - `sta_edge/latch_parasitic` (v0.17.2) stresses the borrow path harder: 13 latches on two pipes,
   one behind a `dlclkp` ICG, a full propagated-clock SDC, and an SPEF coupling cap. Its structural
   test and the `..._golden_subset` gate (endpoint pin-set equality plus a named agreeing-endpoint
-  subset at documented bounds) run active, but the two `compare_sta_edge` golden tests are
-  `#[ignore]`d on a named residual — see `docs/results.md` 2026-12-01 for the latch-Q
-  borrow-launch propagation divergence and the pulse-width row-count gap it exposed.
+  subset at documented bounds) run active. The per-launch `ArrivalEvent` propagation
+  (`sta-borrow-event-prop`, v0.17.4–v0.17.5) fixed the named `u_la3/D` collapse (4.251 →
+  2.1301377 ns vs OpenSTA 2.130138); the strict golden tests now run as `*_pinned` twins against
+  `latch_parasitic.reference.pinned.json` with the residual vs `reference.json` documented in
+  `docs/results.md` 2026-12-01.
 
 ## 6. Reproducing the Test Inputs
 
