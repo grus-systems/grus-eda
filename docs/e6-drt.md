@@ -897,6 +897,17 @@ totals record the query shape behind the `Vec<Line>` pick in
 foreign verdicts under `hard`/`Disabled` never reach the pool).
 It is observational only — never read by a routing decision, never
 serialized into `RouteDb`.
+`route_nets_with_progress` also returns an `AttachCensus` beside
+the `RouteDb` (`drt-attach-refusal-census`): per member pin, the
+terminal outcome of its last `try_pin_paint` call in its last
+route attempt — attached elem kind, `reject_exhausted`, `empty`
+with a skip-reason histogram, or `not_attempted` — with the
+attempt's `hard`/`prov_enabled`/`iter` context.
+`drt::probe::attach_crosstab` joins it with the `RootCause`
+decomposition over the `u.failed` pin set. Like `AttachStats` it
+is observational only — written by the attach path, never read by
+a routing decision, never serialized into `RouteDb`; the census
+merge is serial in `bad` order so it is thread-count independent.
 Separately, `route_nets_with_progress` emits a `RouteProgress`
 snapshot per attempted net to an opt-in sink; `grus-eda drt` wires
 that sink to stderr and prints `drt: iter N nets k/q unrouted=u

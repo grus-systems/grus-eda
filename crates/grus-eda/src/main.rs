@@ -2617,7 +2617,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     last = std::time::Instant::now();
                 }
             };
-            let (graphs, route_db) = grus_eda_core::drt::maze::route_nets_with_progress(
+            let (graphs, route_db, _attach) = grus_eda_core::drt::maze::route_nets_with_progress(
                 &design_db,
                 tech_db,
                 &tracks,

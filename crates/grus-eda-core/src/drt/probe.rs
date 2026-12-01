@@ -22,8 +22,9 @@ use super::graph::{
     GraphOpts, GuideJoin, GuideUnion, HullMask, NetGraph, PinCover, build_net_graph, guide_union,
 };
 use super::maze::{
-    AttachStats, FailKind, NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb,
-    UnroutedNet, covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
+    AttachAttemptCensus, AttachCensus, AttachPinOutcome, AttachRefusal, AttachStats, FailKind,
+    NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb, UnroutedNet,
+    covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
 };
 use super::pool::drt_pool;
 use super::tracks::LayerTracks;
@@ -441,8 +442,11 @@ fn probe_net(
         &ResHist::default(),
         // Probe occupancy carries no `Net`/`Pin` marks, so every
         // attach-pool counter stays structurally 0 — the throwaway
-        // documents that.
+        // documents that. The census map is likewise throwaway: the
+        // probe's occupancy differs from the real run's, so its
+        // per-pin outcomes are not the census of record.
         &mut AttachStats::default(),
+        &mut AttachAttemptCensus::default(),
     );
 
     let pin_index: BTreeMap<PinId, usize> = g
@@ -576,5 +580,70 @@ fn probe_net(
         union,
         probe_blockers,
         pins,
+    }
+}
+
+/// The `RootCause` × attach-refusal cross-tab over the `u.failed`
+/// pin set (`drt-attach-refusal-census`) — a pure join of the probe
+/// report and the route's `AttachCensus`, no routing state.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AttachCrosstab {
+    /// `(RootCause::name(), AttachPinOutcome::name())` → pin count.
+    pub cells: BTreeMap<(&'static str, &'static str), usize>,
+    /// For `Refused` pins: `(RootCause::name(), skip token)` →
+    /// summed per-candidate counts over the pins' last-call
+    /// histograms (both `empty` and `reject_exhausted` contribute).
+    pub refusal_skips: BTreeMap<(&'static str, &'static str), usize>,
+    /// For `Refused` pins: `(RootCause::name(), skip token)` →
+    /// number of pins whose last-call histogram holds ≥1 of that
+    /// skip — the per-pin presence count, so docs can state
+    /// "fraction of `neg_attach_stub` pins" honestly (a pin's
+    /// histogram may carry several reasons at once).
+    pub refusal_pin_skips: BTreeMap<(&'static str, &'static str), usize>,
+    /// `u.failed` pins absent from `census` — the coverage
+    /// invariant; expected 0, asserted by tests.
+    pub census_missing: usize,
+}
+
+/// Joins each `u.failed` pin's probe `RootCause` with its real-run
+/// attach census record (`PinId` is unique per net, so the probe's
+/// `(net, pin)` iteration resolves to the same key).
+pub fn attach_crosstab(report: &ProbeReport, census: &AttachCensus) -> AttachCrosstab {
+    let mut cells = BTreeMap::new();
+    let mut refusal_skips = BTreeMap::new();
+    let mut refusal_pin_skips = BTreeMap::new();
+    let mut census_missing = 0usize;
+    for pn in &report.nets {
+        for pp in &pn.pins {
+            let Some(rec) = census.pins.get(&pp.pin) else {
+                census_missing += 1;
+                continue;
+            };
+            *cells
+                .entry((pp.cause.name(), rec.outcome.name()))
+                .or_default() += 1;
+            if let AttachPinOutcome::Refused(refusal) = rec.outcome {
+                let skips = match refusal {
+                    AttachRefusal::RejectExhausted { skips }
+                    | AttachRefusal::Empty { skips } => skips,
+                };
+                for (token, n) in skips.counts() {
+                    *refusal_skips
+                        .entry((pp.cause.name(), token))
+                        .or_default() += n as usize;
+                    if n > 0 {
+                        *refusal_pin_skips
+                            .entry((pp.cause.name(), token))
+                            .or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+    AttachCrosstab {
+        cells,
+        refusal_skips,
+        refusal_pin_skips,
+        census_missing,
     }
 }
