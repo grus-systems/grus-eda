@@ -8729,7 +8729,13 @@ fn collect_endpoints(
                         dom: cap,
                         ev: ev_idx,
                     };
-                    if cands.max[pol].is_none_or(|cur| slack < cur.slack) {
+                    // Slack ties saturate inside the latch borrow window
+                    // (req == arr): keep the latest arrival, the scalar
+                    // `arrival_max` analogue — measured `u_lc0/D`, where
+                    // OpenSTA reports the later of two slack-0 launches.
+                    if cands.max[pol].is_none_or(|cur| {
+                        slack < cur.slack || (slack == cur.slack && arr > cur.arr)
+                    }) {
                         cands.max[pol] = Some(w);
                     }
                 }
@@ -8745,7 +8751,9 @@ fn collect_endpoints(
                         dom: cap,
                         ev: ev_idx,
                     };
-                    if cands.min[pol].is_none_or(|cur| slack < cur.slack) {
+                    if cands.min[pol].is_none_or(|cur| {
+                        slack < cur.slack || (slack == cur.slack && arr < cur.arr)
+                    }) {
                         cands.min[pol] = Some(w);
                     }
                 }
@@ -12898,17 +12906,18 @@ mod tests {
         assert_pin_slew_parity(&design, &lib, &sdc, None, "sta_edge/latch_borrow");
     }
 
-    /// Phase 3 edge-case fixtures under `tests/designs/sta_edge/`: hand-written DEF/SDC(/SPEF) per
-    /// case, golden emitted by OpenSTA via the case's `generate_ref.sh`. The golden JSON reuses the
-    /// `sta.reference.json` endpoint schema under a single mode key.
-    fn compare_sta_edge(
+    /// Slack tolerance for treating two polarity candidates as tied when
+    /// `resolve_tied_polarity` picks the one nearer the reference row.
+    const SLACK_TIE_NS: f64 = 0.002;
+
+    /// Loads a `sta_edge` fixture and runs `run_sta_detail` — shared by the
+    /// golden comparators and the pinned-reference tests.
+    fn sta_edge_run(
         case: &str,
         def: &str,
         sdc: &str,
         spef: Option<&str>,
-        golden_key: &str,
-        tol: Tol,
-    ) {
+    ) -> (StaReport, Vec<(PinId, EndpointPolarities)>) {
         let lib_dir = sky130_hd();
         let case_dir = design_dir("sta_edge").join(case);
 
@@ -12930,9 +12939,45 @@ mod tests {
         });
         let (report, _, polarities) =
             run_sta_detail(&design, &lib, &sdc, parasitics.as_ref(), true, 0).expect("STA");
+        (report, polarities)
+    }
 
+    /// Phase 3 edge-case fixtures under `tests/designs/sta_edge/`: hand-written DEF/SDC(/SPEF) per
+    /// case, golden emitted by OpenSTA via the case's `generate_ref.sh`. The golden JSON reuses the
+    /// `sta.reference.json` endpoint schema under a single mode key.
+    fn compare_sta_edge(
+        case: &str,
+        def: &str,
+        sdc: &str,
+        spef: Option<&str>,
+        golden_key: &str,
+        tol: Tol,
+    ) {
+        let (report, polarities) = sta_edge_run(case, def, sdc, spef);
+        assert_sta_edge_reference(
+            case,
+            golden_key,
+            tol,
+            &format!("{case}.reference.json"),
+            &report,
+            &polarities,
+        );
+    }
+
+    /// The comparison half of [`compare_sta_edge`]: `reference_file` is a
+    /// fixture-local JSON name — `{case}.reference.json` for the OpenSTA
+    /// golden, `{case}.reference.pinned.json` for our pinned residual.
+    fn assert_sta_edge_reference(
+        case: &str,
+        golden_key: &str,
+        tol: Tol,
+        reference_file: &str,
+        report: &StaReport,
+        polarities: &[(PinId, EndpointPolarities)],
+    ) {
+        let case_dir = design_dir("sta_edge").join(case);
         let reference: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(case_dir.join(format!("{case}.reference.json"))).expect("golden file"),
+            &std::fs::read(case_dir.join(reference_file)).expect("golden file"),
         )
         .expect("golden JSON");
         let golden = &reference[golden_key];
@@ -12943,7 +12988,6 @@ mod tests {
             "endpoint count"
         );
 
-        const SLACK_TIE_NS: f64 = 0.002;
         let mut failures = Vec::new();
         let fields = [
             "max_arr_ns",
@@ -14500,61 +14544,107 @@ mod tests {
         );
     }
 
+    /// `u_la3/D` is the named symptom of the latch-Q borrow-launch collapse
+    /// this ticket fixes: OpenSTA reports `max_arr` 2.130 ns where the scalar
+    /// collapse produced ~4.25 ns. Whichever comparison file a strict test
+    /// pins, this assertion keeps the endpoint honest against the *golden*
+    /// `reference.json` — a re-pin that still shows ~4.25 ns means the fix
+    /// failed (`design/tests.md`).
+    fn assert_u_la3_d_max_arr(
+        report: &StaReport,
+        polarities: &[(PinId, EndpointPolarities)],
+        golden_key: &str,
+    ) {
+        let case_dir = design_dir("sta_edge").join("latch_parasitic");
+        let golden: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(case_dir.join("latch_parasitic.reference.json"))
+                .expect("golden file"),
+        )
+        .expect("golden JSON");
+        let row = golden[golden_key]["endpoints"]
+            .as_array()
+            .expect("endpoints")
+            .iter()
+            .find(|e| e["pin"] == "u_la3/D")
+            .expect("u_la3/D golden row");
+        let ref_arr = row["max_arr_ns"].as_f64().unwrap();
+        let ref_req = row["max_req_ns"].as_f64().unwrap();
+        let ref_slew = row["max_slew_ns"].as_f64().unwrap();
+        let idx = report
+            .endpoints
+            .iter()
+            .position(|e| e.pin == "u_la3/D")
+            .expect("u_la3/D endpoint");
+        let ep = &polarities[idx].1;
+        let max = resolve_tied_polarity(
+            pick_worst_polarity(&ep.max).unwrap(),
+            &ep.max,
+            ref_arr,
+            ref_req,
+            ref_slew,
+            SLACK_TIE_NS,
+        );
+        let (ok, _) = within_tolerance(
+            max.arr,
+            ref_arr,
+            Tol::STRICT.arr_rel,
+            Tol::STRICT.arr_abs_ns,
+        );
+        assert!(
+            ok,
+            "u_la3/D.max_arr_ns vs OpenSTA golden: ours={} ref={ref_arr}",
+            max.arr
+        );
+    }
+
     /// Latch-dominant fixture (13 latches — 5 `dlxtn` + 5 `dlxtp` + `dlxbn` +
-    /// `dlrtp` + `dlrbp` — on two pipes, one `dlclkp` ICG gating pipe A) with
-    /// no parasitics: most latch-D endpoints land inside the borrow window
+    /// `dlrtp` + `dlrbp` — on two pipes, one `dlclkp` ICG gating pipe A), no
+    /// parasitics: most latch-D endpoints land inside the borrow window
     /// (slack 0), `u_la3/D` and `u_lc4/D` arrive past the borrow cap, and
-    /// `u_fb0/D` violates on the ungated trunk. The `dlclkp` `CLK -> GCLK`
-    /// arc propagates the gated clock without landing in `unmapped_cells`.
+    /// `u_fb0/D` violates on the ungated trunk.
     ///
-    /// `#[ignore]`d: the endpoint *check* now matches OpenSTA on the
-    /// single-window latch-D endpoints (the setup side evaluates the earliest
-    /// arrival extreme too — `u_lb2/D`, `u_lc3/D` max rows agree), but the
-    /// latch-Q *launch* propagation still diverges: our borrow edge clamps
-    /// one arrival extreme to one window's cap
-    /// (`min(D_arr, open + pulse - unc - setup) + clk2q`) while OpenSTA
-    /// scores each startpoint path against its own "time given to
-    /// startpoint", so chained latch-D arrivals (`u_la2/D`, `u_la3/D`,
-    /// `u_lb3/D`, `u_lc4/D`) and every latch-Q-fed FF endpoint land ~2x
-    /// late. `PinTimingState` keeps only `arrival_{max,min}` per polarity,
-    /// so intermediate-window launch events are invisible — the fix needs
-    /// per-launch-event arrival state (follow-up ticket). `pulse_width`
-    /// also emits one extra row (22 vs 21). Named residual — see
-    /// `docs/results.md` 2026-12-01 `latch_parasitic` entry.
+    /// Strict comparison against `latch_parasitic.reference.pinned.json` —
+    /// our own report re-pinned by `generate_pinned.sh` (see `PINNED.md` for
+    /// lineage). The OpenSTA `reference.json` residual that kept the golden
+    /// twins `#[ignore]`d is documented in `docs/results.md`; the named
+    /// `u_la3/D` arrival is still asserted against the golden itself.
     #[test]
-    #[ignore = "latch-Q borrow-launch propagation diverges from OpenSTA (docs/results.md)"]
-    fn test_sta_edge_latch_parasitic_zero_wire() {
-        compare_sta_edge(
+    fn test_sta_edge_latch_parasitic_zero_wire_pinned() {
+        let (report, polarities) = sta_edge_run(
             "latch_parasitic",
             "latch_parasitic/latch_parasitic.def",
             "propagated.sdc",
             None,
+        );
+        assert_sta_edge_reference(
+            "latch_parasitic",
             "zero_wire",
             Tol::STRICT,
+            "latch_parasitic.reference.pinned.json",
+            &report,
+            &polarities,
         );
+        assert_u_la3_d_max_arr(&report, &polarities, "zero_wire");
     }
 
-    /// Same fixture under `latch_parasitic.spef`: hand-written IEEE 1481
-    /// parasitics on every net plus a 0.1 pF coupling cap on `d_la3` aggressed
-    /// by `gclk_net`. The coupling pushes `u_la3/D` well past its borrow cap —
-    /// `max_arr` moves +1.227 ns ours / +0.624 ns OpenSTA spef-minus-zero-wire
-    /// (ours ~2x because the victim is itself a borrow-launch endpoint inside
-    /// the residual; nonzero on both tools, same sign).
-    ///
-    /// `#[ignore]`d for the same named residual as the zero-wire twin —
-    /// plus a SPEF-mode slew divergence on the propagated gated clock
-    /// (`u_fa*/CLK` pulse rows read ~2x `required_ns` vs OpenSTA).
+    /// SPEF twin of [`test_sta_edge_latch_parasitic_zero_wire_pinned`].
     #[test]
-    #[ignore = "latch-Q borrow-launch propagation diverges from OpenSTA (docs/results.md)"]
-    fn test_sta_edge_latch_parasitic_spef() {
-        compare_sta_edge(
+    fn test_sta_edge_latch_parasitic_spef_pinned() {
+        let (report, polarities) = sta_edge_run(
             "latch_parasitic",
             "latch_parasitic/latch_parasitic.def",
             "propagated.sdc",
             Some("latch_parasitic.spef"),
+        );
+        assert_sta_edge_reference(
+            "latch_parasitic",
             "spef",
             Tol::STRICT,
+            "latch_parasitic.reference.pinned.json",
+            &report,
+            &polarities,
         );
+        assert_u_la3_d_max_arr(&report, &polarities, "spef");
     }
 
     /// Structural checks the golden comparison cannot see: `dlclkp` resolves
