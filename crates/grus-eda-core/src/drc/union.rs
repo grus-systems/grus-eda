@@ -169,6 +169,90 @@ pub fn union_area(rects: &[RectDbu]) -> i64 {
     area
 }
 
+/// Exact perimeter of the union of `rects`, DBU — the boundary length
+/// `gtl::perimeter` reports for the merged polygon, hole boundaries
+/// included. Coordinate-compressed cell coverage via a 2D difference
+/// array: every elementary cell is either fully inside or fully
+/// outside each rect, so covered cells mark the union exactly and a
+/// covered cell side facing an uncovered/out-of-range neighbor is one
+/// unit of boundary.
+pub fn union_perimeter(rects: &[RectDbu]) -> i64 {
+    let mut xs: Vec<i32> = Vec::with_capacity(2 * rects.len());
+    let mut ys: Vec<i32> = Vec::with_capacity(2 * rects.len());
+    for r in rects {
+        if r.xl >= r.xh || r.yl >= r.yh {
+            continue;
+        }
+        xs.extend([r.xl, r.xh]);
+        ys.extend([r.yl, r.yh]);
+    }
+    if xs.is_empty() {
+        return 0;
+    }
+    xs.sort_unstable();
+    xs.dedup();
+    ys.sort_unstable();
+    ys.dedup();
+    let (nx, ny) = (xs.len() - 1, ys.len() - 1);
+    // diff[(ny+1) rows][nx+1 cols]: +1/-1 corner marks per rect.
+    let stride = nx + 1;
+    let mut diff = vec![0i32; (ny + 1) * stride];
+    for r in rects {
+        if r.xl >= r.xh || r.yl >= r.yh {
+            continue;
+        }
+        // Cell column i spans [xs[i], xs[i+1]); rect covers columns
+        // i1..i2-1 where i1 = index of r.xl, i2 = index of r.xh.
+        let i1 = xs.partition_point(|&x| x < r.xl);
+        let i2 = xs.partition_point(|&x| x <= r.xh) - 1;
+        let j1 = ys.partition_point(|&y| y < r.yl);
+        let j2 = ys.partition_point(|&y| y <= r.yh) - 1;
+        for (di, dj) in [(i1, j1), (i2, j1), (i1, j2), (i2, j2)] {
+            let v = if (di == i1) == (dj == j1) { 1 } else { -1 };
+            diff[dj * stride + di] += v;
+        }
+    }
+    // 2D prefix sum → coverage count per cell.
+    for j in 0..=ny {
+        for i in 1..=nx {
+            diff[j * stride + i] += diff[j * stride + i - 1];
+        }
+    }
+    for i in 0..=nx {
+        for j in 1..=ny {
+            diff[j * stride + i] += diff[(j - 1) * stride + i];
+        }
+    }
+    let covered = |i: usize, j: usize| -> bool {
+        i < nx && j < ny && diff[j * stride + i] > 0
+    };
+    let mut per = 0i64;
+    for j in 0..ny {
+        for i in 0..nx {
+            if !covered(i, j) {
+                continue;
+            }
+            let (w, h) = (
+                i64::from(xs[i + 1] - xs[i]),
+                i64::from(ys[j + 1] - ys[j]),
+            );
+            if i == 0 || !covered(i - 1, j) {
+                per += h;
+            }
+            if i + 1 == nx || !covered(i + 1, j) {
+                per += h;
+            }
+            if j == 0 || !covered(i, j - 1) {
+                per += w;
+            }
+            if j + 1 == ny || !covered(i, j + 1) {
+                per += w;
+            }
+        }
+    }
+    per
+}
+
 /// One enclosed void: the free-space region plus its totals.
 #[derive(Debug)]
 pub struct Hole {
@@ -533,5 +617,44 @@ mod tests {
         let holes = enclosed_voids(&solid, RectDbu::new(0, 0, 400, 400));
         assert_eq!(holes.len(), 1);
         assert_eq!(holes[0].area_dbu2, 200 * 200 - 100 * 100);
+    }
+
+    /// Exact union perimeter: single rect, disjoint sum, edge-merge,
+    /// partial overlap (hand-traced outline = 450), hole boundary
+    /// included, and a corner-touch pair sharing no edge.
+    #[test]
+    fn test_union_perimeter() {
+        let a = RectDbu::new(0, 0, 100, 50);
+        assert_eq!(union_perimeter(&[a]), 2 * (100 + 50));
+        assert_eq!(union_perimeter(&[]), 0);
+
+        // Disjoint rects sum.
+        let b = RectDbu::new(200, 0, 300, 50);
+        assert_eq!(union_perimeter(&[a, b]), 2 * (100 + 50) + 2 * (100 + 50));
+
+        // Edge-abutting rects merge into one 200×50 rect.
+        let d = RectDbu::new(100, 0, 200, 50);
+        assert_eq!(union_perimeter(&[a, d]), 2 * (200 + 50));
+
+        // L-overlap: a=(0,0,100,50), c=(50,25,150,75) — outline traced
+        // cell-by-cell gives 450, not perim_a + perim_c - shared.
+        let c = RectDbu::new(50, 25, 150, 75);
+        assert_eq!(union_perimeter(&[a, c]), 450);
+
+        // Frame of four rects around a 200×200 void: outer 1600 +
+        // inner 800 = 2400 — hole boundaries count.
+        let ring = [
+            RectDbu::new(0, 0, 400, 100),
+            RectDbu::new(0, 300, 400, 400),
+            RectDbu::new(0, 100, 100, 300),
+            RectDbu::new(300, 100, 400, 300),
+        ];
+        assert_eq!(union_perimeter(&ring), 2400);
+
+        // Corner-touch only: the two rects share a single point, no
+        // edge — perimeters add without dedup.
+        let e = RectDbu::new(100, 100, 200, 200);
+        let f = RectDbu::new(0, 0, 100, 100);
+        assert_eq!(union_perimeter(&[e, f]), 400 + 400);
     }
 }

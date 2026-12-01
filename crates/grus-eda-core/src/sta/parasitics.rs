@@ -1928,6 +1928,8 @@ mod tests {
                 spacing_table: Vec::new(),
                 area_dbu2: 0,
                 min_enclosed_area_dbu2: 0,
+                thickness_dbu: 0,
+                antenna: None,
             });
         }
         t.via_res_ohm_above = vec![9.3, 4.5, 0.0];
@@ -1957,6 +1959,7 @@ mod tests {
                 offset_y_frac: false,
                 layer: Some(LayerId(0)),
                 rects: vec![(LayerId(0), RectDbu::new(xl, 10, xl + 10, 20))],
+                antenna: Default::default(),
             });
         }
         t.rebuild_maps();

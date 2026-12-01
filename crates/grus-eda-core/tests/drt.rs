@@ -1396,10 +1396,12 @@ fn test_via_edge_fixture() {
 // ---------------------------------------------------------------------------
 
 use grus_eda_core::drt::maze::{
-    FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP, RouteDb, RouteProgress, overlap_census,
-    route_digest, route_nets, route_nets_with_progress,
+    AttachCensus, FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP, RouteDb, RouteProgress,
+    overlap_census, route_digest, route_nets, route_nets_with_progress,
 };
-use grus_eda_core::drt::probe::{ProbeNet, ProbePin, ProbeReport, RootCause, probe_unrouted};
+use grus_eda_core::drt::probe::{
+    AttachCrosstab, ProbeNet, ProbePin, ProbeReport, RootCause, attach_crosstab, probe_unrouted,
+};
 use grus_eda_core::drt::graph::RouteGraphs;
 
 /// `load` + `load_guide` + `build_route_graphs` + `via_table` — the
@@ -1451,6 +1453,10 @@ struct RoutedLeg {
     vias: ViaTable,
     cfg: MazeConfig,
     route: RouteDb,
+    /// The same execution's per-pin attach census
+    /// (`drt-attach-refusal-census`) — observational, folded in `bad`
+    /// order; the probe legs join it against `u.failed` pins.
+    attach: AttachCensus,
     route_ms: u128,
 }
 
@@ -1478,7 +1484,8 @@ fn shared_leg(
             ..MazeConfig::default()
         };
         let t0 = std::time::Instant::now();
-        let route = route_nets(&db, &tech, &tracks, &join, LOADED_OPTS, &vias, &cfg);
+        let (_graphs, route, attach) =
+            route_nets_with_progress(&db, &tech, &tracks, &join, LOADED_OPTS, &vias, &cfg, None);
         RoutedLeg {
             name,
             tech,
@@ -1488,6 +1495,7 @@ fn shared_leg(
             vias,
             cfg,
             route,
+            attach,
             route_ms: t0.elapsed().as_millis(),
         }
     })
@@ -1516,11 +1524,13 @@ fn leg_for(name: &str) -> &'static RoutedLeg {
     }
 }
 
-/// One fresh `route_nets` execution on a shared leg's inputs — the
-/// independent second run every determinism check compares against
-/// (`leg.route` vs `leg.route` proves nothing).
-fn route_fresh(leg: &'static RoutedLeg) -> RouteDb {
-    route_nets(
+/// One fresh `route_nets_with_progress` execution on a shared leg's
+/// inputs — the independent second run every determinism check
+/// compares against (`leg.route` vs `leg.route` proves nothing).
+/// Returns the `AttachCensus` beside the `RouteDb` so the census
+/// gets the same double-run pin.
+fn route_fresh(leg: &'static RoutedLeg) -> (RouteDb, AttachCensus) {
+    let (_graphs, route, attach) = route_nets_with_progress(
         &leg.db,
         &leg.tech,
         &leg.tracks,
@@ -1528,7 +1538,9 @@ fn route_fresh(leg: &'static RoutedLeg) -> RouteDb {
         LOADED_OPTS,
         &leg.vias,
         &leg.cfg,
-    )
+        None,
+    );
+    (route, attach)
 }
 
 /// The maze fixture: met1 `HORIZONTAL` + met2 `VERTICAL` on one 6×6
@@ -1892,7 +1904,7 @@ fn test_route_nets_progress_hook() {
     let vias = via_table(&tech, &db).unwrap();
 
     let mut events = Vec::new();
-    let (_census, hooked) = route_nets_with_progress(
+    let (_census, hooked, _attach) = route_nets_with_progress(
         &db,
         &tech,
         &tracks,
@@ -2697,6 +2709,50 @@ fn assert_probe_coverage(rep: &ProbeReport, db: &DesignDb, r: &RouteDb) {
     }
 }
 
+/// Prints the `RootCause` × attach-outcome cross-tab
+/// (`drt-attach-refusal-census`) and asserts its coverage
+/// invariants: every `u.failed` pin resolves a census record and
+/// the cells sum to the failed-pin census. Returns the tab so the
+/// caller can pin cells; the per-cell counts transcribe into
+/// `docs/results.md`.
+fn attach_crosstab_lines(name: &str, rep: &ProbeReport, census: &AttachCensus) -> AttachCrosstab {
+    let xt = attach_crosstab(rep, census);
+    println!("== {name} attach crosstab ==");
+    println!("{name}: census_missing={}", xt.census_missing);
+    for ((cause, outcome), n) in &xt.cells {
+        println!("{name}: {cause} × {outcome} = {n}");
+    }
+    for ((cause, token), n) in &xt.refusal_skips {
+        println!("{name}: {cause} refusal-skip {token} = {n}");
+    }
+    for ((cause, token), n) in &xt.refusal_pin_skips {
+        println!("{name}: {cause} refusal-pin-skip {token} = {n}");
+    }
+    assert_eq!(
+        xt.census_missing, 0,
+        "{name}: unrouted pins missing attach census records"
+    );
+    let failed: usize = rep.nets.iter().map(|n| n.pins.len()).sum();
+    assert_eq!(
+        xt.cells.values().sum::<usize>(),
+        failed,
+        "{name}: crosstab cells must sum to the unrouted pin census"
+    );
+    // Every `u.failed` pin's last attempt is the hard iteration —
+    // unrouted nets are always re-attempted there, so their records
+    // must carry `hard == true`.
+    for pn in &rep.nets {
+        for pp in &pn.pins {
+            let rec = census
+                .pins
+                .get(&pp.pin)
+                .unwrap_or_else(|| panic!("{name}: {} missing census record", pp.pin.0));
+            assert!(rec.hard, "{name}: {} last attempt was not the hard iter", pp.pin.0);
+        }
+    }
+    xt
+}
+
 fn probe_find<'a>(
     rep: &'a ProbeReport,
     db: &DesignDb,
@@ -2723,9 +2779,27 @@ fn test_unrouted_probe_gcd() {
         &leg.vias,
         &leg.route,
     );
-    let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0);
+    let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0, false);
     probe_report_lines("gcd", &rep, db);
     assert_probe_coverage(&rep, db, r);
+    let xt = attach_crosstab_lines("gcd", &rep, &leg.attach);
+    // The measured attach-side decomposition (`docs/results.md`
+    // transcribes the same cells): every `neg_attach_stub` pin's
+    // last attempt is the hard iteration, where `prov_enabled` is
+    // false — its pooled candidates die on the foreign gate
+    // (`foreign_gate_off`) or never enter the tree
+    // (`not_in_tree`), with zero `Reject`/`Immovable` consumes on
+    // the absorbing call (`tried`/`immovable` both 0). The wave and
+    // geom deaths never reached extraction →
+    // `not_attempted_pre_attach`.
+    assert_eq!(xt.cells.len(), 3, "{:?}", xt.cells);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 53);
+    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 36);
+    assert_eq!(xt.cells[&("geom_pocket", "not_attempted_pre_attach")], 4);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")], 105);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "not_in_tree")], 319);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
     // The measured decomposition — `docs/results.md` transcribes the
     // same counts: 80 unrouted nets / 93 failed pins, all but four
     // negotiation (the `stub_outside_cover`-backed attach stubs and
@@ -2733,6 +2807,9 @@ fn test_unrouted_probe_gcd() {
     // catch-alls. drt-attach-probes moved one pin's death from the
     // attach stage to the wave stage (53/36 vs the pre-change
     // 54/35) — same nets, same pins, different failure frontier.
+    // The attach-refusal census (`AttachCensus` + `attach_crosstab`,
+    // asserted below) attributes each `neg_attach_stub` pin's
+    // real-run refusal — `docs/results.md`.
     assert_eq!(rep.nets.len(), 80);
     assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 93);
     assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
@@ -2756,6 +2833,43 @@ fn test_unrouted_probe_gcd() {
     assert_eq!(route_digest(&leg.route), GCD_ROUTE_DIGEST);
 }
 
+/// Ignored (measurement): the root-cause probe on the *steered* gcd
+/// route — `probe_unrouted` mirrors the route leg's `wave_steer`
+/// flag. Prints the class decomposition for the
+/// `neg_wave`/`neg_attach_stub` share delta the measurement card
+/// reads; the steered route itself costs ~15× unsteered (see
+/// `test_wave_steer_divergence`), so this is a release leg.
+#[test]
+#[ignore]
+fn test_unrouted_probe_gcd_steer() {
+    let leg = gcd_leg();
+    let steered = route_nets(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        &MazeConfig {
+            wave_steer: true,
+            ..leg.cfg
+        },
+    );
+    let rep = probe_unrouted(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        &steered,
+        0,
+        true,
+    );
+    probe_report_lines("gcd-steer", &rep, &leg.db);
+    assert_probe_coverage(&rep, &leg.db, &steered);
+}
+
 /// The probe is a pure function of the same inputs — two runs on the
 /// shared leg must land every pin in the same class.
 #[test]
@@ -2771,6 +2885,7 @@ fn test_unrouted_probe_deterministic_gcd() {
             &leg.vias,
             &leg.route,
             0,
+            false,
         )
     };
     let (a, b) = (run(), run());
@@ -2800,7 +2915,7 @@ fn test_unrouted_probe_pin_collision() {
     );
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 1, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0);
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false);
     probe_report_lines("pin_collision", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n1", "u0/A");
@@ -2830,7 +2945,7 @@ fn test_unrouted_probe_geom_disjoint() {
     );
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 2, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0);
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false);
     probe_report_lines("geom_disjoint", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n1", "u0/A");
@@ -2875,7 +2990,7 @@ fn test_unrouted_probe_geom_obs_sealed() {
     let join = maze_guide(&db, &tech, guide);
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 1, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0);
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false);
     probe_report_lines("geom_obs_sealed", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n3", "u2/C");
@@ -2899,7 +3014,11 @@ fn test_unrouted_probe_geom_obs_sealed() {
 /// reads `foreign_pooled=66 prov_painted=0 prov_rejected=0
 /// prov_committed=0` over soft iters 1–7 — foreign-carrying
 /// candidates pool but cleans always win the sort on this
-/// design, `docs/results.md`).
+/// design, `docs/results.md`). The attach-refusal census
+/// (`AttachCensus` + `attach_crosstab`, asserted below) attributes
+/// each unrouted pin's real-run attach outcome — cells and skip
+/// sums literal-pinned — `docs/results.md`
+/// `drt-attach-refusal-census` entry.
 #[test]
 #[ignore]
 fn test_unrouted_probe_picorv32() {
@@ -2913,9 +3032,50 @@ fn test_unrouted_probe_picorv32() {
         &leg.vias,
         &leg.route,
         0,
+        false,
     );
     probe_report_lines("picorv32", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
+    let xt = attach_crosstab_lines("picorv32", &rep, &leg.attach);
+    // The census cells and skip sums are literal-pinned from the
+    // recorded 5,227.63 s leg (`docs/results.md`
+    // `drt-attach-refusal-census`) — a regression pin for future
+    // routing changes, not a re-measurement (the leg is not re-run
+    // here).
+    assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 1539);
+    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 1312);
+    assert_eq!(
+        xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
+        51
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
+        48
+    );
+    assert_eq!(
+        xt.cells[&("geom_met3_bridge", "not_attempted_pre_attach")],
+        466
+    );
+    assert_eq!(xt.cells[&("geom_pocket", "not_attempted_pre_attach")], 73);
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
+        9213
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
+        3099
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
+        1503
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
+        1539
+    );
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
     assert_eq!(rep.nets.len(), 2137);
     assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 3489);
     // The met3-bridge anchor pinned as the union census (136 bridged
@@ -3023,6 +3183,165 @@ fn test_res_hist_step_divergence() {
     );
 }
 
+/// Attach-cost-aware wave steering (`drt-wave-steer`,
+/// `docs/e6-negotiation.md` §3.4): `wave_steer` prices each attach
+/// node's cheapest §3.2 offer inside `extend_once`. The shipped
+/// default is `false`; the gate that keeps `OccMode::Disabled`
+/// byte-identical is `wave_steer && mode == Enabled` — under
+/// `Disabled` the offer table is never built and every relaxation
+/// prices identically to the pre-change wave, so the Disabled leg's
+/// pinned digest is the fail-proof.
+#[test]
+fn test_wave_steer_disabled_inert() {
+    let leg = gcd_leg();
+    let r = route_nets(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        &MazeConfig {
+            occ: OccMode::Disabled,
+            wave_steer: true,
+            ..leg.cfg
+        },
+    );
+    assert_eq!(
+        route_digest(&r),
+        GCD_OCC_OFF_DIGEST,
+        "wave_steer under OccMode::Disabled drifted — the offer-table gate leaked"
+    );
+}
+
+/// Mechanism prove-it-red at route level: identical inputs, only
+/// `wave_steer` differs. gcd measured (release, 2026-12-01): the
+/// steered route diverges — routed 199 / unrouted 70 vs the
+/// unsteered 189 / 80 — because the surcharge reprices contested
+/// attach corridors the unsteered wave never reconsidered. The leg
+/// is `#[ignore]`d: the same run costs ~15× the unsteered route
+/// (hard-iteration waves flood further when every remaining attach
+/// offer is `ATTACH_BLOCK_PRICE`), so it is a measurement leg, not
+/// a suite pin — the fixture-level pins in `drt::maze::tests`
+/// carry the red/green evidence in-suite.
+#[test]
+#[ignore]
+fn test_wave_steer_divergence() {
+    let leg = gcd_leg();
+    let steered = route_nets(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        &MazeConfig {
+            wave_steer: true,
+            ..leg.cfg
+        },
+    );
+    let (a, b) = (route_digest(&leg.route), route_digest(&steered));
+    println!(
+        "wave_steer divergence: unsteered={a:#x} steered={b:#x} unrouted {}/{}",
+        leg.route.unrouted.len(),
+        steered.unrouted.len(),
+    );
+    assert_ne!(
+        a, b,
+        "wave_steer left the gcd route bit-identical — steering is inert at route level"
+    );
+}
+
+/// Determinism with steering on (§7.7): two full steered
+/// `route_nets` calls at threads 1 vs 8 produce identical digests —
+/// the `attach_w` build reads only attempt-constant state and the
+/// offer table is computed once per attempt in pin order. Ignored
+/// for the same runtime bound as `test_wave_steer_divergence`.
+#[test]
+#[ignore]
+fn test_wave_steer_determinism() {
+    let leg = gcd_leg();
+    let route_steered = |threads: usize| {
+        route_nets(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &MazeConfig {
+                wave_steer: true,
+                threads,
+                ..leg.cfg
+            },
+        )
+    };
+    let (t1, t8) = (route_steered(1), route_steered(8));
+    assert_eq!(t1, t8, "steered routes differ across thread counts");
+    assert_eq!(route_digest(&t1), route_digest(&t8));
+}
+
+/// Ignored (measurement): the wave-steered gcd leg — same inputs as
+/// `test_maze_census`, `wave_steer: true`. Prints the census plus
+/// the `steer_paid`/`steer_blocked` attach counters (stderr
+/// `drt: attach` lines); the digest is recorded in
+/// `docs/results.md`, not pinned here.
+#[test]
+#[ignore]
+fn test_maze_census_steer_gcd() {
+    maze_census_steer("gcd");
+}
+
+/// Ignored (runtime): the wave-steered picorv32 leg — same bound as
+/// `test_maze_census_picorv32` plus the per-attempt offer-table
+/// build. Run under `--release`; the measurement card reads the
+/// census and steer counters from this output.
+#[test]
+#[ignore]
+fn test_maze_census_steer_picorv32() {
+    maze_census_steer("picorv32");
+}
+
+/// A fresh steered `route_nets` on `name`'s inputs — no shared leg,
+/// so the measurement legs never pay for an unsteered route first.
+fn maze_census_steer(name: &str) {
+    let (tech, db, tracks, _) = load(name);
+    let (_, join) = load_guide(&db, &tech, name);
+    let vias = via_table(&tech, &db).expect("via_table");
+    let cfg = MazeConfig {
+        wave_steer: true,
+        ..MazeConfig::default()
+    };
+    let t0 = std::time::Instant::now();
+    let r = route_nets(&db, &tech, &tracks, &join, LOADED_OPTS, &vias, &cfg);
+    let ms = t0.elapsed().as_millis();
+    let pins_connected: usize = r.nets.iter().map(|n| n.connected.len()).sum();
+    let projected: usize = r.nets.iter().map(|n| n.projected.len()).sum();
+    println!("== {name} maze census (wave_steer) ==");
+    println!(
+        "{name}: guided={} routed={} pins_connected={pins_connected} projected={projected} unrouted={} collisions={} iterations={} ms={ms} digest={:#x}",
+        join.nets.len(),
+        r.nets.len(),
+        r.unrouted.len(),
+        r.collisions.len(),
+        r.iterations,
+        route_digest(&r),
+    );
+    println!(
+        "{name}: iter_progress={} iter_prov={}",
+        r.iter_stats
+            .iter()
+            .map(|s| s.attempted.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+        r.iter_stats
+            .iter()
+            .map(|s| s.prov_collisions.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+    );
+}
+
 /// Determinism with nonzero evidence (§7.7): two full `route_nets`
 /// calls produce an identical `RouteDb` and identical digest on both
 /// designs.
@@ -3043,7 +3362,7 @@ fn maze_determinism(name: &str) {
     {
         let leg = leg_for(name);
         let r1 = &leg.route;
-        let r2 = route_fresh(leg);
+        let (r2, c2) = route_fresh(leg);
         assert!(
             !r1.nets.is_empty(),
             "{name}: empty route set proves nothing"
@@ -3051,6 +3370,9 @@ fn maze_determinism(name: &str) {
         assert_ne!(route_digest(r1), 0, "{name}: zero digest");
         assert_eq!(r1, &r2, "{name}: nondeterministic routes");
         assert_eq!(route_digest(r1), route_digest(&r2));
+        // The census folds in `bad` order from the same parallel
+        // outcomes — it must be as deterministic as the route.
+        assert_eq!(leg.attach, c2, "{name}: nondeterministic attach census");
     }
 }
 
@@ -3191,7 +3513,7 @@ fn test_net_graph_rebuild_identity() {
     }
     let mut streamed = Vec::new();
     for threads in [1, 8] {
-        let (census, _route_db) = route_nets_with_progress(
+        let (census, _route_db, _attach) = route_nets_with_progress(
             &db,
             &tech,
             &tracks,
@@ -3229,7 +3551,7 @@ fn test_net_graph_rebuild_identity() {
 fn test_rayon_route_determinism() {
     let leg = gcd_leg();
     let route = |threads: usize| {
-        route_nets(
+        let (_graphs, route_db, attach) = route_nets_with_progress(
             &leg.db,
             &leg.tech,
             &leg.tracks,
@@ -3240,11 +3562,13 @@ fn test_rayon_route_determinism() {
                 threads,
                 ..leg.cfg
             },
-        )
+            None,
+        );
+        (route_db, attach)
     };
-    let r1 = route(1);
-    let r2 = route(8);
-    let r3 = route(8);
+    let (r1, c1) = route(1);
+    let (r2, c2) = route(8);
+    let (r3, c3) = route(8);
     assert_ne!(route_digest(&r1), 0, "zero digest proves nothing");
     for (i, r) in [&r1, &r2, &r3].iter().enumerate() {
         assert!(
@@ -3267,6 +3591,11 @@ fn test_rayon_route_determinism() {
         r1.unrouted, r2.unrouted,
         "unrouted census differs across thread counts"
     );
+    // The attach census folds serially in `bad` order from the same
+    // ordered parallel outcomes — thread-count independent like the
+    // route itself (`drt-attach-refusal-census`).
+    assert_eq!(c1, c2, "attach census differs across thread counts");
+    assert_eq!(c2, c3, "attach census differs across repeat runs");
     println!(
         "gcd rayon route: digest={:#x} routed={} unrouted={} collisions={} iterations={}",
         route_digest(&r1),
@@ -3668,7 +3997,7 @@ fn test_emit_determinism() {
     let (db1, rep1) = emit_leg(leg);
     // Pass 2 routes fresh on the shared inputs — comparing
     // `leg.route` to itself would be reflexive.
-    let r2 = route_fresh(leg);
+    let (r2, _attach2) = route_fresh(leg);
     let mut db2 = leg.db.clone();
     let guided: Vec<NetId> = leg.join.nets.iter().map(|&(n, _)| n).collect();
     let rep2 = apply_routes(&mut db2, tech, &guided, &r2, &leg.vias, 0).expect("apply_routes");

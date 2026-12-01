@@ -21,6 +21,7 @@ pub mod tracks;
 pub mod via;
 
 pub use maze::{
-    AreaResidual, Collision, FailKind, IterStat, MazeConfig, NetRoute, OccMode, RouteDb,
-    RouteProgress, UnroutedNet, ViaPlace, WireSeg,
+    AreaResidual, AttachAbsent, AttachCensus, AttachElemKind, AttachPinOutcome, AttachPinRecord,
+    AttachRefusal, AttachSkips, Collision, FailKind, IterStat, MazeConfig, NetRoute, OccMode,
+    RouteDb, RouteProgress, UnroutedNet, ViaPlace, WireSeg,
 };

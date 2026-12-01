@@ -1,0 +1,15 @@
+# latchscale fixture census — one line per size.
+# cells  = DEF COMPONENTS (signal cells only; this flow adds no fillers)
+# latches= dlxtp_1 + dlxtn_1 count (the only sequential cells; no dfxtp)
+# comb   = cells - latches
+# nets   = DEF NETS
+# endpoints = `endpoints=` field of the measured zero-wire `sta` run
+# src    = fixture provenance (pathA = librelane/yosys synthesis;
+#          pathA-iw2 = same, but the top instantiates latchpipe as
+#          W/2-lane instances — yosys AST frontend generate unrolling
+#          is superlinear per module; see gen_top.py)
+# W/D    = latchpipe parameters (lanes x stages); regenerate via generate.sh
+s1 W=64  D=8  cells=1109  latches=512   comb=597   nets=1174  endpoints=576   src=pathA
+s2 W=128 D=16 cells=4608  latches=2048  comb=2560  nets=4737  endpoints=2176  src=pathA
+s3 W=256 D=32 cells=18773 latches=8192  comb=10581 nets=19030 endpoints=8448  src=pathA
+s4 W=512 D=64 cells=76032 latches=32768 comb=43264 nets=76545 endpoints=33280 src=pathA-iw2
