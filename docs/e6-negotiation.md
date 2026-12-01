@@ -492,7 +492,8 @@ census benefit is larger — 1,814 vs 2,137 unrouted nets (−15.1 %),
 burned ~91 min of frontier flooding (`net[4958]`: 1,853 nodes,
 4,318.9 s — cost follows frontier dynamics, not graph size). A gcd
 `ATTACH_BLOCK_PRICE` sweep {4096, 16384, 65536, 1048576} was flat —
-identical census and `route_ms` at every price (`steer_paid` scales
+identical census and iter series at every price, `route_ms` within
+−6.4 %/+2.2 % of the control (`steer_paid` scales
 ∝B; the blocked set is price-invariant), so the shipped `1<<16`
 stands and no smaller-B confirm leg was warranted. Soft-iteration
 `iter_progress`/`iter_prov` are *identical* to the unsteered

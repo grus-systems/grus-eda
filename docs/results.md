@@ -13476,7 +13476,9 @@ test_unrouted_probe_gcd_steer --ignored --nocapture`) proving the
 `GCD_STEER_LEG` shared leg, the `probe_unrouted` `attach_block_price`
 mirror, and the `--attach-block-price` plumbing end-to-end before the
 picorv32 hours. Contended host (verify suite + sibling kurena legs
-running); deterministic counts unaffected.
+running); deterministic counts unaffected. Committed extract:
+`tests/designs/gcd/gcd.drt.wave-steer.smoke.log`; raw log
+`tests/designs/gcd/runs/leg-g-steer-smoke.log` (gitignored).
 
 | metric | this leg | recorded steered gcd (2026-12-01 `drt-wave-steer` entry) |
 |---|---|---|
@@ -13513,8 +13515,10 @@ process ⇒ `PICORV32_STEER_LEG` shared (ONE steered route serves
 census + probe + crosstab). Launched 11:20 JST, route leg
 `ms=9,795,082` (~163 min wall inside the test; contended host —
 verify suite + sibling kurena legs for the first ~90 min, then
-mostly alone). Raw log: `tests/designs/picorv32/runs/leg-on-steer.log`
-(gitignored).
+mostly alone). Committed extract:
+`tests/designs/picorv32/picorv32.drt.wave-steer.on.log` (full log,
+<0.5 MB — `net[…]` flood lines kept); raw log
+`tests/designs/picorv32/runs/leg-on-steer.log` (gitignored).
 
 | metric | steered (this leg) | unsteered baseline (`measurement.md` §1, same-session OFF leg follows) |
 |---|---|---|
@@ -13582,8 +13586,9 @@ Four sequential CLI legs (`target/release/grus-eda drt --wave-steer
 --attach-block-price <B> --no-self-drc`, gcd placed DEF + guide,
 `GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`, ~2 min each, contended by the
 picorv32 probe tail + sibling sessions — `route_ms` carries the
-usual caveat). Raw logs: `tests/designs/gcd/runs/leg-s-b<B>.log`
-(gitignored).
+usual caveat). Committed extracts:
+`tests/designs/gcd/gcd.drt.wave-steer.b{4096,16384,65536,1048576}.log`;
+raw logs `tests/designs/gcd/runs/leg-s-b<B>.log` (gitignored).
 
 | `B` | guided/routed/unrouted | `route_ms` | hard-iter `steer_paid`/`steer_blocked` | `iter_progress` / `iter_prov` | post_route rss |
 |---|---|---|---|---|---|
@@ -13594,7 +13599,8 @@ usual caveat). Raw logs: `tests/designs/gcd/runs/leg-s-b<B>.log`
 
 **Sweep verdict: flat — `B* = 65,536` (status quo).** Every price
 reproduces the identical steered census (199/70), identical
-`iter_progress`/`iter_prov`, and `route_ms` within ±5 % noise —
+`iter_progress`/`iter_prov`, and `route_ms` within −6.4 % to
++2.2 % of the 65,536 control (114,721–125,357 ms vs 122,602) —
 no point beats the control by the §7 >20 % bar, and none is
 census-worse either. The cost model's flood is *structural*, not
 price-proportional: `steer_paid` scales ~linearly with `B`
@@ -13616,8 +13622,12 @@ unsteered control, one process ⇒ `PICORV32_LEG` shared
 first attempt is kept at `runs/leg-off-control-aborted.log`).
 Launched 14:27 JST, `ms=3,392,226` route leg; contended host
 (sibling kurena legs throughout; our verify suite had finished).
-Raw log: `tests/designs/picorv32/runs/leg-off-control.log`
-(gitignored).
+Committed extracts:
+`tests/designs/picorv32/picorv32.drt.wave-steer.off.log` and the
+aborted first attempt `…off-aborted.log` (substring-filter
+accident — it also ran a duplicate steered route; killed at ~7 min,
+kept as the honest record); raw log
+`tests/designs/picorv32/runs/leg-off-control.log` (gitignored).
 
 | metric | OFF (this leg) | ON (Leg ON above) |
 |---|---|---|

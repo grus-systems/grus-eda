@@ -77,7 +77,8 @@ and why here.
   2026-12-01 `drt-wave-steer-picorv32` Leg G/ON/OFF/S entries.
 - Sweep pick `B*`: **65,536 — flat sweep, status quo.** gcd CLI
   legs at {4096, 16384, 65536, 1048576} all reproduce 199/70 with
-  identical iter series and `route_ms` within ±5 %; `steer_paid`
+  identical iter series and `route_ms` within −6.4 % to +2.2 % of
+  control; `steer_paid`
   scales ∝B but the flood is structural (blocked set is
   price-invariant). No `B*≠65536`, so Leg C was skipped — Leg ON
   is the shipped-price confirm.
