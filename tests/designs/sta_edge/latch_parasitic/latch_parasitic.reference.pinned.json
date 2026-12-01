@@ -1,0 +1,885 @@
+{
+  "design": "sta_edge_latch_parasitic",
+  "zero_wire": {
+    "wns_max_ns": -0.7006923,
+    "tns_max_ns": -1.1912934,
+    "wns_min_ns": 0.21529394,
+    "tns_min_ns": 0.0,
+    "setup_violations": 3,
+    "hold_violations": 0,
+    "endpoints": [
+      {
+        "pin": "u_fa0/D",
+        "max_arr_ns": 2.3644352,
+        "max_req_ns": 3.8591602,
+        "max_slack_ns": 1.494725,
+        "max_slew_ns": 0.022347663,
+        "min_arr_ns": 0.929882,
+        "min_req_ns": 0.71458805,
+        "min_slack_ns": 0.21529394,
+        "min_slew_ns": 0.022172257
+      },
+      {
+        "pin": "u_fa1/D",
+        "max_arr_ns": 2.9075103,
+        "max_req_ns": 3.89505,
+        "max_slack_ns": 0.98753977,
+        "max_slew_ns": 0.032951348,
+        "min_arr_ns": 2.5353804,
+        "min_req_ns": 0.71450937,
+        "min_slack_ns": 1.820871,
+        "min_slew_ns": 0.022360817
+      },
+      {
+        "pin": "u_fb0/D",
+        "max_arr_ns": 2.1952434,
+        "max_req_ns": 1.8455487,
+        "max_slack_ns": -0.3496946,
+        "max_slew_ns": 0.028449725,
+        "min_arr_ns": 4.1193213,
+        "min_req_ns": 2.2757266,
+        "min_slack_ns": 1.8435948,
+        "min_slew_ns": 0.042837154
+      },
+      {
+        "pin": "u_fb0/RESET_B",
+        "max_arr_ns": 0.8493545,
+        "max_req_ns": 2.302909,
+        "max_slack_ns": 1.4535544,
+        "max_slew_ns": 0.05999943,
+        "min_arr_ns": 4.2493544,
+        "min_req_ns": 2.6316967,
+        "min_slack_ns": 1.6176577,
+        "min_slew_ns": 0.05999943
+      },
+      {
+        "pin": "u_ffn/D",
+        "max_arr_ns": 3.159797,
+        "max_req_ns": 3.5939748,
+        "max_slack_ns": 0.43417788,
+        "max_slew_ns": 0.022122059,
+        "min_arr_ns": 2.4082317,
+        "min_req_ns": 0.46048757,
+        "min_slack_ns": 1.9477441,
+        "min_slew_ns": 0.029570058
+      },
+      {
+        "pin": "u_icg/GATE",
+        "max_arr_ns": 1.1567615,
+        "max_req_ns": 3.5711997,
+        "max_slack_ns": 2.4144382,
+        "max_slew_ns": 0.022331206,
+        "min_arr_ns": 1.1218711,
+        "min_req_ns": 0.43109265,
+        "min_slack_ns": 0.6907785,
+        "min_slew_ns": 0.024545798
+      },
+      {
+        "pin": "u_la0/D",
+        "max_arr_ns": 1.5177048,
+        "max_req_ns": 2.171087,
+        "max_slack_ns": 0.6533822,
+        "max_slew_ns": 0.03128434,
+        "min_arr_ns": 0.98883367,
+        "min_req_ns": 0.6138242,
+        "min_slack_ns": 0.37500948,
+        "min_slew_ns": 0.03960635
+      },
+      {
+        "pin": "u_la1/D",
+        "max_arr_ns": 2.8815598,
+        "max_req_ns": 3.9252815,
+        "max_slack_ns": 1.0437217,
+        "max_slew_ns": 0.021312678,
+        "min_arr_ns": 2.8815598,
+        "min_req_ns": 2.369335,
+        "min_slack_ns": 0.5122249,
+        "min_slew_ns": 0.021312678
+      },
+      {
+        "pin": "u_la2/D",
+        "max_arr_ns": 2.8856459,
+        "max_req_ns": 2.8856459,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.019773372,
+        "min_arr_ns": 1.1815635,
+        "min_req_ns": 0.6434231,
+        "min_slack_ns": 0.5381404,
+        "min_slew_ns": 0.016202899
+      },
+      {
+        "pin": "u_la3/D",
+        "max_arr_ns": 2.1301377,
+        "max_req_ns": 1.9892312,
+        "max_slack_ns": -0.14090645,
+        "max_slew_ns": 0.017207822,
+        "min_arr_ns": 3.8531518,
+        "min_req_ns": 2.3726132,
+        "min_slack_ns": 1.4805386,
+        "min_slew_ns": 0.0113050565
+      },
+      {
+        "pin": "u_lb0/D",
+        "max_arr_ns": 1.5227197,
+        "max_req_ns": 1.5227197,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.03285741,
+        "min_arr_ns": 4.6340456,
+        "min_req_ns": 2.3623552,
+        "min_slack_ns": 2.2716904,
+        "min_slew_ns": 0.042619828
+      },
+      {
+        "pin": "u_lb1/D",
+        "max_arr_ns": 2.1153574,
+        "max_req_ns": 2.171087,
+        "max_slack_ns": 0.055729628,
+        "max_slew_ns": 0.019773368,
+        "min_arr_ns": 1.186793,
+        "min_req_ns": 0.6434231,
+        "min_slack_ns": 0.5433699,
+        "min_slew_ns": 0.016202899
+      },
+      {
+        "pin": "u_lb2/D",
+        "max_arr_ns": 1.3716326,
+        "max_req_ns": 1.3716326,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.023481477,
+        "min_arr_ns": 2.8879566,
+        "min_req_ns": 2.3693352,
+        "min_slack_ns": 0.51862144,
+        "min_slew_ns": 0.02131223
+      },
+      {
+        "pin": "u_lb3/D",
+        "max_arr_ns": 2.595201,
+        "max_req_ns": 2.595201,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.039548807,
+        "min_arr_ns": 1.160173,
+        "min_req_ns": 0.61383414,
+        "min_slack_ns": 0.5463389,
+        "min_slew_ns": 0.039548807
+      },
+      {
+        "pin": "u_lc0/D",
+        "max_arr_ns": 1.187048,
+        "max_req_ns": 1.187048,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.039208665,
+        "min_arr_ns": 4.566757,
+        "min_req_ns": 2.1717842,
+        "min_slack_ns": 2.394973,
+        "min_slew_ns": 0.029446313
+      },
+      {
+        "pin": "u_lc1/D",
+        "max_arr_ns": 1.8414388,
+        "max_req_ns": 1.9833218,
+        "max_slack_ns": 0.14188302,
+        "max_slew_ns": 0.042619683,
+        "min_arr_ns": 0.85656565,
+        "min_req_ns": 0.3494498,
+        "min_slack_ns": 0.50711584,
+        "min_slew_ns": 0.033194523
+      },
+      {
+        "pin": "u_lc2/D",
+        "max_arr_ns": 2.6789834,
+        "max_req_ns": 2.6789834,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.023617283,
+        "min_arr_ns": 1.2788106,
+        "min_req_ns": 0.3865076,
+        "min_slack_ns": 0.892303,
+        "min_slew_ns": 0.021309568
+      },
+      {
+        "pin": "u_lc3/D",
+        "max_arr_ns": 1.3812113,
+        "max_req_ns": 1.3812113,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.017284568,
+        "min_arr_ns": 2.6792834,
+        "min_req_ns": 2.177569,
+        "min_slack_ns": 0.50171447,
+        "min_slew_ns": 0.011329308
+      },
+      {
+        "pin": "u_lc3/RESET_B",
+        "max_arr_ns": 0.8493545,
+        "max_req_ns": 2.0361142,
+        "max_slack_ns": 1.1867597,
+        "max_slew_ns": 0.05999943,
+        "min_arr_ns": 4.2493544,
+        "min_req_ns": 2.2505612,
+        "min_slack_ns": 1.9987931,
+        "min_slew_ns": 0.05999943
+      },
+      {
+        "pin": "u_lc4/D",
+        "max_arr_ns": 2.4835415,
+        "max_req_ns": 1.7828492,
+        "max_slack_ns": -0.7006923,
+        "max_slew_ns": 0.017339062,
+        "min_arr_ns": 4.420701,
+        "min_req_ns": 2.1740654,
+        "min_slack_ns": 2.2466357,
+        "min_slew_ns": 0.011294606
+      },
+      {
+        "pin": "u_lc4/RESET_B",
+        "max_arr_ns": 0.8493545,
+        "max_req_ns": 2.0299563,
+        "max_slack_ns": 1.1806018,
+        "max_slew_ns": 0.05999943,
+        "min_arr_ns": 4.2493544,
+        "min_req_ns": 2.245756,
+        "min_slack_ns": 2.0035985,
+        "min_slew_ns": 0.05999943
+      },
+      {
+        "pin": "y_a",
+        "max_arr_ns": 1.2788277,
+        "max_req_ns": 3.0000002,
+        "max_slack_ns": 1.7211726,
+        "max_slew_ns": 0.4689768,
+        "min_arr_ns": 1.1307375,
+        "min_req_ns": -0.20000002,
+        "min_slack_ns": 1.3307376,
+        "min_slew_ns": 0.23011428
+      },
+      {
+        "pin": "y_b",
+        "max_arr_ns": 2.7627707,
+        "max_req_ns": 3.0000002,
+        "max_slack_ns": 0.23722959,
+        "max_slew_ns": 0.43690765,
+        "min_arr_ns": 2.6037333,
+        "min_req_ns": -0.20000002,
+        "min_slack_ns": 2.8037333,
+        "min_slew_ns": 0.24500823
+      },
+      {
+        "pin": "y_c",
+        "max_arr_ns": 1.2788277,
+        "max_req_ns": 3.0000002,
+        "max_slack_ns": 1.7211726,
+        "max_slew_ns": 0.4689768,
+        "min_arr_ns": 1.1307375,
+        "min_req_ns": -0.20000002,
+        "min_slack_ns": 1.3307376,
+        "min_slew_ns": 0.23011428
+      },
+      {
+        "pin": "y_n",
+        "max_arr_ns": 1.0061033,
+        "max_req_ns": 3.0000002,
+        "max_slack_ns": 1.993897,
+        "max_slew_ns": 0.46907216,
+        "min_arr_ns": 0.858429,
+        "min_req_ns": -0.20000002,
+        "min_slack_ns": 1.058429,
+        "min_slew_ns": 0.22956322
+      }
+    ],
+    "pulse_width": [
+      {
+        "pin": "u_fa0/CLK",
+        "edge": "high",
+        "required_ns": 0.416661,
+        "actual_ns": 1.6458056,
+        "slack_ns": 1.2291446
+      },
+      {
+        "pin": "u_fa0/CLK",
+        "edge": "low",
+        "required_ns": 0.30896527,
+        "actual_ns": 1.7541945,
+        "slack_ns": 1.4452293
+      },
+      {
+        "pin": "u_fa1/CLK",
+        "edge": "high",
+        "required_ns": 0.416661,
+        "actual_ns": 1.6458056,
+        "slack_ns": 1.2291446
+      },
+      {
+        "pin": "u_fa1/CLK",
+        "edge": "low",
+        "required_ns": 0.30896527,
+        "actual_ns": 1.7541945,
+        "slack_ns": 1.4452293
+      },
+      {
+        "pin": "u_fb0/CLK_N",
+        "edge": "high",
+        "required_ns": 0.3263869,
+        "actual_ns": 1.7024561,
+        "slack_ns": 1.3760692
+      },
+      {
+        "pin": "u_fb0/CLK_N",
+        "edge": "low",
+        "required_ns": 0.26211092,
+        "actual_ns": 1.697544,
+        "slack_ns": 1.435433
+      },
+      {
+        "pin": "u_ffn/CLK",
+        "edge": "high",
+        "required_ns": 0.29526103,
+        "actual_ns": 1.7024561,
+        "slack_ns": 1.4071951
+      },
+      {
+        "pin": "u_ffn/CLK",
+        "edge": "low",
+        "required_ns": 0.2833731,
+        "actual_ns": 1.697544,
+        "slack_ns": 1.4141709
+      },
+      {
+        "pin": "u_icg/CLK",
+        "edge": "low",
+        "required_ns": 0.21701072,
+        "actual_ns": 1.697544,
+        "slack_ns": 1.4805332
+      },
+      {
+        "pin": "u_la0/GATE_N",
+        "edge": "low",
+        "required_ns": 0.25091138,
+        "actual_ns": 1.7541945,
+        "slack_ns": 1.5032831
+      },
+      {
+        "pin": "u_la1/GATE",
+        "edge": "high",
+        "required_ns": 0.4221703,
+        "actual_ns": 1.6458056,
+        "slack_ns": 1.2236353
+      },
+      {
+        "pin": "u_la2/GATE_N",
+        "edge": "low",
+        "required_ns": 0.25091138,
+        "actual_ns": 1.7541945,
+        "slack_ns": 1.5032831
+      },
+      {
+        "pin": "u_la3/GATE",
+        "edge": "high",
+        "required_ns": 0.4221703,
+        "actual_ns": 1.6458056,
+        "slack_ns": 1.2236353
+      },
+      {
+        "pin": "u_lb0/GATE",
+        "edge": "high",
+        "required_ns": 0.4221703,
+        "actual_ns": 1.6458056,
+        "slack_ns": 1.2236353
+      },
+      {
+        "pin": "u_lb1/GATE_N",
+        "edge": "low",
+        "required_ns": 0.25091138,
+        "actual_ns": 1.7541945,
+        "slack_ns": 1.5032831
+      },
+      {
+        "pin": "u_lb2/GATE",
+        "edge": "high",
+        "required_ns": 0.4221703,
+        "actual_ns": 1.6458056,
+        "slack_ns": 1.2236353
+      },
+      {
+        "pin": "u_lb3/GATE_N",
+        "edge": "low",
+        "required_ns": 0.25091138,
+        "actual_ns": 1.7541945,
+        "slack_ns": 1.5032831
+      },
+      {
+        "pin": "u_lc0/GATE",
+        "edge": "high",
+        "required_ns": 0.3023755,
+        "actual_ns": 1.7024561,
+        "slack_ns": 1.4000807
+      },
+      {
+        "pin": "u_lc1/GATE_N",
+        "edge": "low",
+        "required_ns": 0.22248587,
+        "actual_ns": 1.697544,
+        "slack_ns": 1.4750581
+      },
+      {
+        "pin": "u_lc2/GATE_N",
+        "edge": "low",
+        "required_ns": 0.22635177,
+        "actual_ns": 1.697544,
+        "slack_ns": 1.4711922
+      },
+      {
+        "pin": "u_lc3/GATE",
+        "edge": "high",
+        "required_ns": 0.3059327,
+        "actual_ns": 1.7024561,
+        "slack_ns": 1.3965235
+      },
+      {
+        "pin": "u_lc4/GATE",
+        "edge": "high",
+        "required_ns": 0.3023755,
+        "actual_ns": 1.7024561,
+        "slack_ns": 1.4000807
+      }
+    ]
+  },
+  "spef": {
+    "wns_max_ns": -0.83875346,
+    "tns_max_ns": -1.7041754,
+    "wns_min_ns": -0.12753236,
+    "tns_min_ns": -0.12753236,
+    "setup_violations": 3,
+    "hold_violations": 1,
+    "endpoints": [
+      {
+        "pin": "u_fa0/D",
+        "max_arr_ns": 2.8180473,
+        "max_req_ns": 4.4983034,
+        "max_slack_ns": 1.6802561,
+        "max_slew_ns": 0.039364178,
+        "min_arr_ns": 1.578497,
+        "min_req_ns": 1.3484932,
+        "min_slack_ns": 0.23000383,
+        "min_slew_ns": 0.039232425
+      },
+      {
+        "pin": "u_fa1/D",
+        "max_arr_ns": 3.454994,
+        "max_req_ns": 4.4858274,
+        "max_slack_ns": 1.0308335,
+        "max_slew_ns": 0.066581294,
+        "min_arr_ns": 2.9800828,
+        "min_req_ns": 1.3483593,
+        "min_slack_ns": 1.6317234,
+        "min_slew_ns": 0.039555468
+      },
+      {
+        "pin": "u_fb0/D",
+        "max_arr_ns": 2.2813826,
+        "max_req_ns": 1.8985728,
+        "max_slack_ns": -0.38280976,
+        "max_slew_ns": 0.04587025,
+        "min_arr_ns": 4.2287583,
+        "min_req_ns": 2.336512,
+        "min_slack_ns": 1.8922462,
+        "min_slew_ns": 0.076972954
+      },
+      {
+        "pin": "u_fb0/RESET_B",
+        "max_arr_ns": 0.8788995,
+        "max_req_ns": 2.3637958,
+        "max_slack_ns": 1.4848962,
+        "max_slew_ns": 0.09785639,
+        "min_arr_ns": 4.2788997,
+        "min_req_ns": 2.7096097,
+        "min_slack_ns": 1.5692899,
+        "min_slew_ns": 0.09785639
+      },
+      {
+        "pin": "u_ffn/D",
+        "max_arr_ns": 3.3793287,
+        "max_req_ns": 3.662981,
+        "max_slack_ns": 0.2836523,
+        "max_slew_ns": 0.03930898,
+        "min_arr_ns": 2.5040097,
+        "min_req_ns": 0.52208817,
+        "min_slack_ns": 1.9819216,
+        "min_slew_ns": 0.06308456
+      },
+      {
+        "pin": "u_icg/GATE",
+        "max_arr_ns": 1.1860393,
+        "max_req_ns": 3.6446207,
+        "max_slack_ns": 2.4585814,
+        "max_slew_ns": 0.029994227,
+        "min_arr_ns": 1.1506693,
+        "min_req_ns": 0.49307954,
+        "min_slack_ns": 0.6575898,
+        "min_slew_ns": 0.037701774
+      },
+      {
+        "pin": "u_la0/D",
+        "max_arr_ns": 1.6215317,
+        "max_req_ns": 2.4794605,
+        "max_slack_ns": 0.85792875,
+        "max_slew_ns": 0.048618175,
+        "min_arr_ns": 1.1215419,
+        "min_req_ns": 1.2490742,
+        "min_slack_ns": -0.12753236,
+        "min_slew_ns": 0.074816115
+      },
+      {
+        "pin": "u_la1/D",
+        "max_arr_ns": 3.3893301,
+        "max_req_ns": 4.4695315,
+        "max_slack_ns": 1.0802014,
+        "max_slew_ns": 0.030842945,
+        "min_arr_ns": 3.3893301,
+        "min_req_ns": 2.7852612,
+        "min_slack_ns": 0.604069,
+        "min_slew_ns": 0.030842945
+      },
+      {
+        "pin": "u_la2/D",
+        "max_arr_ns": 3.4806614,
+        "max_req_ns": 3.4806614,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.03696846,
+        "min_arr_ns": 1.2421691,
+        "min_req_ns": 1.2117665,
+        "min_slack_ns": 0.03040266,
+        "min_slew_ns": 0.030660212
+      },
+      {
+        "pin": "u_la3/D",
+        "max_arr_ns": 2.7556522,
+        "max_req_ns": 2.27304,
+        "max_slack_ns": -0.48261213,
+        "max_slew_ns": 0.48982403,
+        "min_arr_ns": 4.813453,
+        "min_req_ns": 2.7172668,
+        "min_slack_ns": 2.0961864,
+        "min_slew_ns": 0.23840852
+      },
+      {
+        "pin": "u_lb0/D",
+        "max_arr_ns": 1.6026589,
+        "max_req_ns": 1.6026589,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.06766849,
+        "min_arr_ns": 4.6792736,
+        "min_req_ns": 2.7747827,
+        "min_slack_ns": 1.904491,
+        "min_slew_ns": 0.06283039
+      },
+      {
+        "pin": "u_lb1/D",
+        "max_arr_ns": 2.2747855,
+        "max_req_ns": 2.4794605,
+        "max_slack_ns": 0.20467496,
+        "max_slew_ns": 0.036968462,
+        "min_arr_ns": 1.9057348,
+        "min_req_ns": 1.25566,
+        "min_slack_ns": 0.6500747,
+        "min_slew_ns": 0.03696845
+      },
+      {
+        "pin": "u_lb2/D",
+        "max_arr_ns": 1.4578443,
+        "max_req_ns": 1.4578443,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.040966142,
+        "min_arr_ns": 3.4116037,
+        "min_req_ns": 2.78526,
+        "min_slack_ns": 0.6263437,
+        "min_slew_ns": 0.030846886
+      },
+      {
+        "pin": "u_lb3/D",
+        "max_arr_ns": 3.10358,
+        "max_req_ns": 3.10358,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.07475963,
+        "min_arr_ns": 1.8789381,
+        "min_req_ns": 1.2490841,
+        "min_slack_ns": 0.62985396,
+        "min_slew_ns": 0.07475962
+      },
+      {
+        "pin": "u_lc0/D",
+        "max_arr_ns": 1.2508723,
+        "max_req_ns": 1.2508723,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.07441093,
+        "min_arr_ns": 4.62103,
+        "min_req_ns": 2.230932,
+        "min_slack_ns": 2.3900979,
+        "min_slew_ns": 0.04702623
+      },
+      {
+        "pin": "u_lc1/D",
+        "max_arr_ns": 2.011088,
+        "max_req_ns": 2.0285263,
+        "max_slack_ns": 0.017438412,
+        "max_slew_ns": 0.06288694,
+        "min_arr_ns": 1.0288311,
+        "min_req_ns": 0.4200966,
+        "min_slack_ns": 0.6087345,
+        "min_slew_ns": 0.06801414
+      },
+      {
+        "pin": "u_lc2/D",
+        "max_arr_ns": 2.8539817,
+        "max_req_ns": 2.8539817,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.041117445,
+        "min_arr_ns": 1.3588096,
+        "min_req_ns": 0.4488324,
+        "min_slack_ns": 0.9099772,
+        "min_slew_ns": 0.030844348
+      },
+      {
+        "pin": "u_lc3/D",
+        "max_arr_ns": 1.4634337,
+        "max_req_ns": 1.4634337,
+        "max_slack_ns": 0.0,
+        "max_slew_ns": 0.034805812,
+        "min_arr_ns": 2.8580222,
+        "min_req_ns": 2.2388222,
+        "min_slack_ns": 0.6192,
+        "min_slew_ns": 0.021976318
+      },
+      {
+        "pin": "u_lc3/RESET_B",
+        "max_arr_ns": 0.87882686,
+        "max_req_ns": 2.0960593,
+        "max_slack_ns": 1.2172325,
+        "max_slew_ns": 0.09785255,
+        "min_arr_ns": 4.2788267,
+        "min_req_ns": 2.3110814,
+        "min_slack_ns": 1.9677453,
+        "min_slew_ns": 0.09785255
+      },
+      {
+        "pin": "u_lc4/D",
+        "max_arr_ns": 2.674684,
+        "max_req_ns": 1.8359306,
+        "max_slack_ns": -0.83875346,
+        "max_slew_ns": 0.03486267,
+        "min_arr_ns": 4.63141,
+        "min_req_ns": 2.2354615,
+        "min_slack_ns": 2.3959486,
+        "min_slew_ns": 0.021953639
+      },
+      {
+        "pin": "u_lc4/RESET_B",
+        "max_arr_ns": 0.87882507,
+        "max_req_ns": 2.0889084,
+        "max_slack_ns": 1.2100834,
+        "max_slew_ns": 0.09785245,
+        "min_arr_ns": 4.2788253,
+        "min_req_ns": 2.305385,
+        "min_slack_ns": 1.9734402,
+        "min_slew_ns": 0.09785245
+      },
+      {
+        "pin": "y_a",
+        "max_arr_ns": 1.9700438,
+        "max_req_ns": 3.0000002,
+        "max_slack_ns": 1.0299565,
+        "max_slew_ns": 0.50476366,
+        "min_arr_ns": 1.8031381,
+        "min_req_ns": -0.20000002,
+        "min_slack_ns": 2.003138,
+        "min_slew_ns": 0.25001237
+      },
+      {
+        "pin": "y_b",
+        "max_arr_ns": 2.8578176,
+        "max_req_ns": 3.0000002,
+        "max_slack_ns": 0.14218259,
+        "max_slew_ns": 0.4714829,
+        "min_arr_ns": 2.6894033,
+        "min_req_ns": -0.20000002,
+        "min_slack_ns": 2.8894033,
+        "min_slew_ns": 0.26544714
+      },
+      {
+        "pin": "y_c",
+        "max_arr_ns": 1.9700438,
+        "max_req_ns": 3.0000002,
+        "max_slack_ns": 1.0299565,
+        "max_slew_ns": 0.50476366,
+        "min_arr_ns": 1.8031381,
+        "min_req_ns": -0.20000002,
+        "min_slack_ns": 2.003138,
+        "min_slew_ns": 0.25001237
+      },
+      {
+        "pin": "y_n",
+        "max_arr_ns": 1.1156869,
+        "max_req_ns": 3.0000002,
+        "max_slack_ns": 1.8843133,
+        "max_slew_ns": 0.50513333,
+        "min_arr_ns": 0.95635056,
+        "min_req_ns": -0.20000002,
+        "min_slack_ns": 1.1563506,
+        "min_slew_ns": 0.2503423
+      }
+    ],
+    "pulse_width": [
+      {
+        "pin": "u_fa0/CLK",
+        "edge": "high",
+        "required_ns": 1.4248676,
+        "actual_ns": 1.4099281,
+        "slack_ns": -0.014939547
+      },
+      {
+        "pin": "u_fa0/CLK",
+        "edge": "low",
+        "required_ns": 0.70669544,
+        "actual_ns": 1.990072,
+        "slack_ns": 1.2833766
+      },
+      {
+        "pin": "u_fa1/CLK",
+        "edge": "high",
+        "required_ns": 1.4248676,
+        "actual_ns": 1.4099281,
+        "slack_ns": -0.014939547
+      },
+      {
+        "pin": "u_fa1/CLK",
+        "edge": "low",
+        "required_ns": 0.70669544,
+        "actual_ns": 1.990072,
+        "slack_ns": 1.2833766
+      },
+      {
+        "pin": "u_fb0/CLK_N",
+        "edge": "high",
+        "required_ns": 0.42712486,
+        "actual_ns": 1.6895396,
+        "slack_ns": 1.2624147
+      },
+      {
+        "pin": "u_fb0/CLK_N",
+        "edge": "low",
+        "required_ns": 0.33564824,
+        "actual_ns": 1.7104605,
+        "slack_ns": 1.3748124
+      },
+      {
+        "pin": "u_ffn/CLK",
+        "edge": "high",
+        "required_ns": 0.40218407,
+        "actual_ns": 1.6895412,
+        "slack_ns": 1.2873571
+      },
+      {
+        "pin": "u_ffn/CLK",
+        "edge": "low",
+        "required_ns": 0.3541735,
+        "actual_ns": 1.7104589,
+        "slack_ns": 1.3562853
+      },
+      {
+        "pin": "u_icg/CLK",
+        "edge": "low",
+        "required_ns": 0.2964089,
+        "actual_ns": 1.7104712,
+        "slack_ns": 1.4140623
+      },
+      {
+        "pin": "u_la0/GATE_N",
+        "edge": "low",
+        "required_ns": 0.6926741,
+        "actual_ns": 1.9900715,
+        "slack_ns": 1.2973974
+      },
+      {
+        "pin": "u_la1/GATE",
+        "edge": "high",
+        "required_ns": 1.4248672,
+        "actual_ns": 1.4099302,
+        "slack_ns": -0.014936924
+      },
+      {
+        "pin": "u_la2/GATE_N",
+        "edge": "low",
+        "required_ns": 0.6926741,
+        "actual_ns": 1.9900715,
+        "slack_ns": 1.2973974
+      },
+      {
+        "pin": "u_la3/GATE",
+        "edge": "high",
+        "required_ns": 1.4248672,
+        "actual_ns": 1.4099302,
+        "slack_ns": -0.014936924
+      },
+      {
+        "pin": "u_lb0/GATE",
+        "edge": "high",
+        "required_ns": 1.4248672,
+        "actual_ns": 1.4099302,
+        "slack_ns": -0.014936924
+      },
+      {
+        "pin": "u_lb1/GATE_N",
+        "edge": "low",
+        "required_ns": 0.6926741,
+        "actual_ns": 1.9900715,
+        "slack_ns": 1.2973974
+      },
+      {
+        "pin": "u_lb2/GATE",
+        "edge": "high",
+        "required_ns": 1.4248672,
+        "actual_ns": 1.4099302,
+        "slack_ns": -0.014936924
+      },
+      {
+        "pin": "u_lb3/GATE_N",
+        "edge": "low",
+        "required_ns": 0.6926741,
+        "actual_ns": 1.9900715,
+        "slack_ns": 1.2973974
+      },
+      {
+        "pin": "u_lc0/GATE",
+        "edge": "high",
+        "required_ns": 0.40788397,
+        "actual_ns": 1.6895434,
+        "slack_ns": 1.2816594
+      },
+      {
+        "pin": "u_lc1/GATE_N",
+        "edge": "low",
+        "required_ns": 0.30112365,
+        "actual_ns": 1.7104583,
+        "slack_ns": 1.4093347
+      },
+      {
+        "pin": "u_lc2/GATE_N",
+        "edge": "low",
+        "required_ns": 0.30449247,
+        "actual_ns": 1.7104572,
+        "slack_ns": 1.4059647
+      },
+      {
+        "pin": "u_lc3/GATE",
+        "edge": "high",
+        "required_ns": 0.41073444,
+        "actual_ns": 1.6895418,
+        "slack_ns": 1.2788074
+      },
+      {
+        "pin": "u_lc4/GATE",
+        "edge": "high",
+        "required_ns": 0.40788445,
+        "actual_ns": 1.6895413,
+        "slack_ns": 1.2816569
+      }
+    ]
+  }
+}

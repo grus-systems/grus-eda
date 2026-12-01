@@ -17,7 +17,7 @@
 //!   restored — the emitted DEF's non-clock component and net lines
 //!   stay byte-identical.
 
-use super::delay::{ClockPinDelays, buffer_shape, clock_pin_delays};
+use super::delay::{ClockPinDelays, buffer_shape, clock_pin_delays, sink_cap_rise};
 use super::{CtsConfig, CtsReport};
 use crate::design_db::{DesignDb, PlacementStatus};
 use crate::interner::{CellId, LibPinId, MacroId, MacroPinId, NetId, PinDir, PinId, SymbolId};
@@ -27,7 +27,7 @@ use crate::sta::parasitics::{WireRc, estimate_placement_parasitics};
 use crate::sta::sdc::Sdc;
 use crate::tech_db::TechDb;
 use anyhow::{Context, Result, bail};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// One design clock anchored on the net its source port sits on.
 #[derive(Debug)]
@@ -386,7 +386,7 @@ fn measure_root(
 /// connectivity — one non-power input and one non-power output — and
 /// its output pin is unconnected or drives a net with at most one pin
 /// (the reference census's `outfan <= 1` rule).
-fn is_dummy_cell(db: &DesignDb, tech: &TechDb, cell: CellId) -> bool {
+pub(super) fn is_dummy_cell(db: &DesignDb, tech: &TechDb, cell: CellId) -> bool {
     let (mut ins, mut outs) = (0usize, 0usize);
     let mut out_pin = None;
     for &p in db.cell_pins(cell) {
@@ -739,6 +739,369 @@ pub(super) fn balance_clock_trees(
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Post-build level repair (`kurena/tasks/e5-cts-level-repair`)
+// ---------------------------------------------------------------------------
+
+/// Pass bound — same shape as §2.8: each pass costs one parasitics
+/// rebuild + one delay walk + ≤ `MAX_DUMMIES_PER_PASS` inserts.
+const REPAIR_MAX_PASSES: usize = 6;
+/// Below this spread the tree is already tight; the level repair's
+/// dummy loads are only worth their DEF growth when imbalance is real
+/// (gcd's ~2 ps exits here).
+const REPAIR_SKIP_NS: f32 = 0.015;
+/// Adopt guard: a trial's spread may exceed the post-§2.8 baseline by
+/// at most this much — criterion 1 is protected by construction.
+pub(super) const SPREAD_GUARD_NS: f32 = 0.005;
+/// Below this deficit (pF) no candidate is useful — filters float noise.
+pub(super) const DUMMY_MIN_DEFICIT_PF: f32 = 0.0005;
+/// A candidate may overshoot the remaining deficit by at most this
+/// much (pF); beyond it the pick is left as residual.
+pub(super) const DUMMY_OVERSHOOT_PF: f32 = 0.001;
+/// Dummy inserts allowed on one buffer's output net per pass.
+pub(super) const MAX_DUMMIES_PER_NET_PER_PASS: usize = 3;
+/// Dummy inserts allowed per pass across the whole design.
+pub(super) const MAX_DUMMIES_PER_PASS: usize = 64;
+
+/// Dummy-load masters, fixed order (tie-break only — the greedy pick
+/// searches all by |cap − remaining|). The `clkbuf` family gives fine
+/// granularity; `clkinv_2`/`inv_6` cover large deficits. `clkdlybuf*`
+/// excluded: not 1-in/1-out buffer shape.
+const DUMMY_CANDIDATES: [&str; 7] = [
+    "sky130_fd_sc_hd__clkbuf_1",
+    "sky130_fd_sc_hd__clkbuf_2",
+    "sky130_fd_sc_hd__clkbuf_4",
+    "sky130_fd_sc_hd__clkbuf_8",
+    "sky130_fd_sc_hd__clkbuf_16",
+    "sky130_fd_sc_hd__clkinv_2",
+    "sky130_fd_sc_hd__inv_6",
+];
+
+/// A resolved dummy candidate: macro id plus its input pin's
+/// Liberty `cap_rise` (pF) — the load one dummy adds to its net.
+pub(super) struct DummyCand {
+    pub(super) macro_id: MacroId,
+    pub(super) cap_pf: f32,
+}
+
+/// `outputCap(buffer)`: the Σ of input-pin caps over the non-driver
+/// members of the net `out_pin` drives — pin caps only, wire caps
+/// excluded (upstream `// TODO` parity, named limitation). Dummy
+/// inputs already on the net count automatically → self-limiting
+/// across passes.
+pub(super) fn buffer_output_cap(db: &DesignDb, lib: &LibDb, sdc: &Sdc, out_pin: PinId) -> f32 {
+    let Some(net) = db.pin_nets[out_pin.0 as usize] else {
+        return 0.0;
+    };
+    db.net_pins(net)
+        .iter()
+        .filter(|&&m| !db.pin_is_driver[m.0 as usize])
+        .map(|&m| sink_cap_rise(db, lib, sdc, m, &|_| 1.0f32))
+        .sum()
+}
+
+/// One planned dummy insert: the deficient buffer (position seed and
+/// census anchor), the macro, and the net its input joins — the
+/// buffer's own output net.
+pub(super) struct DummyInsert {
+    pub(super) buffer: CellId,
+    pub(super) macro_id: MacroId,
+    pub(super) net: NetId,
+}
+
+/// Plans this pass's dummy inserts on `db`'s current state — the
+/// TritonCTS `writeDummyLoadsToDb` semantics re-implemented: sibling
+/// buffers (inputs sharing one parent net) equalize `outputCap` at the
+/// group max by hanging a dummy sized `ideal − outputCap` on each
+/// deficient buffer's own output net. Returns `(buffer, macro)` pairs
+/// ranked by deficit desc then `CellId`, capped at
+/// `MAX_DUMMIES_PER_PASS`.
+///
+/// `scope_nets` must be the repaired root's tree nets (`delays.nets`
+/// of that root's `measure_root`) — planning outside the scope would
+/// let one root's adopt commit another root's mutations.
+pub(super) fn plan_dummies(
+    db: &DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    sdc: &Sdc,
+    scope_nets: &BTreeSet<NetId>,
+    inserted: &HashSet<CellId>,
+    candidates: &[DummyCand],
+) -> Vec<DummyInsert> {
+    // (input pin, output pin, output cap) per buffer-shaped inserted
+    // cell. Dummies fail `buffer_shape` (unconnected output) and
+    // pre-CTS cells fail `inserted` — both excluded by construction.
+    let mut infos: BTreeMap<CellId, (PinId, PinId, f32)> = BTreeMap::new();
+    for c in 0..db.num_cells() {
+        let cell = CellId(c as u32);
+        if !inserted.contains(&cell) {
+            continue;
+        }
+        let Some((inp, out)) = buffer_shape(db, tech, cell) else {
+            continue;
+        };
+        infos.insert(cell, (inp, out, buffer_output_cap(db, lib, sdc, out)));
+    }
+    // Sibling groups: buffers whose input pins share one parent net.
+    // The root buffer's input sits alone on the port-driven root net →
+    // group of 1 → never deficient (upstream parity). Only buffers
+    // whose input net is in `scope_nets` are considered — sibling
+    // groups cannot span roots (nets belong to one tree), so this is
+    // the repaired root's tree and nothing else.
+    let mut groups: BTreeMap<NetId, Vec<CellId>> = BTreeMap::new();
+    for (&cell, &(inp, _, _)) in &infos {
+        if let Some(n) = db.pin_nets[inp.0 as usize]
+            && scope_nets.contains(&n)
+        {
+            groups.entry(n).or_default().push(cell);
+        }
+    }
+    // (deficit, buffer CellId, pick seq, insert) — flattened then
+    // ranked; per-net picks are generated in candidate-greedy order.
+    let mut ranked: Vec<(f32, CellId, usize, DummyInsert)> = Vec::new();
+    for members in groups.values() {
+        if members.len() < 2 {
+            continue;
+        }
+        let ideal = members
+            .iter()
+            .map(|c| infos[c].2)
+            .fold(0.0f32, f32::max);
+        for &cell in members {
+            let (_, out, cap) = infos[&cell];
+            let mut remaining = ideal - cap;
+            if remaining <= DUMMY_MIN_DEFICIT_PF {
+                continue;
+            }
+            let net = db.pin_nets[out.0 as usize].expect("buffer output is connected");
+            let mut seq = 0usize;
+            while remaining > 0.0 && seq < MAX_DUMMIES_PER_NET_PER_PASS {
+                // Greedy: candidate minimizing |cap − remaining| among
+                // those not overshooting beyond DUMMY_OVERSHOOT_PF;
+                // candidate order breaks exact ties deterministically.
+                let mut best: Option<(f32, usize)> = None;
+                for (i, cand) in candidates.iter().enumerate() {
+                    if cand.cap_pf <= 0.0 || cand.cap_pf > remaining + DUMMY_OVERSHOOT_PF {
+                        continue;
+                    }
+                    let err = (cand.cap_pf - remaining).abs();
+                    let better = match best {
+                        None => true,
+                        Some((be, bi)) => err < be || (err == be && i < bi),
+                    };
+                    if better {
+                        best = Some((err, i));
+                    }
+                }
+                let Some((_, i)) = best else { break };
+                ranked.push((
+                    ideal - cap,
+                    cell,
+                    seq,
+                    DummyInsert {
+                        buffer: cell,
+                        macro_id: candidates[i].macro_id,
+                        net,
+                    },
+                ));
+                remaining -= candidates[i].cap_pf;
+                seq += 1;
+            }
+        }
+    }
+    ranked.sort_by(|a, b| {
+        b.0.total_cmp(&a.0)
+            .then(a.1.0.cmp(&b.1.0))
+            .then(a.2.cmp(&b.2))
+    });
+    ranked
+        .into_iter()
+        .take(MAX_DUMMIES_PER_PASS)
+        .map(|(_, _, _, ins)| ins)
+        .collect()
+}
+
+/// Inserts one dummy load: `clkdmy_<dctr>_<root>` seeded at the
+/// deficient buffer's position, input pin joined to the buffer's
+/// output net, output left unconnected — the reference DEF's shape,
+/// classified by `is_dummy_cell` and rejected by `buffer_shape`.
+/// Returns the new cell's `CellId`.
+pub(super) fn apply_dummy(
+    db: &mut DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    ins: &DummyInsert,
+    name: &str,
+    inserted: &mut HashSet<CellId>,
+) -> Result<CellId> {
+    let cell = db
+        .insert_cell(name, ins.macro_id, tech, Some(lib))
+        .with_context(|| format!("cts repair: insert {name}"))?;
+    let (in_pin, _) = buffer_signal_pins(db, cell, tech);
+    db.connect_pin(in_pin, ins.net);
+    let ci = cell.0 as usize;
+    let bi = ins.buffer.0 as usize;
+    db.cell_x_dbu[ci] = db.cell_x_dbu[bi];
+    db.cell_y_dbu[ci] = db.cell_y_dbu[bi];
+    inserted.insert(cell);
+    Ok(cell)
+}
+
+/// Adopt key: among states whose spread stays within `SPREAD_GUARD_NS`
+/// of the post-§2.8 baseline, maximize `min_arrival` (the level floor —
+/// raising the fastest sinks is the repair goal), tie-break lower
+/// spread. Inadmissible spreads always sort last. Scalar arguments so
+/// the adopt rule is unit-testable without a `RootMeasure` fixture.
+pub(super) fn repair_key(spread: f32, min_arrival: f32, baseline_spread: f32) -> (u8, i64, i64) {
+    let admissible = spread <= baseline_spread + SPREAD_GUARD_NS;
+    (
+        if admissible { 0 } else { 1 },
+        -(min_arrival * 1e6) as i64,
+        (spread * 1e6) as i64,
+    )
+}
+
+/// Resolves `DUMMY_CANDIDATES` against the tech/lib DBs — the same
+/// loud-error rule as `buf_list`: each macro must exist with exactly
+/// one non-power input and output, and its input pin's Liberty
+/// `cap_rise` (pF) is the load one dummy adds. Unmapped lib → 0 →
+/// never picked. Extracted so tests build the identical candidate
+/// list without running the pass.
+pub(super) fn dummy_candidates(tech: &TechDb, lib: &LibDb) -> Result<Vec<DummyCand>> {
+    let mut candidates = Vec::with_capacity(DUMMY_CANDIDATES.len());
+    for name in DUMMY_CANDIDATES {
+        let sym = tech
+            .strings
+            .get(name)
+            .with_context(|| format!("cts repair: dummy macro `{name}` not in tech DB"))?;
+        let &macro_id = tech
+            .macro_by_name
+            .get(&sym)
+            .with_context(|| format!("cts repair: dummy macro `{name}` not in tech DB"))?;
+        let mac = &tech.macros[macro_id.0 as usize];
+        let ins = tech
+            .macro_pins(mac)
+            .iter()
+            .filter(|m| !m.is_power && m.dir == PinDir::Input)
+            .count();
+        let outs = tech
+            .macro_pins(mac)
+            .iter()
+            .filter(|m| !m.is_power && m.dir == PinDir::Output)
+            .count();
+        if ins != 1 || outs != 1 {
+            bail!("cts repair: dummy macro `{name}` has {ins} inputs / {outs} outputs; need 1/1");
+        }
+        // Input-pin `cap_rise` from the Liberty cell — the load one
+        // dummy adds. Unmapped lib → 0 → never picked.
+        let cap_pf = lib
+            .strings
+            .get(name)
+            .and_then(|s| lib.cell_by_name.get(&s))
+            .and_then(|&lcid| {
+                lib.cell_pins(&lib.cells[lcid.0 as usize])
+                    .iter()
+                    .find(|p| p.dir == PinDir::Input)
+                    .map(|p| p.cap_rise)
+            })
+            .unwrap_or(0.0);
+        candidates.push(DummyCand { macro_id, cap_pf });
+    }
+    Ok(candidates)
+}
+
+/// Post-build per-pin level repair (`design/repair.md`): after §2.8
+/// settles the shape, hang dummy loads on deficient sibling buffers'
+/// output nets so fast subtrees gain the delay the reference's
+/// `repair_clock_nets` gave them. Adopt-if-better per root against the
+/// §2.8 baseline — a no-op is an honest outcome. `inserted` gains the
+/// dummy cells so downstream census and the delay walk classify them
+/// correctly.
+pub(super) fn repair_clock_levels(
+    db: &mut DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    sdc: &Sdc,
+    cfg: &CtsConfig,
+    inserted: &mut HashSet<CellId>,
+) -> Result<()> {
+    let candidates = dummy_candidates(tech, lib)?;
+    let roots = clock_roots(db, sdc)?;
+    let rc = WireRc::from_layer(tech, &cfg.wire_layer)
+        .with_context(|| format!("cts: sizing wire layer `{}`", cfg.wire_layer))?;
+
+    for root in &roots {
+        // Same skip rules as §2.8: cell-driven roots have no port seed
+        // for the delay replay; per-root failure abandons only that
+        // root's repair, never the run.
+        if db.pin_cells[root.driver_pin.0 as usize].is_some() {
+            continue;
+        }
+        let Ok(initial) = measure_root(db, tech, lib, sdc, rc, root, inserted) else {
+            continue;
+        };
+        if initial.sinks.len() < 2 || initial.spread <= REPAIR_SKIP_NS {
+            continue;
+        }
+        let baseline_spread = initial.spread;
+        // This root's tree nets — the scope `plan_dummies` plans
+        // within. Pass-invariant: dummy inserts add cells, never nets.
+        // `legalize_inserted_only` below stays global (shared placement
+        // grid) — the residual is named in docs/e5-cts.md §5.
+        let scope = &initial.delays.nets;
+        let initial_key = repair_key(initial.spread, initial.min_arrival, baseline_spread);
+        let mut best_key = initial_key;
+        let mut best_db = db.clone();
+        let mut best_inserted = inserted.clone();
+        let mut trial = db.clone();
+        let mut trial_inserted = inserted.clone();
+        let mut dctr = 0usize;
+
+        for _pass in 0..REPAIR_MAX_PASSES {
+            let plan = plan_dummies(&trial, tech, lib, sdc, scope, &trial_inserted, &candidates);
+            if plan.is_empty() {
+                break;
+            }
+            let root_name = db
+                .strings
+                .resolve(db.net_names[root.root_net.0 as usize])
+                .to_string();
+            let mut failed = false;
+            for ins in &plan {
+                let name = format!("clkdmy_{dctr}_{root_name}");
+                dctr += 1;
+                if apply_dummy(&mut trial, tech, lib, ins, &name, &mut trial_inserted)
+                    .is_err()
+                {
+                    failed = true;
+                    break;
+                }
+            }
+            if failed {
+                break;
+            }
+            if legalize_inserted_only(&mut trial, tech, &trial_inserted).is_err() {
+                break;
+            }
+            let Ok(m) = measure_root(&trial, tech, lib, sdc, rc, root, &trial_inserted) else {
+                break;
+            };
+            let key = repair_key(m.spread, m.min_arrival, baseline_spread);
+            if key < best_key {
+                best_key = key;
+                best_db = trial.clone();
+                best_inserted = trial_inserted.clone();
+            }
+        }
+        if best_key < initial_key {
+            *db = best_db;
+            *inserted = best_inserted;
+        }
+    }
+    Ok(())
+}
+
 /// Builds a depth-balanced buffer tree on every design clock's root
 /// net and legalizes the inserted cells only. See [`crate::cts`] for
 /// the construction contract.
@@ -897,9 +1260,16 @@ pub fn run_cts(
     balance_clock_trees(db, tech, lib, sdc, cfg, &inserted)
         .context("cts: post-build clock balancing failed")?;
 
-    // Buffer census is read back after balancing: retargets rewrite
-    // `cell_macros`, so insertion-time names would be stale.
+    repair_clock_levels(db, tech, lib, sdc, cfg, &mut inserted)
+        .context("cts: post-build clock level repair failed")?;
+
+    // Buffer census is read back after balancing and level repair:
+    // retargets rewrite `cell_macros`, and dummy loads are inserted
+    // cells that must not count as tree buffers.
     for &cell in &inserted {
+        if is_dummy_cell(db, tech, cell) {
+            continue;
+        }
         let mac = &tech.macros[db.cell_macros[cell.0 as usize].0 as usize];
         *tree_buffers
             .entry(tech.strings.resolve(mac.name).to_string())

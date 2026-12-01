@@ -1,0 +1,259 @@
+Loading technology from "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef" and "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef"
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+drt: premark_obs 7.150375ms
+drt: mem post_premark rss=10485760 occ=2648284
+drt: topos 63.265291ms threads=10
+drt: mem post_graphs rss=21413888 graphs=28370836
+drt: mem post_topos rss=21413888 graphs=28370836 topos=262418 attach=64266 access=133320 cover_entries=877 cover_inner=64832 cover_est=70160 occ=2648284 rest=18503186
+drt:   net[0/269] nodes=1529 edges=2816 pins=2 2.4795ms (interleaved)
+drt: iter 1 nets 269/269 unrouted=4 elapsed=0s
+drt: mem iter=1 rss=65552384 occ=3715980 marks=1580344 routed=193684 outcomes=824876 attempt_hi=6519748
+drt: iter 1 bad=250 failed=4 prov=7165 search=571.771208ms commit=11.010375ms threads=10 occ wire=7780722 rect=6365002 rect_lines=35515075 ivs=136886703 hits=5516808 marks+=105384 marks-=33067
+drt: attach iter=1 foreign_pooled=0 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: iter 2 nets 250/250 unrouted=4 elapsed=1s
+drt: mem iter=2 rss=75235328 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 2 bad=250 failed=4 prov=7165 search=521.281167ms commit=5.711334ms threads=10 occ wire=15470342 rect=12643965 rect_lines=70549774 ivs=278814021 hits=10962345 marks+=138451 marks-=66134
+drt: attach iter=2 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: iter 3 nets 250/250 unrouted=4 elapsed=1s
+drt: mem iter=3 rss=83673088 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 3 bad=250 failed=4 prov=7165 search=488.836125ms commit=10.4165ms threads=10 occ wire=23159842 rect=18922850 rect_lines=105584083 ivs=420739597 hits=16407537 marks+=171518 marks-=99201
+drt: attach iter=3 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: iter 4 nets 250/250 unrouted=4 elapsed=2s
+drt: mem iter=4 rss=87113728 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 4 bad=250 failed=4 prov=7165 search=495.669959ms commit=5.41925ms threads=10 occ wire=30849342 rect=25201735 rect_lines=140618392 ivs=562665173 hits=21852729 marks+=204585 marks-=132268
+drt: attach iter=4 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: iter 5 nets 250/250 unrouted=4 elapsed=2s
+drt: mem iter=5 rss=90849280 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 5 bad=250 failed=4 prov=7165 search=564.358292ms commit=10.576458ms threads=10 occ wire=38538842 rect=31480620 rect_lines=175652701 ivs=704590749 hits=27297921 marks+=237652 marks-=165335
+drt: attach iter=5 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: iter 6 nets 250/250 unrouted=4 elapsed=3s
+drt: mem iter=6 rss=95698944 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 6 bad=250 failed=4 prov=7165 search=472.3895ms commit=10.56425ms threads=10 occ wire=46228342 rect=37759505 rect_lines=210687010 ivs=846516325 hits=32743113 marks+=270719 marks-=198402
+drt: attach iter=6 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: iter 7 nets 250/250 unrouted=4 elapsed=3s
+drt: mem iter=7 rss=99123200 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 7 bad=250 failed=4 prov=7165 search=480.397667ms commit=10.643958ms threads=10 occ wire=53917842 rect=44038390 rect_lines=245721319 ivs=988441901 hits=38188305 marks+=303786 marks-=231469
+drt: attach iter=7 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt:   net[0/250] nodes=1479 edges=2681 pins=2 948.292µs
+drt:   net[120/250] nodes=25442 edges=46823 pins=33 734.989583ms
+drt: iter 8 nets 188/250 unrouted=42 elapsed=122s
+drt:   net[187/250] nodes=3765 edges=6949 pins=6 116.112535083s
+drt:   net[229/250] nodes=27913 edges=51643 pins=40 869.088875ms
+drt: iter 8 nets 250/250 unrouted=70 elapsed=123s
+drt: mem iter=8 rss=100433920 occ=3726732 marks=862008 routed=134064 outcomes=0 attempt_hi=6519748
+drt: attach iter=8 foreign_pooled=0 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=307200 steer_blocked=75
+drt: attach-census pins=931 attached=668 refused=40 not_attempted=223
+drt: min-area patch patches=0 residuals=0 77.668625ms
+drt: occ-scan totals wire=72996378 rect=59306161 rect_lines=331714122 ivs=1593363245 hits=55249229 marks+=321635 marks-=231469 | ivs/wire_call=21.8 lines/rect_call=5.6 hits/scan=0.42
+drt: mem post_route rss=100433920 occ=3726732 marks=862008 routes=134064 residuals=12912
+drt: emit_apply 328.458µs
+drt: emit_write 2.585292ms
+drt: mem post_emit rss=100433920 net_geoms=173808
+== drt emit: gcd ==
+guided=269 routed=199 unrouted=70 projected=8 collisions=0 area_patches=0 area_residuals=0 iterations=8 route_ms=123472 hull_masked=227182 notch_fills=417 notch_residuals=0 hole_residuals=0
+self_drc_verdict SKIPPED (--no-self-drc; routed= counts connectivity, not DRC)
+iter_progress=269,250,250,250,250,250,250,250
+iter_prov=7165,7165,7165,7165,7165,7165,7165,0
+unrouted_kinds NoPath=44 Unattachable=40
+unrouted_blockers l1Obs=4 l1Net=37 l2Net=1
+  unrouted _043_
+    fail _190_/B NoPath
+  unrouted _047_
+    fail _195_/B NoPath
+  unrouted _057_
+    fail _213_/A2 NoPath
+    fail _208_/B NoPath
+    fail _207_/B NoPath
+    fail _230_/A1 NoPath
+  unrouted _064_
+    fail _218_/B1 Unattachable
+  unrouted _065_
+    fail _218_/A2 NoPath
+  unrouted _070_
+    fail _227_/C NoPath
+  unrouted _087_
+    fail _243_/B Unattachable
+  unrouted _093_
+    fail _254_/A2 Unattachable
+  unrouted _097_
+    fail _255_/B1 Unattachable
+  unrouted _103_
+    fail _267_/B Unattachable
+  unrouted _106_
+    fail _266_/B Unattachable
+  unrouted _108_
+    fail _294_/C NoPath
+  unrouted _110_
+    fail _295_/B1 NoPath
+  unrouted _111_
+    fail _271_/B NoPath
+    fail _274_/A2 NoPath
+  unrouted _121_
+    fail _283_/B Unattachable
+  unrouted _124_
+    fail _288_/A2 Unattachable
+  unrouted _127_
+    fail _294_/A_N NoPath
+  unrouted _132_
+    fail _356_/A2 NoPath
+  unrouted _133_
+    fail _301_/A2 Unattachable
+  unrouted _144_
+    fail _316_/B1 NoPath
+  unrouted _146_
+    fail _319_/B1 Unattachable
+  unrouted _147_
+    fail _322_/A2 NoPath
+  unrouted _150_
+    fail _325_/B1 Unattachable
+  unrouted _153_
+    fail _331_/A2 Unattachable
+  unrouted _160_
+    fail _340_/B1 NoPath
+  unrouted _169_
+    fail _356_/C1 NoPath
+  unrouted clk
+    fail _387_/CLK Unattachable
+    fail _385_/CLK Unattachable
+  unrouted ctrl.state.out\[1\]
+    fail _286_/B1_N NoPath
+  unrouted ctrl.state.out\[2\]
+    fail _295_/C1 NoPath
+    fail _287_/A NoPath
+  unrouted dpath.a_lt_b$in0\[10\]
+    fail _252_/B1 Unattachable
+  unrouted dpath.a_lt_b$in0\[11\]
+    fail _252_/A2 Unattachable
+  unrouted dpath.a_lt_b$in0\[2\]
+    fail _352_/A1 Unattachable
+    fail _306_/B2 Unattachable
+  unrouted dpath.a_lt_b$in0\[4\]
+    fail _312_/B2 Unattachable
+  unrouted dpath.a_lt_b$in0\[5\]
+    fail _358_/A1 NoPath
+    fail _211_/A_N NoPath
+    fail _210_/B NoPath
+  unrouted dpath.a_lt_b$in0\[6\]
+    fail _318_/B2 Unattachable
+    fail _228_/A2 Unattachable
+  unrouted dpath.a_lt_b$in0\[7\]
+    fail _222_/B NoPath
+  unrouted dpath.a_lt_b$in0\[8\]
+    fail _324_/B2 Unattachable
+  unrouted dpath.a_lt_b$in0\[9\]
+    fail _366_/A1 Unattachable
+  unrouted dpath.a_lt_b$in1\[0\]
+    fail _299_/B2 NoPath
+  unrouted dpath.a_lt_b$in1\[10\]
+    fail _253_/A2_N NoPath
+  unrouted dpath.a_lt_b$in1\[11\]
+    fail _370_/B2 NoPath
+  unrouted dpath.a_lt_b$in1\[12\]
+    fail _372_/B2 Unattachable
+  unrouted dpath.a_lt_b$in1\[14\]
+    fail _264_/B NoPath
+  unrouted dpath.a_lt_b$in1\[15\]
+    fail _295_/A1 NoPath
+  unrouted dpath.a_lt_b$in1\[1\]
+    fail _188_/A NoPath
+  unrouted dpath.a_lt_b$in1\[2\]
+    fail _352_/B2 NoPath
+  unrouted dpath.a_lt_b$in1\[3\]
+    fail _198_/A_N NoPath
+  unrouted dpath.a_lt_b$in1\[4\]
+    fail _356_/B2 NoPath
+  unrouted dpath.a_lt_b$in1\[5\]
+    fail _358_/B2 NoPath
+  unrouted dpath.a_lt_b$in1\[6\]
+    fail _360_/B2 Unattachable
+    fail _183_/A Unattachable
+  unrouted dpath.a_lt_b$in1\[7\]
+    fail _320_/B2 NoPath
+  unrouted dpath.a_lt_b$in1\[8\]
+    fail _231_/A_N NoPath
+  unrouted dpath.a_lt_b$in1\[9\]
+    fail _366_/B2 NoPath
+  unrouted req_msg[12]
+    fail _371_/B Unattachable
+  unrouted req_msg[15]
+    fail _377_/B Unattachable
+  unrouted req_msg[16]
+    fail _300_/A2 Unattachable
+  unrouted req_msg[17]
+    fail _303_/A2 Unattachable
+  unrouted req_msg[25]
+    fail _327_/A2 Unattachable
+  unrouted req_msg[28]
+    fail _336_/A2 Unattachable
+  unrouted req_msg[30]
+    fail _342_/A2 Unattachable
+  unrouted req_msg[31]
+    fail _344_/A2 NoPath
+  unrouted req_rdy
+    fail _344_/A1 NoPath
+    fail _336_/A1 NoPath
+    fail _315_/A1 NoPath
+    fail _300_/A1 NoPath
+  unrouted req_val
+    fail _181_/A Unattachable
+  unrouted resp_msg[0]
+    fail _299_/A1 Unattachable
+  unrouted resp_msg[1]
+    fail _302_/A1 Unattachable
+  unrouted resp_msg[4]
+    fail _311_/A1 Unattachable
+  unrouted resp_msg[5]
+    fail _314_/A1 Unattachable
+  unrouted resp_msg[7]
+    fail _320_/A1 Unattachable
+  unrouted resp_msg[9]
+    fail _326_/A1 Unattachable
+  unrouted resp_rdy
+    fail _286_/A1 NoPath
+  stub_outside_cover _064_ _218_/B1
+  stub_outside_cover _087_ _243_/B
+  stub_outside_cover _093_ _254_/A2
+  stub_outside_cover _097_ _255_/B1
+  stub_outside_cover _103_ _267_/B
+  stub_outside_cover _106_ _266_/B
+  stub_outside_cover _121_ _283_/B
+  stub_outside_cover _124_ _288_/A2
+  stub_outside_cover _133_ _301_/A2
+  stub_outside_cover _146_ _319_/B1
+  stub_outside_cover _150_ _325_/B1
+  stub_outside_cover _153_ _331_/A2
+  stub_outside_cover clk _385_/CLK
+  stub_outside_cover clk _387_/CLK
+  stub_outside_cover dpath.a_lt_b$in0\[10\] _252_/B1
+  stub_outside_cover dpath.a_lt_b$in0\[11\] _252_/A2
+  stub_outside_cover dpath.a_lt_b$in0\[2\] _306_/B2
+  stub_outside_cover dpath.a_lt_b$in0\[2\] _352_/A1
+  stub_outside_cover dpath.a_lt_b$in0\[4\] _312_/B2
+  stub_outside_cover dpath.a_lt_b$in0\[6\] _228_/A2
+  stub_outside_cover dpath.a_lt_b$in0\[6\] _318_/B2
+  stub_outside_cover dpath.a_lt_b$in0\[8\] _324_/B2
+  stub_outside_cover dpath.a_lt_b$in0\[9\] _366_/A1
+  stub_outside_cover dpath.a_lt_b$in1\[12\] _372_/B2
+  stub_outside_cover dpath.a_lt_b$in1\[6\] _183_/A
+  stub_outside_cover dpath.a_lt_b$in1\[6\] _360_/B2
+  stub_outside_cover req_msg[12] _371_/B
+  stub_outside_cover req_msg[15] _377_/B
+  stub_outside_cover req_msg[16] _300_/A2
+  stub_outside_cover req_msg[17] _303_/A2
+  stub_outside_cover req_msg[25] _327_/A2
+  stub_outside_cover req_msg[28] _336_/A2
+  stub_outside_cover req_msg[30] _342_/A2
+  stub_outside_cover req_val _181_/A
+  stub_outside_cover resp_msg[0] _299_/A1
+  stub_outside_cover resp_msg[1] _302_/A1
+  stub_outside_cover resp_msg[4] _311_/A1
+  stub_outside_cover resp_msg[5] _314_/A1
+  stub_outside_cover resp_msg[7] _320_/A1
+  stub_outside_cover resp_msg[9] _326_/A1
+wirelength_um ours=4263.037 delegated=- delta=- baseline=-
+via.mcon   ours=353 delegated=- delta=- baseline=-
+via.via    ours=540 delegated=- delta=- baseline=-
+via.via2   ours=159 delegated=- delta=- baseline=-
+via.via3   ours=8 delegated=- delta=- baseline=-
+wrote routed DEF to "tests/designs/gcd/runs/drt-ours/gcd.drt.wave-steer.b4096.def"
+drt: total 123.481590375s

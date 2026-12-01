@@ -5,11 +5,12 @@
 //! The fill order is the measured precedence (docs/results.md 2026-11-21 N7):
 //! constant cone → clock → `-global` override → `-pins` → `-input_ports` →
 //! annotation → input/undriven → leftover `Default` — then the unified
-//! propagation pass
-//! (seq Q=D copy plus combinational evaluation in one fixed point) overwrites
-//! `Default` entries it can derive (`Propagated`), and every leftover
-//! `Default` becomes `unknown` `{0, 0}` — the measured semantics for
-//! sequential-cone leftovers.
+//! propagation pass (seq Q=D copy plus combinational evaluation: a
+//! Kahn-ordered pass, then a cyclic fixed point over the leftover
+//! sequential-feedback cones) overwrites `Default` entries it can derive
+//! (`Propagated`), ungrounded or non-converged cones land `unknown`
+//! `{0, 0}` (the measured semantics), and every remaining `Default`
+//! becomes `unknown` `{0, 0}`.
 //!
 //! Annotation matches in the pin namespace (the dump's `$scope`/`INSTANCE`
 //! paths): a dump entry resolves a design pin, and a pin annotates its net
@@ -161,6 +162,12 @@ pub struct ActivityResolution {
     /// higher-precedence arm claims its net first — the pin *was*
     /// resolved (matching `annotation_net_of`'s contract).
     pub dead_user_entries: usize,
+    /// Cyclic-fixed-point candidates still changing when
+    /// `CYCLIC_MAX_SWEEPS` hit — their `Propagated` values are
+    /// unconverged iterates (picorv32's deep cones converge
+    /// geometrically too slowly for the cap; docs/results.md N7).
+    /// Zero on gcd/mbs; nonzero is a named residual, not an error.
+    pub cyclic_unconverged: usize,
 }
 
 /// A combinational driver pin's parsed `function` with its
@@ -244,6 +251,12 @@ struct SeqCopy {
     /// `true` when the driver pin's `function` names `state_var_n`
     /// (`"IQ_N"` — `Q_N` outputs on `*bp`/`*bn` cells).
     inverted: bool,
+    /// `ff` outputs clip the copied density at `f_clk` (a registered
+    /// output cannot toggle faster than the clock — measured on the
+    /// `mbs` fixture, docs/results.md N7); `latch` outputs copy
+    /// verbatim (a transparent latch legitimately exceeds `f_clk`;
+    /// unmeasured either way — named residual).
+    clip: bool,
 }
 
 /// The sequential producer table, parallel to `comb_funcs` and indexed
@@ -290,7 +303,11 @@ fn seq_function_table(design: &DesignDb, lib: &LibDb) -> Vec<Option<SeqCopy>> {
         else {
             continue;
         };
-        *slot = Some(SeqCopy { data_net, inverted });
+        *slot = Some(SeqCopy {
+            data_net,
+            inverted,
+            clip: lib_cell.is_sequential && !lib_cell.is_latch,
+        });
     }
     table
 }
@@ -378,25 +395,450 @@ fn annotation_net_of(
     driver_net(*io_pin_of.get(leaf)?)
 }
 
-/// Unified propagation: overwrites `Default` seed entries that have a
-/// producer (`comb_funcs` or `seq_funcs` slot `Some`), in Kahn order over
-/// the candidate-net dependency graph — seq-copy nodes join as
+/// The result of one candidate-producer evaluation.
+enum CandEval {
+    /// Store `{prob_one, eff_toggles}` — `eff_toggles` already
+    /// window-scaled and `f_clk`-clipped for `ff` seq copies.
+    Ok { prob_one: f64, eff_toggles: f64 },
+    /// An input cannot supply a value — permanent taint (the same rule
+    /// in both phases; never counted in `unresolvable_functions`).
+    Blocked,
+    /// `prob`/`sensitivity` returned `None` — a broken `function`,
+    /// counted once per candidate across both phases.
+    Unresolvable,
+}
+
+/// Sweep cap for the cyclic fixed point. Convergent cones finish in
+/// tens of sweeps (gcd: 34); picorv32's deep sequential cones converge
+/// geometrically but slowly and their iterates *rise* with sweep
+/// count — a 20,000-sweep run totalled 1.97e-2 W vs the 512-sweep
+/// 1.69e-2 W and OpenSTA's 1.44e-2 W (docs/results.md N7), so the
+/// overshoot is a fixed-point property of the iterated map, not cap
+/// truncation. The cap keeps the smaller (closer) iterate and bounds
+/// runtime; candidates still moving at the cap keep their last
+/// iterate labelled `Propagated` and are counted in
+/// `cyclic_unconverged` — unconverged iterates, not `unknown` cones
+/// (OpenSTA resolves these cones; zeroing them would discard real
+/// activity — measured).
+const CYCLIC_MAX_SWEEPS: usize = 512;
+
+/// One producer evaluation shared by the Kahn pass and the cyclic fixed
+/// point. `relaxed_inputs` is `Some((is_candidate, failed))` in the cyclic
+/// phase: a `Default`-origin input then supplies its stored iterate iff it
+/// is itself a candidate that has not permanently failed — the measured
+/// "live iterate" rule (docs/results.md N7 `mbs` fixture). `None` is the
+/// strict Kahn rule: only resolved non-`Default` origins supply.
+/// `Unknown` supplies its stored `{0,0}` in both phases — OpenSTA
+/// propagates through unresolvable cones as zero-activity (measured:
+/// picorv32 `_08242_/X` reads `cpuregs[0]`-unknown `A0` yet reports
+/// `propagated`); only `prob_one: None` and non-viable `Default`
+/// inputs block.
+#[allow(clippy::too_many_arguments)]
+fn eval_producer(
+    n: usize,
+    comb_funcs: &[Option<CombFunc>],
+    seq_funcs: &[Option<SeqCopy>],
+    nets: &[ResolvedActivity],
+    window_s: f64,
+    seq_clip_eff: f64,
+    relaxed_inputs: Option<(&[bool], &[bool])>,
+) -> CandEval {
+    let input_live = |r: &ResolvedActivity, dep: NetId| -> bool {
+        // `Unknown` supplies its stored `{0,0}` — OpenSTA propagates
+        // through unresolvable cones treating them as zero-activity
+        // (measured: picorv32 `_08242_/X` reads `cpuregs[0]`-unknown
+        // `A0` yet reports `propagated`), it does not taint the gate.
+        if r.origin != ActivityOrigin::Default {
+            return true;
+        }
+        match relaxed_inputs {
+            Some((is_candidate, failed)) => {
+                is_candidate[dep.0 as usize] && !failed[dep.0 as usize]
+            }
+            None => false,
+        }
+    };
+    if let Some(cand) = &comb_funcs[n] {
+        let mut p_in = Vec::with_capacity(cand.input_nets.len());
+        for &dep in &cand.input_nets {
+            let r = &nets[dep.0 as usize];
+            match r.prob_one {
+                Some(p) if input_live(r, dep) => {
+                    p_in.push((p, r.eff_toggles / window_s));
+                }
+                _ => return CandEval::Blocked,
+            }
+        }
+        let p: Vec<f64> = p_in.iter().map(|&(p, _)| p).collect();
+        let Some(p_out) = bool_expr::prob(&cand.expr, &p) else {
+            return CandEval::Unresolvable;
+        };
+        let mut d_out = 0.0;
+        for (i, &(_, d_i)) in p_in.iter().enumerate() {
+            match bool_expr::sensitivity(&cand.expr, i, &p) {
+                Some(s) => d_out += d_i * s,
+                None => return CandEval::Unresolvable,
+            }
+        }
+        CandEval::Ok {
+            prob_one: p_out,
+            eff_toggles: d_out * window_s,
+        }
+    } else if let Some(copy) = &seq_funcs[n] {
+        // Q = D: the data net's record copies (`1−P` on the inverted
+        // state output); `ff` outputs clip the density at `f_clk`.
+        // Origin stays the caller's choice — `Propagated` in the Kahn
+        // pass, `Default` while iterating (OpenSTA prints `propagated`
+        // for the copy either way; only the final sweep labels).
+        let data = &nets[copy.data_net.0 as usize];
+        match data.prob_one {
+            Some(p) if input_live(data, copy.data_net) => CandEval::Ok {
+                prob_one: if copy.inverted { 1.0 - p } else { p },
+                eff_toggles: if copy.clip {
+                    data.eff_toggles.min(seq_clip_eff)
+                } else {
+                    data.eff_toggles
+                },
+            },
+            _ => CandEval::Blocked,
+        }
+    } else {
+        CandEval::Blocked
+    }
+}
+
+/// Phase 2 of propagation: the cyclic fixed point over `Default`
+/// candidates the Kahn pass could not resolve — members of and
+/// downstream of sequential feedback loops. Returns the number of
+/// candidates still changing when `CYCLIC_MAX_SWEEPS` hit
+/// (`cyclic_unconverged`).
+///
+/// a. `grounded[n]`: some dependency path from `n` reaches a net whose
+///    origin is not `Default` (a seed or a Kahn-`Propagated` net),
+///    continuing only through leftover candidates — `Default` deps that
+///    are not candidates (unresolvable/`function: None` producers, doomed
+///    to `Unknown`) are neither exits nor continuations.
+/// b. Ungrounded leftovers become `Unknown {0,0}` immediately: grounded
+///    cones read them as zero-activity inputs (the measured
+///    unknown-supplies-`{0,0}` rule), matching OpenSTA's
+///    unknown-cone semantics (autonomous toggle/`Q→D` loops).
+/// c. Grounded leftovers restart at `{0,0}` — "state starts unknown";
+///    converged fixed points of the contracting maps involved are
+///    init-independent (measured on `mbs`).
+/// d. Gauss-Seidel sweeps to a fixed point or `CYCLIC_MAX_SWEEPS`;
+///    every iterating candidate keeps `origin: Default` so a cone
+///    touched by a late `Unknown` can never keep a stale label —
+///    `Propagated` is assigned only in the final labeling pass.
+/// e. Final labeling iterated to a fixed point: candidates whose
+///    producer can never supply a value (broken function or a
+///    `prob_none`/doomed `Default` input) stay `Default` for the
+///    post-pass `Unknown` fill; every survivor takes `Propagated`.
+///    Candidates still moving at the sweep cap keep their last
+///    iterate — counted in `cyclic_unconverged`.
+#[allow(clippy::too_many_arguments)]
+fn cyclic_fixed_point(
+    comb_funcs: &[Option<CombFunc>],
+    seq_funcs: &[Option<SeqCopy>],
+    nets: &mut [ResolvedActivity],
+    is_candidate: &[bool],
+    dependents: &[Vec<NetId>],
+    window_s: f64,
+    seq_clip_eff: f64,
+    unresolvable_functions: &mut usize,
+    unresolvable_counted: &mut [bool],
+) -> usize {
+    let num_nets = comb_funcs.len();
+    // Leftover candidates: still `Default` after the Kahn pass.
+    let leftover: Vec<bool> = (0..num_nets)
+        .map(|n| {
+            is_candidate[n] && nets[n].origin == ActivityOrigin::Default
+        })
+        .collect();
+    if !leftover.iter().any(|&l| l) {
+        return 0;
+    }
+
+    // Groundedness: `n` is grounded iff some dep path reaches a
+    // non-`Default` origin. Seed on direct non-`Default` deps, then
+    // propagate along the same candidate→candidate edges Kahn used —
+    // every dependent of a leftover is itself a leftover (a resolved
+    // dependent would have drained in Kahn).
+    let mut grounded = vec![false; num_nets];
+    let mut gstack: Vec<usize> = Vec::new();
+    for n in 0..num_nets {
+        if !leftover[n] {
+            continue;
+        }
+        let has_exit = if let Some(cand) = &comb_funcs[n] {
+            cand.input_nets
+                .iter()
+                .any(|&d| nets[d.0 as usize].origin != ActivityOrigin::Default)
+        } else if let Some(copy) = &seq_funcs[n] {
+            nets[copy.data_net.0 as usize].origin != ActivityOrigin::Default
+        } else {
+            false
+        };
+        if has_exit {
+            grounded[n] = true;
+            gstack.push(n);
+        }
+    }
+    while let Some(n) = gstack.pop() {
+        for &m in &dependents[n] {
+            let mi = m.0 as usize;
+            if leftover[mi] && !grounded[mi] {
+                grounded[mi] = true;
+                gstack.push(mi);
+            }
+        }
+    }
+
+    // Ungrounded → `Unknown` now (taints downstream); grounded → reset
+    // the interim input-seed fill to the "state starts unknown" {0,0}.
+    for n in 0..num_nets {
+        if !leftover[n] {
+            continue;
+        }
+        nets[n] = ResolvedActivity {
+            prob_one: Some(0.0),
+            eff_toggles: 0.0,
+            origin: if grounded[n] {
+                ActivityOrigin::Default
+            } else {
+                ActivityOrigin::Unknown
+            },
+        };
+    }
+
+    let mut failed = vec![false; num_nets];
+    // Gauss-Seidel sweeps over the grounded leftovers: in-place updates in
+    // sweep order, one eval per candidate per sweep, repeated until a
+    // full sweep makes no change. A worklist that re-evaluates on every
+    // input change does O(changes) evals per candidate on large cyclic
+    // cones (measured >262k on gcd); sweeps bound that at one eval per
+    // candidate per lap.
+    // Sweep order: comb candidates in comb→comb dependency-topological
+    // order first, then everything else in `NetId` order. Comb logic is
+    // a DAG (DEF levelization rejects comb loops), so within one sweep
+    // every comb net evaluates after its comb inputs — the sweep solves
+    // comb logic exactly given the current sequential iterates and only
+    // the sequential outputs iterate (the flop-cut fixed point).
+    // `NetId` order instead diffuses information ~one hop per sweep on
+    // long cones — measured on picorv32: |Δd|/d ~ 6e-6 per sweep for
+    // 800+ sweeps with no visible decay.
+    let in_set = |n: usize| leftover[n] && grounded[n];
+    let mut order: Vec<usize> = Vec::new();
+    {
+        let mut placed = vec![false; num_nets];
+        let mut cindeg = vec![0usize; num_nets];
+        for n in 0..num_nets {
+            if !(in_set(n) && comb_funcs[n].is_some()) {
+                continue;
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            for &d in &comb_funcs[n].as_ref().unwrap().input_nets {
+                let di = d.0 as usize;
+                if in_set(di)
+                    && comb_funcs[di].is_some()
+                    && seen.insert(di)
+                {
+                    cindeg[n] += 1;
+                }
+            }
+        }
+        let mut ready: BTreeSet<usize> = (0..num_nets)
+            .filter(|&n| in_set(n) && comb_funcs[n].is_some() && cindeg[n] == 0)
+            .collect();
+        while let Some(&n) = ready.iter().next() {
+            ready.remove(&n);
+            order.push(n);
+            placed[n] = true;
+            for &m in &dependents[n] {
+                let mi = m.0 as usize;
+                if in_set(mi) && comb_funcs[mi].is_some() {
+                    cindeg[mi] -= 1;
+                    if cindeg[mi] == 0 {
+                        ready.insert(mi);
+                    }
+                }
+            }
+        }
+        // Comb deps are acyclic, so every comb candidate was emitted;
+        // append stragglers defensively, then the non-comb rest.
+        for (n, &p) in placed.iter().enumerate() {
+            if in_set(n) && !p {
+                order.push(n);
+            }
+        }
+    }
+    let mut sweep = 0usize;
+    let mut unconverged = 0usize;
+    loop {
+        sweep += 1;
+        let mut changes_this = 0usize;
+        for &n in &order {
+            if nets[n].origin != ActivityOrigin::Default || failed[n] {
+                continue;
+            }
+            match eval_producer(
+                n,
+                comb_funcs,
+                seq_funcs,
+                nets,
+                window_s,
+                seq_clip_eff,
+                Some((is_candidate, failed.as_slice())),
+            ) {
+                CandEval::Ok {
+                    prob_one,
+                    eff_toggles,
+                } => {
+                    // Change test in density units so `window_s` stays out
+                    // of the eps (docs/results.md N7): |ΔP| > 1e-12 or
+                    // |Δd| > 1e-9·max(1, d_new).
+                    let cur = nets[n];
+                    let d_new = eff_toggles / window_s;
+                    let changed = match cur.prob_one {
+                        Some(p) => {
+                            (p - prob_one).abs() > 1e-12
+                                || (d_new - cur.eff_toggles / window_s).abs()
+                                    > 1e-9 * d_new.abs().max(1.0)
+                        }
+                        None => true,
+                    };
+                    if changed {
+                        nets[n] = ResolvedActivity {
+                            prob_one: Some(prob_one),
+                            eff_toggles,
+                            origin: ActivityOrigin::Default,
+                        };
+                        changes_this += 1;
+                    }
+                }
+                res @ (CandEval::Blocked | CandEval::Unresolvable) => {
+                    // Permanent: blockers (`prob_none`, doomed
+                    // `Default` non-candidates, `failed` candidates) and
+                    // broken functions are static, so the candidate never
+                    // re-evaluates. It stays `Default` — excluded from
+                    // `input_live` via `failed` — and lands `Unknown` in
+                    // the post-pass.
+                    failed[n] = true;
+                    if matches!(res, CandEval::Unresolvable) && !unresolvable_counted[n] {
+                        unresolvable_counted[n] = true;
+                        *unresolvable_functions += 1;
+                    }
+                }
+            }
+        }
+        if changes_this == 0 {
+            break;
+        }
+        if sweep >= CYCLIC_MAX_SWEEPS {
+            // Cap hit with live iterates: `changes_this` candidates were
+            // still moving — their stored values are unconverged
+            // iterates, counted for the diagnostic.
+            unconverged = changes_this;
+            break;
+        }
+    }
+
+    // Final labeling, iterated to a fixed point so no `Propagated` label
+    // survives on a cone that lands `Unknown`. A candidate is doomed iff
+    // its producer can never supply a value — a broken function, or an
+    // input that is `prob_one: None` or `Default`-and-(non-candidate or
+    // doomed). `failed` (sweep-loop permanent failures) seeds the set;
+    // `dependents` propagates the taint until stable. Doomed candidates
+    // keep `origin: Default` for the post-pass `Unknown` fill; every
+    // survivor evaluates once more and takes `Propagated`.
+    let mut doomed = failed.clone();
+    let mut dstack: Vec<usize> = Vec::new();
+    for n in 0..num_nets {
+        if is_candidate[n]
+            && nets[n].origin == ActivityOrigin::Default
+            && !doomed[n]
+            && matches!(
+                eval_producer(
+                    n,
+                    comb_funcs,
+                    seq_funcs,
+                    nets,
+                    window_s,
+                    seq_clip_eff,
+                    Some((is_candidate, doomed.as_slice())),
+                ),
+                CandEval::Blocked | CandEval::Unresolvable
+            )
+        {
+            doomed[n] = true;
+            dstack.push(n);
+        }
+    }
+    while let Some(n) = dstack.pop() {
+        for &m in &dependents[n] {
+            let mi = m.0 as usize;
+            if is_candidate[mi]
+                && nets[mi].origin == ActivityOrigin::Default
+                && !doomed[mi]
+            {
+                doomed[mi] = true;
+                dstack.push(mi);
+            }
+        }
+    }
+    for n in 0..num_nets {
+        if !(is_candidate[n] && nets[n].origin == ActivityOrigin::Default) {
+            continue;
+        }
+        if doomed[n] {
+            continue;
+        }
+        if let CandEval::Ok {
+            prob_one,
+            eff_toggles,
+        } = eval_producer(
+            n,
+            comb_funcs,
+            seq_funcs,
+            nets,
+            window_s,
+            seq_clip_eff,
+            Some((is_candidate, doomed.as_slice())),
+        ) {
+            nets[n] = ResolvedActivity {
+                prob_one: Some(prob_one),
+                eff_toggles,
+                origin: ActivityOrigin::Propagated,
+            };
+        }
+    }
+    unconverged
+}
+
+/// Unified propagation, two phases. Phase 1 is the Kahn pass over
+/// candidate-net dependency graph — seq-copy nodes join as
 /// single-dependency nodes, so a resolved Q unblocks downstream
-/// combinational candidates in the same pass (Q→gate→D→Q chains resolve;
-/// sequential feedback cycles are mutual candidates that never reach
-/// `indeg 0` and stay `Default`, exactly like true combinational
-/// cycles). Consumes only resolvable inputs — any
-/// `Default`/`Unknown`/`prob_one: None` input taints the output to
-/// `Default` (the measured `unknown`-cone semantics; a `prob_one: None`
-/// data net taints the Q copy like a combinational input).
+/// combinational candidates in the same pass. Phase 2
+/// (`cyclic_fixed_point`) iterates the leftover cyclic candidates to a
+/// fixed point. Returns `cyclic_unconverged`.
+#[allow(clippy::too_many_arguments)]
 fn propagate(
     comb_funcs: &[Option<CombFunc>],
     seq_funcs: &[Option<SeqCopy>],
     nets: &mut [ResolvedActivity],
     window_s: f64,
+    f_clk: f64,
     unresolvable_functions: &mut usize,
-) {
+) -> usize {
     let num_nets = comb_funcs.len();
+    // `ff` seq outputs clip copied density at `f_clk` (counts: `f_clk ×
+    // window_s`). `INFINITY` with no SDC clock — an unclocked design's
+    // flops are unmeasured either way, and zeroing them would fabricate
+    // a result.
+    let seq_clip_eff = if f_clk > 0.0 {
+        f_clk * window_s
+    } else {
+        f64::INFINITY
+    };
     // Candidates: `Default` nets with a resolved producer.
     let is_candidate: Vec<bool> = (0..num_nets)
         .map(|n| {
@@ -407,7 +849,7 @@ fn propagate(
 
     // `indeg(m)` counts `deps(m)` that are themselves candidates — the
     // only edges that can block. Queue pops in `NetId` order for
-    // deterministic output.
+    // deterministic output. `dependents` is reused by phase 2.
     let mut indeg = vec![0usize; num_nets];
     let mut dependents: Vec<Vec<NetId>> = (0..num_nets).map(|_| Vec::new()).collect();
     for n in 0..num_nets {
@@ -435,80 +877,41 @@ fn propagate(
         .collect();
     // The shared table stays immutable — `pending` carries the
     // enqueue-once invariant the `Option::take` slot used to.
-    let mut pending = is_candidate;
+    let mut pending = is_candidate.clone();
+    // Eval-failure accounting shared across both phases: a candidate's
+    // broken `function` counts once, at its first failure.
+    let mut unresolvable_counted = vec![false; num_nets];
     while let Some(m) = queue.iter().next().copied() {
         queue.remove(&m);
         // A candidate enqueues once — its `indeg` reaches 0 exactly once.
         debug_assert!(pending[m.0 as usize], "candidate dequeued twice");
         pending[m.0 as usize] = false;
-        if let Some(cand) = &comb_funcs[m.0 as usize] {
-            let mut resolvable = true;
-            let mut p_in = Vec::with_capacity(cand.input_nets.len());
-            for &dep in &cand.input_nets {
-                let r = nets[dep.0 as usize];
-                match r.prob_one {
-                    Some(p)
-                        if !matches!(
-                            r.origin,
-                            ActivityOrigin::Default | ActivityOrigin::Unknown
-                        ) =>
-                    {
-                        p_in.push((p, r.eff_toggles / window_s))
-                    }
-                    _ => {
-                        resolvable = false;
-                        break;
-                    }
-                }
-            }
-            if resolvable {
-                let p: Vec<f64> = p_in.iter().map(|&(p, _)| p).collect();
-                match bool_expr::prob(&cand.expr, &p) {
-                    Some(p_out) => {
-                        let mut d_out = 0.0;
-                        let mut eval_ok = true;
-                        for (i, &(_, d_i)) in p_in.iter().enumerate() {
-                            match bool_expr::sensitivity(&cand.expr, i, &p) {
-                                Some(s) => d_out += d_i * s,
-                                None => {
-                                    eval_ok = false;
-                                    break;
-                                }
-                            }
-                        }
-                        if eval_ok {
-                            nets[m.0 as usize] = ResolvedActivity {
-                                prob_one: Some(p_out),
-                                eff_toggles: d_out * window_s,
-                                origin: ActivityOrigin::Propagated,
-                            };
-                        } else {
-                            *unresolvable_functions += 1;
-                        }
-                    }
-                    None => *unresolvable_functions += 1,
-                }
-            }
-        } else if let Some(copy) = &seq_funcs[m.0 as usize] {
-            // Q = D: the resolved data-net record copies verbatim
-            // (`eff_toggles` shares `window_s`); `1−P` on the inverted
-            // state output. Origin `Propagated` — the golden's label
-            // (OpenSTA prints no `sequential` source).
-            let data = nets[copy.data_net.0 as usize];
-            if let Some(p) = data.prob_one
-                && !matches!(
-                    data.origin,
-                    ActivityOrigin::Default | ActivityOrigin::Unknown
-                )
-            {
+        match eval_producer(
+            m.0 as usize,
+            comb_funcs,
+            seq_funcs,
+            nets,
+            window_s,
+            seq_clip_eff,
+            None,
+        ) {
+            CandEval::Ok {
+                prob_one,
+                eff_toggles,
+            } => {
                 nets[m.0 as usize] = ResolvedActivity {
-                    prob_one: Some(if copy.inverted { 1.0 - p } else { p }),
-                    eff_toggles: data.eff_toggles,
+                    prob_one: Some(prob_one),
+                    eff_toggles,
                     origin: ActivityOrigin::Propagated,
                 };
             }
-        } else {
-            debug_assert!(false, "candidate without a resolved producer");
+            CandEval::Unresolvable => {
+                if !unresolvable_counted[m.0 as usize] {
+                    unresolvable_counted[m.0 as usize] = true;
+                    *unresolvable_functions += 1;
+                }
+            }
+            CandEval::Blocked => {}
         }
         // Visit order is scheduling only: a dependent whose input stayed
         // `Default` taints on its own evaluation.
@@ -519,6 +922,18 @@ fn propagate(
             }
         }
     }
+
+    cyclic_fixed_point(
+        comb_funcs,
+        seq_funcs,
+        nets,
+        &is_candidate,
+        &dependents,
+        window_s,
+        seq_clip_eff,
+        unresolvable_functions,
+        &mut unresolvable_counted,
+    )
 }
 
 /// Resolves every net's activity in the measured seed order.
@@ -698,11 +1113,12 @@ pub fn resolve_activity(
         nets.push(resolved);
     }
 
-    propagate(
+    let cyclic_unconverged = propagate(
         &comb_funcs,
         &seq_funcs,
         &mut nets,
         window_s,
+        f_clk,
         &mut unresolvable_functions,
     );
 
@@ -734,5 +1150,6 @@ pub fn resolve_activity(
         unresolvable_functions,
         dead_annotation_entries,
         dead_user_entries,
+        cyclic_unconverged,
     }
 }

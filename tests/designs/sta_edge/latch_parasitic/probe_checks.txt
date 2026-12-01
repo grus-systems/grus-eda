@@ -1,0 +1,106 @@
+OpenSTA report_checks -path_delay max -format full excerpts
+(latch_parasitic.def + propagated.sdc, zero-wire, pinned container)
+Full transcript: /tmp/lp_probe/out.txt (4333 lines, report_checks per endpoint)
+
+##### u_lc3 -> u_lc4 (latch-D to latch-D borrow path; slack -0.31) #####
+Startpoint: u_lc3 (positive level-sensitive latch clocked by core_clk)
+Endpoint: u_lc4 (positive level-sensitive latch clocked by core_clk)
+Path Group: core_clk
+Path Type: max
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock core_clk (rise edge)
+   0.38    0.38   clock network delay (propagated)
+   1.00    1.38   time given to startpoint
+   0.00    1.38 ^ u_lc3/D (sky130_fd_sc_hd__dlrtp_1)
+   0.34    1.72 ^ u_lc3/Q (sky130_fd_sc_hd__dlrtp_1)
+   0.10    1.82 ^ u_x54/X (sky130_fd_sc_hd__buf_2)
+   0.02    1.84 v u_x55/Y (sky130_fd_sc_hd__inv_2)
+   0.11    1.95 v u_x56/X (sky130_fd_sc_hd__and2_1)
+   0.11    2.06 v u_x57/X (sky130_fd_sc_hd__buf_2)
+   0.03    2.09 ^ u_x58/Y (sky130_fd_sc_hd__inv_2)
+   0.00    2.09 ^ u_lc4/D (sky130_fd_sc_hd__dlrbp_1)
+           2.09   data arrival time
+
+   0.00    0.00   clock core_clk (rise edge)
+   0.38    0.38   clock network delay (propagated)
+  -0.10    0.28   clock uncertainty
+   0.00    0.28   clock reconvergence pessimism
+           0.28 ^ u_lc4/GATE (sky130_fd_sc_hd__dlrbp_1)
+   1.50    1.78   time borrowed from endpoint
+           1.78   data required time
+---------------------------------------------------------
+           1.78   data required time
+          -2.09   data arrival time
+---------------------------------------------------------
+          -0.31   slack (VIOLATED)
+
+Time Borrowing Information
+--------------------------------------------
+core_clk nominal pulse width            1.70
+clock latency difference               -0.00
+library setup time                     -0.20
+--------------------------------------------
+max time borrow                         1.50
+--------------------------------------------
+actual time borrow                      1.50
+open edge uncertainty                  -0.10
+--------------------------------------------
+time given to startpoint                1.40
+--------------------------------------------
+
+
+##### en -> u_la3 (input-port path; the reported worst, slack -0.14) #####
+Endpoint: u_la3 (positive level-sensitive latch clocked by core_clk)
+Path Group: core_clk
+Path Type: max
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock core_clk (rise edge)
+   0.20    0.20   clock network delay (propagated)
+   0.80    1.00 ^ input external delay
+   0.00    1.00 ^ en (in)
+   0.11    1.11 ^ u_x16/X (sky130_fd_sc_hd__or2_1)
+   0.10    1.21 ^ u_x17/X (sky130_fd_sc_hd__and2_1)
+   0.10    1.30 ^ u_x18/X (sky130_fd_sc_hd__buf_2)
+   0.02    1.32 v u_x19/Y (sky130_fd_sc_hd__inv_2)
+   0.20    1.52 v u_x20/X (sky130_fd_sc_hd__or2_1)
+   0.12    1.65 v u_x21/X (sky130_fd_sc_hd__and2_1)
+   0.11    1.76 v u_x22/X (sky130_fd_sc_hd__buf_2)
+   0.03    1.79 ^ u_x23/Y (sky130_fd_sc_hd__inv_2)
+   0.09    1.88 ^ u_x24/X (sky130_fd_sc_hd__buf_2)
+   0.02    1.90 v u_x25/Y (sky130_fd_sc_hd__inv_2)
+   0.10    1.99 v u_x26/X (sky130_fd_sc_hd__buf_2)
+   0.11    2.10 v u_x27/X (sky130_fd_sc_hd__buf_2)
+   0.03    2.13 ^ u_x28/Y (sky130_fd_sc_hd__inv_2)
+   0.00    2.13 ^ u_la3/D (sky130_fd_sc_hd__dlxtp_1)
+           2.13   data arrival time
+
+   0.00    0.00   clock core_clk (rise edge)
+   0.63    0.63   clock network delay (propagated)
+  -0.10    0.53   clock uncertainty
+   0.00    0.53   clock reconvergence pessimism
+           0.53 ^ u_la3/GATE (sky130_fd_sc_hd__dlxtp_1)
+   1.46    1.99   time borrowed from endpoint
+           1.99   data required time
+---------------------------------------------------------
+           1.99   data required time
+          -2.13   data arrival time
+---------------------------------------------------------
+          -0.14   slack (VIOLATED)
+
+Time Borrowing Information
+--------------------------------------------
+core_clk nominal pulse width            1.70
+clock latency difference               -0.05
+library setup time                     -0.18
+--------------------------------------------
+max time borrow                         1.46
+--------------------------------------------
+actual time borrow                      1.46
+open edge uncertainty                  -0.10
+--------------------------------------------
+time given to startpoint                1.36
+--------------------------------------------

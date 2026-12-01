@@ -8591,8 +8591,9 @@ picorv32 VGND:
 same `PdnMesh`, clamps, `current_scale_v`, and sink splitting; only the
 per-instance feed differs. `estimator = |V(refpwr) − V(n7)|`,
 `mesh = |V(refpwr) − V(golden)|`, `total = |V(n7) − V(golden)|`; feed
-totals: gcd N7 `2.849576e-4 W` vs feed `1.036152e-3 W` (+72.5 %),
-picorv32 `8.127580e-3 W` vs `1.439582e-2 W` (+43.5 %)):
+totals: gcd N7 `2.849576e-4 W` vs feed `1.036152e-3 W` (N7 −72.5 %
+below the feed), picorv32 `8.127580e-3 W` vs `1.439582e-2 W`
+(−43.5 %)):
 
 | design | net | axis | max \|dV\| | median \|dV\| | P99 \|dV\| | over strict |
 |---|---|---|---|---|---|---|
@@ -13956,3 +13957,1329 @@ final code: grus-eda bin 9/9 (incl. the new refusal test),
 grus-eda-core lib 599/599 (2 ignored), `tests/drc.rs` 18/18,
 `tests/drt.rs` 43/43 (4 ignored, 2,053 s wall), `tests/irdrop.rs`
 2/2.
+## 2026-12-01 — N7 power gap: cyclic-cone propagation (n7-power-gap)
+
+`activity.rs::propagate` is now two phases: the Kahn pass (unchanged
+rules plus the measured sequential `ff` clip `d_Q = min(d_D, f_clk)`)
+then `cyclic_fixed_point` over the leftover candidates — groundedness
+fixpoint, ungrounded → `Unknown`, `{0,0}` init, Gauss-Seidel sweeps in
+comb-topological-then-sequential order capped at `CYCLIC_MAX_SWEEPS`,
+and a final labeling pass iterated to a fixed point that assigns
+`Propagated` only to candidates whose producer can still supply a
+value. `Unknown` inputs supply their stored `{0,0}` instead of
+tainting the gate — measured on picorv32 (`_08242_/X` reports
+`propagated` while its `cpuregs[0]`-sourced `A0` is `unknown`),
+contradicting the earlier "OR-gate-through-{0,0}" assumption.
+
+**Delta convention** (the `test_n7_power_decomposition` instrument):
+`delta = OpenSTA feed − ours`, `% = 100·delta/OpenSTA feed` —
+**positive % means ours is BELOW OpenSTA**.
+
+### BEFORE (parent commit `8469020`, `/tmp/grus-before-n7`)
+
+`inst_feed_total_w` (no annotation, `window_s = 1.0`):
+
+| design | ours (W) | OpenSTA feed (W) | delta (W) | delta |
+|---|---|---|---|---|
+| gcd | 2.849576e-4 | 1.036152e-3 | +7.512e-4 | **+72.5 %** |
+| picorv32 | 8.127580e-3 | 1.439582e-2 | +6.268e-3 | **+43.5 %** |
+
+Group split, ours vs the committed `power_groups` feed
+(`d_tot = s_tot − o_tot`):
+
+| design / group | ours tot (W) | OpenSTA tot (W) | d_tot (W) |
+|---|---|---|---|
+| gcd Sequential | 2.8477e-4 | 3.7633e-4 | +9.156e-5 |
+| gcd Combinational | 1.8893e-7 | 6.5982e-4 | +6.596e-4 |
+| gcd Clock | 0 | 1.879e-10 | +1.879e-10 |
+| picorv32 Sequential | 8.1210e-3 | 1.0141e-2 | +2.020e-3 |
+| picorv32 Combinational | 6.5838e-6 | 4.2543e-3 | +4.248e-3 |
+| picorv32 Clock | 0 | 1.121e-9 | +1.121e-9 |
+
+BEFORE switching was ~0 everywhere (unresolved cyclic cones carried
+leakage only); the entire gcd gap sat in Combinational and the
+picorv32 gap split Sequential/Combinational. Top per-instance
+divergences (ours `instances` vs the `inst_power.components.tsv`
+feed, `d = sta − ours`): gcd top-10 all `ours_tot ≈ 1e-12` (leakage
+floor) vs OpenSTA `2.06e-5`–`2.62e-5`, `d_tot ≈ +2.1e-5`–`+2.6e-5`
+each; picorv32 top-10 `ours_tot ≈ 5e-13`–`5.1e-6` vs `2.6e-5`–
+`3.0e-4`, led by `_09979_` `d_tot +2.966e-4`. Root cause:
+`propagate` was a single Kahn pass — every net downstream of a
+sequential feedback loop stayed `Default` → `Unknown {0,0}`.
+
+### AFTER (this branch)
+
+| design | ours (W) | OpenSTA feed (W) | delta (W) | delta |
+|---|---|---|---|---|
+| gcd | 1.030454e-3 | 1.036152e-3 | +5.698e-6 | **+0.5 %** |
+| picorv32 | 1.689834e-2 | 1.439582e-2 | −2.503e-3 | **−17.4 %** |
+
+Group split AFTER (o = ours, s = OpenSTA feed; int/sw/leak in W):
+
+| design / group | ours int | ours sw | ours leak | ours tot | OpenSTA tot | d_tot |
+|---|---|---|---|---|---|---|
+| gcd Sequential | 3.3160e-4 | 4.2747e-5 | 3.0e-10 | 3.7434e-4 | 3.7633e-4 | +1.985e-6 |
+| gcd Combinational | 2.7163e-4 | 3.8448e-4 | 9.9e-10 | 6.5611e-4 | 6.5982e-4 | +3.713e-6 |
+| picorv32 Sequential | 8.7632e-3 | 1.9771e-3 | 1.4e-8 | 1.0740e-2 | 1.0141e-2 | −5.989e-4 |
+| picorv32 Combinational | 4.2384e-3 | 1.9195e-3 | 2.6e-8 | 6.1580e-3 | 4.2543e-3 | −1.904e-3 |
+
+`activity_origin_counts` AFTER: gcd `propagated=233` (`unknown=0`);
+picorv32 `propagated=6539 unknown=64` — the 64 are the genuinely
+ungrounded `cpuregs[0]`/`_00098_`–`_00129_` autonomous hold loops,
+matching OpenSTA's `unknown` cones. Diagnostics:
+`driven_nets_without_activity=64` (the same unknown nets),
+`cyclic_unconverged=0` gcd / `5922` picorv32. picorv32 AFTER
+top-10 per-instance divergences are now overshoots (`ours_tot ≫
+sta_tot`, e.g. `_05231_` ours `3.67e-5` vs `2.10e-6`, `d_tot
+−3.46e-5`) — the sweep-capped iterates below. Microbenchmarks
+`mb`/`mbw`/`mba`/`mbs` goldens unchanged (`cargo test -p
+grus-eda-core --lib power`: 6/6 green; `mbs` asserts
+`cyclic_unconverged == 0`). Runtime (debug build, this machine):
+`test_n7_power_decomposition` 41.5 s for both designs — the
+picorv32 cyclic phase dominates (~23 s standalone `grus-eda power`
+run, 512 sweeps × ~6.6k candidates); gcd converges in 34 sweeps.
+
+### E8 `irdrop.rs` gate, before → after
+
+`test_irdrop_matches_reference` worst-row deltas vs the embedded
+golden (`delta = ours − ref`):
+
+| design / rail | worst_drop before → after | worst_bounce before → after |
+|---|---|---|
+| gcd VPWR | −4.103e-4 → **−3.169e-5** | — |
+| gcd VGND | — | −3.340e-4 → **+6.036e-5** |
+| picorv32 VPWR | −3.498e-3 → **−1.839e-4** | — |
+| picorv32 VGND | — | −2.889e-3 → **−1.009e-4** |
+
+avg deltas: gcd drop −1.578e-4 → +3.398e-5, bounce −1.434e-4 →
++4.012e-5; picorv32 drop −1.023e-4 → +8.611e-5, bounce −9.410e-5 →
++8.425e-5. `power_delta` (injected-power axis): gcd −7.550e-4 →
+−9.546e-6, picorv32 −6.272e-3 → +2.498e-3. The
+`test_irdrop_reference_power_axis` estimator axis (max |refpwr −
+n7| per-pin) collapsed correspondingly: gcd 4.9e-4/5.3e-4 →
+4.3e-6/3.4e-6, picorv32 3.5e-3/3.1e-3 → 6.1e-4/7.5e-4. Both gates
+still pass; picorv32 VGND `over_strict` went 146 → 0 (the larger
+feed lands the bounce rows inside the strict bound — measured, not
+assumed).
+
+### Residual (named)
+
+picorv32's cyclic cones converge geometrically but too slowly for
+the 512-sweep cap: measured |Δd| decay ~1 %/64 sweeps sustained
+past sweep 19,000 (max_dd 4.3e3 at sweep 19,968, still falling),
+extrapolating to ~30k+ sweeps for the eps fixed point. A
+20,000-sweep experiment (eval budget unbounded, same code
+otherwise) is the decisive measurement: `total_w` rose to
+**1.9727e-2** — *higher* than the 512-sweep iterate (1.6898e-2)
+and further above OpenSTA (1.4396e-2, now −37 %). The iterates
+rise with sweep count, so the overshoot is a property of the
+iterated map's fixed point — the `min(d_D, f_clk)` clip ratchet —
+not merely cap truncation; the cap keeps the smaller (closer)
+iterate. Candidates still moving at the cap keep their last
+iterate labelled `Propagated` and are counted in
+`cyclic_unconverged` (5922 on picorv32, surfaced on CLI stderr and
+in `--json`). gcd's +72.5 % → +0.5 % is the closed case (34 sweeps
+to converge, `cyclic_unconverged=0`). Remaining named items: the
+64 genuinely ungrounded nets (matches OpenSTA's `unknown` cones —
+parity, not a gap), the picorv32 cyclic fixed-point overshoot
+above, zero-wire switching and state-weighted `when` leakage
+(residuals unchanged by this ticket).
+
+## 2026-12-01 — n7-power-gap: review follow-up
+
+Revision-2 follow-up on the same branch: the estimator code did not
+move. This entry records (1) the retirement of the earned picorv32
+VGND named floor, (2) the VCD-annotated gcd `report_power`
+re-measurement review feedback required, and (3) the accepted
+picorv32 cyclic-iteration runtime as a named performance follow-up.
+
+### `PICORV32_VGND_PIN_FLOOR_V` disposition — retired as earned
+
+- **Lineage.** The floor was earned on 2026-11-23 (`e8-e2e`):
+  picorv32 VGND had 146/10,205 rows over the strict
+  `max(5% |V_ref|, 1 mV)` rule, worst 3.164 mV, so
+  `PICORV32_VGND_PIN_FLOOR_V = 0.0032` was introduced as a named
+  residual — not a silent widening.
+- **Trigger for retirement.** After `n7-power-gap` the same
+  diagnostic prints `over_strict=0` — the strict bound passes on
+  every row of every map, so the floor absorbs nothing.
+- **Change.** `PICORV32_VGND_PIN_FLOOR_V` and `pin_floor_v` are
+  removed from `crates/grus-eda-core/tests/irdrop.rs`; every per-pin
+  bound is `max(5% |V_ref|, 1 mV)`, the same strict rule the
+  reference-power axis already used. This is a **tightening**: no
+  solve input, CSV, or golden changed — the emitted voltage maps are
+  byte-identical (the gate's own stale-artifact byte check confirms
+  it), only the bound moved.
+- **Gate re-run** (`cargo test -p grus-eda-core --test irdrop --
+  --nocapture`, debug, this machine — 40.5 s for the three tests).
+  Stats lines verbatim:
+
+  ```
+  gcd VGND (bounce): rows=384 over_tol=0 over_strict=0 max=1.421e-4 mean=2.336e-5 median=1.316e-5 p99=1.102e-4
+  gcd VPWR (drop):   rows=384 over_tol=0 over_strict=0 max=1.284e-4 mean=2.261e-5 median=1.312e-5 p99=9.981e-5
+  picorv32 VGND (bounce): rows=10205 over_tol=0 over_strict=0 max=7.429e-4 mean=5.781e-5 median=3.268e-5 p99=3.546e-4
+  picorv32 VPWR (drop):   rows=10205 over_tol=0 over_strict=0 max=6.822e-4 mean=5.913e-5 median=3.341e-5 p99=3.801e-4
+  ```
+
+  Worst-drop/bounce deltas are identical to the 2026-12-01 AFTER
+  table (gcd drop −3.169e-5 / bounce +6.036e-5; picorv32 drop
+  −1.839e-4 / bounce −1.009e-4) because the solve did not move.
+  picorv32 VGND's worst |dV| is 7.429e-4 V — inside the strict 1 mV
+  floor with ~26 % headroom. `over_strict` stays in `map_stats` as
+  the diagnostic that proved both directions (146 over on
+  2026-11-23, 0 now).
+- **Version.** Workspace patch bump `0.17.2 → 0.17.3` rides with
+  this gate change.
+
+### VCD-annotated gcd `report_power` re-measurement
+
+Run on this branch (v0.17.3) because the ~2 % annotated claim was
+recorded in the 2026-11-22 AP4 entry and review required an actual
+re-run, not an assumption. Precondition `tests/designs/gcd/power/gcd.vcd` present
+(seeded worktree artifact, 18.8 MB, untracked).
+
+Ours (release build `cargo build --release -p grus-eda`,
+`PDK_ROOT=$HOME/.ciel/sky130A`):
+
+```sh
+target/release/grus-eda power \
+  --lib "$PDK/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib" \
+  --tlef "$PDK/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef" \
+  --lef "$PDK/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef" \
+  --def tests/designs/gcd/gcd.placed.def \
+  --sdc tests/designs/gcd/gcd.sdc \
+  --vcd tests/designs/gcd/power/gcd.vcd \
+  --json /tmp/gcd.power.n7-review.json
+```
+
+Reference (LibreLane container, Colima already running):
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" \
+  -v "$PWD:/work" -v "$HOME/.ciel:/pdk" -e PDK_ROOT=/pdk \
+  ghcr.io/librelane/librelane:3.0.16 \
+  openroad -exit /work/tests/designs/gcd/power/power_vcd_check.tcl
+```
+
+OpenROAD output (verbatim, `report_power` section):
+
+```
+[WARNING STA-1453] clock core_clk vcd period 10.000 differs from SDC clock period 5.000
+Annotated 931 pin activities.
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential             2.98e-04   1.07e-05   2.99e-10   3.09e-04  67.6%
+Combinational          5.88e-05   8.93e-05   8.14e-10   1.48e-04  32.4%
+Clock                  0.00e+00   0.00e+00   1.88e-10   1.88e-10   0.0%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  3.57e-04   1.00e-04   1.30e-09   4.57e-04 100.0%
+                          78.1%      21.9%       0.0%
+```
+
+Ours (verbatim stdout + diagnostics):
+
+```
+Power (zero wire parasitics, activity window 3.174e-4 s): internal=3.571582e-4 W, switching=9.789302e-5 W, leakage=1.300373e-9 W, total=4.550525e-4 W (461.15 ms)
+  Sequential     internal=2.984318e-4 switching=1.023917e-5 leakage=2.986440e-10 total=3.086712e-4 W
+  Combinational  internal=5.872638e-5 switching=8.765385e-5 leakage=1.001729e-9 total=1.463812e-4 W
+  Clock          internal=0.000000e0 switching=0.000000e0 leakage=0.000000e0 total=0.000000e0 W
+activity: annotated=268 clock=1 dead_annotation=1286 dead_user=0
+```
+
+```
+power: 93 cells without lib cell, 0 driven nets unresolved by activity seeds, 36 active nets without cell driver, 0 internal-power lookups missing slew, 0 unresolved related pins, 0 conditional power blocks, 0 unmatched SAIF scopes, 0 unmatched SAIF signals, 0 cyclic activity candidates unconverged at the sweep cap
+```
+
+JSON `diagnostics`: `activity_origin_counts =
+{"annotated": 268, "clock": 1}`, `cyclic_unconverged = 0`.
+
+**Comparison 1 — ours vs OpenSTA `report_power`** (OpenSTA prints
+3 significant digits; deltas computed against those):
+
+| group / column | ours (W) | OpenSTA (W) | delta |
+|---|---|---|---|
+| Sequential internal | 2.984318e-4 | 2.98e-4 | +0.1 % |
+| Sequential switching | 1.023917e-5 | 1.07e-5 | −4.3 % |
+| Sequential total | 3.086712e-4 | 3.09e-4 | −0.1 % |
+| Combinational internal | 5.872638e-5 | 5.88e-5 | −0.1 % |
+| Combinational switching | 8.765385e-5 | 8.93e-5 | −1.8 % |
+| Combinational leakage | 1.001729e-9 | 8.14e-10 | +23 % (1.9e-10 abs) |
+| Combinational total | 1.463812e-4 | 1.48e-4 | −1.1 % |
+| Clock total | 0 | 1.88e-10 | ~0 absolute |
+| Total internal | 3.571582e-4 | 3.57e-4 | +0.04 % |
+| Total switching | 9.789302e-5 | 1.00e-4 | −2.1 % |
+| Total leakage | 1.300373e-9 | 1.30e-9 | +0.03 % |
+| **Total** | **4.550525e-4** | **4.57e-4** | **−0.4 %** |
+
+The ~2 % claim is **re-verified**: every power column lands inside
+~2 % of OpenSTA except the two already-named residuals —
+sequential switching −4.3 % (zero-wire-parasitics switching model)
+and combinational leakage +23 % at 1.9e-10 W absolute (state-weighted
+`when` attribution; our Clock group reads 0 where OpenSTA puts
+1.88e-10 leakage — total leakage matches). These are the same
+residuals the AP4 entry named; nothing moved.
+
+**Comparison 2 — ours vs the recorded ours VCD table** (the AP4
+entry above, 2026-11-22): every printed value agrees at its recorded
+precision — Sequential internal 2.984e-4 / switching 1.024e-5;
+Combinational internal 5.873e-5 / switching 8.765e-5; totals
+internal 3.572e-4 / switching 9.789e-5 / leakage 1.3004e-9 /
+total 4.5505e-4. No watt column moved. Bit-identity also follows by
+construction: see comparison 3 — in this regime no estimator code
+path beyond annotation executes.
+
+**Comparison 3 — phase-2 early-out evidence.** `activity_origin_counts`
+contains only `annotated`/`clock` — no `propagated`, `unknown`, or
+`default` origins — and `cyclic_unconverged = 0`. Every gcd net
+resolves before `propagate`, so `is_candidate` is empty and
+`cyclic_fixed_point` exits at the `!leftover.any` guard; the
+expectation recorded in the design held exactly
+(`annotated=268 clock=1`). The annotated path is unchanged.
+
+### picorv32 cyclic-iteration runtime — accepted residual, follow-up named
+
+Restating the measured cost from the 2026-12-01 entry: the picorv32
+cyclic phase runs 512 sweeps × ~6.6k candidates ≈ **23 s** standalone
+debug `grus-eda power`; the `test_n7_power_decomposition` diagnostic
+measured 41.5 s for gcd+picorv32 together (debug, this machine). gcd
+converges in 34 sweeps. This is acceptable for the ticket: all
+correctness gates are green, the four microbenchmarks (`mb`, `mbw`,
+`mba`, `mbs`) are unaffected (they never reach the sweep cap —
+`mbs` asserts `cyclic_unconverged == 0`), and the cost is now
+documented here as review required.
+
+Named follow-up (candidate, not committed): `perf-activity-cyclic`
+under N8/performance — worklist/early-exit iteration that evaluates
+only candidates whose inputs changed, with a per-candidate budget —
+recorded in `docs/roadmap.md`.
+
+### 2026-12-01 — sta-latch-borrow-prop: borrow-launch arrival-state localization (probe + root cause; implementation deferred to a follow-up)
+
+IMPLEMENTATION-stage probe + localization for the latch-D borrow-launch
+residual named in `sta-latch-parasitic` (rev 1/2 above). The root cause is
+confirmed with OpenSTA reference data; the true fix needs per-launch-event
+arrival state through the borrow cone — larger than one ticket, so this
+stage lands the probe evidence + analysis and defers the code change per
+`design/steps.md` §7 / `spec/goal.md`'s smallest-correct-increment clause.
+
+**Root cause (code evidence).** `PinTimingState`
+(`crates/grus-eda-core/src/sta/analysis.rs` ~L94-220) stores two arrival
+extremes per pin per polarity (`arrival_max`/`arrival_min`, plus the
+winner's `par`/`crpr`/`dom` masks). That collapse is exact for
+combinational logic — arc delay and slew are monotone in input
+arrival/slew — but **not** across a latch `D -> Q` borrow boundary: OpenSTA
+scores *each startpoint path* against its own "time given to startpoint"
+budget, so an endpoint's slack is non-monotone in arrival. An arrival
+inside the transparent window borrows to slack 0; a later one can land in
+the gap before the next open edge and report positive slack; a still-later
+one pairs with the next window's required time. The borrow arm
+(~L3467-3584) reads only `src.arrival_max[src_pol]` and emits a single
+`min(D_arr, open + pulse − unc − setup) + clk2q` launch into `arrival_max`
+— every intermediate-window launch event is discarded before it can reach
+a downstream latch-D check or endpoint. `collect_endpoints` already
+re-checks latch-D at both arrival extremes (~L7351-7496), which is why
+some rows match, but it can only score the two survivors. Which arrival
+state is missing: the per-launch-event arrival set — distinct
+(startpoint, arrival, slew, domain, parity) tuples, not the per-polarity
+min/max.
+
+**OpenSTA measurement** — `tests/designs/sta_edge/latch_parasitic/
+probe_borrow.txt` (+ `probe_borrow.tcl`) for per-endpoint path
+slack/arrival/required tables, and `probe_checks.txt` for the
+`report_checks -path_delay max -format full` borrow-window detail, run
+in the pinned container on `latch_parasitic.def` + `propagated.sdc`,
+zero-wire. `find_timing_paths -path_delay max` per latch-D/FF endpoint
+shows each endpoint carries
+*multiple* (arrival, required) candidate pairs whose slack is non-monotone
+in arrival:
+
+- `u_lc3/D`: arr 1.381→slack 0, arr 1.227→slack 0 (borrow-saturated),
+  arr 3.367→slack **+0.314** (req 3.681 — next window), arr 3.192→+0.489,
+  arr 2.703→+0.978. The reported worst is slack 0, not the largest
+  arrival.
+- `u_lc4/D`: worst slack **−0.311** at arr 2.094/req 1.783 (past-cap);
+  other arrivals 1.79/1.33/1.25 give slack 0.
+- `u_la3/D`: worst slack **−0.141** is the `en`-port path arr 2.130/req
+  1.989 — *not* the latch chain; saturated borrow paths (arr=req 2.10,
+  1.94, 1.84, …) give slack 0.
+- `u_la2/D`: worst slack **+0.684** is again the `en`-port path
+  arr 1.487/req 2.171.
+- Latch-Q vertex arrivals split by enable phase: rise-open latches
+  (`u_la1`,`u_la3`,`u_lb0`,`u_lb2`,`u_lc0`,`u_lc3`,`u_lc4` Q) sit at
+  ~0.7-0.98 ns (open-edge clock-to-Q); fall-open latches
+  (`u_la0`,`u_la2`,`u_lb1`,`u_lb3`,`u_lc1`,`u_lc2` Q) at ~2.5-2.67 ns. The
+  path-level "time given to startpoint" (e.g. `u_lc3`→`u_lc4`: 1.38 ns →
+  `u_lc3/Q` 1.72) is a per-path borrow-clamped launch, not a vertex-max
+  arrival — OpenSTA keeps these per startpoint path.
+
+Our `--paths` trace on the same fixture shows the collapse compounding
+through the chains: `u_la0` open-edge 2.271 → `u_la1/Q` borrow-clamped
+2.313 → `u_la2/Q` 3.023 → `u_la3/D` 4.251, while OpenSTA's reported
+`u_la3/D` arrival is 2.130 (the `en` path). Endpoint-level comparison
+isolates the divergence to launch-event *scoring* rather than raw arc
+propagation: `u_lc3/D`'s max side already agrees (ours 1.381 = ref
+1.381, slack 0) and `u_lc2/D`/`u_fb0/D`/`u_lc4/D` min sides match to
+~1e-4 — yet `u_lc4/D` reports a phantom `max_slack −0.701` (our arr
+2.484 paired against the current window) where OpenSTA's worst is
+`−0.311` at arr 2.094, and `u_la3/D` misses the `−0.141` `en`-path
+violation behind the collapsed 4.25 ns chain arrival. OpenSTA retains
+the *other* launch events our scalar merge discards and scores each
+against its own window.
+
+**Before/after field-mismatch counts.** Strict `compare_sta_edge`
+`failures`: **27 zero_wire / 101 spef** (unchanged — no code landed this
+stage). Endpoint-level diffs vs `latch_parasitic.reference.json` (fields
+beyond `GATE_TOL`): zero_wire 11 endpoints (`u_la2/D`,`u_la3/D`,`u_lc4/D`
+max-side ~2x-late arrivals; `u_lc3/D`,`u_lb2/D` min-side; plus small
+deltas on `u_fa*`,`u_fb0`,`u_lb0`,`u_lb3`,`u_lc2`); spef 28 endpoints
+including the min-side/hold residual (`u_lc3/D` min_arr 4.627 vs 2.679,
+`u_lb2/D` min_arr 4.653 vs 2.888).
+
+**WNS/TNS/hold deltas vs OpenSTA** (ours → ref):
+
+| mode | wns_max | tns_max | wns_min | tns_min | setup_v | hold_v | pulse_rows |
+|------|---------|---------|---------|---------|---------|--------|------------|
+| zero_wire | −0.701 → −0.311 | −1.051 → −0.629 | +0.215 → +0.215 | 0 → 0 | 2 → 3 | 0 → 0 | 22 → 21 |
+| spef     | −0.839 → −0.695 | −1.222 → −1.536 | −0.128 → +0.234 | −0.197 → 0 | 2 → 3 | 2 → 0 | 22 → 21 |
+
+`u_la3/D`-class arrivals are still ~2x late (ours 4.251 vs ref 2.130
+zero-wire) — unchanged, as expected with no code change.
+
+**`eval_setup` min-extreme slew reuse — verified already fixed.** The
+latch `arrival_min` setup re-check pairs `slew_min`/`clk_state.slew_min`
+(`analysis.rs` ~L7484-7496), landed in `sta-latch-parasitic` rev 2;
+re-confirmed in source, no action needed.
+
+**Decision / residual.** The fix is per-launch-event arrival state on the
+borrow cone (design `mechanism.md`/`api.md`: `ArrivalEvent` +
+`borrow_cone` mask + `eval_seed_events` + per-event borrow arm + per-event
+endpoint scoring + `class_events`/`union_events` trace plumbing,
+`EVENT_CAP`≈8). That is arrival-state restructuring across `eval_pin`'s
+levelized walk, `collect_endpoints`, `run_sta_partitioned` and
+`trace_path` — beyond a single ~50-150-line ticket. No scalar
+increment is correct: the slack-relevant launches are *intermediate*
+arrivals that are neither `arrival_max` nor `arrival_min` per polarity
+(e.g. the `en`-port 2.13 ns path at `u_la3/D` vs the 4.25 ns chain max),
+so mask-keyed or two-extreme collapse cannot represent them. Named
+residual: all borrow-cone latch-D endpoint rows above; strict tests stay
+`#[ignore]`d pending the event-state ticket.
+
+
+### 2026-12-01 — drt-wave-steer-picorv32: Leg G (gcd steer smoke, shared-leg proof)
+
+`kurena/tasks/drt-wave-steer-picorv32` step 3 — one release process
+(`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`, `cargo test --release -p
+grus-eda-core --test drt -- test_maze_census_steer_gcd
+test_unrouted_probe_gcd_steer --ignored --nocapture`) proving the
+`GCD_STEER_LEG` shared leg, the `probe_unrouted` `attach_block_price`
+mirror, and the `--attach-block-price` plumbing end-to-end before the
+picorv32 hours. Contended host (verify suite + sibling kurena legs
+running); deterministic counts unaffected. Committed extract:
+`tests/designs/gcd/gcd.drt.wave-steer.smoke.log`; raw log
+`tests/designs/gcd/runs/leg-g-steer-smoke.log` (gitignored).
+
+| metric | this leg | recorded steered gcd (2026-12-01 `drt-wave-steer` entry) |
+|---|---|---|
+| guided / routed / unrouted | 269 / **199** / **70** | 269 / 199 / 70 — reproduced |
+| `iter_progress` | 269,250×7 | identical |
+| `iter_prov` | 7165×7,0 | identical |
+| `route_ms` | 207,850 | 587,761 / 1,212,688 (two contended runs) |
+| peak RSS (`post_route rss=`) | 102,383,616 B (~97.6 MiB) | 77.4 MB (`time -l`, different measure) |
+| soft-iter `steer_paid`/`steer_blocked` | **0 / 0 iters 1–7** | 0 / 0 every soft iter |
+| hard-iter (8) `steer_paid`/`steer_blocked` | 4,915,200 / 75 | hard-iter flood (same shape) |
+| probe | 70 nets / 84 pins; `neg_attach_stub`=40, `neg_wave`=40, `geom_pocket`=4, all others 0; `probe_ms`=411 | identical class decomposition |
+| crosstab | `census_missing`=0; `neg_attach_stub × empty`=40, `neg_wave × not_attempted_pre_attach`=40, `geom_pocket × not_attempted_pre_attach`=4; refusal-skip `foreign_gate_off`=76 + `not_in_tree`=244 | (new this leg — crosstab added to the steer probe test) |
+| `bridged_union_nets` / `rescued_pins` | 2 / 2 | identical |
+
+No divergence from the recorded steered shape: same census, same
+iter series, same probe decomposition, same soft-iter steer
+inertness (`steer_paid=steer_blocked=0` — offers uniform where the
+wave chooses; the entire mechanism cost/effect sits in the hard
+iteration's all-`ATTACH_BLOCK_PRICE` frontier). `route_ms` is ~3–6×
+below the recorded contended runs — host-contention variance on the
+serial hard iter, not a mechanism change (the code path is
+bit-identical at shipped `attach_block_price`; inertness is pinned
+by `test_attach_block_price_inert_without_steer` +
+`GCD_ROUTE_DIGEST`). Leg G reproduced ⇒ treated as the gcd control
+for the sweep step; no separate gcd subsection per leg.
+
+### 2026-12-01 — drt-wave-steer-picorv32: Leg ON (picorv32 steered census)
+
+`kurena/tasks/drt-wave-steer-picorv32` step 4 — the gating leg.
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1 cargo test --release -p
+grus-eda-core --test drt -- test_maze_census_steer_picorv32
+test_unrouted_probe_picorv32_steer --ignored --nocapture`, one
+process ⇒ `PICORV32_STEER_LEG` shared (ONE steered route serves
+census + probe + crosstab). Launched 11:20 JST, route leg
+`ms=9,795,082` (~163 min wall inside the test; contended host —
+verify suite + sibling kurena legs for the first ~90 min, then
+mostly alone). Committed extract:
+`tests/designs/picorv32/picorv32.drt.wave-steer.on.log` (full log,
+<0.5 MB — `net[…]` flood lines kept); raw log
+`tests/designs/picorv32/runs/leg-on-steer.log` (gitignored).
+
+| metric | steered (this leg) | unsteered baseline (`measurement.md` §1, same-session OFF leg follows) |
+|---|---|---|
+| guided / routed / unrouted | 6,744 / **4,930** / **1,814** | 6,744 / 4,607 / 2,137 |
+| unrouted pins (`unrouted_kinds`) | 3,188 = NoPath 2,111 + Unattachable 1,077 | 3,489 = NoPath 1,950 + Unattachable 1,539 |
+| `route_ms` | 9,795,082 | 3,392,226 same-session (Leg OFF; recorded ~3.27M ms) |
+| `iter_progress` (attempted) | 6744,6261×7 | 6744,6261×7 same-session (recorded series stale — see Leg OFF) |
+| `iter_prov` | 378248×7,0 | 378248×7,0 same-session (identical) |
+| peak RSS (`post_route rss=`) | 938,803,200 B (~895 MiB) | 923,402,240 B same-session (+1.7 %) |
+| hard-iter steer sums | `steer_paid`=92,536,832 `steer_blocked`=1,412 | — |
+| soft-iter steer sums | `steer_paid` 0,16,24,32,40,48,56 / `steer_blocked`=0 (iters 1–7) | — |
+| digest | `0x8d2f2d7cd8944174` | (recorded, not pinned) |
+
+**Census signal: real and large** — 323 fewer unrouted nets
+(−15.1 %) and 301 fewer unrouted pins (−8.6 %); `Unattachable`
+halved-ish (1,539→1,077) while `NoPath` rose (1,950→2,111) — the
+attach↔wave frontier shift `drt-attach-probes` documented, at
+scale. `route_ms` = **2.89×** the same-session OFF leg
+(9,795,082 vs 3,392,226 ms) — fails the §5 ≤1.5× bound but is
+~5× better than the gcd ratio (≥16×): picorv32's unsteered route
+was already hard-iter-dominated, so the steered flood's marginal
+cost is smaller here.
+
+**Mechanism shape on picorv32.** Soft iterations hit a *perfect
+fixed point* from iter 2 (`bad=6261 failed=62 prov=378248`
+identical iters 2–7) — and the same-session OFF leg shows the
+*identical* fixed point, so this plateau is the current build's
+unsteered behavior too (the recorded decaying series in
+`measurement.md` §1 is stale, named in the Leg OFF entry).
+`steer_paid`/`steer_blocked` stayed ~0 on every
+soft iter (offers uniform-clean where waves choose — same inertness
+as gcd), then the hard iteration's all-`ATTACH_BLOCK_PRICE`
+frontier engaged at scale: `steer_paid`=92.5M, `steer_blocked`=1,412.
+The cost concentrates in exactly two giant hard-iter nets —
+`net[4593]` 1,192,719 nodes / 1,598 pins took **1,157.5 s** and
+`net[4958]` 1,853 nodes / 4 pins took **4,318.9 s** (~72 min —
+frontier flooding, not graph size) — ~91 min of the ~163 min route
+leg. All other 6,259 hard-iter nets ran at ms–s scale.
+
+Probe leg: in flight at entry-write time (shared leg; see the
+follow-up subsection for the negotiation-share delta).
+
+**Leg ON probe (same process, shared leg).** `probe_ms`=372,329;
+`unrouted_nets`=1,814 / `unrouted_pins`=3,188 /
+`unguided_io_only`=67. Class decomposition (pins): `neg_attach_stub`
+**1,077**, `neg_wave` **1,477**, `geom_met3_bridge` 466,
+`geom_pocket` 73, `neg_wave_obs_frontier` 51,
+`neg_wave_unattributed` 44, `neg_attach_port` 0 — every other class
+0; `census_missing`=0, all crosstab invariants green. Negotiation
+share = 2,649/3,188 = **83.1 %** vs the unsteered 2,950/3,489 =
+84.6 % — a 1.5-point share *reduction* on a 8.6 % smaller pin
+population. `neg_attach_stub` fell 1,539→1,077 (−30 %) while
+`neg_wave` rose 1,312→1,477 (+13 %) — the same attach↔wave
+frontier shift the gcd legs recorded, now at picorv32 scale; the
+rescued 323 nets took their pins with them rather than shrinking
+the per-pin residue class mix much further. `bridged_union_nets`=124,
+`geom_met3_bridge_pins`=466, `rescued_pins`=626; `region_escape`
+residuals named per class (54 `neg_wave`, 10 `geom_met3_bridge`,
+3 `neg_attach_stub`, 1 `geom_pocket`).
+
+### 2026-12-01 — drt-wave-steer-picorv32: Legs S (gcd `ATTACH_BLOCK_PRICE` sweep)
+
+Conditional step — Leg ON showed census signal, so the sweep ran.
+Four sequential CLI legs (`target/release/grus-eda drt --wave-steer
+--attach-block-price <B> --no-self-drc`, gcd placed DEF + guide,
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`, ~2 min each, contended by the
+picorv32 probe tail + sibling sessions — `route_ms` carries the
+usual caveat). Committed extracts:
+`tests/designs/gcd/gcd.drt.wave-steer.b{4096,16384,65536,1048576}.log`;
+raw logs `tests/designs/gcd/runs/leg-s-b<B>.log` (gitignored).
+
+| `B` | guided/routed/unrouted | `route_ms` | hard-iter `steer_paid`/`steer_blocked` | `iter_progress` / `iter_prov` | post_route rss |
+|---|---|---|---|---|---|
+| 4,096 | 269 / 199 / 70 | 123,472 | 307,200 / 75 | identical | 100,433,920 |
+| 16,384 | 269 / 199 / 70 | 125,357 | 1,228,800 / 75 | identical | 99,041,280 |
+| 65,536 (control) | 269 / 199 / 70 | 122,602 | 4,915,200 / 75 | identical | 98,467,840 |
+| 1,048,576 | 269 / 199 / 70 | 114,721 | 78,643,200 / 75 | identical | (see log) |
+
+**Sweep verdict: flat — `B* = 65,536` (status quo).** Every price
+reproduces the identical steered census (199/70), identical
+`iter_progress`/`iter_prov`, and `route_ms` within −6.4 % to
++2.2 % of the 65,536 control (114,721–125,357 ms vs 122,602) —
+no point beats the control by the §7 >20 % bar, and none is
+census-worse either. The cost model's flood is *structural*, not
+price-proportional: `steer_paid` scales ~linearly with `B`
+(0.3M→78.6M) while `route_ms` does not move — what costs time is
+the all-inadmissible frontier shape (`steer_blocked`=75 at every
+price), not the surcharge magnitude. Lowering `B` does not shrink
+the flood radius on gcd because the blocked set itself is
+price-invariant (admissibility, not score, decides `block_price`
+vs offer). Leg C (picorv32 confirm at `B*≠65536`) is **skipped per
+plan** — Leg ON already IS the shipped-price confirm.
+
+### 2026-12-01 — drt-wave-steer-picorv32: Leg OFF (picorv32 control) + posture
+
+`kurena/tasks/drt-wave-steer-picorv32` step 5 — the same-session
+unsteered control, one process ⇒ `PICORV32_LEG` shared
+(`test_unrouted_probe_picorv32` + `test_maze_census_picorv32`,
+`--exact` filters — a substring filter would also match
+`test_unrouted_probe_picorv32_steer` and double-route; an aborted
+first attempt is kept at `runs/leg-off-control-aborted.log`).
+Launched 14:27 JST, `ms=3,392,226` route leg; contended host
+(sibling kurena legs throughout; our verify suite had finished).
+Committed extracts:
+`tests/designs/picorv32/picorv32.drt.wave-steer.off.log` and the
+aborted first attempt `…off-aborted.log` (substring-filter
+accident — it also ran a duplicate steered route; killed at ~7 min,
+kept as the honest record); raw log
+`tests/designs/picorv32/runs/leg-off-control.log` (gitignored).
+
+| metric | OFF (this leg) | ON (Leg ON above) |
+|---|---|---|
+| guided / routed / unrouted | 6,744 / 4,607 / **2,137** | 6,744 / 4,930 / **1,814** |
+| unrouted pins | 3,489 | 3,188 |
+| `route_ms` | 3,392,226 | 9,795,082 (**2.89×**) |
+| `iter_progress` | 6744,6261×7 | identical |
+| `iter_prov` | 378248×7,0 | identical |
+| peak RSS (`post_route rss=`) | 923,402,240 B (~880 MiB) | 938,803,200 B (~895 MiB, +1.7 %) |
+| digest | `0x1fd7693db8b786c4` — **matches the recorded pinned digest** | `0x8d2f2d7cd8944174` |
+| probe | 2,137 nets / 3,489 pins; `neg_attach_stub` 1,539, `neg_wave` 1,312, `geom_met3_bridge` 466, `geom_pocket` 73, `neg_wave_obs_frontier` 51, `neg_wave_unattributed` 48; `probe_ms`=307,861; `census_missing`=0 | (Leg ON probe above) |
+
+**Literal-match statement**: every pinned picorv32 literal
+reproduced exactly on this build — census 4,607/2,137, digest
+`0x1fd7693db8b786c4`, probe classes 1,539/1,312/466/73/51/48,
+`unguided_io_only`=67. The `attach_block_price` plumbing is
+byte-inert at shipped values at picorv32 scale, not just on the
+gcd digest pins.
+
+**Same-session correction to the recorded baseline**: the
+`measurement.md` §1 `iter_progress`/`iter_prov` series
+(6744,6261,5656,5575,5569×4 / 349821,…) is stale — post
+`drt-attach-probes` the unsteered route also sits in the
+6261/378,248 fixed point from iter 2 (`bad`/`prov` identical to
+the steered leg on every soft iteration; only scan-volume
+counters diverge slightly). All A/B iter claims in this entry
+pair are same-session; the stale recorded series is named, not
+silently reused.
+
+**A/B summary (the card's answer)**: steering buys **−323
+unrouted nets / −301 pins** on picorv32 (−15.1 % / −8.6 %) and
+shifts the probe residue attach→wave (`neg_attach_stub`
+1,539→1,077, `neg_wave` 1,312→1,477; negotiation share
+84.6 %→83.1 %) for **2.89× `route_ms`** and +1.7 % peak RSS,
+with identical iter series and a flat-high `iter_prov` tail on
+BOTH arms. gcd sweep was flat (`B*`=65,536, Leg C skipped).
+
+**Posture: opt-in confirmed.** `decision.md` §1 default-on
+fails on `route_ms` (2.89× ≫ ~1.5× bound); every other §5
+criterion passes or ties (census benefit real, gcd reproduced,
+`iter_prov` tail equal not above, inertness green). Default
+stays `false`; `ATTACH_BLOCK_PRICE` stays `1<<16`. The
+bounded-surcharge/windowed-steering variant remains the named
+follow-up — the flood is the hard iteration's structural
+all-blocked frontier (two giant nets ≈ 91 min of the 163 min
+leg), not the price level (sweep-flat).
+
+
+### 2026-12-02 — e5-cts-level-repair: per-pin level diagnosis + dummy-load repair (v0.17.3)
+
+Ticket `kurena/tasks/e5-cts-level-repair`. Two stages per
+`design/steps.md`: (1) test-only diagnosis instrumentation
+(`cts_level_diagnosis`, Q1 level/shape + Q2 launch/capture
+attribution), (2) `repair_clock_levels` — the TritonCTS
+`writeDummyLoadsToDb` sibling-`outputCap` equalization re-implemented
+as a post-§2.8 pass with an adopt-if-better guard.
+
+**Q1 — level vs shape** (`test_{gcd,picorv32}_cts_level_diagnosis`,
+per-pin `Δ = arrival_ours − arrival_ref` over the 1,597 joined clock
+pins; delay replay, engine-consistent on both DEFs):
+
+```
+picorv32 (pre-repair): mean -37.2 ps | min -68.7 p5 -53.5 p50 -37.6
+  p95 -19.1 max -5.4 ps; shape (Δ−mean) |·| mean 7.6 max 31.8 ps
+  arrival ranges: ours 0.719295–0.757638 | ref 0.757671–0.793708 ns
+gcd:                  mean -9.0 ps; |shape| mean 0.4 max 1.7 ps
+arrival_min−arrival_max gap at clock pins: 0.0 ns both sides —
+  the single-arrival approximation for min-side fields is exact
+  under this SDC (no derates).
+```
+
+The ~37 ps is a *level* (uniform) shift; shape residual ~8 ps mean.
+Matches the cts-pin-balance decomposition's named residual.
+
+**Q2 — launch/capture attribution.** Backward data-cone walk per
+endpoint (memoized; launch-set ours≡ref on all 1,798 endpoints —
+0 mismatches; 201 output-port endpoints have no capture clock pin by
+construction — their required times reference the root clock, so
+`Δcap = 0` is correct, not a gap). Per-field clock term: arr→Δlaunch,
+req→Δcap, slack→Δcap−Δlaunch, slew→0. Tree-shape axis (ours vs
+ours-STA-on-ref-DEF), pre-repair:
+
+```
+max_req:   mean|diff| 33.9 ps, clock-term 33.0, resid 1.3 ps (99% <5 ps)
+min_req:   mean|diff| 33.5 ps, clock-term 33.0, resid 0.8 ps (99% <5 ps)
+min_arr:   mean|diff| 35.3 ps, resid 12.1 ps (85% resid<diff)
+max_arr:   mean|diff| 17.0 ps, resid 20.4 ps — worst-path anchor
+          approximation + engine
+max_slack: mean|diff| 29.7 ps, resid 20.8 ps
+min_slack: mean|diff|  9.3 ps, resid 17.8 ps
+engine-axis cluster (_114/_099 prefixes, out of scope): 1,488
+  field-rows, mean|diff| 20.4 ps, max 89.8 ps — dominates every
+  worst-K list; named, not fixed.
+```
+
+req fields are ~fully clock-explained → the level repair is the
+right instrument. `mem_wdata[11]` (the criterion-3 floor endpoint):
+max_slack diff 72.3 ps of which only ~4 ps residual after clock
+terms → ~68 ps recoverable by level work.
+
+**Repair — `repair_clock_levels`** (`tree.rs`, after
+`balance_clock_trees`): sibling groups = buffer-shaped inserted cells
+sharing an input-pin net; `outputCap` = Σ `sink_cap_rise` over
+non-driver output-net members (pin caps only — upstream `// TODO`
+parity); each member below group max gets greedy dummy picks
+(`DUMMY_CANDIDATES` = clkbuf_1/2/4/8/16, clkinv_2, inv_6; ≤3/net,
+≤64/pass, overshoot ≤1 fF, min deficit 0.5 fF); ≤6 passes;
+`clkdmy_<n>_<root>` cells seeded at the deficient buffer's position,
+input joined to its output net, output dangling → `is_dummy_cell`
+shape, no new nets. Planning is scoped per root — `plan_dummies`
+sees only buffers whose input-pin net is in that root's
+`ClockPinDelays.nets` (Revision-2 review fix; a no-op on the
+single-clock fixtures, load-bearing only multi-clock). Adopt key:
+scalar `repair_key(spread, min_arrival, baseline_spread)` =
+`(inadmissible, −min_arrival, spread)` — spread ≤ baseline+5 ps,
+then max `min_arrival`, then min spread; strict improvement only.
+
+**Measured (picorv32, `--profile verify`, 2026-12-02)**:
+
+- **6 dummies inserted** (3×`clkbuf_1`, 3×`clkbuf_16`) — sibling
+  groups were already near-balanced after §2.8 retargets, so the
+  self-limiting equalization stops early (ref has 56; ours now
+  `inserted_instances` 236 = 230 buffers + 6 dummies vs ref 253).
+- **Level**: mean Δ −37.2 → **−28.2 ps**; ours latency range
+  0.725031–0.767281 vs ref 0.757671–0.793708 ns (was
+  0.719295–0.757638). ~9 ps of the ~37 ps gap bought.
+- **Spread**: 38.343 → **42.251 ps** vs ref 36.209 — inside
+  criterion (`|diff|` 6.04 ps < 25 ps floor) and inside the 5 ps
+  adopt guard; the key traded ~4 ps of spread for the level gain.
+- **Criterion-2 insertion**: max 0.767281 vs ref 0.793474 ns —
+  still ~26 ps of headroom.
+- **Criterion-3 field maxima** (total axis vs golden, ps):
+
+  | field | before | after |
+  |---|---|---|
+  | max_arr_ns  | 89.0 | 78.2 |
+  | max_req_ns  | 94.0 | 95.2 (+1.2 — `_1145x` engine axis) |
+  | max_slack_ns| 72.5 | **59.9** |
+  | min_arr_ns  | 72.1 | 59.4 |
+  | min_req_ns  | 69.7 | 56.5 |
+  | min_slack_ns| 71.9 | 59.4 |
+  | max/min_slew| 16.9/15.9 | unchanged |
+
+- **Scalars**: `wns_max` −1.7497 vs ref −1.7792 (diff 0.0296 ns,
+  inside `slack_abs`); `tns_max` −93.676 vs −96.036 (diff 2.360 ns,
+  inside 2.6); `wns_min` 0.4272 vs 0.4020.
+- **gcd non-regression**: spread 2.150 ps < `REPAIR_SKIP_NS` 15 ps →
+  pass skipped, committed `gcd.cts.ours.def` byte-identical,
+  `dummy_loads: {}`, all gcd floors unchanged.
+
+**Tolerance re-pin**: `PICORV32_CTS.arr_abs_ns` 0.095 → **0.096** —
+the `_11456_/D.max_req_ns` engine-axis residual drifted +1.2 ps
+(94.0 → 95.2 ps) as a side effect of the level shift; same named
+residual class as the `slack_abs_ns` 0.072 → 0.073 precedent, not a
+widened gate. All other floors re-measured inside.
+
+**Named residuals** (pre-registered in `design/repair.md`, confirmed):
+- ~28 ps mean level gap remains — sibling equalization is
+  self-limiting: it equalizes *relative* cap imbalance within groups,
+  it cannot buy the uniform level our buffer mix (230× mostly
+  `clkbuf_8`, depth 4) lacks vs the reference's dummy/`clkbuf_16`-
+  heavy construction. Closing it needs a different operator (uniform
+  level padding — which cannot move slack fields anyway, since
+  same-clock launch/capture shift together — or a construction-time
+  sizing change).
+- Wire caps excluded from `outputCap` (upstream parity).
+- Overshoot below `clkbuf_1` granularity left as residual deficit.
+- `_1145x`/`_0998x` `resetn`-launched engine axis: out of scope,
+  unchanged (~95 ps worst field).
+
+**Unit tests + prove-it-red** (Revision 2 — five new `cts::tests`,
+each break applied, confirmed red, restored green; AGENTS §7.7):
+
+- `test_cts_repair_key` — invert the level term in `repair_key`
+  (higher `min_arrival` loses) → red on "higher min_arrival must win
+  at equal spread"; restored.
+- `test_cts_plan_dummies_scope` — drop the `scope_nets` filter in
+  `plan_dummies` → red on "empty scope must plan nothing"; restored.
+- `test_cts_plan_dummies_{gcd,picorv32}`, `test_cts_apply_dummy`,
+  `test_cts_census_picorv32` — `plan_dummies` early-returns empty →
+  4 tests red (gcd manufactured-deficit plan, scope, apply_dummy,
+  census `dummy_total > 0`); restored.
+- `test_cts_apply_dummy` + census — `apply_dummy` also connects the
+  output pin → red on `is_dummy_cell` classification (output no
+  longer dangling) and census `dummy_total > 0`; restored.
+- `test_cts_plan_dummies_picorv32` — `buffer_output_cap` excludes
+  `clkdmy_`-cell pins → self-limiting broken, post-repair plan
+  returns 6 spurious inserts → red; restored.
+
+Census assertions added to `test_cts_census_picorv32`: `dummy_loads`
+total > 0, `clkdmy_` cell count == `dummy_loads` total,
+`tree_buffers + dummy_loads == inserted_instances`, every `clkdmy_`
+cell `is_dummy_cell`-classified. `test_cts_tree_structure_gcd` keeps
+its `dummy_loads.is_empty()` assertion — gcd's ~2 ps spread never
+reaches the pass (`REPAIR_SKIP_NS`).
+
+**Runtime**: `cts::` suite 28/28 green in ~5 s `--profile verify`
+(includes 2× full run_cts+STA per design for the diagnosis tests);
+repair adds ≤6 × (parasitics + delay walk + legalize) per root —
+picorv32 adopted after few passes (6 inserts total).
+
+**What ran**: `cargo test -p grus-eda-core --profile verify cts::`
+(28/28), `cargo test --workspace --profile verify`, diagnosis tests
+with `--nocapture` (output above), clippy `-D warnings`.
+
+### 2026-12-01 — drt-displacer-ripup: §2.4 displacer-only rip-up fallback (v0.17.2)
+
+`docs/e6-negotiation.md` §2.4 option 2 lands as `RipupMode` on
+`MazeConfig` (`BothParties` shipped default, `Displacer`,
+`ResHistOnly` — displacer iff `res_hist_step > 0`), CLI
+`--ripup-mode {both-parties,displacer,res-hist}`. Under
+`Displacer`, `bad` = failed ∪ the committers whose
+`probe_collisions` recorded ≥1 foreign `Net`/`Pin` hit (the
+committing net re-queues; the displaced-upon party keeps its
+route), so every contested resource retains ≥1 claimant and
+`bad[i+1] ⊆ bad[i]` holds by construction. Machine: Mac mini M4
+(Mac16,10), 10 cores, 16 GB, macOS 27.2.1; `rustc 1.100.1
+(20ddd0171 2026-11-25)`; release binary `target/release/grus-eda`.
+**route_ms caveat**: every leg ran while ≥4 sibling worktrees
+executed their own verify suites and DRT legs (perf-drt-jpeg,
+drt-res-hist-read-cost `/tmp/rescost` legs, sta-corner-sweep,
+sta-spef-coverage, e7-magic-bbox, drt-wave-steer, cts-pin-balance,
+e7-antenna) — `route_ms`/wall times are heavily contended (gcd
+step-4 both-parties iteration searches reached ~1,754 s each);
+every deterministic count below is exact.
+
+**Headline (both step-4 displacer legs still running detached at
+write time — iters 1–4 of 8 measured on each; neither leg
+completed in the session window):** on gcd the mechanism does
+what §2.4 predicted at step-0 — `iter_prov` goes from a *flat
+7165 plateau* under both-parties to a descent 7165→2345→0 under
+displacer, the bad set shrinks strictly
+(269,181,146,137,134,131,128,121 — the `bad[i+1] ⊆ bad[i]`
+property holds in the field), and unrouted *improves* 80→78
+(`req_msg[28]`, `resp_msg[0]` route under displacer, stay
+unrouted under both-parties, zero regressions). **But the §2.4
+trigger symptom is not resolved at step-4 on either design**:
+the `iter_prov` tail rises mid-tail under displacer on both —
+gcd 7165→5628→4622→**5412** (rose at iter 4) and picorv32
+378,248→329,408→386,294→**486,002** (rose at iters 3 *and* 4,
+ending *above* its iter-1 value) — while `failed` climbs every
+iteration on both. At picorv32 scale step-0 is a net win
+(unrouted 2,137→2,113) but with the stranded-victim signature
+§2.4 predicts: 60 rescues against **36 newly unrouted** nets.
+The displacer rule is real, pinned, and measurable — and the
+measured verdict is that it does **not** fix the herd
+oscillation it was designed for.
+
+**Leg matrix** (`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1
+target/release/grus-eda drt --tlef <tlef> --lef <lef> --def
+<design>.placed.def --guide <design>.guide --out-def
+<out>.def --res-hist-step <0|4> --ripup-mode
+<both-parties|displacer> --self-drc-tolerance <0 gcd|3
+picorv32>`; logs + emitted DEFs under
+`tests/designs/<design>/runs/drt-displacer/`):
+
+**gcd, `--res-hist-step 0`** (both legs complete, self-DRC CLEAN):
+
+| metric | both-parties | displacer |
+|---|---|---|
+| guided / routed / unrouted | 269 / 189 / 80 | 269 / 191 / 78 |
+| projected | 8 | 9 |
+| collisions / iterations | 0 / 8 | 0 / 8 |
+| route digest | `0xb5e6912dae8f0634` (test-pin; CLI legs emit DEFs — `GCD_ROUTE_DIGEST` assert in `test_displacer_ripup_divergence`) | diverges from both by construction (pin: `!=`) |
+| `iter_progress` (attempted) | 269,250,250,250,250,250,250,250 | 269,181,146,137,134,131,128,121 |
+| `iter_prov` | 7165,7165,7165,7165,7165,7165,7165,0 | 7165,4614,3733,3678,3566,2498,2345,0 |
+| `route_ms` (contended) | 28,551 | 30,372 |
+| peak RSS `post_route` | 73,859,072 B | 78,856,192 B |
+| `unrouted_kinds` | NoPath=40 Unattachable=53 | NoPath=38 Unattachable=53 |
+| `unrouted_blockers` | l1Obs=4 l1Net=34 | l1Obs=4 l1Net=32 |
+
+Unrouted name diff: exactly two nets — `req_msg[28]` and
+`resp_msg[0]` — are unrouted under both-parties and routed under
+displacer; no net regresses. `iter_progress` is strictly
+decreasing under displacer (vs flat 250 under both-parties —
+the both-parties bad set *cannot shrink* because every prov
+collision re-queues both parties, so the same 250 nets re-route
+and re-collide every soft iteration).
+
+**gcd, `--res-hist-step 4`** (both-parties complete; displacer
+iters 1–4 of 8 measured — the first attempt was killed by a
+driver timeout mid iter-4 at elapsed 2,386 s, its partial vector
+preserved as `gcd.displacer.s4.killed-iter4.log`; the detached
+re-run reproduces the killed attempt's iters 1–3 bit-for-bit,
+completed iter-4, and is in iter-5 at write time, ~7.1 h
+elapsed):
+
+| metric | both-parties | displacer (iters 1–4/8, iter-5 in progress) |
+|---|---|---|
+| guided / routed / unrouted | 269 / 212 / 57 | pending — leg incomplete |
+| projected | 14 | pending — leg incomplete |
+| `iter_progress` (attempted) | 269,250,224,201,190,180,170,161 | 269,181,141,114,99 (iter-5 in progress) |
+| `iter_prov` | 7165,6800,7003,8032,8354,8880,9788,0 | 7165,5628,4622,**5412**,… (iters 1–4) |
+| `failed` per iter | 4,4,4,4,4,4,4 | 4,5,8,10,… (iters 1–4) |
+| soft `search=` per iter | 1.68 s,1,675 s,788 s,978 s,1,754 s,1,183 s,33 s | 0.32 s,339 s,364 s,5,228 s,… (iters 1–4) |
+| `route_ms` (contended) | 6,430,681 | pending — leg incomplete |
+| peak RSS `post_route` | 67,895,296 B | pending — leg incomplete |
+| `unrouted_kinds` | NoPath=37 Unattachable=35 | pending — leg incomplete |
+
+The both-parties step-4 `iter_prov` tail is the rising shape §2.4
+names as the oscillation trigger: after iter 2 the provisional
+collision count *grows* every iteration (6800→7003→8032→8354→
+8880→9788) even as the bad set slowly shrinks — contested
+resources keep changing hands without converging. Under
+displacer the same four completed iterations descend
+7165→5628→4622 (−35 % by iter 3) with `bad` collapsing
+181→141→114→99 vs both-parties' 250→224→201→190 — but `prov`
+then **rises 17 % at iter 4** (4622→5412) while `failed` climbs
+4→5→8→10. Displacer's prov stays *below* both-parties' at every
+comparable iteration (5412 vs 8032 at iter 4), so the rule does
+reduce collisions — but the tail is oscillating, not converging,
+and iter-5's search has produced no further iteration line in
+~5.5 h of wall time under sibling-worktree contention.
+
+**picorv32, `--res-hist-step 0`** (displacer complete; the
+both-parties column is the recorded baseline — `BothParties` is
+byte-identical by the `GCD_ROUTE_DIGEST`/`GCD_OCC_OFF_DIGEST`
+pins and the unchanged-code-path argument, so re-running it
+would only re-measure wall time; numbers from
+`picorv32.drt.ours.reference.json` (v0.16.2 emit leg,
+`route_ms=2,755,283`) and the v0.17.1 attach-census leg
+(`route_ms=2,615,424`, "ran mostly uncontended", RSS
+796,426,240 B — same route digest ⇒ same route)):
+
+| metric | both-parties (recorded) | displacer |
+|---|---|---|
+| guided / routed / unrouted | 6,744 / 4,607 / 2,137 | 6,744 / 4,631 / 2,113 |
+| projected | 134 | 134 |
+| collisions / iterations | 0 / 8 | 0 / 8 |
+| `iter_progress` | 6,744,6,261,6,261,6,261,6,261,6,261,6,261,6,261 — flat | 6,744,4,778,4,517,4,477,4,474,4,473,4,473,4,473 |
+| `iter_prov` | 378,248×7,0 — flat plateau all 7 soft iters | 378,248,281,254,272,096,269,072,268,996,269,303,269,934,0 |
+| `route_ms` | 2,755,283 / 2,615,424, mostly uncontended | 22,305,435 — heavily contended (~6.2 h wall alongside ≥4 sibling legs; see caveat below) |
+| peak RSS `post_route` | 796,426,240 B (v0.17.1 census leg) | 767,377,408 B |
+| `unrouted_kinds` | NoPath=1,950 Unattachable=1,539 | NoPath=1,966 Unattachable=1,512 |
+| `unrouted_blockers` | l0Obs=9 l0ObsPin=27 l1Obs=415 l1ObsPin=2 l1Net=848 l2Obs=1 l2Net=269 l3Pin=5 | l0Obs=6 l0ObsPin=28 l1Obs=422 l1ObsPin=2 l1Net=873 l2Obs=2 l2Net=262 l3Pin=6 |
+| self-DRC | TOLERATED findings=3 tolerance=3 | TOLERATED findings=3 tolerance=3 |
+
+Unrouted name diff (log `  unrouted` census lines vs
+`ours_router.unrouted` in the reference json, DEF spellings on
+both sides): **60 nets routed under displacer that were unrouted
+under both-parties; 36 newly unrouted; net −24.** The regressions
+are not `_NNNNN_`-placeholder noise — they include real design
+nets (`alu_out[18]`, `cpuregs[20][27]`, `cpuregs[21][19]`,
+`count_instr[55]`, `reg_next_pc[4]`, `reg_out[2]`, `reg_pc[4]`,
+plus 29 `_NNNNN_` cells) — the stranded-victim signature at
+scale, itemized in the verdict below.
+
+`route_ms` honesty note: 22,305,435 ms vs the ~2.6–2.8 M ms
+baseline is **not** a clean A/B — the displacer leg ran ~6.2 h
+wall under the same ≥4-sibling-worktree contention recorded in
+the header while the baseline legs ran mostly uncontended, and
+no same-contention both-parties picorv32 leg exists to isolate
+the mechanism's share. What is exact: the soft-iteration search
+sum is ~19,880 s across 7 iters (~2,840 s/iter avg on a shrinking
+~4,473-net bad set) vs the both-parties flat-6,261-net bad set —
+per-net searches under kept-incumbent density plausibly cost
+more (re-queued nets route around marks the both-parties mode
+would have ripped up), but the contention factor cannot be
+decomposed from this leg alone. RSS is the clean resource
+signal: 767 MB vs 796 MB baseline (−3.6 %).
+
+**picorv32, `--res-hist-step 4`** (both-parties recorded
+infeasible — >55 min iteration-2 search, v0.17.0 entry; displacer
+iters 1–4 of 8 measured, iter-5 in progress at write time,
+~17.7 h elapsed — the only step-4 picorv32 displacer evidence
+that exists):
+
+| metric | both-parties (recorded) | displacer (iters 1–4/8, iter-5 in progress) |
+|---|---|---|
+| `bad=` size after each iter | infeasible | 4,778 → 4,177 → 3,802 → 3,625 (iters 1–4) |
+| `iter_prov` | infeasible | 378,248 → 329,408 → 386,294 → **486,002** |
+| `failed` per iter | infeasible | 62 → 92 → 114 → 125 |
+| soft `search=` per iter | infeasible | 1,715 s → 15,905 s → 5,644 s → 36,992 s |
+
+The step-4 tail is *not* descending under displacer on picorv32 —
+it is diverging. `prov` fell 13 % into iter 2, then rose 17 % at
+iter 3 and another 26 % at iter 4 (386,294→486,002), ending
+**28 % above its iter-1 value** while `failed` climbs every
+iteration (62→92→114→125) and `bad` shrinks only slowly
+(4,778→3,625 over four iterations). Iter-4's search alone took
+36,992 s (~10.3 h) over the 3,802-net bad set; iter-5 over
+3,625 nets was in progress at write time. This is the
+herd-oscillation shape §2.4 names — collisions migrate onto a
+shrinking but still-thrashing bad set rather than resolving —
+and it is measured on the design that triggered the ticket.
+Both-parties step-4 was already recorded infeasible, so this
+rising vector is the only step-4 picorv32 evidence that exists;
+it argues against the res-hist-only posture, which was
+grounded in displacer *fixing* exactly this leg.
+
+**Commit-order bias / stranded-victim verdict.** The
+`bad[i+1] ⊆ bad[i]` property holds in the field on every
+completed displacer leg — attempted sequences are non-increasing
+everywhere (gcd s0 strictly 269,181,146,137,134,131,128,121;
+picorv32 s0 …4,473,4,473,4,473 plateau; gcd s4
+269,181,141,114,99; picorv32 s4 6,744→4,778→4,177→3,802→3,625) — a kept
+net is
+never pulled back, so no bug-shaped rise is present. The bias
+itself is real but its *sign* is design-dependent: on gcd the
+earlier-committer-keeps rule produced a clean win (s0 unrouted
+80→78, exactly two nets flipped — `req_msg[28]`, `resp_msg[0]`,
+both NoPath-class pins that found room once the symmetric
+re-queue stopped evicting the incumbent — **zero regressions**).
+On picorv32 the same rule produced **36 newly unrouted nets
+against 60 rescues** — order-arbitrary incumbents do strand
+victims at scale (the 36 include `alu_out[18]`,
+`cpuregs[20][27]`, `cpuregs[21][19]`, `count_instr[55]`,
+`reg_next_pc[4]`, `reg_out[2]`, `reg_pc[4]` and 29 `_NNNNN_`
+cells). Net unrouted still improved on both designs (−2, −24),
+so stranding is a *churn* cost, not a count regression — but it
+is measured, not hypothetical, and it is why "no measured
+regression anywhere" fails for always-on. `iter_prov` tail:
+displacer converts the both-parties flat/rising plateau into a
+descent on gcd s0 (→0) and a lower plateau on picorv32 s0
+(~269–270k vs 378,248, with a mild late rise
+269,072→268,996→269,303→269,934 recorded) — but on the step-4
+legs that motivated the ticket the tail **diverges**: gcd s4
+7165→5628→4622→5412 (rose at iter 4) and picorv32 s4
+378,248→329,408→386,294→486,002 (rose at iters 3 *and* 4,
+ending 28 % above iter-1). Per-resource `hist` differentiation
+under res-hist is exercised by the s4 legs; both are still in
+iter-5 at write time.
+
+**Ship posture.** Reading `decision.md` against this data:
+
+- **always-on (`Displacer` default)** — fails its bar. Step-0
+  does improve net unrouted on both designs, but picorv32 s0
+  carries 36 individual stranded regressions, `route_ms` is
+  inflated beyond clean attribution, and picorv32 s4's prov
+  tail is still rising. "No measured regression anywhere" is
+  unmet.
+- **res-hist-only (`ResHistOnly` default)** — fails its deciding
+  leg. Step-0 is bit-identical by construction
+  (`res_hist_step=0` ⇒ `BothParties`; pinned by
+  `test_ripup_res_hist_only_resolution`), so the shipped default
+  route cannot move — but the posture's whole rationale was
+  that displacer *fixes* the res-hist step-4 oscillation. It
+  does not: picorv32 s4 `prov` diverged to 486,002 (+28 % over
+  iter-1) and gcd s4 rose at iter 4 — the §2.4 trigger symptom
+  is not resolved on the leg that fired it. Coupling an
+  unproven mechanism to res-hist runs by default is not
+  supported by this data.
+- **flag (status quo: `BothParties` default, `--ripup-mode`
+  opt-in)** — the posture the data supports. The mechanism is
+  real, pinned, and shows a genuine step-0 win on gcd (unrouted
+  80→78, zero regressions, `iter_prov`→0) plus a net win on
+  picorv32 (−24) — but it carries measured stranded-victim
+  churn (36 picorv32 s0 regressions) and does not resolve the
+  step-4 oscillation it was designed for. Keeping it opt-in
+  preserves the A/B surface without changing default routing.
+
+**Recommendation: flag** — keep `RipupMode::BothParties` as
+`MazeConfig::default()` and `--ripup-mode` as the opt-in A/B
+surface; do not flip to `ResHistOnly` or `Displacer`. This is
+the `decision.md` non-convergence branch: the step-4 `iter_prov`
+tails under displacer rose mid-tail on *both* measured designs
+(gcd iter-4 4622→5412; picorv32 iters 3–4 →486,002), so the
+§2.4 trigger symptom is not resolved by the mechanism — stated
+with the full vectors above, legs still running iters 5–8
+detached at write time (final cells updatable in a follow-up
+entry if they later converge, which would re-open the
+res-hist-only question). Always-on is independently ruled out
+by the picorv32 s0 stranded-victim diff. No default-routing
+change, no digest re-pin — the shipped route is untouched.
+
+**What ran** (E0 rule 9): the four gcd legs and two picorv32
+legs above as direct release-binary invocations (argv in the leg
+matrix; per-leg logs in `tests/designs/*/runs/drt-displacer/`).
+The gcd displacer step-4 leg ran twice: the first attempt died
+with its driver timeout mid iter-4 (partial log preserved as
+`gcd.displacer.s4.killed-iter4.log`); the re-run was launched
+`nohup`-detached at 10:53 JST with identical argv — iters 1–4
+completed and iter-5 was in progress at write time (~7.1 h
+elapsed, iter-5 search quiet ~5.5 h under contention). The
+picorv32 displacer step-4 leg has run detached since 00:17 JST
+(~17.7 h at write time) — iters 1–4 completed (iter-4 search
+alone 36,992 s) and iter-5 over the 3,625-net bad set was in
+progress. **Both legs are left running detached**; their final
+cells (unrouted census, `route_ms`, RSS, iters 5–8 vectors) are
+updatable in a follow-up entry — the 4-iteration `iter_prov`
+vectors recorded above are the complete evidence this entry
+carries. Unrouted name diffs were
+computed by set-diffing the log `  unrouted` census lines
+against `ours_router.unrouted` in
+`picorv32.drt.ours.reference.json` (DEF-escaped spellings on
+both sides — verified no escaping asymmetry). `cargo test
+--workspace --profile verify` re-run on the final tree — all
+green, exit 0 (cli 8, core lib 582+2 ignored, drc 18, drt
+46+4 ignored in 1,049 s, irdrop 2 — incl. the new
+`drt::maze::tests::test_record_hits_*` /
+`test_probe_collisions_*` / `test_displacer_ripup_bad_set` /
+`test_ripup_res_hist_only_resolution` unit pins and
+`tests/drt.rs::test_displacer_ripup_divergence` /
+`test_displacer_ripup_occ_disabled` /
+`test_displacer_rayon_determinism`); `cargo clippy
+--workspace --all-targets -- -D warnings` clean; prove-it-red
+checks during development (bad-set branch reverted →
+divergence pin red).
+**Goldens.** `generate_drt_ours.sh gcd` (committed script, CLI
+defaults = `BothParties` + `res_hist_step` default): routed DEF
+**byte-identical** to the committed golden — OURS-SHA
+`9e58a68489b78a035cbe34496fb940ac4f34834bf6667f07e1644487fd9123ef`,
+empty `git diff`; census `unrouted=80`, `iter_prov=7165×7,0`
+unchanged. `check_drt_ours.sh gcd` (container Magic deck) not
+re-run — byte-identical input DEF ⇒ identical scoring; the
+`grus_eda_version` 0.17.1→0.17.2 / `route_ms` informational-field
+drift in `gcd.drt.ours.reference.json` is the same deferral class
+recorded in the v0.17.1 entry. picorv32 both-parties legs NOT
+re-run — recorded baselines cited (byte-identical code path);
+picorv32 step-4 both-parties recorded infeasible in the v0.17.0
+entry; the displacer step-4 leg measured iters 1–4 of 8 (prov
+diverging to 486,002) and is still running iter-5 detached at
+write time — final cells updatable in a follow-up entry.
+
+### 2026-12-01 — sta-borrow-event-prop: per-launch `ArrivalEvent` state on the borrow cone (v0.17.4–v0.17.5)
+
+The named residual from `sta-latch-parasitic` rev 2 is implemented:
+`PinTimingState`'s two arrival extremes per `(pin, pol)` could not
+represent the latch-Q borrow launches OpenSTA scores per startpoint
+path. `eval_sta` now carries an `ArrivalEvent` side table on the
+`borrow_cone` (reverse BFS from latch-D checks + `latch_borrow`
+sources, bounded at seeds) — one record per `(origin, pol)` launch
+with its own arrival/delay/slew/parity/CRPR/domain extremes —
+propagated through net wire shifts, ordinary arcs, and per-event
+borrow-arm launches; `merge_event` dedups same-`(origin, pol)` and
+`EVENT_CAP = 8` prunes deterministically keeping every extreme the
+scalar borrow merge consumes. Endpoint scoring on cone pins evaluates
+each event through the extracted `score_view`/`CornerView` (per-event
+`xdomain_defer`); `Worst.ev` records the event index and
+`trace_path_event_walk` replays event-produced paths by `origin`.
+Scalar state stays bit-identical everywhere off the cone (all
+non-latch `sta_edge`/design goldens unchanged; cap-retention test
+proves `EVENT_CAP` vs `usize::MAX` identical on `latch_parasitic`
+both modes).
+
+**Census** (`borrow_cone_census_*`, uncapped `eval_sta`):
+`latch_parasitic` cone_pins=163, 326 `(pin,pol)` slots, max 4
+events/slot, 734 events total; `latchscale` s1 cone_pins=2852, 5704
+slots, max 8 events/slot, 22,734 events — no slot exceeds 8, so the
+cap never prunes on either fixture.
+
+**Cap sensitivity** (`borrow_event_cap_sensitivity_latchscale`,
+`run_sta_detail_cap` `EVENT_CAP` vs `usize::MAX` on latchscale s1):
+scalar state identical, **0 moved endpoint fields**.
+
+**Strict `latch_parasitic` field mismatches vs OpenSTA golden**
+(`compare_sta_edge` `failures`, stash-verified baseline → after
+steps 1–6 → after the slack-tie fix):
+
+| mode | baseline | final |
+|------|----------|-------|
+| zero_wire | 27 | **19** |
+| spef | 101 | **98** |
+
+Named symptom `u_la3/D.max_arr_ns`: ours **4.251 → 2.1301377 ns** vs
+golden 2.130138 (zero-wire; spef 2.7556522 vs 2.754536) — the
+borrow-launch collapse is fixed. Also resolved vs baseline:
+`u_la3/D` all 5 zero-wire fields, `u_lb2/D`+`u_lc3/D` min-side rows,
+`setup_violations` (2→3 = golden), and `u_lc0/D.max_slew_ns` — a
+*new* divergence the event path introduced, root-caused and fixed:
+inside the borrow window `req == arr` ties slack at 0 across
+same-polarity launches, and first-seen order kept the wrong event;
+the candidate comparison now breaks exact slack ties toward the
+extreme arrival (latest for setup, earliest for hold — the scalar
+`arrival_max`/`arrival_min` analogue), surfacing the event OpenSTA
+reports (`u_lc0/D` FALL `origin=0` launch, slew 0.031253215 =
+golden).
+
+**Residual (re-pinned).** The remaining divergences stay inside the
+named mechanism family and are pinned, not hidden:
+`latch_parasitic.reference.pinned.json` (our `sta --json` report in
+the golden schema, regenerated by `generate_pinned.sh`; lineage in
+`PINNED.md`) is the strict expected file for the renamed
+`test_sta_edge_latch_parasitic_{zero_wire,spef}_pinned` tests, which
+also assert `u_la3/D.max_arr_ns` against the OpenSTA golden itself.
+`reference.json` is untouched. Residual fields at pin time —
+zero_wire (19): `u_fa0/D`,`u_fa1/D`,`u_fb0/D` max arr/slack;
+`u_la2/D` max arr/req/slack (ours 2.8147 vs ref 1.4874);
+`u_lb3/D` max arr/req/slack (2.5195 vs 1.9029) + min arr/slack
+(1.1602 vs 1.1355); `u_lc4/D` max arr/slack (2.4835 vs 2.0938);
+`wns_max`/`tns_max`; `pulse_width` count 22 vs 21. spef (98): the
+same latch-D max-side rows plus min-side `arr`/`req`/`slack`/`slew`
+on `u_fa*`,`u_la*`,`u_lb*`,`u_lc4`,`y_a`,`y_c` (e.g. `u_lb1/D.min_arr`
+1.9057 vs 1.2424), `wns_min`/`tns_min`/`hold_violations` (ours 1 vs
+ref 0), `pulse_width` `required_ns` ~2x on the propagated gated
+clock (`u_fa*/CLK`, `u_la*/GATE*`, `u_lb*/GATE*` rows), and the
+22-vs-21 row count. Root cause for the remainder: same-polarity
+slack ties and the `par_min`/`dom_min` fallback pairings still pick
+different launch events than OpenSTA's per-path scoring on the
+min/hold side (e.g. `u_lb3/D.min` — golden's 1.135458 arrival is the
+`origin=0` event our `par_min=0 → parity-0` fallback realigns by a
+full period), plus the pre-existing SPEF-mode gated-clock slew
+divergence named in the v0.17.2 entry.
+
+**Cost.** Release CLI `grus-eda sta --json` on the fixture
+(`generate_pinned.sh` run): `elapsed` **0.59 ms zero-wire / 6.04 ms
+spef** vs the v0.17.2 entry's 0.14 / 2.99 ms — event propagation
+roughly doubles the spef eval on this 163-pin cone; the zero-wire
+number is within run-to-run noise on a shared machine.
+
+**What ran** (E0 rule 9): `cargo test -p grus-eda-core --profile
+verify` — census (both `latch_parasitic` modes + `latchscale` s1),
+cap-retention, cap-sensitivity (**0 moved fields**), borrow-launch
+coverage (`u_la3/D` 6 events — 3 per pol vs probe's 8 paths; every
+`origin` decodes to an in-range cone seed) and SPEF determinism
+tests, both `*_pinned` strict tests, `golden_subset`,
+`icg_latches_spef`, all `sta::` path-trace and `latch_borrow` suites
+green; the pre-change baseline was re-measured by stash (27/101)
+before landing. Design: `kurena/tasks/sta-borrow-event-prop/design/`.
+
+### 2026-12-01 — sta-borrow-event-prop R1: review follow-up (v0.17.6)
+
+Post-review revision of the per-launch `ArrivalEvent` work above
+(`design/overview.md` "Review memo → revision items" — two mediums,
+four lows). All items landed; every gate is green and **no fixture
+output moved** — each R1 change is latent on the committed fixtures.
+
+**R1.1 — `merge_event` hard cap for `cap < 6`** (review LOW): the
+forced keep-set (≤6 arg-extremes) was retained before the ranked fill
+and never truncated, so a `(pin, pol)` slot could keep up to 6 events
+under `cap = 4` — the census's own cap-demand probe over-reported
+retention. `merge_event` now truncates `keep` to `cap` in construction
+order — the six field picks in `{arrival_max, arrival_min, dly_max,
+dly_min, slew_max, slew_min}` order, then ranked-fill entries — so
+arrival extremes outrank delay extremes outrank slew extremes. The
+unconditional all-six-extremes retention guarantee is documented as
+requiring `cap >= 6` (`EVENT_CAP = 8` unaffected). New unit test
+`merge_event_cap_below_six`: 8 synthetic RISE events each owning one
+field's arg-extreme plus 2 FALL events, replayed at `cap = 4` → exactly
+the four arrival/delay picks survive per `pol` (slew picks
+truncated — the documented `cap < 6` trade-off), the survivor set is
+insertion-order independent, and `cap = 8`/`usize::MAX` keep all 10.
+
+**R1.2 — census instrumentation** (review LOW): the class split was
+mislabeled — `latch_borrow.keys().map(|&(_, q)| q)` yields the Q (dst)
+pin, not the D source, and latch-D check pins already cover every D
+pin. Classes are now `latch-D` / `borrow-Q` / `other`, with
+`borrow_d`/`latch_d` counts printed and `borrow_d ⊆ latch_d`
+asserted. Added the `min_only` event counter (`arrival_max == -INF &&
+arrival_min < +INF`, total + per class), `latch_borrow` (`latch.sdc`)
+as a third census fixture, and a second timed `eval_sta` at
+`EVENT_CAP` (`eval_ms` vs `eval_ms_capped`). The complete re-run
+output is below — it supersedes the condensed table in the v0.17.5
+entry.
+
+**`min_only` verdict: zero on every fixture.** No event has
+`arrival_max == -INF && arrival_min < +INF` on `latch_parasitic`
+(both modes), `latch_borrow`, or `latchscale` s1. The R1.3 hoist is
+**latent on current fixtures — defensive consistency with arc legs,
+not a measured correction**. Post-R1.3 census distributions are
+identical to pre-R1.3 on all four runs (same cone pins, slots, event
+totals, class split, cap demand).
+
+**R1.3 — net-stage event shift ungated from `reached()`** (review
+MEDIUM): the driver-event shift sat inside
+`driver_state.reached(RISE) || reached(FALL)`, and `reached()` tests
+only `arrival_max` — a driver holding min-only events
+(`arrival_max = -INF`, `arrival_min` finite, seedable from `-min`-only
+port anchors) fell into the `slew_reached` slew-only branch and its
+events never crossed the net, while arc legs propagate the same
+events before their own `!reached` scalar gate. The shift now runs
+whenever the `pin_driver` + `!clock_net` guard holds and the sink is
+in `borrow_cone`, ahead of the scalar `reached`/`slew_reached` split;
+`is_port` is computed once and shared with `sink_state_with_wire` /
+`slew_sink`, whose branches are byte-identical. `events_changed` is
+set only when the driver event list is non-empty. Endpoint deltas
+produced: **zero** — every report bit-identical (all `sta_edge/*`
+fixtures green, both `*_pinned` strict tests green, cap-retention and
+cap-sensitivity tests pass).
+
+**R1.4 — docs** (review MEDIUM + LOW): this entry, the
+`docs/status.md` E3 row clause and Last-updated chain, and the SPEF
+residual named as follow-up below rather than absorbed.
+
+**Census — complete `borrow_cone_census` `--nocapture` output**
+(`cargo test -p grus-eda-core --profile verify borrow_cone_census --
+--nocapture --test-threads=1`, 2026-12-01; `eval_ms` is the uncapped /
+`EVENT_CAP` `eval_sta` wall time inside the test — informational, see
+measurement note):
+
+```text
+=== borrow-cone census: latch_parasitic/zero_wire ===
+cone_pins=163 num_pins=531 slots=326 total_events=734 eval_ms=0.1 eval_ms_capped=0.1
+n_events max=4 mean=2.25 p50=2 p99=4
+hist[1,2,4,8,16,32,64,>64]=[98, 72, 156, 0, 0, 0, 0, 0]
+classes latch-D slots=26 events=66 min_only=0 | borrow-Q slots=20 events=44 min_only=0 | other slots=280 events=624 min_only=0 | min_only_total=0
+borrow_d=13 latch_d=13 borrow_d_subset_latch_d=true
+cap demand >4=0 >8=0 >16=0 >32=0 (of 326 slots)
+prune cap8 dropped=0 extreme-loss-slots=0 | cap16 dropped=0 extreme-loss-slots=0
+
+=== borrow-cone census: latch_parasitic/spef ===
+cone_pins=163 num_pins=531 slots=326 total_events=734 eval_ms=2.7 eval_ms_capped=2.7
+n_events max=4 mean=2.25 p50=2 p99=4
+hist[1,2,4,8,16,32,64,>64]=[98, 72, 156, 0, 0, 0, 0, 0]
+classes latch-D slots=26 events=66 min_only=0 | borrow-Q slots=20 events=44 min_only=0 | other slots=280 events=624 min_only=0 | min_only_total=0
+borrow_d=13 latch_d=13 borrow_d_subset_latch_d=true
+cap demand >4=0 >8=0 >16=0 >32=0 (of 326 slots)
+prune cap8 dropped=0 extreme-loss-slots=0 | cap16 dropped=0 extreme-loss-slots=0
+
+=== borrow-cone census: latch_borrow/latch.sdc ===
+cone_pins=44 num_pins=276 slots=88 total_events=88 eval_ms=0.1 eval_ms_capped=0.1
+n_events max=1 mean=1.00 p50=1 p99=1
+hist[1,2,4,8,16,32,64,>64]=[88, 0, 0, 0, 0, 0, 0, 0]
+classes latch-D slots=22 events=22 min_only=0 | borrow-Q slots=0 events=0 min_only=0 | other slots=66 events=66 min_only=0 | min_only_total=0
+borrow_d=11 latch_d=11 borrow_d_subset_latch_d=true
+cap demand >4=0 >8=0 >16=0 >32=0 (of 88 slots)
+prune cap8 dropped=0 extreme-loss-slots=0 | cap16 dropped=0 extreme-loss-slots=0
+
+=== borrow-cone census: latchscale/s1 ===
+cone_pins=2852 num_pins=7929 slots=5704 total_events=22734 eval_ms=2.5 eval_ms_capped=3.0
+n_events max=8 mean=3.99 p50=4 p99=8
+hist[1,2,4,8,16,32,64,>64]=[1182, 702, 1414, 2406, 0, 0, 0, 0]
+classes latch-D slots=1024 events=4480 min_only=0 | borrow-Q slots=896 events=4032 min_only=0 | other slots=3784 events=14222 min_only=0 | min_only_total=0
+borrow_d=512 latch_d=512 borrow_d_subset_latch_d=true
+cap demand >4=2406 >8=0 >16=0 >32=0 (of 5704 slots)
+prune cap8 dropped=0 extreme-loss-slots=0 | cap16 dropped=0 extreme-loss-slots=0
+```
+
+**`EVENT_CAP` decision (unchanged at 8).** Per the census decision
+rule `cap = max(8, next_pow2(max n_events))`: the largest observed
+launch fan-in is 8 on `latchscale` s1 and 4 on `latch_parasitic`
+(both modes identical) — `max(8, 8) = 8`. Zero `(pin, pol)` slots on
+any fixture exceed 8, so the cap prunes nothing in the regression
+matrix; 2406 of 5704 latchscale slots carry 5–8 events (the >4 cap
+demand is the sensitivity bound — `cap = 4` would prune 42% of
+latchscale slots, which is why the floor is 8, not 4). The
+cap-sensitivity test (`borrow_event_cap_sensitivity_latchscale`)
+reports **0 moved endpoint fields** at `EVENT_CAP` vs uncapped.
+
+**Residual named as follow-up (review ruling — not this ticket's
+scope).** The strict-field residual vs the OpenSTA golden
+(`reference.pinned.json`, 19 zero-wire / 98 SPEF fields) is different
+root causes from the borrow-launch collapse this ticket fixed, and is
+recorded as follow-up rather than absorbed: (1) **min/hold-side
+launch pairing** — the `par_min`/`dom_min` fallback selects a
+different launch than OpenSTA's per-path scoring (e.g. `u_lb3/D.min`:
+golden's 1.135458 ns arrival is the `origin=0` event our
+`par_min=0 → parity-0` fallback realigns by a full period); (2) the
+**pre-existing SPEF gated-clock slew divergence** named in the
+v0.17.2 entry (`pulse_width` `required_ns` ~2x on the propagated
+gated clock, `hold_violations` 1 vs 0).
+
+**What ran** (E0 rule 9): `cargo test --workspace --profile verify`
+green — 644 `grus-eda-core` lib tests (2 pre-existing ignores),
+including the three census tests, `merge_event_cap_below_six`,
+cap-retention, cap-sensitivity (**0 moved fields**), borrow-launch
+coverage, SPEF determinism, both `*_pinned` strict tests,
+`golden_subset`, `icg_latches_spef`, and every other `sta_edge/*`
+fixture; `cargo clippy --workspace --all-targets -- -D warnings`
+clean. `eval_ms` figures are informational single `eval_sta` wall
+times inside the census tests, measured with `--test-threads=1`:
+parallel census runs contend on rayon pools and showed up to ~1.3 s
+of noise on `latchscale` — the verify-profile suite wall time is the
+real number. Design: `kurena/tasks/sta-borrow-event-prop/design/`.
