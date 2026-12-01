@@ -111,6 +111,32 @@ loudly when absent** (AGENTS §2 — no silent skips):
     >1 contributing node; if zero on both DEFs the quirk is
     unobservable there (still implemented for fidelity).
 
+## CLI boundary test (`crates/grus-eda/src/main.rs` `mod tests`)
+
+24. **Non-fatal refusal** — `cli_drc_antenna_refusal_still_reports`,
+    next to `cli_end_to_end_gcd_flow_and_validation` (same
+    `sky130_hd()`/`require()` loud-fail convention):
+    - Inputs: real PDK `tlef`/`lef`, committed
+      `tests/designs/gcd/gcd.routed.def`, and a temp copy of the
+      cell LEF with `ANTENNACUMROUTINGPLUSCUT 1.0 ;` injected at
+      macro scope — immediately after a `MACRO <name>` opening
+      line, where `is_antenna_keyword` routes it to
+      `count_unmodeled_antenna` (`lef.rs` macro-scope else-branch).
+    - `run(Cli::try_parse_from(["grus-eda", "drc", "--tlef", …,
+      "--lef", …, "--def", …, "--json", …]))` must return `Ok` —
+      the refusal must not propagate.
+    - The written JSON must have `"antenna": null`,
+      `"antenna_error"` containing `ANTENNACUMROUTINGPLUSCUT`, and
+      `"rules"` with `IMPLEMENTED_RULES` (50) entries — the
+      established report is produced in full.
+    - Temp files removed afterwards. The stderr `warning:` line is
+      verified manually once and recorded in `docs/results.md`
+      (stderr is not captured in-process).
+    - The core-level refusal tests are unchanged and keep
+      asserting the `Err` contract this boundary catches:
+      `antenna_refuses_unmodeled_keywords` (all three LEF scopes),
+      `antenna_rejects_cut_above_out_of_range`.
+
 ## What is NOT tested
 
 - `repair_antennas`, guide-based checking, LEF57/58 extensions —

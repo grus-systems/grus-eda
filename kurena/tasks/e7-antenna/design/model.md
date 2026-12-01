@@ -249,6 +249,36 @@ gate iterms with ≥1 violated layer. Nets are analyzed iff
 or `vias` entry. Special nets never enter `net_geoms` (NETS vs
 SPECIALNETS split) — no `isSpecial` check needed.
 
+## CLI surface (`crates/grus-eda/src/main.rs`)
+
+`DrcJsonReport` gains two additive keys; every existing key
+unchanged:
+
+- `antenna: Option<AntennaJsonReport>` — `Some(report)` on
+  success, `null` on refusal. The `Option` exists for exactly
+  this.
+- `antenna_error: Option<String>` with
+  `#[serde(skip_serializing_if = "Option::is_none")]` — the
+  refusal reason (`format!("{e:#}")`) so the JSON artifact is
+  self-describing. Absent on success, so success output is
+  unchanged.
+
+Text report: `print_antenna`/`antenna_json` take the `Option`; on
+`None` the text section prints
+`antenna <design>: unavailable — <reason>` and stderr gets
+`warning: antenna check unavailable: <reason>` (the established
+`warning:` convention, cf. the placement/CTS warnings in
+`main.rs`). `DrcRuntime.antenna` keeps the measured elapsed ms
+(≈0 on the entry-point refusals, which all bail before the net
+loop).
+
+The CLI maps `antenna::check`'s `Err` to `(None, reason)`; `Ok`
+flows unchanged. `antenna::check`/`check_census` keep their
+`Result` signatures — the refusal stays loud for library callers.
+Exit code unchanged: `run` returns `Ok`; the 50-rule path alone
+decides success/failure, exactly as before the antenna sibling
+existed.
+
 ## Invariants
 
 - **I-A1**: `antenna` fields absent ⇒ `None`/empty; parser never

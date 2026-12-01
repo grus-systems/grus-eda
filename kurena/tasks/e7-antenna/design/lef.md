@@ -74,10 +74,12 @@ Parser policy: recognize the classic set above; for any other
 `ANTENNA*` token, record it in a per-parse counter surfaced via
 the existing LEF skip-report path (same convention as other
 unmodeled statements). If a nonzero count ever appears on a
-checked-in input, the checker must refuse loudly rather than
-approximate — `sky130` inputs keep it at zero. `ANTENNAMODEL` on a
-PIN/MACRO selecting a non-default model is likewise unsupported →
-same counter.
+checked-in input, the checker must refuse rather than approximate:
+`check` returns `Err` naming the keywords, and `grus-eda drc`
+degrades the antenna section to unavailable while still emitting
+the 50-rule report (overview.md §Key decisions). `sky130` inputs
+keep it at zero. `ANTENNAMODEL` on a PIN/MACRO selecting a
+non-default model is likewise unsupported → same counter.
 
 ## Cell LEF — pin level
 

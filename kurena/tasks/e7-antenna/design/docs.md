@@ -22,6 +22,11 @@ section:
   point-touch/hole behavior, first-node ordering, DEF-vs-OpenDB
   wire-rect equality (already established for the 50-rule subset —
   cite it).
+- **Failure posture** — `antenna::check` refusals (unmodeled LEF
+  `ANTENNA*` data, invalid derived stack) are `Err` at the API but
+  non-fatal in `grus-eda drc`: the section reports `unavailable` /
+  `"antenna": null` + `"antenna_error"`, a stderr `warning:` names
+  the refusal, and the 50-rule report/exit code are unaffected.
 - **Gate posture** — the decision recorded after the reference-join
   runs: correctness-gate only if picorv32 joins exactly; otherwise
   report-only with the measured delta and root cause.
@@ -34,7 +39,12 @@ difference, our runtime) for every run actually executed:
 - `gcd.routed.def`: reference 0/0 vs ours.
 - `picorv32.routed.def`: reference 19 net / 19 pin + per-net layer
   sets vs ours — including **failed/divergent runs with root
-  cause**, per AGENTS §2.
+  cause**, per AGENTS §2. The violated-layer histogram verified
+  against `antenna_per_net` in the committed golden: **met1 ×11,
+  met2 ×4, met3 ×4** — 19 layer entries over 19 nets, exactly one
+  violated layer per net. (An earlier entry recorded
+  met1×10/met2×5 — a transcription error; the committed JSON is
+  authoritative. Correct it in place.)
 - `gcd.drt.ours.routed.def`: 0/0.
 - `picorv32.drt.ours.routed.def` (if regenerated): 115/184 +
   per-net — or the explicit record that the DEF was absent and the
@@ -42,6 +52,11 @@ difference, our runtime) for every run actually executed:
 - Runtime of `antenna::check` per design (cold, cache removed per
   lesson 10 if a cache is involved — antenna has none, but say so).
 - Mutation-check outcomes (which breaks moved which counts).
+- The non-fatal verification run actually executed (tests.md §24):
+  `grus-eda drc` on LEF inputs carrying an injected unmodeled
+  `ANTENNA*` keyword — record the command, the stderr `warning:`,
+  and that the 50-rule report plus `"antenna": null` /
+  `"antenna_error"` JSON were still produced.
 
 If counts diverge: name the root cause before loosening anything;
 integer counts get no tolerance (lesson 5).
@@ -69,12 +84,16 @@ the final report to the user).
 - `grus-eda drc` prints an `antenna:` section after the rule table:
   `antenna <design>: N net violations, M pin violations` plus the
   per-net/per-pin/per-layer detail at the same verbosity the
-  reference `-verbose` gives (or a compact form — decide: the
-  reference prints every analyzed net's block only for violators;
-  mirror that).
-- `--json` output gains an additive top-level `"antenna"` object
-  (`violating_nets`, `violating_pins`, `nets[]` with per-pin
-  per-layer actual/required/violated). No existing key changes.
+  reference `-verbose` gives (the reference prints every analyzed
+  net's block only for violators; mirror that) — **or**, when
+  `antenna::check` refuses, `antenna <design>: unavailable —
+  <reason>` plus a stderr `warning:` naming the refusal. A refusal
+  never aborts the command: the 50-rule report, `--reference`
+  deltas, `--json`, and exit code are produced exactly as without
+  the antenna check.
+- `--json` output gains additive top-level `"antenna"` (the report
+  object on success, `null` on refusal) and `"antenna_error"` (the
+  refusal reason, absent on success). No existing key changes.
 - No `Family`/`Measured`/`IMPLEMENTED_RULES`/`magic_per_rule`
   changes — state this explicitly in `docs/e7-drc.md` so the
   claim boundary stays honest.

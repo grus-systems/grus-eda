@@ -55,12 +55,25 @@ gone, re-fetch at that commit — do not substitute master).
 ## Step 4 — CLI + JSON surface (commit 4, with version bump)
 
 - `main.rs` `Commands::Drc`: after `run_all`, call
-  `antenna::check(&design_db, &tech_db)`; print the antenna
-  section; `DrcJsonReport` gains `antenna: Option<…>` (additive).
+  `antenna::check(&design_db, &tech_db)` through a `match` — `Ok`
+  flows to the antenna section as before; `Err` emits
+  `eprintln!("warning: antenna check unavailable: {e:#}")`, keeps
+  the reason for the report, and continues with `antenna = None`.
+  Never `?` — a refusal must not abort the 50-rule report
+  (`model.md` §CLI surface).
+- `print_antenna`/`antenna_json` take the `Option`: text prints
+  `antenna <design>: unavailable — <reason>` on `None`;
+  `DrcJsonReport` gains `antenna: Option<…>` (`null` on refusal)
+  plus `antenna_error: Option<String>`
+  (`skip_serializing_if = "Option::is_none"`, absent on success).
+  `DrcRuntime.antenna` still records measured elapsed ms. Exit
+  code unchanged.
 - `drt` self_drc path: **leave unchanged** (antenna stays a `drc`
   surface; note in docs).
 - **Done when**: `grus-eda drc --tlef … --lef … --def
-  picorv32.routed.def` prints counts; `--json` schema additive.
+  picorv32.routed.def` prints counts; `--json` schema additive;
+  a refusing LEF still yields the full 50-rule report with
+  `"antenna": null` (tests.md §24).
 
 ## Step 5 — Reference joins + honest docs (commit 5)
 
@@ -82,6 +95,28 @@ gone, re-fetch at that commit — do not substitute master).
   `generate_drt_ours.sh` (~46 min) and join vs the committed
   115/184 surface — the richest fidelity evidence. If skipped,
   `docs/results.md` says so explicitly.
+
+## Revision 2 — review feedback (2026-12-01)
+
+The landed v0.17.2 implementation was reviewed; two fixes in one
+commit (patch bump → `0.17.3`):
+
+1. **`docs/results.md` histogram correction** — the 2026-12-01
+   entry's "met1 ×10, met2 ×5, met3 ×4" is wrong; the committed
+   `antenna_per_net` joins to **met1 ×11, met2 ×4, met3 ×4** (19
+   layer entries over 19 nets, one per net). Correct in place.
+2. **Non-fatal antenna boundary** — `antenna::check(...)?` in
+   `Commands::Drc` aborts the whole `drc` command on any refusal
+   (unmodeled LEF `ANTENNA*` data, invalid derived stack), so the
+   established 50-rule report/JSON cannot be produced on such
+   inputs. Replace with the degrade-to-unavailable contract in
+   Step 4 / `model.md` §CLI surface; add the tests.md §24 CLI
+   test; touch `docs/e7-drc.md` (failure posture), `docs/results.md`
+   (correction + the non-fatal run record), and `docs/status.md` /
+   `docs/roadmap.md` only where the posture wording changes.
+
+Everything else in this doc set stands — checker semantics, LEF
+retention, reference joins, and gate posture are unchanged.
 
 ## Watch-items
 

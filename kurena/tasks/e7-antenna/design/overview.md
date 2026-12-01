@@ -55,7 +55,10 @@ committed reports prove per-pin partials diverge within one net
    Entry point `check(&DesignDb, &TechDb) -> AntennaReport`, separate
    from `report::run_all` (which stays the 50-rule Magic gate).
 3. **CLI/JSON**: `grus-eda drc` prints an antenna section and the
-   JSON report gains an additive `antenna` key.
+   JSON report gains additive `antenna`/`antenna_error` keys —
+   non-fatally: a checker refusal degrades the section to
+   "unavailable" (`antenna: null` + stderr warning) while the
+   50-rule report, JSON, and exit code are produced unchanged.
 4. **Verification**: gates on `gcd.routed.def` (0/0) and
    `picorv32.routed.def` (19 net / 19 pin) joined per-(net, pin,
    layer) to `antenna_per_net` in the committed
@@ -87,13 +90,23 @@ committed reports prove per-pin partials diverge within one net
 - **Antenna is not a Magic rule**: no `magic_per_rule` join, no
   `IMPLEMENTED_RULES` change; `Family`/`Measured` untouched. The
   report is additive.
+- **Antenna refusal is non-fatal at the CLI boundary.** `check`
+  keeps returning `Result` — unmodeled LEF `ANTENNA*` data or an
+  invalid derived stack stays a loud `Err` for library callers
+  (the unit tests keep asserting it). But `grus-eda drc` exists to
+  produce the 50-rule report: the boundary maps `Err` to a stderr
+  `warning:` plus `antenna: null` / `antenna_error` in JSON and an
+  "unavailable" line in the text section. Exit-code semantics stay
+  driven by the 50 rules alone.
 
 ## Baseline semantics (record, don't rediscover)
 
 - `picorv32.drc.reference.json`: OpenROAD `check_antennas -verbose`
   on `picorv32.routed.def` (sha `9f5bf14b…`, generate_ref.sh 5b) =
   **19 net / 19 pin**; `antenna_per_net` carries per-net pin labels
-  + `violated_layers`.
+  + `violated_layers`. The violated-layer histogram is **met1 ×11,
+  met2 ×4, met3 ×4** — 19 layer entries over 19 nets, exactly one
+  violated layer per net (verified against the committed JSON).
 - `gcd.drc.reference.json`: **0/0** on `gcd.routed.def`.
 - `picorv32.drt.ours.reference.json`: OpenROAD on our routed DEF =
   **115 net / 184 pin** (spec text says 106/152 — stale; the
