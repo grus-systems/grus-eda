@@ -566,6 +566,15 @@ tree — provably simple (strictly decreasing `dist`), but bounded at
 never a hang. `absorb_taps` then marks unconnected pins whose attach
 set already touches the tree (shared attach nodes connect for free).
 Wave exhaustion with targets left ⇒ the remaining pins are `NoPath`.
+Each arc relaxation prices its edge through `edge_cost` — an
+occupancy scan plus the foreign-net verdict below. Since v0.17.3 the
+per-attempt `NetRun.ecost` memo caches that `Option<u32>` per
+unified edge id: the pricing inputs (`occ`, `hist`, `hard`, `mode`,
+`res_hist`) are fixed until the post-search commit, so a hit is the
+bit-identical recompute result and the repeated evaluations across
+rounds and PQ re-pops cost one occupancy scan per unique edge per
+attempt. The memo is `NetRun`-scoped — never shared across attempts,
+where `occ`/`res_hist` differ.
 
 **Attach-cost-aware steering** (`wave_steer`, opt-in —
 `docs/e6-negotiation.md` §3.4, `drt-wave-steer`): when enabled, each
@@ -773,7 +782,7 @@ the write side keeps full-grid `cells()`/`cells_sorted`
 enumeration because demand discovery needs empty cells. Within
 one `route_one_net` attempt `edge_cost` is pure (occ snapshot +
 frozen `res_hist` + per-attempt constants), so `extend_once`
-memoizes it per edge index in `NetRun.cost_cache` — output-
+memoizes it per edge index in `NetRun.ecost` — output-
 invariant on both step values, and it removes ~88–96% of `edge_cost`
 evaluations (`cost_calls`/`cost_hits` counters). A `ResStats`
 census (`drt: res iter=N` deltas, `drt: res totals`, cumulative
@@ -1021,6 +1030,48 @@ linear in net count. Routed DEF stays byte-identical;
 `test_net_graph_rebuild_identity` pins rebuild ≡
 bulk per net plus the streamed census ≡ the bulk `RouteGraphs`
 fields.
+
+**Phase instrumentation + hard probe** (perf-drt-jpeg): under
+`GRUS_DRT_TIMING`, every rip-up iteration prints a `drt: phases`
+line summing the per-attempt `RoutePhases` record — `graph`/`adj`
+rebuild, `route_one_net` wall (`route`) split into `hop`/`wave`/
+`death`/`extract`/`attach`/`closure`/`geom`, and the commit-side
+`commit_probe`/`commit_route` — plus work counters (`rounds`,
+`pq_pops`, `deaths`, `paint`, `closure_calls`, `ec_memo_hit`,
+`ec_memo_miss`). `ec_memo_*` count the per-attempt `edge_cost`
+memo inside `extend_once`'s wave: each `adj_eidx` is priced at most
+once per `route_one_net` attempt (the pricing inputs — `occ`,
+`hist`, `hard`, `mode`, `res_hist` — are fixed until the post-search
+commit, so a stored `Option<u32>` is bit-identical to a recompute);
+`ec_memo_miss` is the number of real occupancy scans the wave ran
+and `ec_memo_hit` the repeat evaluations served from the memo.
+The serial hard arm
+additionally prints a cumulative `drt: hard bi/N …` line every
+1,000 nets, a `drt: hard done` phase-sum line, and a bounded
+top-24 slowest-net table (`bi`, net name, pins/nodes/edges,
+elapsed, sub-phase split) — under probe mode the same table comes
+from the parallel arm's carried per-attempt records. The min-area
+patch line splits `graph=`/`net=` and a `drt: census` line times
+the two overlap censuses. All of it is observational (`AttachStats`
+precedent): written through `&mut`, printed to stderr, never read
+by a routing decision.
+
+`GRUS_DRT_HARD_PROBE` (any value) replaces the serial hard
+iteration's live-occupancy interleave with the snapshot arm's
+shape priced `hard=true`: every bad net searches against the
+iteration-entry occupancy on the rayon pool, then commits serially
+in `bad` order with `probe_collisions` skipped (hard mode records
+no provisionals, so `prov_collisions` reports an honest 0). The
+result is a **measurement artifact, never a golden**: searches
+cannot see same-iteration commits, so nets that would have blocked
+on an earlier hard-arm commit may overlap — the `collisions`
+census reports that honestly, and the emitted DEF is deterministic
+(ordered commit) but describes a different route than the serial
+arm would produce. The banner `drt: HARD-PROBE …` prints
+unconditionally when the var is set; unset, the serial arm runs
+bit-identically. The probe exists to price the serial-interleave
+residual (`docs/results.md` perf-drt-jpeg entries) — the real arm
+is semantics, not accident.
 
 ## 8. Routed DEF emission
 
