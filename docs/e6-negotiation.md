@@ -163,7 +163,11 @@ ResKey { layer: u8, x_axis: bool, line_idx: u32, seg: i32 }
 struct ResHist {
     // read-only & shared during parallel search, like &Occupancy;
     // mutated only in the serial commit/update phase
-    map: HashMap<ResKey, u32>,   // dense Vec alternative noted §2.5
+    // as implemented: BTreeMap<ResKey, u32> — the read path
+    // range-scans nonzero cells (`cells_nonzero`) instead of
+    // hashing every enumerated cell; see docs/results.md
+    // 2026-12-01 drt-res-hist-read-cost entry 2 (K3 resolved)
+    map: BTreeMap<ResKey, u32>,
 }
 ```
 
@@ -242,8 +246,13 @@ zero foreign hits in the snapshot; a hit-conditional read would
 never price the very population causing the plateau (rev-1 S1).
 Dedup is per distinct key per edge — never per raw `Hit`. Via
 footprints enumerate their band lines × buckets (bounded ~10–30
-cells); in-plane edges cover ~1–3 buckets typically, so the
-enumeration cost is proportional to edge length.
+cells); in-plane edges cover ~1–3 buckets typically. As
+implemented the read enumerates only *stored* (nonzero) cells in
+that window — `cells_nonzero` range-scans the `BTreeMap` — so the
+cost is proportional to contested cells near the edge, not the
+full band×bucket grid; the write side keeps full-grid
+`shape_cells` enumeration because demand discovery needs empty
+cells (`docs/results.md` 2026-12-01 entry 2).
 
 `Occupancy`-`Disabled` mode returns `Some(0)` before foreign scans
 today and **stays that way** — the resource term lives behind the
@@ -319,14 +328,15 @@ Mitigations, in order of preference:
 - Demand keys are collected in the serial commit phase from sorted
   `BTreeSet`s — deterministic increments; searches read the map
   frozen after the previous iteration (same snapshot discipline as
-  `occ`). `&HashMap` is `Sync`; output stays thread-count-
+  `occ`). `&BTreeMap` is `Sync`; output stays thread-count-
   independent.
 - Memory O(distinct contested cells) ≈ O(|prov|) — jpeg-scale
-  worst case ~1 M keys × ~40 B ≈ 40 MB. A dense
-  `Vec<u32>`-per-`(layer, axis, line)` × `segs-per-line` layout is
-  the alternative if hashing shows up in profiles; sized from
-  `LayerTracks` at `route_nets` start — recorded as K3, measure
-  before choosing.
+  worst case ~1 M keys × ~40 B ≈ 40 MB. K3 resolved as
+  `BTreeMap<ResKey,u32>` + `cells_nonzero` range-scan reads (the
+  `ResKey` field order is the range order; stored values are all
+  ≥1 so presence == nonzero) — the picorv32 profile showed
+  per-call enumeration/hash volume, not write-side cost;
+  `docs/results.md` 2026-12-01 entry 2 has the numbers.
 - **Iteration budget**: `MAX_ITERS = 8` gives 7 soft iterations,
   but history written after soft iteration *k* is first readable
   in iteration *k+1* — so at most **6 units** are ever read during
@@ -540,7 +550,7 @@ Per AGENTS.md §2 — reference comparison and honest measurement:
 | `RES_HIST_CAP` | 1<<20 | saturation bound on stored history |
 | K1 `RES_HIST_QUANTUM` | layer min track pitch | along-line bucket width (`i32`, `div_euclid`) |
 | K2 step sweep | {4, 8, 16, 32} | pick on gcd + picorv32 unrouted/route_ms |
-| K3 store layout | `HashMap` | dense `Vec` per line×seg if hashing profiles hot |
+| K3 store layout | `BTreeMap` + `cells_nonzero` | landed — nonzero range-scan reads; dense `Vec` per line×seg remains the fallback if profiling ever shows it hot |
 | K4 `MAX_ITERS` | 8 | raise only if K2 shows ≤6 readable units insufficient |
 
 ## 7. Open questions

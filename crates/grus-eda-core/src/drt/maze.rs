@@ -1015,6 +1015,212 @@ impl Occupancy {
 }
 
 // ---------------------------------------------------------------------------
+// Res-hist read/write census — the `ScanStats` pattern applied to the
+// res-hist volume (`docs/e6-negotiation.md` §2). Counting is
+// unconditional where cheap; only the `GRUS_DRT_TIMING` emission is
+// gated, so a step-0 run still yields the `pops`/`ecalls`/`fhits`
+// baseline for free.
+// ---------------------------------------------------------------------------
+
+/// Which `ResHist::cells` call site emitted a batch — the census
+/// attributes enumeration volume to the wave read (`edge_cost`), the
+/// attach read (`try_pin_paint`), or the commit write
+/// (`cells_sorted`/`record_hits`).
+#[derive(Clone, Copy)]
+enum CellSite {
+    Edge,
+    Attach,
+    Write,
+}
+
+#[repr(align(64))]
+#[derive(Default)]
+struct ResStatsSlot {
+    /// `extend_once` PQ pops — wave expansion volume per iteration.
+    pops: AtomicU64,
+    /// `edge_cost` entries.
+    ecalls: AtomicU64,
+    /// `edge_cost` entries evaluated under `res_active`.
+    ecalls_res: AtomicU64,
+    /// `edge_cost` calls reaching the dedup+sum block (non-blocked
+    /// under `res_active`) — the edges that actually pay `get()`s.
+    edges_priced: AtomicU64,
+    /// `ResHist::cells` calls per site.
+    cells_edge: AtomicU64,
+    cells_attach: AtomicU64,
+    cells_write: AtomicU64,
+    /// `ResKey`s emitted by `cells`, per site (pre-dedup).
+    keys_edge: AtomicU64,
+    keys_attach: AtomicU64,
+    keys_write: AtomicU64,
+    /// `ResHist::get` calls — bulk-counted once per priced key set.
+    gets: AtomicU64,
+    /// `try_pin_paint` candidates priced under `res_active`.
+    attach_cands: AtomicU64,
+    /// Foreign `Net`/`Pin` hits seen by `record_hits`.
+    fhits: AtomicU64,
+    /// `ResKey`s applied per `ResHist::apply`.
+    demand_keys: AtomicU64,
+    /// Reserved for the per-attempt `edge_cost` memo — bumped only
+    /// if that lands; printed from the start so the columns exist.
+    cost_calls: AtomicU64,
+    cost_hits: AtomicU64,
+}
+
+/// Res-hist census — lives inside `ResHist` so every hot site counts
+/// through the `&ResHist` it already holds (no signature churn).
+/// Shares the `STAT_SLOTS`/`STAT_SLOT` TLS machinery with
+/// `ScanStats`: a thread's slot index is the same for both censuses,
+/// the slot arrays are per-census so there is no cross-talk.
+struct ResStats {
+    slots: [ResStatsSlot; STAT_SLOTS],
+}
+
+impl Default for ResStats {
+    fn default() -> Self {
+        Self {
+            slots: std::array::from_fn(|_| ResStatsSlot::default()),
+        }
+    }
+}
+
+impl ResStats {
+    fn slot(&self) -> &ResStatsSlot {
+        STAT_SLOT.with(|&s| &self.slots[s % STAT_SLOTS])
+    }
+    fn bump(&self, f: impl Fn(&ResStatsSlot) -> &AtomicU64, n: u64) {
+        f(self.slot()).fetch_add(n, Ordering::Relaxed);
+    }
+    fn get(&self, f: impl Fn(&ResStatsSlot) -> &AtomicU64) -> u64 {
+        self.slots.iter().map(|s| f(s).load(Ordering::Relaxed)).sum()
+    }
+    fn totals(&self) -> ResTotals {
+        ResTotals {
+            pops: self.get(|s| &s.pops),
+            ecalls: self.get(|s| &s.ecalls),
+            ecalls_res: self.get(|s| &s.ecalls_res),
+            edges_priced: self.get(|s| &s.edges_priced),
+            cells_edge: self.get(|s| &s.cells_edge),
+            cells_attach: self.get(|s| &s.cells_attach),
+            cells_write: self.get(|s| &s.cells_write),
+            keys_edge: self.get(|s| &s.keys_edge),
+            keys_attach: self.get(|s| &s.keys_attach),
+            keys_write: self.get(|s| &s.keys_write),
+            gets: self.get(|s| &s.gets),
+            attach_cands: self.get(|s| &s.attach_cands),
+            fhits: self.get(|s| &s.fhits),
+            demand_keys: self.get(|s| &s.demand_keys),
+            cost_calls: self.get(|s| &s.cost_calls),
+            cost_hits: self.get(|s| &s.cost_hits),
+        }
+    }
+}
+
+/// Plain-`u64` mirror of the census for per-iteration delta prints.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ResTotals {
+    pops: u64,
+    ecalls: u64,
+    ecalls_res: u64,
+    edges_priced: u64,
+    cells_edge: u64,
+    cells_attach: u64,
+    cells_write: u64,
+    keys_edge: u64,
+    keys_attach: u64,
+    keys_write: u64,
+    gets: u64,
+    attach_cands: u64,
+    fhits: u64,
+    demand_keys: u64,
+    cost_calls: u64,
+    cost_hits: u64,
+}
+
+/// Which `route_one_net` phase a nanosecond add attributes to — the
+/// wall-clock split the res-hist read-cost profile needs. `Wave` is
+/// the `extend_once`/Dijkstra+`edge_cost` loop, `Extract` the
+/// tree→`PaintLines` rasterization, `Attach` the `try_pin_paint`
+/// candidate pass, `Close` the `close_self_spacing`/`close_voids`
+/// fixpoint (accumulated per `'outer` pass), `Tail` the wire/via
+/// emit + probe + `NetRoute` assembly. Early `fail` returns before a
+/// phase starts attribute nothing to it.
+#[derive(Clone, Copy)]
+enum Phase {
+    Wave,
+    Extract,
+    Attach,
+    Close,
+    Tail,
+}
+
+#[repr(align(64))]
+#[derive(Default)]
+struct PhaseSlot {
+    wave_ns: AtomicU64,
+    extract_ns: AtomicU64,
+    attach_ns: AtomicU64,
+    close_ns: AtomicU64,
+    tail_ns: AtomicU64,
+}
+
+/// Route-phase wall census — CPU nanoseconds summed across worker
+/// threads (compare against `search=` wall only as a share, never a
+/// difference). Lives beside `ResStats` inside `ResHist`: fresh per
+/// `route_prepared`, read through the `&ResHist` every site already
+/// holds.
+struct PhaseStats {
+    slots: [PhaseSlot; STAT_SLOTS],
+}
+
+impl Default for PhaseStats {
+    fn default() -> Self {
+        Self {
+            slots: std::array::from_fn(|_| PhaseSlot::default()),
+        }
+    }
+}
+
+/// Plain-`u64` mirror for per-iteration delta prints.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct PhaseTotals {
+    wave_ns: u64,
+    extract_ns: u64,
+    attach_ns: u64,
+    close_ns: u64,
+    tail_ns: u64,
+}
+
+impl PhaseStats {
+    fn slot(&self) -> &PhaseSlot {
+        STAT_SLOT.with(|&s| &self.slots[s % STAT_SLOTS])
+    }
+    fn add(&self, phase: Phase, ns: u64) {
+        let slot = self.slot();
+        let f = match phase {
+            Phase::Wave => &slot.wave_ns,
+            Phase::Extract => &slot.extract_ns,
+            Phase::Attach => &slot.attach_ns,
+            Phase::Close => &slot.close_ns,
+            Phase::Tail => &slot.tail_ns,
+        };
+        f.fetch_add(ns, Ordering::Relaxed);
+    }
+    fn get(&self, f: impl Fn(&PhaseSlot) -> &AtomicU64) -> u64 {
+        self.slots.iter().map(|s| f(s).load(Ordering::Relaxed)).sum()
+    }
+    fn totals(&self) -> PhaseTotals {
+        PhaseTotals {
+            wave_ns: self.get(|s| &s.wave_ns),
+            extract_ns: self.get(|s| &s.extract_ns),
+            attach_ns: self.get(|s| &s.attach_ns),
+            close_ns: self.get(|s| &s.close_ns),
+            tail_ns: self.get(|s| &s.tail_ns),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Per-resource congestion history (docs/e6-negotiation.md §2)
 // ---------------------------------------------------------------------------
 
@@ -1047,7 +1253,14 @@ pub(crate) struct ResKey {
 /// data, `Sync` like `&Occupancy`.
 #[derive(Default)]
 pub(crate) struct ResHist {
-    map: HashMap<ResKey, u32>,
+    /// `BTreeMap`, not `HashMap`: the read path (`cells_nonzero`)
+    /// range-scans the nonzero entries inside a rect's band×bucket
+    /// window instead of hashing every enumerated cell — the
+    /// `ResKey` field order (`layer`, `x_axis`, `line_idx`, `seg`)
+    /// is exactly the range order that scan needs. Every stored
+    /// value is ≥1 (`apply` only ever increments), so "present in
+    /// the map" is "nonzero".
+    map: BTreeMap<ResKey, u32>,
     /// Along-line bucket width per routing layer, per axis:
     /// `quantum[l][0]` is the minimum positive consecutive gap of
     /// `tracks_x[l]` (the grid the router actually walks — DEF
@@ -1059,6 +1272,11 @@ pub(crate) struct ResHist {
     quantum: Vec<[i32; 2]>,
     /// Price per unit of stored demand; `0` disables both sides.
     step: u32,
+    /// Read/write census — observational only, never read by a
+    /// routing decision.
+    stats: ResStats,
+    /// `route_one_net` phase wall census — observational only.
+    phase: PhaseStats,
 }
 
 impl ResHist {
@@ -1087,9 +1305,11 @@ impl ResHist {
             })
             .collect();
         Self {
-            map: HashMap::new(),
+            map: BTreeMap::new(),
             quantum,
             step,
+            stats: ResStats::default(),
+            phase: PhaseStats::default(),
         }
     }
 
@@ -1113,6 +1333,8 @@ impl ResHist {
     /// `RES_HIST_CAP` — dedup lives in the caller's `BTreeSet`, not
     /// here.
     fn apply(&mut self, demand: &BTreeSet<ResKey>) {
+        self.stats
+            .bump(|s| &s.demand_keys, demand.len() as u64);
         for k in demand {
             let e = self.map.entry(*k).or_insert(0);
             *e = (*e).saturating_add(1).min(RES_HIST_CAP);
@@ -1127,8 +1349,26 @@ impl ResHist {
     /// bucket grid is unique by construction); callers dedup across
     /// rects and hits. Committed rects only — wires/stubs with `±
     /// w/2` square endcaps (`span_rect`), via rects as placed; never
-    /// the un-endcapped `exempt_obs` paint.
-    fn cells(&self, occ: &Occupancy, layer: u8, r: &RectDbu, out: &mut Vec<ResKey>) {
+    /// the un-endcapped `exempt_obs` paint. `site` attributes the
+    /// emitted volume to the wave read, the attach read, or the
+    /// commit write in the `ResStats` census.
+    fn cells(
+        &self,
+        occ: &Occupancy,
+        layer: u8,
+        r: &RectDbu,
+        out: &mut Vec<ResKey>,
+        site: CellSite,
+    ) {
+        self.stats.bump(
+            |s| match site {
+                CellSite::Edge => &s.cells_edge,
+                CellSite::Attach => &s.cells_attach,
+                CellSite::Write => &s.cells_write,
+            },
+            1,
+        );
+        let emitted_from = out.len();
         let l = layer as usize;
         if l >= self.quantum.len() || l >= occ.coords_x.len() {
             return;
@@ -1168,6 +1408,121 @@ impl ResHist {
                 });
             }
         }
+        self.stats.bump(
+            |s| match site {
+                CellSite::Edge => &s.keys_edge,
+                CellSite::Attach => &s.keys_attach,
+                CellSite::Write => &s.keys_write,
+            },
+            (out.len() - emitted_from) as u64,
+        );
+    }
+
+    /// Read-side mirror of `cells`: emits only the *stored* cells —
+    /// the `map` entries inside the same band×bucket window — so
+    /// `res_term` pays one `get` per contested cell instead of one
+    /// per enumerated cell. Value-identical: every stored value is
+    /// ≥1 and absent cells sum to 0, so the deduped `get()` sum is
+    /// unchanged. Same `site` census attribution; `keys_*` now
+    /// counts nonzero emissions, not grid cells. Never used by the
+    /// write path — `cells_sorted`/`demand` must keep enumerating
+    /// the full grid or demand could never discover a cell that is
+    /// currently empty.
+    fn cells_nonzero(
+        &self,
+        occ: &Occupancy,
+        layer: u8,
+        r: &RectDbu,
+        out: &mut Vec<ResKey>,
+        site: CellSite,
+    ) {
+        self.stats.bump(
+            |s| match site {
+                CellSite::Edge => &s.cells_edge,
+                CellSite::Attach => &s.cells_attach,
+                CellSite::Write => &s.cells_write,
+            },
+            1,
+        );
+        let emitted_from = out.len();
+        let l = layer as usize;
+        if l >= self.quantum.len() || l >= occ.coords_x.len() {
+            return;
+        }
+        let (w2, s) = (occ.halfw[l], occ.spc[l]);
+        // Per band line, one inclusive `map.range` over the seg
+        // window — the (layer, x_axis, line_idx, seg) key order makes
+        // each line's bucket span contiguous.
+        let scan = |x_axis: bool,
+                    coords: &[i32],
+                    band_lo: i32,
+                    band_hi: i32,
+                    q: i32,
+                    extent_lo: i32,
+                    extent_hi: i32,
+                    out: &mut Vec<ResKey>| {
+            let a = coords.partition_point(|&t| t <= band_lo - w2 - s);
+            let b = coords.partition_point(|&t| t < band_hi + w2 + s);
+            let (lo, hi) = (extent_lo.div_euclid(q), (extent_hi - 1).max(extent_lo).div_euclid(q));
+            for i in a..b {
+                let k0 = ResKey {
+                    layer,
+                    x_axis,
+                    line_idx: i as u32,
+                    seg: lo,
+                };
+                let k1 = ResKey {
+                    seg: hi,
+                    ..k0
+                };
+                out.extend(self.map.range(k0..=k1).map(|(k, _)| *k));
+            }
+        };
+        scan(
+            true,
+            &occ.coords_x[l],
+            r.xl,
+            r.xh,
+            self.quantum[l][1],
+            r.yl,
+            r.yh,
+            out,
+        );
+        scan(
+            false,
+            &occ.coords_y[l],
+            r.yl,
+            r.yh,
+            self.quantum[l][0],
+            r.xl,
+            r.xh,
+            out,
+        );
+        self.stats.bump(
+            |s| match site {
+                CellSite::Edge => &s.keys_edge,
+                CellSite::Attach => &s.keys_attach,
+                CellSite::Write => &s.keys_write,
+            },
+            (out.len() - emitted_from) as u64,
+        );
+    }
+
+    /// `step · Σ res_hist[cell]` over a deduped key set — the
+    /// read-side price term shared by `edge_cost` and
+    /// `try_pin_paint`; counts one `get` per key in the census.
+    fn res_term(&self, keys: &[ResKey]) -> u32 {
+        self.stats.bump(|s| &s.gets, keys.len() as u64);
+        let sum = keys
+            .iter()
+            .fold(0u32, |a, k| a.saturating_add(self.get(k)));
+        self.step.saturating_mul(sum)
+    }
+
+    /// Accumulate `ns` into the `route_one_net` phase census —
+    /// observational only, never read by a routing decision.
+    fn phase_add(&self, phase: Phase, ns: u64) {
+        self.phase.add(phase, ns);
     }
 }
 
@@ -1495,7 +1850,11 @@ fn edge_cost(
 ) -> Option<u32> {
     hits.clear();
     keys.clear();
+    res_hist.stats.bump(|s| &s.ecalls, 1);
     let res_active = !hard && mode == OccMode::Enabled && res_hist.pricing();
+    if res_active {
+        res_hist.stats.bump(|s| &s.ecalls_res, 1);
+    }
     let e_plane = g.edges.len() as u32;
     let v_plane = e_plane + g.via_edges.len() as u32;
     let base;
@@ -1534,7 +1893,13 @@ fn edge_cost(
         if res_active {
             // The committed rect — `span_rect`, the `± w/2` square
             // endcap `commit_route` rasterizes — never `paint`.
-            res_hist.cells(occ, l, &span_rect(e.axis, w2, line, c, d), keys);
+            res_hist.cells_nonzero(
+                occ,
+                l,
+                &span_rect(e.axis, w2, line, c, d),
+                keys,
+                CellSite::Edge,
+            );
         }
     } else {
         let (k, x, y) = if eidx < v_plane {
@@ -1553,7 +1918,7 @@ fn edge_cost(
                 // …and price their committed cells the same way.
                 for (n, l) in [(rv.a, rv.lower), (rv.b, rv.lower + 1)] {
                     if let Some(r) = stub_committed_rect(g, tracks, occ, n, l, rv.x, rv.y) {
-                        res_hist.cells(occ, l, &r, keys);
+                        res_hist.cells_nonzero(occ, l, &r, keys, CellSite::Edge);
                     }
                 }
             }
@@ -1574,20 +1939,18 @@ fn edge_cost(
             occ.scan_rect(lid.0, &abs, hits);
             exempt_obs(cover, &abs, hits, from);
             if res_active {
-                res_hist.cells(occ, lid.0, &abs, keys);
+                res_hist.cells_nonzero(occ, lid.0, &abs, keys, CellSite::Edge);
             }
         }
     }
     let mut extra = hit_verdict(hits, own, hist, hard, mode)?;
     if res_active {
+        res_hist.stats.bump(|s| &s.edges_priced, 1);
         // Distinct keys across the edge's committed rects — a
         // relaxed via's stub and footprint can share cells.
         keys.sort_unstable();
         keys.dedup();
-        let sum = keys
-            .iter()
-            .fold(0u32, |a, k| a.saturating_add(res_hist.get(k)));
-        extra = extra.saturating_add(res_hist.step.saturating_mul(sum));
+        extra = extra.saturating_add(res_hist.res_term(keys));
     }
     Some(base.saturating_add(extra))
 }
@@ -1683,7 +2046,7 @@ fn stub_committed_rect(
 /// next to the scan itself).
 fn cells_sorted(hist: &ResHist, occ: &Occupancy, layer: u8, r: &RectDbu) -> BTreeSet<ResKey> {
     let mut v = Vec::new();
-    hist.cells(occ, layer, r, &mut v);
+    hist.cells(occ, layer, r, &mut v, CellSite::Write);
     v.into_iter().collect()
 }
 
@@ -1781,6 +2144,7 @@ fn record_hits(
             Occupant::Net(m) | Occupant::Pin(m) if m != own.0 => m,
             _ => continue,
         };
+        rctx.hist.stats.bump(|s| &s.fhits, 1);
         match h.iv.who {
             Occupant::Net(_) => {
                 out.insert(Collision {
@@ -3111,6 +3475,14 @@ struct NetRun<'t> {
     /// Unweighted hop distance to the nearest still-unconnected
     /// attach node — the goal-direction heuristic (`extend_once`).
     hop: Vec<u32>,
+    /// Per-attempt `edge_cost` memo: the cost is a pure function of
+    /// `(eidx, occ snapshot, frozen res_hist, own, hist, hard, mode)`
+    /// — all constant for the attempt — but every `extend_once`
+    /// round re-stamps `dist` and re-prices the edges its wave
+    /// re-reaches. Fresh per attempt via `NetRun::new`; the
+    /// `NoPath` diagnostic keeps calling `edge_cost` directly (it
+    /// reads `hits`). Output-invariant on both step values.
+    cost_cache: HashMap<u32, Option<u32>>,
     stamp: u32,
 }
 
@@ -3128,6 +3500,7 @@ impl<'t> NetRun<'t> {
             parent: vec![u32::MAX; n_nodes],
             pstamp: vec![0; n_nodes],
             hop: vec![u32::MAX; n_nodes],
+            cost_cache: HashMap::new(),
             stamp: 0,
         }
     }
@@ -3241,6 +3614,7 @@ impl<'t> NetRun<'t> {
         let mut keys: Vec<ResKey> = Vec::new();
         let mut found = None;
         while let Some(Reverse((f, v))) = pq.pop() {
+            res_hist.stats.bump(|s| &s.pops, 1);
             let vi = v as usize;
             if self.dstamp[vi] == stamp && self.dist[vi].saturating_add(self.hop[vi]) < f {
                 continue; // a better `g + hop` was pushed after this entry
@@ -3260,23 +3634,34 @@ impl<'t> NetRun<'t> {
                     continue; // tree nodes sit at dist 0 and cannot improve
                 }
                 let eidx = adj.adj_eidx[pos];
-                let Some(ec) = edge_cost(
-                    g,
-                    tracks,
-                    tech,
-                    vias,
-                    occ,
-                    &adj.relax,
-                    &topo.cover,
-                    eidx,
-                    own,
-                    hist,
-                    hard,
-                    mode,
-                    &mut hits,
-                    res_hist,
-                    &mut keys,
-                ) else {
+                res_hist.stats.bump(|s| &s.cost_calls, 1);
+                let ec = match self.cost_cache.entry(eidx) {
+                    std::collections::hash_map::Entry::Occupied(en) => {
+                        res_hist.stats.bump(|s| &s.cost_hits, 1);
+                        *en.get()
+                    }
+                    std::collections::hash_map::Entry::Vacant(en) => *en.insert(edge_cost(
+                        g,
+                        tracks,
+                        tech,
+                        vias,
+                        occ,
+                        &adj.relax,
+                        &topo.cover,
+                        eidx,
+                        own,
+                        hist,
+                        hard,
+                        mode,
+                        &mut hits,
+                        res_hist,
+                        &mut keys,
+                    )),
+                };
+                // `hits`/`keys` are `edge_cost` out-params the wave
+                // never reads post-call, so a memo hit leaves them
+                // stale harmlessly.
+                let Some(ec) = ec else {
                     continue;
                 };
                 let surcharge = attach_w.as_ref().map_or(0, |w| w[to as usize]);
@@ -3498,6 +3883,7 @@ pub(crate) fn route_one_net(
                 .collect()
         });
 
+    let tw = std::time::Instant::now();
     while run
         .connected
         .iter()
@@ -3714,6 +4100,7 @@ pub(crate) fn route_one_net(
                     }
                 }
             }
+            res_hist.phase_add(Phase::Wave, tw.elapsed().as_nanos() as u64);
             return fail(
                 ordered_pins(&run.connected),
                 ordered_failed(&run.connected, &topo.attachable),
@@ -3722,6 +4109,7 @@ pub(crate) fn route_one_net(
         }
         run.absorb_taps();
     }
+    res_hist.phase_add(Phase::Wave, tw.elapsed().as_nanos() as u64);
 
     // The loop only sweeps attachable pins — a leftover `Unattachable`
     // member still lands the net in the named report.
@@ -3738,6 +4126,7 @@ pub(crate) fn route_one_net(
     // and via placement carries its `PaintSrc` so the self-spacing
     // closure can reject the access element that painted a notch
     // prong (`self-spacing.md`).
+    let te = std::time::Instant::now();
     let mut hlines: PaintLines = BTreeMap::new();
     let mut vlines: PaintLines = BTreeMap::new();
     let mut vplaced: BTreeMap<(u8, i32, i32), PaintSrc> = BTreeMap::new();
@@ -3808,6 +4197,7 @@ pub(crate) fn route_one_net(
             }
         }
     }
+    res_hist.phase_add(Phase::Extract, te.elapsed().as_nanos() as u64);
     // Painted-connection check per connected pin: a strict attach
     // node in the tree means committed metal inside the pin rect
     // already; a projected pin needs its access stub painted; a pin
@@ -3831,6 +4221,7 @@ pub(crate) fn route_one_net(
     let mut fills: Vec<(LayerId, RectDbu)>;
     let residuals: ClosureResiduals;
     'outer: loop {
+        let ta = std::time::Instant::now();
         for pi in 0..g.pin_nodes.len() {
             if !run.connected[pi] || elem[pi].is_some() {
                 continue;
@@ -3868,9 +4259,13 @@ pub(crate) fn route_one_net(
                 None => stub_blocked.push(pi as u32),
             }
         }
-        match close_self_spacing(
+        res_hist.phase_add(Phase::Attach, ta.elapsed().as_nanos() as u64);
+        let tcl = std::time::Instant::now();
+        let cres = close_self_spacing(
             db, tech, g, occ, mask, &topo.cover, vias, &hlines, &vlines, &vplaced,
-        ) {
+        );
+        res_hist.phase_add(Phase::Close, tcl.elapsed().as_nanos() as u64);
+        match cres {
             ClosureResult::Done {
                 fills: f,
                 residuals: res,
@@ -3929,6 +4324,7 @@ pub(crate) fn route_one_net(
                 .collect(),
         };
     }
+    let tt = std::time::Instant::now();
     let mut wires: Vec<WireSeg> = Vec::new();
     let mut emit = |l: u8, t: i32, mut ivs: Vec<(i32, i32, PaintSrc)>, vertical: bool| {
         ivs.sort_unstable();
@@ -3998,6 +4394,7 @@ pub(crate) fn route_one_net(
         .zip(&elem_foreign)
         .filter(|(e, f)| e.is_some() && **f > 0)
         .count() as u64;
+    res_hist.phase_add(Phase::Tail, tt.elapsed().as_nanos() as u64);
     NetOutcome::Routed(
         NetRoute {
             net: g.net,
@@ -4222,7 +4619,7 @@ fn attach_offer(
             if res_active
                 && let Some(r) = stub_committed_rect(g, tracks, occ, v, lid.0, cx, cy)
             {
-                res_hist.cells(occ, lid.0, &r, keys);
+                res_hist.cells(occ, lid.0, &r, keys, CellSite::Attach);
             }
             if res_active {
                 keys.sort_unstable();
@@ -4295,11 +4692,12 @@ fn attach_offer(
                     lid.0,
                     &RectDbu::new(av.x + r.xl, av.y + r.yl, av.x + r.xh, av.y + r.yh),
                     keys,
+                    CellSite::Attach,
                 );
             }
             if let Some(r) = stub_committed_rect(g, tracks, occ, av.b, av.lower + 1, av.x, av.y)
             {
-                res_hist.cells(occ, av.lower + 1, &r, keys);
+                res_hist.cells(occ, av.lower + 1, &r, keys, CellSite::Attach);
             }
             keys.sort_unstable();
             keys.dedup();
@@ -4471,17 +4869,15 @@ fn try_pin_paint(
                 if res_active
                     && let Some(r) = stub_committed_rect(g, tracks, occ, v, lid.0, cx, cy)
                 {
-                    res_hist.cells(occ, lid.0, &r, &mut keys);
+                    res_hist.cells_nonzero(occ, lid.0, &r, &mut keys, CellSite::Attach);
                 }
                 if res_active {
                     keys.sort_unstable();
                     keys.dedup();
                 }
                 let res_term = if res_active {
-                    let sum = keys
-                        .iter()
-                        .fold(0u32, |a, k| a.saturating_add(res_hist.get(k)));
-                    res_hist.step.saturating_mul(sum)
+                    res_hist.stats.bump(|s| &s.attach_cands, 1);
+                    res_hist.res_term(&keys)
                 } else {
                     0
                 };
@@ -4580,24 +4976,23 @@ fn try_pin_paint(
                 let DrcLayer::Routing(lid) = dl else {
                     continue;
                 };
-                res_hist.cells(
+                res_hist.cells_nonzero(
                     occ,
                     lid.0,
                     &RectDbu::new(av.x + r.xl, av.y + r.yl, av.x + r.xh, av.y + r.yh),
                     &mut keys,
+                    CellSite::Attach,
                 );
             }
             if let Some(r) = stub_committed_rect(g, tracks, occ, av.b, av.lower + 1, av.x, av.y) {
-                res_hist.cells(occ, av.lower + 1, &r, &mut keys);
+                res_hist.cells_nonzero(occ, av.lower + 1, &r, &mut keys, CellSite::Attach);
             }
             keys.sort_unstable();
             keys.dedup();
         }
         let res_term = if res_active {
-            let sum = keys
-                .iter()
-                .fold(0u32, |a, k| a.saturating_add(res_hist.get(k)));
-            res_hist.step.saturating_mul(sum)
+            res_hist.stats.bump(|s| &s.attach_cands, 1);
+            res_hist.res_term(&keys)
         } else {
             0
         };
@@ -5818,6 +6213,11 @@ fn route_prepared(
     let mut attach_census = AttachCensus::default();
     let mut iterations = 0u32;
     let mut iter_stats: Vec<IterStat> = Vec::new();
+    // Previous iteration's res-hist census snapshot — the per-iter
+    // `drt: res` line prints deltas against it.
+    let mut prev_res = ResTotals::default();
+    // Same for the `route_one_net` phase wall census (`drt: phase`).
+    let mut prev_phase = PhaseTotals::default();
 
     let cap = cfg.max_iters.max(1);
     let mut it = 0u32;
@@ -5905,13 +6305,26 @@ fn route_prepared(
                 if timing {
                     let el = tn.elapsed();
                     if el.as_millis() > 500 || bi % 500 == 0 {
+                        let rt = res_hist.stats.totals();
+                        let pt = res_hist.phase.totals();
                         eprintln!(
-                            "drt:   net[{bi}/{}] nodes={} edges={} pins={} {:?}",
+                            "drt:   net[{bi}/{}] nodes={} edges={} pins={} {:?} \
+                             res pops={} ecalls={} gets={} att={} \
+                             phase w={}ms x={}ms a={}ms c={}ms t={}ms",
                             bad.len(),
                             g.nodes.len(),
                             g.edges.len(),
                             g.pin_nodes.len(),
-                            el
+                            el,
+                            rt.pops,
+                            rt.ecalls,
+                            rt.gets,
+                            rt.attach_cands,
+                            pt.wave_ns / 1_000_000,
+                            pt.extract_ns / 1_000_000,
+                            pt.attach_ns / 1_000_000,
+                            pt.close_ns / 1_000_000,
+                            pt.tail_ns / 1_000_000,
                         );
                     }
                 }
@@ -5945,13 +6358,26 @@ fn route_prepared(
                             if timing {
                                 let el = tn.elapsed();
                                 if el.as_millis() > 500 || i % 500 == 0 {
+                                    let rt = res_hist.stats.totals();
+                                    let pt = res_hist.phase.totals();
                                     eprintln!(
-                                        "drt:   net[{i}/{}] nodes={} edges={} pins={} {:?} (interleaved)",
+                                        "drt:   net[{i}/{}] nodes={} edges={} pins={} {:?} \
+                                         (interleaved) res pops={} ecalls={} gets={} att={} \
+                                         phase w={}ms x={}ms a={}ms c={}ms t={}ms",
                                         bad.len(),
                                         g.nodes.len(),
                                         g.edges.len(),
                                         g.pin_nodes.len(),
-                                        el
+                                        el,
+                                        rt.pops,
+                                        rt.ecalls,
+                                        rt.gets,
+                                        rt.attach_cands,
+                                        pt.wave_ns / 1_000_000,
+                                        pt.extract_ns / 1_000_000,
+                                        pt.attach_ns / 1_000_000,
+                                        pt.close_ns / 1_000_000,
+                                        pt.tail_ns / 1_000_000,
                                     );
                                 }
                             }
@@ -6135,6 +6561,43 @@ fn route_prepared(
                 attach_iter.steer_paid,
                 attach_iter.steer_blocked,
             );
+            let rt = res_hist.stats.totals();
+            eprintln!(
+                "drt: res iter={it} pops={} ecalls={} ecalls_res={} \
+                 edges_priced={} cells_edge={} keys_edge={} gets={} \
+                 cells_attach={} keys_attach={} attach_cands={} \
+                 cells_write={} keys_write={} fhits={} demand_keys={} \
+                 cost_calls={} cost_hits={} map_len={}",
+                rt.pops - prev_res.pops,
+                rt.ecalls - prev_res.ecalls,
+                rt.ecalls_res - prev_res.ecalls_res,
+                rt.edges_priced - prev_res.edges_priced,
+                rt.cells_edge - prev_res.cells_edge,
+                rt.keys_edge - prev_res.keys_edge,
+                rt.gets - prev_res.gets,
+                rt.cells_attach - prev_res.cells_attach,
+                rt.keys_attach - prev_res.keys_attach,
+                rt.attach_cands - prev_res.attach_cands,
+                rt.cells_write - prev_res.cells_write,
+                rt.keys_write - prev_res.keys_write,
+                rt.fhits - prev_res.fhits,
+                rt.demand_keys - prev_res.demand_keys,
+                rt.cost_calls - prev_res.cost_calls,
+                rt.cost_hits - prev_res.cost_hits,
+                res_hist.map.len(),
+            );
+            prev_res = rt;
+            let pt = res_hist.phase.totals();
+            eprintln!(
+                "drt: phase iter={it} wave={:?} extract={:?} attach={:?} \
+                 close={:?} tail={:?} (cpu sums across workers)",
+                std::time::Duration::from_nanos(pt.wave_ns - prev_phase.wave_ns),
+                std::time::Duration::from_nanos(pt.extract_ns - prev_phase.extract_ns),
+                std::time::Duration::from_nanos(pt.attach_ns - prev_phase.attach_ns),
+                std::time::Duration::from_nanos(pt.close_ns - prev_phase.close_ns),
+                std::time::Duration::from_nanos(pt.tail_ns - prev_phase.tail_ns),
+            );
+            prev_phase = pt;
         }
     }
     if timing {
@@ -6208,6 +6671,41 @@ fn route_prepared(
             ivs as f64 / wc.max(1) as f64,
             rl as f64 / rc.max(1) as f64,
             hits as f64 / (wc + rc).max(1) as f64,
+        );
+        let rt = res_hist.stats.totals();
+        eprintln!(
+            "drt: res totals pops={} ecalls={} ecalls_res={} \
+             edges_priced={} cells_edge={} keys_edge={} gets={} \
+             cells_attach={} keys_attach={} attach_cands={} \
+             cells_write={} keys_write={} fhits={} demand_keys={} \
+             cost_calls={} cost_hits={} map_len={}",
+            rt.pops,
+            rt.ecalls,
+            rt.ecalls_res,
+            rt.edges_priced,
+            rt.cells_edge,
+            rt.keys_edge,
+            rt.gets,
+            rt.cells_attach,
+            rt.keys_attach,
+            rt.attach_cands,
+            rt.cells_write,
+            rt.keys_write,
+            rt.fhits,
+            rt.demand_keys,
+            rt.cost_calls,
+            rt.cost_hits,
+            res_hist.map.len(),
+        );
+        let pt = res_hist.phase.totals();
+        eprintln!(
+            "drt: phase totals wave={:?} extract={:?} attach={:?} \
+             close={:?} tail={:?} (cpu sums across workers)",
+            std::time::Duration::from_nanos(pt.wave_ns),
+            std::time::Duration::from_nanos(pt.extract_ns),
+            std::time::Duration::from_nanos(pt.attach_ns),
+            std::time::Duration::from_nanos(pt.close_ns),
+            std::time::Duration::from_nanos(pt.tail_ns),
         );
     }
     if mem_on {
@@ -8310,6 +8808,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
         assert_eq!(census.len(), 2);
@@ -8350,6 +8849,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
         );
         let NetOutcome::Failed { stub_blocked, .. } = outcome else {
             panic!("fixture must fail stub_blocked");
@@ -8414,6 +8914,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
         let t = &census[&PinId(1)];
@@ -8455,6 +8956,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
         );
         assert!(matches!(outcome, NetOutcome::Routed(..)));
         let t = &census[&PinId(1)];
@@ -8835,6 +9337,7 @@ mod tests {
                 lid.0,
                 &RectDbu::new(2000 + r.xl, 2000 + r.yl, 2000 + r.xh, 2000 + r.yh),
                 &mut keys,
+                CellSite::Write,
             );
         }
         for k in &keys {
@@ -10182,7 +10685,7 @@ mod tests {
 
         let r = RectDbu::new(-500, -300, 2500, 1700);
         let mut cells = Vec::new();
-        hist.cells(&occ, 0, &r, &mut cells);
+        hist.cells(&occ, 0, &r, &mut cells, CellSite::Edge);
         assert!(!cells.is_empty());
         // Line-window parity with rasterize, layer included.
         let mut marks = Vec::new();
@@ -10200,7 +10703,7 @@ mod tests {
         let segs_of = |xl: i32, xh: i32| -> BTreeSet<i32> {
             let rr = RectDbu::new(xl, -300, xh, 1700);
             let mut v = Vec::new();
-            hist.cells(&occ, 0, &rr, &mut v);
+            hist.cells(&occ, 0, &rr, &mut v, CellSite::Edge);
             v.iter()
                 .filter(|k| !k.x_axis)
                 .map(|k| k.seg)
@@ -10224,7 +10727,7 @@ mod tests {
 
         // Non-routing layer index emits nothing.
         let mut out = Vec::new();
-        hist.cells(&occ, 1, &r, &mut out);
+        hist.cells(&occ, 1, &r, &mut out, CellSite::Edge);
         assert!(out.is_empty(), "layer 1 is out of bounds on a 1-layer fixture");
     }
 
@@ -10260,7 +10763,7 @@ mod tests {
         };
         let cells_of = |r: &RectDbu| -> BTreeSet<ResKey> {
             let mut v = Vec::new();
-            hist.cells(&occ, 0, r, &mut v);
+            hist.cells(&occ, 0, r, &mut v, CellSite::Edge);
             v.into_iter().collect()
         };
         // span_rect(Axis::X, w2=70, line=1000, lo=1000, hi=2000).
@@ -10509,6 +11012,63 @@ mod tests {
         assert_eq!(cost(&live), Some(29));
     }
 
+    /// Read/write agreement for `cells_nonzero` (tests.md §3, R2b):
+    /// on a sparse store it must emit exactly the stored cells inside
+    /// the `cells` window — never a zero — while `cells` keeps
+    /// enumerating the full grid for the write side. A window with
+    /// no stored cells emits nothing on the read path.
+    #[test]
+    fn test_cells_nonzero_read_write_agreement() {
+        let (tech, tracks, _g, _vias, _cover, occ, demand) = res_hist_fixture();
+        let mut hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        // Sparse + dense mix: one cell at demand 3, the rest at 1.
+        let dense = demand.iter().next().copied().unwrap();
+        hist.apply(&demand);
+        hist.apply(&BTreeSet::from([dense]));
+        hist.apply(&BTreeSet::from([dense]));
+
+        // A window strictly wider than the demand rect: the 7 stored
+        // cells plus grid cells that were never demanded.
+        let r = RectDbu::new(-500, -300, 2500, 1700);
+        let mut full = Vec::new();
+        hist.cells(&occ, 0, &r, &mut full, CellSite::Write);
+        let mut nz = Vec::new();
+        hist.cells_nonzero(&occ, 0, &r, &mut nz, CellSite::Edge);
+        assert!(full.len() > nz.len(), "fixture must have empty cells");
+        let full_set: BTreeSet<ResKey> = full.iter().copied().collect();
+        let nz_set: BTreeSet<ResKey> = nz.iter().copied().collect();
+        // Every emitted key is stored and inside the full window.
+        assert!(nz_set.iter().all(|k| hist.map.contains_key(k)));
+        assert!(nz_set.is_subset(&full_set));
+        // …and it is *all* of them: nonzero == stored ∩ window.
+        let stored_in_window: BTreeSet<ResKey> = full_set
+            .iter()
+            .copied()
+            .filter(|k| hist.map.contains_key(k))
+            .collect();
+        assert_eq!(nz_set, stored_in_window);
+        // The deduped `res_term` sum is identical either way.
+        let mut f = full;
+        f.sort_unstable();
+        f.dedup();
+        let mut n = nz;
+        n.sort_unstable();
+        n.dedup();
+        assert_eq!(hist.res_term(&f), hist.res_term(&n));
+        assert_eq!(hist.res_term(&n), RES_HIST_STEP * (demand.len() as u32 + 2));
+
+        // Zero-demand window on live track lines: read path emits
+        // nothing, write path still enumerates — the R2c asymmetry,
+        // pinned.
+        let empty = RectDbu::new(2000, 2000, 3000, 3000);
+        let mut f2 = Vec::new();
+        hist.cells(&occ, 0, &empty, &mut f2, CellSite::Write);
+        let mut n2 = Vec::new();
+        hist.cells_nonzero(&occ, 0, &empty, &mut n2, CellSite::Edge);
+        assert!(!f2.is_empty(), "write enumeration must not gate");
+        assert!(n2.is_empty(), "read path emits only stored cells");
+    }
+
     /// Shared fixture for the `edge_cost` pins: a two-node graph whose
     /// single `Axis::X` edge spans tracks x 0→1000 on the y=0 line —
     /// committed rect `[-70,-70,1070,70]`, 7 cells at quantum 1000.
@@ -10555,7 +11115,13 @@ mod tests {
         let cover = PinCover::new();
         let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
         let mut cells = Vec::new();
-        hist.cells(&occ, 0, &span_rect(Axis::X, 70, 0, 0, 1000), &mut cells);
+        hist.cells(
+            &occ,
+            0,
+            &span_rect(Axis::X, 70, 0, 0, 1000),
+            &mut cells,
+            CellSite::Edge,
+        );
         (tech, tracks, g, vias, cover, occ, cells.into_iter().collect())
     }
 }
