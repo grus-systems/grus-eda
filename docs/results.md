@@ -15954,3 +15954,55 @@ gcd for a reason orthogonal to the flood (closure-bound redirected
 attaches). picorv32 is the gating leg: its unbounded flood was
 wave-dominated (~91 min in two nets' settles), so BP tests whether
 the wave-side bound recovers most of the 2.89× there.
+
+### 2026-12-02 — drt-wave-steer-bounded: Leg BP (picorv32 bounded steer ON)
+
+`kurena/tasks/drt-wave-steer-bounded` step 4.2 — the gating leg.
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1 cargo test --release -p
+grus-eda-core --test drt -- test_maze_census_steer_picorv32
+test_unrouted_probe_picorv32_steer --ignored --nocapture`, one
+process ⇒ `PICORV32_STEER_LEG` shared (ONE bounded-steered route
+serves census + probe + crosstab). Contended host (sibling
+`drt-displacer-ripup` legs throughout — `route_ms` carries the
+caveat; deterministic counts unaffected). Wall 4,260 s inside the
+test invocation. Committed extract:
+`tests/designs/picorv32/picorv32.drt.wave-steer-bounded.bp.log`;
+raw log `tests/designs/picorv32/runs/leg-bp-steer-bounded.log`
+(gitignored).
+
+| metric | bounded steered (BP) | unbounded steered (Leg ON, 2026-12-01) | unsteered (Leg OFF, 2026-12-01) |
+|---|---|---|---|
+| guided / routed / unrouted | 6,744 / **4,930** / **1,814** | identical | 6,744 / 4,607 / 2,137 |
+| unrouted pins | 3,188 = NoPath 2,111 + Unattachable 1,077 | identical | 3,489 |
+| `route_ms` | **4,180,557** | 9,795,082 (**2.34× faster**) | 3,392,226 (prior session — BO same-session pending) |
+| `route_ms` vs OFF | **1.23×** recorded-session | 2.89× | — |
+| digest | `0x8d2f2d7cd8944174` — **parity with unbounded** | `0x8d2f2d7cd8944174` | `0x1fd7693db8b786c4` |
+| `iter_progress` / `iter_prov` | 6744,6261×7 / 378248×7,0 | identical | identical |
+| soft-iter `steer_paid` | 0,16,24,32,40,48,56 | identical | — |
+| hard-iter `steer_paid`/`steer_blocked` | 92,536,832 / 1,412 | identical — raw recovery exact | — |
+| peak RSS (`post_route rss=`) | 1,051,312,128 B (~1.0 GiB) | 938,803,200 B | 923,402,240 B |
+| probe | 1,814 nets / 3,188 pins / 67 unguided; `probe_ms`=79,665 (vs 372,329 unbounded); classes + crosstab identical to Leg ON | — | — |
+
+**Route-identity confirmed at picorv32 scale**: digest
+`0x8d2f2d7cd8944174`, census 4,930/1,814, iter series, probe
+decomposition, and the raw `steer_paid`/`steer_blocked` census
+(92,536,832 / 1,412 — `w[v] + base` recovery exact) all reproduce
+the unbounded steered route bit-for-bit. The normalization changed
+no winner.
+
+**The wave flood is gone; closure is the residual cost center.**
+Iter-8 (hard) phase sums: `wave=64.6 s` (OFF-scale — the
+all-`ATTACH_BLOCK_PRICE` frontier no longer settles the graph per
+round; `pq_pops`=345,281,154 vs unbounded's flood) while
+`closure=3,420.7 s` of the 3,536 s route wall — `try_pin_paint`
+on the steered route's redirected attaches dominates, the same
+shape gcd's `net[187]` showed. The two unbounded flood nets
+collapsed: `net[4593]` 1,157.5 s → **104.0 s** (−91 %) and
+`net[4958]` 4,318.9 s → **3,341.1 s** (−23 % — its residual is
+closure, not settles). `route_ms` 9,795,082 → 4,180,557: the
+bounded variant removes ~57 % of the steered overhead and lands at
+**1.23× the recorded OFF `route_ms`** — inside the ≤1.5×
+default-on bound pending the same-session BO denominator. RSS
++13.8 % vs recorded OFF (1,051 MB vs 923 MB) — recorded, not
+explained; the offer table and larger settled frontiers are the
+named suspects.
