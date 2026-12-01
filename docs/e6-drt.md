@@ -566,6 +566,15 @@ tree — provably simple (strictly decreasing `dist`), but bounded at
 never a hang. `absorb_taps` then marks unconnected pins whose attach
 set already touches the tree (shared attach nodes connect for free).
 Wave exhaustion with targets left ⇒ the remaining pins are `NoPath`.
+Each arc relaxation prices its edge through `edge_cost` — an
+occupancy scan plus the foreign-net verdict below. Since v0.17.3 the
+per-attempt `NetRun.ecost` memo caches that `Option<u32>` per
+unified edge id: the pricing inputs (`occ`, `hist`, `hard`, `mode`,
+`res_hist`) are fixed until the post-search commit, so a hit is the
+bit-identical recompute result and the repeated evaluations across
+rounds and PQ re-pops cost one occupancy scan per unique edge per
+attempt. The memo is `NetRun`-scoped — never shared across attempts,
+where `occ`/`res_hist` differ.
 
 **Costs** — hop count, not distance (recorded simplification):
 
@@ -962,7 +971,15 @@ line summing the per-attempt `RoutePhases` record — `graph`/`adj`
 rebuild, `route_one_net` wall (`route`) split into `hop`/`wave`/
 `death`/`extract`/`attach`/`closure`/`geom`, and the commit-side
 `commit_probe`/`commit_route` — plus work counters (`rounds`,
-`pq_pops`, `deaths`, `paint`, `closure_calls`). The serial hard arm
+`pq_pops`, `deaths`, `paint`, `closure_calls`, `ec_memo_hit`,
+`ec_memo_miss`). `ec_memo_*` count the per-attempt `edge_cost`
+memo inside `extend_once`'s wave: each `adj_eidx` is priced at most
+once per `route_one_net` attempt (the pricing inputs — `occ`,
+`hist`, `hard`, `mode`, `res_hist` — are fixed until the post-search
+commit, so a stored `Option<u32>` is bit-identical to a recompute);
+`ec_memo_miss` is the number of real occupancy scans the wave ran
+and `ec_memo_hit` the repeat evaluations served from the memo.
+The serial hard arm
 additionally prints a cumulative `drt: hard bi/N …` line every
 1,000 nets, a `drt: hard done` phase-sum line, and a bounded
 top-24 slowest-net table (`bi`, net name, pins/nodes/edges,

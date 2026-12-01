@@ -12161,3 +12161,290 @@ occupancy carries no `Net`/`Pin` marks ⇒ `k_foreign` is always
 0 ⇒ every attach counter is structurally 0 there, and the
 unchanged route digest means the unrouted input set is identical
 ⇒ the probe decomposition stands by construction.
+
+### 2026-12-01 — perf-drt-jpeg: jpeg route phase split + per-attempt `edge_cost` memo (v0.17.3)
+
+**Setup.** All measurement legs ran on the `d8c34dd` instrumentation
+build (`RoutePhases` + `GRUS_DRT_HARD_PROBE`, verify green) on an
+Apple M4 Mac mini (Mac16,10), 10 cores, 16 GB, macOS 27.2.x,
+heavily contended — absolute walls are inflated vs the M1 Pro jpeg
+baseline; phase *shares* and per-net costs are the transferable
+numbers. `route_ms` covers `route_nets_with_progress` only
+(premark → topos → iterations → patch → collision censuses); emit
+(`apply_routes`, `write_routed_def`) and self-DRC sit outside it
+(self-DRC skipped on these legs via `--no-self-drc`).
+
+```sh
+PDK_TLEF=$HOME/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef
+PDK_LEF=$HOME/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef
+```
+
+**Legs.** Probe legs are measurement artifacts (snapshot searches →
+`collisions` census nonzero by construction), never goldens.
+
+| leg | command essence | wall / route_ms | status |
+|---|---|---|---|
+| L1 picorv32 real | `GRUS_DRT_TIMING=1 GRUS_DRT_MEM=1 drt --def picorv32.placed.def --guide picorv32.guide --out-def /tmp/picorv32.drt.timing.def --no-self-drc` | route_ms 12,081,958 (~3.36 h) | done, logs `/tmp/picorv32.l1.{err,out}` |
+| L2 picorv32 probe | L1 + `GRUS_DRT_HARD_PROBE=1` | route_ms 10,548,026 (~2.93 h) | done, logs `/tmp/picorv32.l2.{err,out}` |
+| L3′ jpeg probe | `GRUS_DRT_TIMING=1 GRUS_DRT_MEM=1 GRUS_DRT_HARD_PROBE=1 drt --def jpeg.placed.def --guide jpeg.guide --out-def /tmp/jpeg.drt.probe.def --no-self-drc --max-iters 3` | route_ms 33,125,481 (~9.2 h) | done, logs `/tmp/jpeg.l3probe.{err,out}` |
+
+L3 (full `--max-iters 8`) was superseded by L3′ mid-run for budget —
+the bad set is already frozen at iter 1 (`bad=43,142`, `failed=1,707`
+constant iters 1–3), `hist`/`res_hist` are inert under `hard`, so the
+probe iteration's per-net hard costs are representative of the real
+iter-8 arm; only occupancy contents differ (three fewer rip-up
+rounds). The serial-interleave residual (commits visible mid-arm,
+rasterization under growth, lost parallelism) is bounded by the
+measured picorv32 L1-vs-L2 pair below. DEF anchors (sha256,
+deterministic ordered commit):
+
+- `/tmp/jpeg.drt.probe.def` = `f305b93f7c88f29e553792a522368f2a61cec54d1cbf73bbed5f57b2f45b6494`
+- `/tmp/picorv32.drt.probe.def` = `d2996604cd726690b70b0d344df1f3d329f2ddff15cd6dd17b5c80281f292840`
+- `/tmp/picorv32.drt.timing.def` (L1 real) = `e545e3803ba40cc4d2d4d15a862189447d37620dc4e6be6b1f8f9c7246f6e427`
+
+Probe-leg censuses: jpeg `collisions=1,379,934`, `unrouted=1,707`,
+`routed=44,861`, `area_patches=73`, `residuals=41`; picorv32 probe
+`collisions=860,548`, `unrouted=62`, `routed=6,682`,
+`area_patches=22`, `residuals=5`; L1 real picorv32 `collisions=0`,
+`unrouted=2,137`, `routed=4,607`, `area_patches=13`, `residuals=0`.
+
+**jpeg L3′ — the phase split of record.** `route_ms = 33,125.481 s`.
+Wall decomposition (seconds; `route_ms` internal residual ~4.2 s
+unitemized):
+
+| phase | wall s | share |
+|---|---|---|
+| premark_obs + topos (+ RouteGraphs build) | 11.046 + 466.083 | 1.4 % |
+| soft iter 1 (search + commit) | 21,488.307 + 4.113 | 64.9 % |
+| soft iter 2 (search + commit) | 5,765.544 + 4.134 | 17.4 % |
+| probe iter 3 hard arm (`drt: hard done elapsed`) | 5,348.430 (+2.255 commit_route) | 16.2 % |
+| min-area patch | 27.512 | 0.08 % |
+| overlap + pin_overlap census | 1.480 + 2.271 | 0.01 % |
+| emit_apply + emit_write | 0.018 + 0.062 | ~0 |
+
+Mem markers: `post_graphs rss=1,012,924,416 graphs=5,530,404,848
+(topos=50,412,740)`, `post_route` peak ~3.78 GB during the probe
+arm on this contended host.
+
+Per-iteration `RoutePhases` (CPU-s sums across threads):
+
+| iter | arm | attempted | bad | graph | adj | hop | wave | death | extract | attach | closure | geom | route | commit_probe | commit_route | rounds | pq_pops | deaths |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | soft | 46,568 | 43,142 | 2,775.4 | 322.1 | 8,863.8 | **42,067.2** | 2.05 | 0.76 | 5.40 | **19,358.5** | 1.04 | 70,334.1 | 1.36 | 2.72 | 116,515 | 2,039,091,198 | 1,707 |
+| 2 | soft | 43,142 | 43,142 | 1,169.0 | 108.2 | 2,146.6 | **15,227.2** | 1.16 | 0.20 | 1.21 | 4,636.6 | 0.22 | 22,020.4 | 1.22 | 2.89 | 112,704 | 2,349,971,230 | 1,707 |
+| 3 | probe(hard) | 43,142 | 43,142 | 974.5 | 103.0 | 1,788.5 | **14,522.4** | 0.77 | 0.12 | 1.26 | 4,371.9 | 0.15 | 20,690.9 | 0 | 2.25 | 112,648 | 2,740,998,147 | 1,707 |
+
+`wave` is the top phase in every iteration (60–80 % of `route`);
+`closure` is second in iter 1 (27.5 %) and ~21 % in the probe arm.
+`graph`+`adj` are caller-side (outside `route`) at ~4–6 % of attempt
+total — the rebuild-per-attempt memory trade is *not* the wall at
+this scale. `hop` ≈ 7–13 % of `route`.
+
+Occupancy-scan totals (`drt: iter` lines, iters 1–2; the probe arm
+emits no per-iter occ line — hard mode has no `probe_collisions`):
+
+| iter | wire_calls | rect_calls | rect_lines | ivs_visited | hits_pushed |
+|---|---|---|---|---|---|
+| 1 | 24,124,947,503 | 19,349,149,062 | 108,429,021,966 | 1,545,477,910,206 | 21,555,059,371 |
+| 2 | 51,423,574,947 | 41,240,416,413 | 231,259,352,493 | 3,508,020,521,647 | 47,078,835,856 |
+
+Sum (iters 1–2): ivs ≈ **5.05 T** interval visits for ~5 K seconds of
+search wall — the occupancy scan inside `edge_cost` is the measured
+mechanism of the `wave` phase.
+
+jpeg probe-arm top sinks (`drt: hard top`, verbatim subset):
+
+| bi | net | pins | nodes | edges | elapsed s | hop s | wave s | closure s |
+|---|---|---|---|---|---|---|---|---|
+| 38815 | ena | 3,357 | 2,372,687 | 4,386,427 | 4,980.9 | 496.5 | 4,251.2 | 0 |
+| 38786 | clk | 4,376 | 3,403,960 | 6,334,241 | 4,124.9 | 774.9 | 2,880.4 | 0 |
+| 37880 | _41211_ | 2,149 | 1,754,970 | 3,235,837 | 3,623.3 | 265.4 | 3,250.9 | 0 |
+| 32422 | _35540_ | 3 | 1,740 | 3,171 | 2,501.5 | ~0 | ~0.001 | **2,501.5** |
+| 2621 | _04443_ | 638 | 753,170 | 1,391,049 | 659.3 | 29.8 | 613.2 | 0.04 |
+| 37952 | _41285_ | 507 | 677,156 | 1,253,449 | 487.2 | 22.0 | 454.4 | 0.01 |
+| 38832 | fdct_zigzag…ddin[3] | 698 | 711,594 | 1,311,164 | 473.7 | 29.8 | 431.1 | 0 |
+| 2628 | _04450_ | 508 | 685,819 | 1,272,391 | 466.2 | 20.3 | 434.7 | ~0 |
+| 38833/38834/38829/38837 | ddin[4]/[5]/ddgo/[8] | 487–784 | ~0.55–0.75 M | ~1.0–1.4 M | 363–411 | ~15–35 | 337–361 | 0 |
+| 26986/5603/… | _29851_, _07559_, coef[24], macu.ext_mult_res[9], _23161_, _21397_, _23332_, _36001_, _29245_ | 3–14 | 1–11 K | 2–20 K | 59–265 | ~0 | ~0.001–0.06 | **138–272 each** |
+
+Two distinct sink shapes, both measured:
+
+1. **wave on the high-fanout cluster** — `ena`+`clk`+`_41211_` alone
+   = 10,382 CPU-s of the arm's 20,691 `route` (50 %); wave share of
+   those ≈ 70–96 %. These nets have 0.5–3.4 M nodes and re-price the
+   same edges every `extend_once` round.
+2. **closure fixpoint on tiny nets** — ~10 nets × 138–2,501 s ≈
+   3.3 K CPU-s of the 4,372 `closure` total; `wave` ≈ 1 ms on the
+   same nets. `close_self_spacing`'s re-sort + all-pairs rescan per
+   admitted fill is the mechanism — deferred to its own ticket (the
+   fix must reproduce the first-found notch in `(i,j)` sorted order
+   exactly; the ordering proof does not fit one bounded fix).
+
+**picorv32 — calibration pair** (same inputs, `d8c34dd` build):
+
+| leg | route_ms | hard arm `elapsed` | route CPU-s | wave CPU-s | closure CPU-s | rounds | pq_pops | deaths | unrouted |
+|---|---|---|---|---|---|---|---|---|---|
+| L1 real (serial) | 12,081.958 | **2,164.963** | 2,030.8 | 1,629.0 | 262.8 | 18,416 | 271.8 M | 793 | 2,137 |
+| L2 probe (parallel snapshot) | 10,548.026 | 732.802 | 1,244.8 | 1,043.5 | 10.2 | 19,094 | 158.3 M | 62 | 62* |
+
+*probe artifact — snapshot searches route more nets but with
+collisions; not comparable as output.
+
+Serial-interleave calibration (what the probe cannot see):
+
+- real arm does ~1.6× the summed per-net search work (route 2,031
+  vs 1,245 CPU-s; pq_pops 271.8 M vs 158.3 M; deaths 793 vs 62) —
+  evolving live occupancy blocks more waves and forces more
+  postmortems;
+- real arm wall ≈ its CPU sum (serial), probe wall ≈ CPU/threads —
+  ~3× apart at picorv32 scale;
+- probe `closure` collapses (262.8 → 10.2 CPU-s) because fewer nets
+  reach the Routed outcome against the snapshot — a probe-leg
+  *underestimate* of closure, noted so jpeg closure numbers are read
+  as lower bounds for the real arm.
+
+Soft iters 1–7 (`drt: iter` search walls, L1): 2,016 / 1,858 /
+1,421 / 1,464 / 1,168 / 836 / 898 s — soft iterations are ~80 % of
+picorv32 `route_ms` too, same shape as jpeg.
+
+**Honest residuals.** iters 3–7 of the real jpeg run were not
+re-measured; iter-2 wall (5,766 s) is the best same-design estimate
+per iter and the probe arm (5,348 s) corroborates the order. The
+real serial jpeg hard arm was never run; estimate from probe CPU sum
+(20,691 CPU-s ≈ 5.7 h if per-attempt cost transfers) × the picorv32
+serial/probe CPU ratio (~1.6×) ⇒ ~9 h — recorded as an estimate,
+not a measurement. Machine contention inflates all walls; deltas
+must be same-leg, same-session comparisons.
+
+**The fix (v0.17.3): per-attempt `edge_cost` memoization.** The
+profile named `wave` the top row in every leg at both scales, and
+`edge_cost` → `Occupancy::scan_wire`/`scan_rect` its measured
+mechanism (5.05 T interval visits in jpeg iters 1–2 alone). The
+function is pure over inputs fixed for a whole `route_one_net`
+attempt — `occ` is `&Occupancy` until the post-search commit;
+`hist`/`hard`/`mode`/`res_hist` are per-attempt constants — while
+the same `eidx` is re-priced on every `extend_once` round (the tree
+grows pin-by-pin; `clk` has 4,376 pins) and every PQ re-pop.
+`NetRun` now carries `ecost: Vec<u64>` over the unified `adj_eidx`
+space (`g.edges + g.via_edges + adj.relax`), allocated once per
+attempt (~8 B/entry, transient with the attempt): `u64::MAX` =
+unevaluated, `u64::MAX - 1` = blocked, else the `u32` cost. The wave
+loop looks up/stores per `eidx`; the wave-death blocker-attribution
+call site stays direct (it needs `hits` for the census). Both arms
+share `NetRun`/`extend_once`, so soft iterations and the hard/probe
+arm get the same win. `RoutePhases` gains `ec_memo_hit`/
+`ec_memo_miss`, printed on `drt: phases` — engagement and hit-rate
+evidence. No ordering, tie-break, occupancy mutation, or commit
+order is touched; a cache hit returns the bit-identical
+`Option<u32>` the recomputation would produce.
+
+**After-fix legs** (v0.17.3 memo binary, same M4 host, same-session
+comparisons against the `d8c34dd` anchors above; legs run while
+other pipelines share the host, so walls are contention-inflated —
+phase CPU-s sums, occ-scan call counts, and DEF shas are the
+comparators):
+
+*gcd prove-it-red + identity (same session, cheap leg).* A scratch
+build with the memo lookup bypassed (forced miss — never shipped)
+vs the memo build, `GRUS_DRT_TIMING=1`, gcd placed DEF + guide:
+iter-1 `wave` 4.979 s → 0.795 s, occ-scan totals `ivs`
+1,388,972,607 → 295,352,056 (4.7× fewer interval visits),
+`wire_calls` 67.3 M → 13.8 M, `marks+=`/`marks-=` identical
+(320,399 / 231,469), and all three DEFs (memo, bypass, committed
+golden `gcd.drt.ours.routed.def`) byte-identical. Memo counters on
+the memo build: iter-1 `ec_memo_hit=3,914,967
+ec_memo_miss=1,109,122` (~78 % hit). `RAYON_NUM_THREADS=1` DEF ==
+threads=10 DEF. Bypass scratch edit reverted; `/tmp/grus-eda-bypass`
+target dir deleted.
+
+*picorv32 L1 real — the headline leg.* Same command as the pre-fix
+L1, output `/tmp/picorv32.drt.timing.fix.def`, logs
+`/tmp/picorv32.l1fix.{out,err}`:
+
+| metric | pre-fix `d8c34dd` | post-fix v0.17.3 | delta |
+|---|---|---|---|
+| `route_ms` | 12,081,958 | **1,605,869** | **7.53× faster** (~3.36 h → ~27 min) |
+| DEF sha256 | `e545e380…f6e427` | `e545e380…f6e427` | **byte-identical** |
+| census | guided 6,744 / routed 4,607 / unrouted 2,137 / collisions 0 / patches 13 | identical | identical |
+| `marks+=`/`marks-=` | 13,275,173 / 10,351,516 | identical | identical |
+| work counters (`rounds`,`pq_pops`,`deaths`,`paint`,`closure_calls`) | — | **bit-identical on all 8 iters** | same work |
+| hard arm `drt: hard done elapsed` | 2,164.963 s | **372.344 s** | 5.8× faster |
+| `wave` CPU-s, iters 1–7 + hard | 13,304 + 1,629 | 573 + 82 | ~22.8× less |
+| occ `ivs` total | 826,000,821,372 | 24,578,107,133 | **33.6× fewer** |
+| occ `wire_calls`/`rect_calls` | 15.51 G / 12.31 G | 553.3 M / 424.1 M | ~29× fewer |
+| `ec_memo_hit`/`miss` (iter 1 / iter 8) | — | 1,153.7 M/45.7 M ; 1,892.2 M/52.3 M | **~96–97 % hit rate** |
+| `post_route` RSS | 921,485,312 B | 1,055,162,368 B | +133.6 MB (+14.5 %) |
+
+Per-iteration `search=` walls (s): pre 2016/1858/1421/1464/1168/836/
+898 → post 187/115/139/119/189/237/116 (soft iters 1–7), hard arm
+2,165 → 372. Every iteration's `rounds`/`pq_pops`/`deaths`/
+`paint_calls`/`closure_calls` matches the pre-fix log **exactly**
+(e.g. iter-8 `pq_pops=271,768,909`, `deaths=793`,
+`closure_calls=5,468`) — the memo removed repeated occupancy scans,
+not work. `attempt_hi` is unchanged (217,516,920 B) because the
+census measures `(NetGraph, NetAdj)` only; the `ecost` vec is
+`NetRun`-internal — the +134 MB `post_route` RSS is its footprint
+(≤ ~160 MB/attempt × `threads` worst case at jpeg scale, inside the
+16 GB host).
+
+*picorv32 L2 probe — same-leg delta.* Pre-fix command verbatim
+(`GRUS_DRT_HARD_PROBE=1`), output `/tmp/picorv32.drt.probe.fix.def`,
+logs `/tmp/picorv32.l2fix.{out,err}`:
+
+| metric | pre-fix `d8c34dd` | post-fix v0.17.3 | delta |
+|---|---|---|---|
+| `route_ms` | 10,548,026 | **1,543,004** | **6.84× faster** |
+| DEF sha256 | `d2996604…f292840` | `d2996604…f292840` | **byte-identical** |
+| census | routed 6,682 / unrouted 62 / collisions 860,548 / patches 22 / residuals 5 | identical | identical |
+| work counters all 8 iters | — | **bit-identical** (iter-8 `pq_pops=158,345,635`) | same work |
+| probe hard arm `elapsed` | 732.802 s | **138.289 s** | 5.3× faster |
+| `wave` CPU-s, hard arm | 1,043.47 | 65.41 | ~16× less |
+| occ `ivs` total | 707,592,569,157 | 22,653,540,031 | **31.2× fewer** |
+| `marks+=`/`marks-=` | 14,268,870 / 10,351,516 | identical | identical |
+| `post_route` RSS | 858,734,592 B | 1,004,044,288 B | +145.3 MB |
+
+*jpeg L3′ probe — the scale leg.* Pre-fix command verbatim
+(`--max-iters 3`, `GRUS_DRT_HARD_PROBE=1`), output
+`/tmp/jpeg.drt.probe.fix.def`, logs `/tmp/jpeg.l3probefix.{out,err}`:
+
+| metric | pre-fix `d8c34dd` | post-fix v0.17.3 | delta |
+|---|---|---|---|
+| `route_ms` | 33,125,481 | **6,122,973** | **5.41× faster** (~9.2 h → ~1.7 h) |
+| DEF sha256 | `f305b93f…f45b6494` | `f305b93f…f45b6494` | **byte-identical** |
+| census | routed 44,861 / unrouted 1,707 / collisions 1,379,934 / patches 73 / residuals 41 | identical | identical |
+| `pq_pops`/`rounds`/`deaths`/`paint`/`closure_calls` | — | **bit-identical on all 3 iters** (iter-3 `pq_pops=2,740,998,147`) | same work |
+| `search=` walls iters 1/2 | 21,488.3 / 5,765.5 s | 2,039.6 / 1,787.8 s | 10.5× / 3.2× |
+| probe hard arm `elapsed` | 5,348.430 s | **1,879.935 s** | 2.8× faster |
+| `wave` CPU-s iters 1/2/3 | 42,067 / 15,227 / 14,522 | 836 / 766 / 864 | 50× / 20× / 17× less |
+| occ `ivs` leg total | 5,727,966,375,692 | 72,995,726,120 | **78.5× fewer** |
+| `ec_memo_hit`/`miss` iters 1/2/3 | — | 15.63 G/228 M ; 17.87 G/225 M ; 20.45 G/225 M | **~98.6–98.9 % hit** |
+| `marks+=`/`marks-=` | 29,057,504 / 10,400,592 | identical | identical |
+| `post_route` RSS | 3,775,037,440 B | 2,769,813,504 B | **−1,005 MB (−26.6 %)** |
+| `attempt_hi` | 536,656,356 B | 536,656,356 B | identical (census excludes `ecost`) |
+
+The jpeg-scale proof holds: identical DEF sha256, identical census,
+bit-identical work counters on every iteration — the memo removed
+repeated occupancy scans, not work. `route_ms` 33,125.481 s →
+6123.272 s. Memory did not grow: `post_route` RSS is *lower* than
+the pre-fix leg (2.77 GB vs 3.78 GB — allocator state differs; the
+`ecost` footprint is bounded by ~8 B × edge_space per in-flight
+attempt and `attempt_hi`'s 536.7 MB census does not include it —
+the packed-cell fallback was not needed).
+
+**Honest residuals (post-fix).** All after-fix legs completed with
+byte-identical DEFs. The full 8-iteration jpeg route was not
+re-run — the L3′ leg covers soft iters 1–2 plus one probe-priced
+hard iteration; iters 3–7 of the real run and the *serial* jpeg
+hard arm remain estimates. From the measured pieces: jpeg soft
+iters now cost ~2,040 s + ~1,788 s per iter at this contention
+level (pre-fix 21,488 / 5,766), and the picorv32 real-vs-probe
+calibration (~1.6× CPU, ~3× wall) bounds the serial-interleave
+residual — a full jpeg route is plausibly ~5–8 h vs the ~30.5 h
+baseline, i.e. tractable but not yet measured end-to-end. `closure`
+is now the second sink and was untouched by the memo (jpeg iter-1
+`closure` 19,358 → 4,621 CPU-s is contention, not work —
+`closure_calls` are bit-identical): the `close_self_spacing`
+fixpoint indexing work (candidates.md F5) is the named follow-up.
+Negotiation quality (fewer bad nets) remains the other lever —
+the memo makes each attempt cheaper but does not reduce their
+number.

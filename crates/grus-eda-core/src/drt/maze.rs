@@ -330,6 +330,13 @@ pub(crate) struct RoutePhases {
     pub paint_calls: u64,
     /// `close_self_spacing` calls.
     pub closure_calls: u64,
+    /// `edge_cost` memo hits inside `extend_once` waves — repeat
+    /// evaluations of an `eidx` already priced this attempt.
+    pub ec_memo_hit: u64,
+    /// `edge_cost` memo misses — unique edge evaluations actually
+    /// run (the memo's engagement proof: `hit ≫ miss` on dense
+    /// graphs).
+    pub ec_memo_miss: u64,
 }
 
 impl std::ops::AddAssign for RoutePhases {
@@ -351,6 +358,8 @@ impl std::ops::AddAssign for RoutePhases {
         self.deaths += o.deaths;
         self.paint_calls += o.paint_calls;
         self.closure_calls += o.closure_calls;
+        self.ec_memo_hit += o.ec_memo_hit;
+        self.ec_memo_miss += o.ec_memo_miss;
     }
 }
 
@@ -2959,11 +2968,29 @@ struct NetRun<'t> {
     /// Unweighted hop distance to the nearest still-unconnected
     /// attach node — the goal-direction heuristic (`extend_once`).
     hop: Vec<u32>,
+    /// Per-attempt `edge_cost` memo over the unified `adj_eidx`
+    /// space (`g.edges` + `g.via_edges` + `adj.relax` entries):
+    /// `u64::MAX` unevaluated, `u64::MAX - 1` blocked (`None`), else
+    /// the `u32` cost. `edge_cost` is pure over inputs fixed for the
+    /// whole attempt — `occ` is `&Occupancy` until the post-search
+    /// commit, `hist`/`hard`/`mode`/`res_hist` are per-attempt
+    /// constants — so a hit returns the bit-identical `Option<u32>`
+    /// the recomputation would. The wave re-prices the same `eidx`
+    /// on every `extend_once` round and PQ re-pop; the memo is what
+    /// makes that repeat evaluation O(1). Scoped to `NetRun`, never
+    /// shared across attempts: `occ`/`res_hist` change between them.
+    ecost: Vec<u64>,
     stamp: u32,
 }
 
 impl<'t> NetRun<'t> {
-    fn new(topo: &'t NetTopo, adj: &'t NetAdj, n_nodes: usize, n_pins: usize) -> Self {
+    fn new(
+        topo: &'t NetTopo,
+        adj: &'t NetAdj,
+        n_nodes: usize,
+        n_pins: usize,
+        edge_space: usize,
+    ) -> Self {
         Self {
             topo,
             adj,
@@ -2976,6 +3003,7 @@ impl<'t> NetRun<'t> {
             parent: vec![u32::MAX; n_nodes],
             pstamp: vec![0; n_nodes],
             hop: vec![u32::MAX; n_nodes],
+            ecost: vec![u64::MAX; edge_space],
             stamp: 0,
         }
     }
@@ -3088,23 +3116,42 @@ impl<'t> NetRun<'t> {
                     continue; // tree nodes sit at dist 0 and cannot improve
                 }
                 let eidx = adj.adj_eidx[pos];
-                let Some(ec) = edge_cost(
-                    g,
-                    tracks,
-                    tech,
-                    vias,
-                    occ,
-                    &adj.relax,
-                    &topo.cover,
-                    eidx,
-                    own,
-                    hist,
-                    hard,
-                    mode,
-                    &mut hits,
-                    res_hist,
-                    &mut keys,
-                ) else {
+                // Per-attempt memo: the same `eidx` is re-priced on
+                // every `extend_once` round and PQ re-pop, and
+                // `edge_cost` cannot observe any state that changes
+                // until the post-search commit — a stored result is
+                // the bit-identical `Option<u32>` a recompute gives.
+                let cached = self.ecost[eidx as usize];
+                let ec = if cached == u64::MAX {
+                    phases.ec_memo_miss += 1;
+                    let v = edge_cost(
+                        g,
+                        tracks,
+                        tech,
+                        vias,
+                        occ,
+                        &adj.relax,
+                        &topo.cover,
+                        eidx,
+                        own,
+                        hist,
+                        hard,
+                        mode,
+                        &mut hits,
+                        res_hist,
+                        &mut keys,
+                    );
+                    self.ecost[eidx as usize] = v.map_or(u64::MAX - 1, u64::from);
+                    v
+                } else {
+                    phases.ec_memo_hit += 1;
+                    if cached == u64::MAX - 1 {
+                        None
+                    } else {
+                        Some(cached as u32)
+                    }
+                };
+                let Some(ec) = ec else {
                     continue;
                 };
                 let nd = d.saturating_add(ec);
@@ -3230,7 +3277,13 @@ pub(crate) fn route_one_net(
         );
     }
 
-    let mut run = NetRun::new(topo, adj, g.nodes.len(), m);
+    let mut run = NetRun::new(
+        topo,
+        adj,
+        g.nodes.len(),
+        m,
+        g.edges.len() + g.via_edges.len() + adj.relax.len(),
+    );
 
     // Seed: the driver pin's attach set (`net_driver`, else the first
     // attachable member in `net_pins` order).
@@ -5720,7 +5773,7 @@ fn route_prepared(
                 "drt: phases iter={it} graph={:?} adj={:?} hop={:?} wave={:?} death={:?} \
                  extract={:?} attach={:?} closure={:?} geom={:?} route={:?} \
                  commit_probe={:?} commit_route={:?} rounds={} pq_pops={} deaths={} \
-                 paint={} closure_calls={} threads={nthreads}",
+                 paint={} closure_calls={} ec_memo_hit={} ec_memo_miss={} threads={nthreads}",
                 p.graph,
                 p.adj,
                 p.hop_bfs,
@@ -5738,6 +5791,8 @@ fn route_prepared(
                 p.deaths,
                 p.paint_calls,
                 p.closure_calls,
+                p.ec_memo_hit,
+                p.ec_memo_miss,
             );
         }
         iter_stats.push(IterStat {
@@ -7933,6 +7988,7 @@ mod tests {
             &fx.adj,
             fx.g.nodes.len(),
             fx.g.pin_nodes.len(),
+            fx.g.edges.len() + fx.g.via_edges.len() + fx.adj.relax.len(),
         );
         run.in_tree[0] = true;
         run.in_tree[1] = true;
