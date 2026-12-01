@@ -1,5 +1,9 @@
 # api — signatures and plumbing
 
+> **Status: landed** at checkpoint `5c65084` as specified below —
+> kept as the design of record; do not re-implement. See
+> `overview.md` §Resume state.
+
 Everything lives in `crates/grus-eda-core/src/drt/maze.rs` plus one
 re-export in `crates/grus-eda-core/src/drt.rs` and the CLI arm in
 `crates/grus-eda/src/main.rs`. Line numbers are pre-change HEAD;

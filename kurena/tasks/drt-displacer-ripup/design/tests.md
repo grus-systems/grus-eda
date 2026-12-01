@@ -1,5 +1,9 @@
 # tests — pins for the displacer bad-set
 
+> **Status: landed** at checkpoint `5c65084` — all pins below exist
+> and pass (`--profile verify` spot-run at planning time). Kept as
+> the design of record.
+
 Three layers: a `route_prepared`-seam unit pin proving the
 bad-set membership rule directly, integration divergence pins on the
 gcd leg, and the CLI parse assert. All pins must be able to fail —

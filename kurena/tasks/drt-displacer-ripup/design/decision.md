@@ -5,6 +5,31 @@ The spec is explicit: "Gate decision is the card's, not yours" and
 options and the decision rule; `docs/results.md` supplies the
 numbers; the card picks.
 
+**Data observed at resume (2026-12-01, mechanism already landed at
+checkpoint `5c65084` with default `BothParties`):**
+
+- gcd is a clean win on both measured legs so far: s0 unrouted
+  80→78 with zero regressions; s4 `iter_prov` tail descending
+  (7165→5628→4622 partial) where both-parties *rose* to 9788.
+- picorv32 s0 is a net win with a stranding signature: unrouted
+  2137→2113 but **36 individual regressions** against 60 rescues;
+  `iter_prov` drops ~29 % onto a new ~269–270k plateau (vs flat
+  378248) rather than descending to 0.
+- picorv32 s4 (the triggering leg) is only partially measured:
+  `prov` 378248→329408→386294 — still rising at iter 3 under
+  displacer; both-parties s4 was already infeasible.
+
+Emerging shape: **always-on is unlikely to clear its bar** ("no
+measured regression anywhere" — picorv32 s0 has 36 stranded
+nets), **res-hist-only is weakened but not dead** (step-0 stays
+bit-identical by construction, and gcd s4 — the leg that actually
+completed — improves; the picorv32 s4 counter-evidence is partial
+and both-parties-infeasible). **flag** (keep `BothParties` default,
+mechanism opt-in via `--ripup-mode`) is the fallback if the card
+wants the A/B surface without a posture commitment. The final
+recommendation waits on the gcd s4 re-run and the picorv32 s4
+state at finalize — `steps.md` Steps 1–4.
+
 ## Postures
 
 | posture | `MazeConfig::default().ripup` | step-0 route | step-4 route | CLI |

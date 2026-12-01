@@ -5,6 +5,12 @@ Order: mechanism docs describe what *can* land (all three modes);
 the results entry records what *did* measure; §2.4 records the
 posture the card picks.
 
+**Resume state:** §1–§4 below already landed in checkpoint
+`5c65084` (`e6-negotiation.md` §2.4/§3.3 and `e6-drt.md` §7/§8 are
+updated; the `docs/results.md` dated entry exists as a draft with
+gcd complete and picorv32 cells IN FLIGHT). Remaining doc work is
+§5 completion only; §6 stays conditional on a posture flip.
+
 ## 1. `docs/e6-negotiation.md` §2.4 (~L270–310)
 
 Today §2.4 names displacer rip-up as the designed fallback and

@@ -6,6 +6,10 @@ before/after tables in `docs/results.md`, plus the two named costs
 (the shipped default, unchanged this ticket); "after" =
 `Displacer` (and the `ResHistOnly` resolution where it differs).
 
+**Resume note (2026-12-01):** the first implement run timed out
+mid-measurement; leg state below is actual, not planned. See
+`steps.md` for the completion plan.
+
 ## 1. What to measure
 
 Per leg, per design, per mode:
@@ -56,27 +60,30 @@ scripts). The `displacer`/step-4 legs have no committed script —
 run the binary directly and record the exact argv in
 `docs/results.md`.
 
-## 3. Runtime budget
+## 3. Runtime budget — actual leg states at resume
 
 `workflow.toml` `timeout_sec = 7200` per subprocess; picorv32
-step-0 legs run ~46–68 min each under contention, step-4 was
-infeasible (>55 min iteration-2 search). Plan:
+step-0 legs ran ~6.2 h wall under heavy sibling-worktree
+contention (gcd step-4 both-parties iteration searches reached
+~1,754 s each). Legs run detached survive driver timeouts —
+**all remaining legs must launch detached** (the gcd displacer s4
+leg died precisely because it was a foreground subprocess of the
+timed-out driver).
 
-- **gcd legs** (4): seconds-to-minutes each — run inline.
-- **picorv32 step-0 both/displacer** (2): ~1–1.5 h each — run
-  detached (`kurena`/`nohup`), collect stderr census + `post_route
-  rss=` on completion.
-- **picorv32 step-4 both/displacer** (2): previously infeasible —
-  attempt with a hard timeout; if iteration-2 search exceeds the
-  budget again, record "infeasible at step 4" honestly for **both**
-  modes (the comparison is then step-0-only for picorv32, and the
-  step-4 evidence is gcd + the recorded infeasibility). Do not
-  claim a step-4 picorv32 number that was not measured.
+| leg | state at resume | action |
+|---|---|---|
+| gcd bp s0 / s4, gcd disp s0 | complete, numbers in the drafted entry | none |
+| gcd disp s4 | killed mid iter-4 (elapsed 2386 s; partial `iter_prov` 7165,5628,4622,… and `attempted` 269,181,141,114 already recorded) | re-run detached, identical argv (`steps.md` Step 1) |
+| picorv32 disp s0 | complete — unrouted=2113 (−24 vs 2137), `iter_prov` 378248,281254,272096,269072,268996,269303,269934,0, route_ms=22,305,435 (contended), RSS=767,377,408 | extract + name diff (`steps.md` Step 2) |
+| picorv32 disp s4 | running detached since 00:17 JST; iters 1–3 complete: `bad` 4778→4177→3802, `prov` 378248→329408→**386294** (rose at iter 3) | observe only — record last completed vector at finalize; do not kill, do not restart (`steps.md` Step 3) |
+| picorv32 bp s0 / s4 | not re-run — recorded baselines cited (byte-identical `BothParties` code path; s4 infeasible in v0.17.0) | none |
 
-Total worst case ~4–5 h of picorv32 routing; run legs in parallel
-where memory allows (each is single-process rayon; RSS is the
-constraint — check `post_route rss=` from prior legs before
-parallelizing two picorv32 runs).
+The picorv32 s4 both-parties leg stays "infeasible" as recorded;
+the displacer s4 leg's partial vector is the only step-4
+picorv32 displacer evidence — if it never completes, the honest
+record is the partial vector + elapsed + in-flight status, exactly
+as the drafted entry already frames it. Do not claim a completed
+step-4 picorv32 number that was not measured.
 
 ## 4. Evidence for the two named costs
 
@@ -112,6 +119,24 @@ next route would have fit better elsewhere. Check:
   the honest-negative signal.
 - gcd step-4 is the cleanest read (small, fast, has a prov tail);
   picorv32 step-0 is the scale check.
+
+**Preliminary evidence already in hand (recorded, not final):**
+
+- gcd s0: unrouted 80 → 78, exactly two nets flipped
+  (`req_msg[28]`, `resp_msg[0]`), **zero regressions** — clean.
+- picorv32 s0: unrouted 2137 → 2113 (net −24) but the name diff is
+  two-way: **60 rescued / 36 newly unrouted** — the first
+  stranded-victim signature at scale. `iter_prov` descends
+  378248 → ~269–272k then sits on a new plateau ~29 % below the
+  both-parties flat 378248 (last three iters
+  269072→268996→269303→269934 — a mild late rise, record it).
+  `bad` collapses 4778 → 4473 then plateaus — a persistent
+  ~4,473-net collision herd remains under displacer.
+- picorv32 s4 (partial): `prov` 378248 → 329408 → 386294 — rose at
+  iter 3 while `bad` fell; the step-4 tail is not yet descending
+  under displacer either. Both-parties s4 was already recorded
+  infeasible, so this partial vector may be the only step-4
+  picorv32 evidence the ticket gets.
 
 ## 5. Recording
 

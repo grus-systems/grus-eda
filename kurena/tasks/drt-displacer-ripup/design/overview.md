@@ -12,6 +12,35 @@ posture (always-on / flag / res-hist-only / not at all) is the
 card's decision, presented with the A/B data — default routing is
 not changed silently.
 
+## Resume state (revised 2026-12-01 — do not restart)
+
+The first implement run timed out mid-measurement. Its wip
+checkpoint `5c65084` ("kurena: wip checkpoint") on this branch is
+the resume point — the mechanism, all pins, CLI surface, mechanism
+docs, and a drafted `docs/results.md` entry are already committed
+there. Pick up at measurement completion; do **not** re-implement.
+
+Landed at the checkpoint (verified against the diff and spot-runs
+at planning time — `cargo check --workspace` green, all four new
+maze unit pins and all three `tests/drt.rs` displacer pins pass
+under `--profile verify`):
+
+- `RipupMode` + `MazeConfig.ripup` (default `BothParties`), the
+  `record_hits`/`probe_collisions -> bool` hit signal, the
+  `displacers: BTreeSet<NetId>` commit-loop collection, and the
+  `bad` mode branch — exactly per `model.md`/`api.md`.
+- `drt.rs` re-export, CLI `--ripup-mode {both-parties,displacer,
+  res-hist}` + parse asserts.
+- `docs/e6-negotiation.md` §2.4/§3.3 and `docs/e6-drt.md` §7/§8
+  updated to the landed semantics.
+- Version bump 0.17.1 → 0.17.2 (`Cargo.toml` + `Cargo.lock`).
+- `docs/results.md` dated entry drafted: all four gcd legs'
+  numbers recorded; picorv32 cells marked IN FLIGHT.
+
+Remaining work is measurement completion + results
+finalization + verify — `steps.md` is the resume plan, and
+`measurement.md` §3 records each leg's actual state.
+
 ## The semantics question this design resolves
 
 `goal.md` prose says "the committing net whose `probe_collisions`
@@ -46,27 +75,31 @@ to state the landed semantics unambiguously (`docs.md`).
    **the shipped default this ticket**), `Displacer` (§2.4 option
    2), `ResHistOnly` (displacer iff `res_hist_step > 0` — the
    res-hist-only posture, selectable without a second flag; the CLI
-   spells it `res-hist`). `api.md`, `model.md` §2.
+   spells it `res-hist`). `api.md`, `model.md` §2. **Landed.**
 2. `probe_collisions`/`record_hits` report whether `own` recorded
    ≥1 foreign hit; the soft-commit loop collects
    `BTreeSet<NetId>` committers into `displacers`;
    `bad = failed ∪ displacers` under `Displacer`, unchanged
    both-parties construction otherwise. `model.md` §3–§5.
+   **Landed.**
 3. CLI `--ripup-mode {both-parties,displacer,res-hist}` so every
    posture is measurable from the shipped binary; default
-   `both-parties`. `api.md` §2.
+   `both-parties`. `api.md` §2. **Landed.**
 4. Pins: a `route_prepared`-seam unit test proving the bad-set
    membership rule, a gcd integration divergence pin, an
    `OccMode::Disabled` byte-identity pin, a `ResHistOnly`-resolution
-   pin, and the CLI argv assert. `tests.md`.
+   pin, and the CLI argv assert. `tests.md`. **Landed, all green.**
 5. Measurement: step-0 **and** `--res-hist-step 4` on gcd +
    picorv32 — unrouted census, `iter_prov` tail shape, `route_ms`,
    peak RSS — before/after tables in `docs/results.md`, plus the
    commit-order-bias and stranded-victim checks. `measurement.md`.
+   **In progress at resume** — gcd s4 displacer leg killed
+   mid-run, picorv32 s4 still in flight; see `measurement.md` §3.
 6. Docs: `e6-negotiation.md` §2.4/§3.3 record what landed;
    `e6-drt.md` §7/§8 describe the mode; `results.md` dated entry;
    `status.md` only if the posture lands release-worthy.
-   `docs.md`, `decision.md`.
+   `docs.md`, `decision.md`. **Mechanism docs landed; the
+   `results.md` entry is a draft awaiting final cells.**
 
 ## Key decisions
 

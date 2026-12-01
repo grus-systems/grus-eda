@@ -1,5 +1,9 @@
 # model — displacer-only `bad`-set construction
 
+> **Status: landed** at checkpoint `5c65084` as specified below —
+> kept as the design of record; do not re-implement. See
+> `overview.md` §Resume state.
+
 All changes in `crates/grus-eda-core/src/drt/maze.rs` unless noted.
 Line numbers are pre-change HEAD (`9319326`); they drift, names do
 not.
