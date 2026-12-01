@@ -19,9 +19,10 @@ implemented and measured, shipped **opt-in** (`--wave-steer`):
 and the §2.4 displacer rip-up (`drt-displacer-ripup`, v0.17.2 —
 opt-in `RipupMode`, default `BothParties`; the step-4
 `iter_prov` tail stays non-monotone on both designs, so the
-default does not flip). The named follow-up is a bounded-cost
-steering variant; the measurement record lives in
-`docs/results.md`.
+default does not flip). The named follow-up — a bounded-cost
+steering variant (`drt-wave-steer-bounded`, v0.17.8:
+`SteerSurcharge::RelativeMin`, shipped steered mode) — is
+implemented; its measurement record lives in `docs/results.md`.
 
 The current mechanism is documented in `docs/e6-drt.md` §7; this
 document only describes the delta.
@@ -528,6 +529,26 @@ Shipped **opt-in** (`--wave-steer`,
 default `false`); a bounded-surcharge or windowed-steering variant
 remains the named follow-up — the flood is structural, not
 price-proportional.
+
+**Bounded variant landed (`drt-wave-steer-bounded`, v0.17.8) —
+measurement in progress.** `SteerSurcharge::RelativeMin` (the
+shipped steered mode, `--steer-surcharge relative-min`) subtracts
+the round's minimum attach offer from every target's surcharge
+before charging (`attach_surcharge_table`), so a uniform-offer
+round — the all-`ATTACH_BLOCK_PRICE` hard-iteration flood above —
+carries zero surcharge and its settled A* frontier degenerates to
+the unsteered one. The subtraction is a per-round constant, so
+`argmin(path + offer)` and the route are bit-identical to the
+unbounded `Absolute` semantics (`--steer-surcharge absolute`
+reproduces them); only the settled-frontier cost is bounded. The
+structural bound: settle count per `extend_once` round is the A*
+frontier to `min_t(path_t + offer_t − min_offer)` — read off
+`phases.pq_pops` / `SlowNet.pops` under `GRUS_DRT_TIMING` — not a
+price level. `steer_paid`/`steer_blocked` recover the raw charge
+(`w[v] + base`) so the census stays comparable across modes.
+`steer_surcharge` is dead config unless `wave_steer` builds the
+offer table. Measured outcome pending — see `docs/results.md` and
+`kurena/tasks/drt-wave-steer-bounded/design/decision.md`.
 
 ## 4. Interaction and sequencing
 

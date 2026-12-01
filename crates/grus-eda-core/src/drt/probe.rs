@@ -23,8 +23,8 @@ use super::graph::{
 };
 use super::maze::{
     AttachAttemptCensus, AttachCensus, AttachPinOutcome, AttachRefusal, AttachStats, FailKind,
-    NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb, RoutePhases, UnroutedNet,
-    covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
+    NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb, RoutePhases, SteerSurcharge,
+    UnroutedNet, covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
 };
 use super::pool::drt_pool;
 use super::tracks::LayerTracks;
@@ -341,6 +341,7 @@ pub fn probe_unrouted(
     threads: usize,
     wave_steer: bool,
     attach_block_price: u32,
+    steer_surcharge: SteerSurcharge,
 ) -> ProbeReport {
     let t0 = Instant::now();
     let hull = HullMask::new(db, tech);
@@ -388,6 +389,7 @@ pub fn probe_unrouted(
                     scratch,
                     wave_steer,
                     attach_block_price,
+                    steer_surcharge,
                 )
             })
             .collect()
@@ -419,6 +421,7 @@ fn probe_net(
     scratch: &mut Vec<u32>,
     wave_steer: bool,
     attach_block_price: u32,
+    steer_surcharge: SteerSurcharge,
 ) -> ProbeNet {
     let i = *net_idx.get(&u.net.0).expect("unrouted net must be guided");
     let (net, boxes) = &join.nets[i];
@@ -463,6 +466,7 @@ fn probe_net(
         &mut AttachAttemptCensus::default(),
         wave_steer,
         attach_block_price,
+        steer_surcharge,
         &mut RoutePhases::default(),
     );
 

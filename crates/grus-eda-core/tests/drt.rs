@@ -1397,7 +1397,7 @@ fn test_via_edge_fixture() {
 
 use grus_eda_core::drt::maze::{
     ATTACH_BLOCK_PRICE, AttachCensus, FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP,
-    RipupMode, RouteDb, RouteProgress, overlap_census, route_digest, route_nets,
+    RipupMode, RouteDb, RouteProgress, SteerSurcharge, overlap_census, route_digest, route_nets,
     route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{
@@ -1538,12 +1538,15 @@ fn leg_for(name: &str) -> &'static RoutedLeg {
     }
 }
 
-/// The wave-steered shared legs (`drt-wave-steer-picorv32`): one
-/// `route_nets_with_progress` execution per design serves the
-/// steered census, probe, and crosstab — at picorv32 scale a second
-/// route is unaffordable, so census/probe tests that need the same
-/// steered route MUST run in one `cargo test` invocation (the
-/// `OnceLock` shares it; separate invocations route twice).
+/// The wave-steered shared legs (`drt-wave-steer-picorv32`,
+/// bounded by `drt-wave-steer-bounded`): one `route_nets_with_progress`
+/// execution per design serves the steered census, probe, and
+/// crosstab — at picorv32 scale a second route is unaffordable, so
+/// census/probe tests that need the same steered route MUST run in
+/// one `cargo test` invocation (the `OnceLock` shares it; separate
+/// invocations route twice). `steer_surcharge` stays at its
+/// `RelativeMin` default — the shipped steered mode is the bounded
+/// variant.
 fn steer_leg_for(name: &str) -> &'static RoutedLeg {
     let cfg = MazeConfig {
         wave_steer: true,
@@ -2811,7 +2814,7 @@ fn test_unrouted_probe_gcd() {
         &leg.vias,
         &leg.route,
     );
-    let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0, false, ATTACH_BLOCK_PRICE);
+    let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default());
     probe_report_lines("gcd", &rep, db);
     assert_probe_coverage(&rep, db, r);
     let xt = attach_crosstab_lines("gcd", &rep, &leg.attach);
@@ -2866,14 +2869,13 @@ fn test_unrouted_probe_gcd() {
 }
 
 /// Ignored (measurement): the root-cause probe on the *steered* gcd
-/// route — `probe_unrouted` mirrors the route leg's `wave_steer`
-/// flag and `attach_block_price`. Shares `GCD_STEER_LEG` with
+/// route — `probe_unrouted` mirrors the route leg's `wave_steer`,
+/// `attach_block_price`, and `steer_surcharge` (bounded
+/// `RelativeMin`). Shares `GCD_STEER_LEG` with
 /// `test_maze_census_steer_gcd` — run both filters in ONE `cargo test`
 /// invocation or the steered route executes twice. Prints the class
 /// decomposition for the `neg_wave`/`neg_attach_stub` share delta the
-/// measurement card reads; the steered route itself costs ~15×
-/// unsteered (see `test_wave_steer_divergence`), so this is a release
-/// leg.
+/// measurement card reads; this is a release leg.
 #[test]
 #[ignore]
 fn test_unrouted_probe_gcd_steer() {
@@ -2889,6 +2891,7 @@ fn test_unrouted_probe_gcd_steer() {
         0,
         true,
         ATTACH_BLOCK_PRICE,
+        leg.cfg.steer_surcharge,
     );
     probe_report_lines("gcd-steer", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
@@ -2912,6 +2915,7 @@ fn test_unrouted_probe_deterministic_gcd() {
             0,
             false,
             ATTACH_BLOCK_PRICE,
+            SteerSurcharge::default(),
         )
     };
     let (a, b) = (run(), run());
@@ -2941,7 +2945,7 @@ fn test_unrouted_probe_pin_collision() {
     );
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 1, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE);
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default());
     probe_report_lines("pin_collision", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n1", "u0/A");
@@ -2971,7 +2975,7 @@ fn test_unrouted_probe_geom_disjoint() {
     );
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 2, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE);
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default());
     probe_report_lines("geom_disjoint", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n1", "u0/A");
@@ -3016,7 +3020,7 @@ fn test_unrouted_probe_geom_obs_sealed() {
     let join = maze_guide(&db, &tech, guide);
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 1, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE);
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default());
     probe_report_lines("geom_obs_sealed", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n3", "u2/C");
@@ -3060,6 +3064,7 @@ fn test_unrouted_probe_picorv32() {
         0,
         false,
         ATTACH_BLOCK_PRICE,
+        SteerSurcharge::default(),
     );
     probe_report_lines("picorv32", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
@@ -3145,12 +3150,12 @@ fn test_unrouted_probe_picorv32() {
 }
 
 /// Ignored (measurement): the root-cause probe on the *steered*
-/// picorv32 route — the `drt-wave-steer-picorv32` A/B leg's probe
-/// half. Shares `PICORV32_STEER_LEG` with
-/// `test_maze_census_steer_picorv32`: run BOTH filters in ONE `cargo
-/// test` invocation or the steered route executes twice (the route
-/// alone is a multi-hour leg). Coverage invariants only — the
-/// steered decomposition is recorded in `docs/results.md`, not
+/// picorv32 route — the bounded (`RelativeMin`) variant of the
+/// `drt-wave-steer-picorv32` A/B leg's probe half. Shares
+/// `PICORV32_STEER_LEG` with `test_maze_census_steer_picorv32`: run
+/// BOTH filters in ONE `cargo test` invocation or the steered route
+/// executes twice. Coverage invariants only — the steered
+/// decomposition is recorded in `docs/results.md`, not
 /// literal-pinned (steered output is configuration-dependent).
 #[test]
 #[ignore]
@@ -3167,6 +3172,7 @@ fn test_unrouted_probe_picorv32_steer() {
         0,
         true,
         ATTACH_BLOCK_PRICE,
+        leg.cfg.steer_surcharge,
     );
     probe_report_lines("picorv32-steer", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
@@ -3246,28 +3252,34 @@ fn test_res_hist_step_divergence() {
 /// byte-identical is `wave_steer && mode == Enabled` — under
 /// `Disabled` the offer table is never built and every relaxation
 /// prices identically to the pre-change wave, so the Disabled leg's
-/// pinned digest is the fail-proof.
+/// pinned digest is the fail-proof. `drt-wave-steer-bounded` adds
+/// `steer_surcharge`: both `Absolute` and `RelativeMin` must stay
+/// inert here — the knob is dead config without the offer table.
 #[test]
 fn test_wave_steer_disabled_inert() {
     let leg = gcd_leg();
-    let r = route_nets(
-        &leg.db,
-        &leg.tech,
-        &leg.tracks,
-        &leg.join,
-        LOADED_OPTS,
-        &leg.vias,
-        &MazeConfig {
-            occ: OccMode::Disabled,
-            wave_steer: true,
-            ..leg.cfg
-        },
-    );
-    assert_eq!(
-        route_digest(&r),
-        GCD_OCC_OFF_DIGEST,
-        "wave_steer under OccMode::Disabled drifted — the offer-table gate leaked"
-    );
+    for surcharge in [SteerSurcharge::Absolute, SteerSurcharge::RelativeMin] {
+        let r = route_nets(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &MazeConfig {
+                occ: OccMode::Disabled,
+                wave_steer: true,
+                steer_surcharge: surcharge,
+                ..leg.cfg
+            },
+        );
+        assert_eq!(
+            route_digest(&r),
+            GCD_OCC_OFF_DIGEST,
+            "wave_steer({surcharge:?}) under OccMode::Disabled drifted — \
+             the offer-table gate leaked"
+        );
+    }
 }
 
 /// `attach_block_price` is dead config unless `wave_steer` builds the
@@ -3297,16 +3309,45 @@ fn test_attach_block_price_inert_without_steer() {
     );
 }
 
+/// `steer_surcharge` is dead config unless `wave_steer` builds the
+/// offer table (`drt-wave-steer-bounded`): both `Absolute` and
+/// `RelativeMin` under `wave_steer: false` must reproduce the pinned
+/// unsteered gcd digest.
+#[test]
+fn test_steer_surcharge_inert_without_steer() {
+    let leg = gcd_leg();
+    for surcharge in [SteerSurcharge::Absolute, SteerSurcharge::RelativeMin] {
+        let r = route_nets(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &MazeConfig {
+                wave_steer: false,
+                steer_surcharge: surcharge,
+                ..leg.cfg
+            },
+        );
+        assert_eq!(
+            route_digest(&r),
+            GCD_ROUTE_DIGEST,
+            "steer_surcharge {surcharge:?} without wave_steer moved the \
+             route — the knob is not dead config"
+        );
+    }
+}
+
 /// Mechanism prove-it-red at route level: identical inputs, only
-/// `wave_steer` differs. gcd measured (release, 2026-12-01): the
-/// steered route diverges — routed 199 / unrouted 70 vs the
-/// unsteered 189 / 80 — because the surcharge reprices contested
-/// attach corridors the unsteered wave never reconsidered. The leg
-/// is `#[ignore]`d: the same run costs ~15× the unsteered route
-/// (hard-iteration waves flood further when every remaining attach
-/// offer is `ATTACH_BLOCK_PRICE`), so it is a measurement leg, not
-/// a suite pin — the fixture-level pins in `drt::maze::tests`
-/// carry the red/green evidence in-suite.
+/// `wave_steer` differs. gcd measured (release, 2026-12-01, unbounded
+/// `Absolute` semantics — `RelativeMin` is route-identical to it per
+/// `drt-wave-steer-bounded`'s route-identity argument): the steered
+/// route diverges — routed 199 / unrouted 70 vs the unsteered 189 /
+/// 80 — because the surcharge reprices contested attach corridors
+/// the unsteered wave never reconsidered. The leg is `#[ignore]`d:
+/// it is a measurement leg, not a suite pin — the fixture-level
+/// pins in `drt::maze::tests` carry the red/green evidence in-suite.
 #[test]
 #[ignore]
 fn test_wave_steer_divergence() {
@@ -3338,8 +3379,9 @@ fn test_wave_steer_divergence() {
 /// Determinism with steering on (§7.7): two full steered
 /// `route_nets` calls at threads 1 vs 8 produce identical digests —
 /// the `attach_w` build reads only attempt-constant state and the
-/// offer table is computed once per attempt in pin order. Ignored
-/// for the same runtime bound as `test_wave_steer_divergence`.
+/// offer table is computed once per attempt in pin order. The steered
+/// legs carry the `RelativeMin` (bounded) default. Ignored for the
+/// same runtime bound as `test_wave_steer_divergence`.
 #[test]
 #[ignore]
 fn test_wave_steer_determinism() {
@@ -3364,8 +3406,65 @@ fn test_wave_steer_determinism() {
     assert_eq!(route_digest(&t1), route_digest(&t8));
 }
 
+/// Route-identity proof (`drt-wave-steer-bounded` tests.md §2):
+/// `RelativeMin` subtracts a per-round constant from every goal's
+/// surcharge, so `argmin(path + offer)` — and therefore the whole
+/// route — must be bit-identical to `Absolute`. Same-session A/B on
+/// gcd: identical digests, census, and iteration series. Ignored —
+/// the `Absolute` leg still pays the unbounded flood (~15×
+/// unsteered); run only on a measurement digest mismatch or for
+/// spot verification, not in the default leg plan.
+#[test]
+#[ignore]
+fn test_steer_surcharge_absolute_parity_gcd() {
+    let leg = gcd_leg();
+    let route_steered = |surcharge: SteerSurcharge| {
+        route_nets(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &MazeConfig {
+                wave_steer: true,
+                steer_surcharge: surcharge,
+                ..leg.cfg
+            },
+        )
+    };
+    let (abs, rel) = (
+        route_steered(SteerSurcharge::Absolute),
+        route_steered(SteerSurcharge::RelativeMin),
+    );
+    println!(
+        "steer_surcharge parity: absolute={:#x} relative-min={:#x} \
+         unrouted {}/{} iters={:?}/{:?}",
+        route_digest(&abs),
+        route_digest(&rel),
+        abs.unrouted.len(),
+        rel.unrouted.len(),
+        abs.iter_stats
+            .iter()
+            .map(|s| (s.attempted, s.routed, s.prov_collisions))
+            .collect::<Vec<_>>(),
+        rel.iter_stats
+            .iter()
+            .map(|s| (s.attempted, s.routed, s.prov_collisions))
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(
+        route_digest(&abs),
+        route_digest(&rel),
+        "RelativeMin moved a winner — the route-identity argument failed"
+    );
+    assert_eq!(abs.unrouted, rel.unrouted, "unrouted census diverged");
+    assert_eq!(abs.iter_stats, rel.iter_stats, "iter series diverged");
+}
+
 /// Ignored (measurement): the wave-steered gcd leg — same inputs as
-/// `test_maze_census`, `wave_steer: true`, read off the shared
+/// `test_maze_census`, `wave_steer: true` (bounded `RelativeMin`
+/// steering), read off the shared
 /// `GCD_STEER_LEG`. Prints the census plus the per-net unrouted
 /// block (same shape as `maze_census`, so OFF/ON logs diff cleanly)
 /// and the `steer_paid`/`steer_blocked` attach counters (stderr
@@ -3381,11 +3480,11 @@ fn test_maze_census_steer_gcd() {
 
 /// Ignored (runtime): the wave-steered picorv32 leg — same bound as
 /// `test_maze_census_picorv32` plus the per-attempt offer-table
-/// build. Run under `--release`; the measurement card reads the
-/// census and steer counters from this output. Shares
-/// `PICORV32_STEER_LEG` with `test_unrouted_probe_picorv32_steer` —
-/// run both filters in ONE `cargo test` invocation or the steered
-/// route executes twice (hours each).
+/// build, under the bounded `RelativeMin` surcharge. Run under
+/// `--release`; the measurement card reads the census and steer
+/// counters from this output. Shares `PICORV32_STEER_LEG` with
+/// `test_unrouted_probe_picorv32_steer` — run both filters in ONE
+/// `cargo test` invocation or the steered route executes twice.
 #[test]
 #[ignore]
 fn test_maze_census_steer_picorv32() {

@@ -15894,3 +15894,63 @@ times inside the census tests, measured with `--test-threads=1`:
 parallel census runs contend on rayon pools and showed up to ~1.3 s
 of noise on `latchscale` — the verify-profile suite wall time is the
 real number. Design: `kurena/tasks/sta-borrow-event-prop/design/`.
+
+### 2026-12-02 — drt-wave-steer-bounded: Leg BG (gcd bounded steer smoke + OFF reference)
+
+`kurena/tasks/drt-wave-steer-bounded` step 4.1 — the cheap digest-parity
+gate before picorv32. One release process (`GRUS_DRT_MEM=1
+GRUS_DRT_TIMING=1`, `cargo test --release -p grus-eda-core --test drt
+-- test_maze_census_steer_gcd test_unrouted_probe_gcd_steer --ignored
+--nocapture`) ⇒ `GCD_STEER_LEG` shared (ONE bounded-steered route
+serves census + probe + crosstab). Contended host throughout (sibling
+`drt-displacer-ripup` legs + CI runner active — `route_ms` carries the
+usual caveat; deterministic counts unaffected). Committed extract:
+`tests/designs/gcd/gcd.drt.wave-steer-bounded.bg.log`; raw log
+`tests/designs/gcd/runs/leg-bg-steer-bounded.log` (gitignored). A
+same-session unsteered reference (`test_maze_census` +
+`test_unrouted_probe_gcd`, one process ⇒ `GCD_LEG` shared) ran right
+after for the `pq_pops` ≈ OFF criterion — extract
+`tests/designs/gcd/gcd.drt.wave-steer-bounded.off-ref.log`, raw
+`runs/leg-bg-off-reference.log`.
+
+| metric | bounded steered (BG) | unbounded steered (recorded 2026-12-01) | unsteered (OFF ref, same session) |
+|---|---|---|---|
+| guided / routed / unrouted | 269 / **199** / **70** | 269 / 199 / 70 | 269 / 189 / 80 |
+| `route_ms` | **110,407** (test wall 110.5 s) | 207,850 | **2,088** |
+| digest | `0x9e55ce1b47630d34` — **parity with unbounded** | `0x9e55ce1b47630d34` | `0xb5e6912dae8f0634` |
+| `iter_progress` / `iter_prov` | 269,250×7 / 7165×7,0 | identical | identical |
+| soft-iter `steer_paid`/`steer_blocked` | 0 / 0 (iters 1–7) | 0 / 0 | — |
+| hard-iter (8) `steer_paid`/`steer_blocked` | 4,915,200 / 75 | 4,915,200 / 75 — raw recovery exact | — |
+| peak RSS (`post_route rss=`) | 94,289,920 B | 102,383,616 B | 94,535,680 B |
+| probe | 70 nets / 84 pins; `neg_attach_stub`=40, `neg_wave`=40, `geom_pocket`=4; `probe_ms`=109; crosstab identical; `bridged_union_nets`=2 `rescued_pins`=2 | identical decomposition | (OFF probe in log) |
+
+**Route-identity confirmed at route level on gcd**: `RelativeMin`
+reproduces the unbounded steered digest `0x9e55ce1b47630d34`
+bit-for-bit, census, iter series, probe decomposition, and the raw
+`steer_paid`/`steer_blocked` census (4,915,200 / 75 — `w[v] + base`
+recovery exact). The normalization changed no winner.
+
+**The wave flood is gone; the residual is closure, not wave.** The
+unbounded leg's cost concentrated in hard-iter `net[187]`
+(`dpath.a_lt_b$in1[12]`, 3,765 nodes / 6 pins): 198.4 s under
+`Absolute`. Under `RelativeMin` the same net still routes through
+the identical attach nodes (digest parity ⇒ identical tree) but its
+attempt splits `elapsed=107.98 s = closure 107.97 s + wave 3.54 ms`
+— `pops=11,699`, an unsteered-scale frontier. Iter-8 phase sums:
+`wave=474 ms` vs OFF `375 ms` (OFF-scale), while `closure=107,988 ms`
+vs OFF `13 ms` — the entire steered-vs-OFF delta is `try_pin_paint`
+work on the steered route's redirected attaches, a cost center the
+surcharge normalization does not touch (paint scoring is
+`steer_surcharge`-free by construction). Iter-8 `pq_pops` 1,910,709
+vs OFF 1,231,043 — steered waves legitimately settle more (they
+explore past contested corridors; e.g. `clk` 253,617 vs 172,140
+pops) but at OFF-scale *time*, because per-pop cost no longer
+carries the block-price distortion.
+
+**Posture input**: on gcd the bounded variant halves steered
+`route_ms` (207,850→110,407, −47 %) but the steered route remains
+~53× the unsteered 2,088 ms — the ≤1.5× default-on bound fails on
+gcd for a reason orthogonal to the flood (closure-bound redirected
+attaches). picorv32 is the gating leg: its unbounded flood was
+wave-dominated (~91 min in two nets' settles), so BP tests whether
+the wave-side bound recovers most of the 2.89× there.

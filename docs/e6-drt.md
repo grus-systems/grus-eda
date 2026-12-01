@@ -596,6 +596,24 @@ routed nets at ≥16× `route_ms`; on picorv32: −323 unrouted nets
 sweep found no better `attach_block_price` (flat across
 {4096, 16384, 65536, 1048576}).
 
+**Surcharge normalization** (`steer_surcharge`, `drt-wave-steer-
+bounded`): `attach_surcharge_table` rebuilds `attach_w` per round
+under one of two `SteerSurcharge` modes. `Absolute` charges the
+raw offer (the unbounded semantics above); `RelativeMin` — the
+shipped steered mode, `MazeConfig::default()` and
+`--steer-surcharge relative-min` — subtracts the round's minimum
+target offer first, so a uniform-offer round (the all-block-price
+hard-iteration flood that produced the 2.89×) charges zero
+surcharge and its settled A* frontier degenerates to the unsteered
+one. The subtraction is a per-round constant: `argmin(path +
+offer)` is unchanged, so the route is bit-identical to `Absolute`
+while the settle count (`phases.pq_pops`, `SlowNet.pops` under
+`GRUS_DRT_TIMING`) is bounded by the normalized frontier.
+`steer_paid`/`steer_blocked` recover the raw charge as
+`w[v] + base`, keeping the census comparable across modes.
+`steer_surcharge` is dead config unless `wave_steer` builds the
+offer table; `Absolute` remains the reproduction escape.
+
 **Costs** — hop count, not distance (recorded simplification):
 
 | constant | value | meaning |
@@ -606,7 +624,7 @@ sweep found no better `attach_block_price` (flat across
 | `OCC_PENALTY` | 8 | per distinct foreign net hit, soft iterations |
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
 | `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
-| `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` only) |
+| `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` only); the shipped steered mode normalizes it per round via `SteerSurcharge::RelativeMin` (`--steer-surcharge`), `Absolute` reproduces the unbounded route |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode |
 
 Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
@@ -1049,7 +1067,9 @@ The serial hard arm
 additionally prints a cumulative `drt: hard bi/N …` line every
 1,000 nets, a `drt: hard done` phase-sum line, and a bounded
 top-24 slowest-net table (`bi`, net name, pins/nodes/edges,
-elapsed, sub-phase split) — under probe mode the same table comes
+elapsed, `pops` — the attempt's `extend_once` PQ-pop settle count,
+the per-net evidence the bounded-surcharge measurement reads —
+plus the sub-phase split) — under probe mode the same table comes
 from the parallel arm's carried per-attempt records. The min-area
 patch line splits `graph=`/`net=` and a `drt: census` line times
 the two overlap censuses. All of it is observational (`AttachStats`
