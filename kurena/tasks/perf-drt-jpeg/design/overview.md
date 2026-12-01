@@ -14,7 +14,12 @@ The rejection was not about the findings — it was that the branch
 base `9319326` predates three dev merges that semantically overlap
 the same code, and the previous design did not account for them.
 This revision re-plans around dev HEAD (`97108db`; `fafd34d` on top
-is spec-only).
+is spec-only). **Rev 3:** dev has since moved to `d577aae`
+(`drt-wave-steer-picorv32` — `attach_block_price` — and
+`drt-displacer-ripup` — `RipupMode`/`displacers`/`probe_collisions`
+displacer signal — plus `e5-cts-level-repair`); the port contract in
+[`port.md`](port.md) is updated for those signatures and the
+merged-base legs re-baseline on `d577aae`.
 
 ## What dev HEAD already contains (verified against `dev:` sources)
 

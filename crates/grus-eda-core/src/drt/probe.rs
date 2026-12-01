@@ -340,6 +340,7 @@ pub fn probe_unrouted(
     route_db: &RouteDb,
     threads: usize,
     wave_steer: bool,
+    attach_block_price: u32,
 ) -> ProbeReport {
     let t0 = Instant::now();
     let hull = HullMask::new(db, tech);
@@ -386,6 +387,7 @@ pub fn probe_unrouted(
                     u,
                     scratch,
                     wave_steer,
+                    attach_block_price,
                 )
             })
             .collect()
@@ -416,6 +418,7 @@ fn probe_net(
     u: &UnroutedNet,
     scratch: &mut Vec<u32>,
     wave_steer: bool,
+    attach_block_price: u32,
 ) -> ProbeNet {
     let i = *net_idx.get(&u.net.0).expect("unrouted net must be guided");
     let (net, boxes) = &join.nets[i];
@@ -450,13 +453,16 @@ fn probe_net(
         // per-pin outcomes are not the census of record. `wave_steer`
         // mirrors the route leg's flag — steering is part of the
         // algorithm the probe re-runs; offers degenerate to
-        // `0`/`ATTACH_BLOCK` here (no foreign marks), so
-        // clean-vs-immovable steering still applies. The probe is not
-        // a phase-attribution target: `RoutePhases` is likewise
-        // discarded.
+        // `0`/the configured block price here (no foreign marks), so
+        // clean-vs-immovable steering still applies, and
+        // `attach_block_price` must match the route leg's or the
+        // probe's wave reach diverges for reasons unrelated to
+        // negotiation. The probe is not a phase-attribution target:
+        // `RoutePhases` is likewise discarded.
         &mut AttachStats::default(),
         &mut AttachAttemptCensus::default(),
         wave_steer,
+        attach_block_price,
         &mut RoutePhases::default(),
     );
 

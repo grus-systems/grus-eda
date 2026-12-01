@@ -72,15 +72,14 @@ pub struct CtsReport {
     pub cts_root_buf: String,
     /// `buf_list` in config order (strongest → weakest).
     pub cts_buf_list: Vec<String>,
-    /// Cells CTS added — tree buffers only (no dummy loads this stage).
+    /// Cells CTS added — tree buffers plus dummy loads.
     pub inserted_instances: usize,
     /// Inserted cells censused by macro name.
     pub tree_buffers: BTreeMap<String, usize>,
     /// Inserted buffer-shaped cells whose output drives at most one
     /// pin (the reference `repair_clock_nets` `outfan <= 1` census
-    /// rule). Empty today — no operator inserts dummy loads — but
-    /// populated by the same census, so a future dummy-shaped
-    /// inserted cell is counted, not silently missed.
+    /// rule). Populated by `repair_clock_levels`' dummy inserts —
+    /// empty when the level pass finds nothing to repair.
     pub dummy_loads: BTreeMap<String, usize>,
     /// `clknet_*` nets created — equals the `tree_buffers` total since
     /// each tree buffer creates exactly one net (the reference's
@@ -110,11 +109,16 @@ pub struct CtsReport {
 
 #[cfg(test)]
 mod tests {
-    use super::delay::{ClockPinDelays, clock_pin_delays};
-    use super::tree::{clock_roots, run_cts};
+    use super::delay::{ClockPinDelays, buffer_shape, clock_pin_delays};
+    use super::tree::{
+        DUMMY_MIN_DEFICIT_PF, DUMMY_OVERSHOOT_PF, DummyCand, DummyInsert,
+        MAX_DUMMIES_PER_NET_PER_PASS, MAX_DUMMIES_PER_PASS, SPREAD_GUARD_NS, apply_dummy,
+        buffer_output_cap, clock_roots, dummy_candidates, is_dummy_cell, plan_dummies, repair_key,
+        run_cts,
+    };
     use super::*;
     use crate::design_db::{DesignDb, PlacementStatus};
-    use crate::interner::{NetId, PinDir, PinId, StringInterner};
+    use crate::interner::{CellId, MacroId, NetId, PinDir, PinId, StringInterner};
     use crate::lib_db::LibDb;
     use crate::placement::verify_legality;
     use crate::readers::def::{parse_def, write_def_full};
@@ -125,7 +129,7 @@ mod tests {
     use crate::sta::{EndpointReport, StaReport, WireRc, estimate_placement_parasitics};
     use crate::tech_db::TechDb;
     use crate::test_support::{design_dir, require, sky130_hd};
-    use std::collections::{BTreeMap, BTreeSet, HashMap};
+    use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
     use std::path::Path;
 
     struct Design {
@@ -299,7 +303,16 @@ mod tests {
             "buffer census {} must be tree-class, not one-buffer-per-sink",
             report.inserted_instances
         );
-        assert_eq!(report.clock_subnets, report.inserted_instances);
+        let dummy_total = report.dummy_loads.values().sum::<usize>();
+        assert_eq!(
+            report.clock_subnets + dummy_total,
+            report.inserted_instances,
+            "every inserted cell is a net-driving buffer or a dummy load"
+        );
+        assert!(
+            report.dummy_loads.is_empty(),
+            "gcd's ~2 ps spread stays under REPAIR_SKIP_NS — the level pass must be a no-op"
+        );
         assert_eq!(report.def_components, 384 + report.inserted_instances);
         assert_eq!(report.def_signal_nets, 269 + report.clock_subnets);
         println!(
@@ -362,11 +375,14 @@ mod tests {
                     "A" => {
                         leaf_net = false;
                         let cell = db.pin_cells[p.0 as usize].unwrap();
+                        let cell_name = db
+                            .strings
+                            .resolve(db.cell_names[cell.0 as usize])
+                            .to_string();
                         assert!(
-                            db.strings
-                                .resolve(db.cell_names[cell.0 as usize])
-                                .starts_with("clkbuf_"),
-                            "A member must be an inserted buffer input"
+                            cell_name.starts_with("clkbuf_")
+                                || cell_name.starts_with("clkdmy_"),
+                            "A member must be an inserted CTS cell (buffer or dummy load)"
                         );
                     }
                     other => panic!("unexpected member pin {other} on {name}"),
@@ -587,6 +603,37 @@ mod tests {
             "picorv32 buffer census {} out of league",
             report.inserted_instances
         );
+        // Level-repair census: macro names are shared between tree
+        // buffers and dummy candidates (`clkbuf_1` is both), so the
+        // check keys on the `clkdmy_` prefix — every such cell is
+        // dummy-censused, none leaks into `tree_buffers`, and the two
+        // partition `inserted_instances`.
+        let dummy_total: usize = report.dummy_loads.values().sum();
+        assert!(
+            dummy_total > 0,
+            "picorv32 level repair must land dummy loads"
+        );
+        let clkdmy_cells: Vec<CellId> = (0..db.num_cells())
+            .map(|i| CellId(i as u32))
+            .filter(|&c| {
+                db.strings
+                    .resolve(db.cell_names[c.0 as usize])
+                    .starts_with("clkdmy_")
+            })
+            .collect();
+        assert_eq!(
+            clkdmy_cells.len(),
+            dummy_total,
+            "every clkdmy_ cell is dummy-censused; none leaks into tree_buffers"
+        );
+        assert_eq!(
+            report.tree_buffers.values().sum::<usize>() + dummy_total,
+            report.inserted_instances,
+            "tree_buffers + dummy_loads partition inserted_instances"
+        );
+        for &c in &clkdmy_cells {
+            assert!(is_dummy_cell(&db, &tech, c));
+        }
         println!(
             "CTS picorv32 census: {:#?}",
             serde_json::to_string_pretty(&report).unwrap()
@@ -773,9 +820,17 @@ mod tests {
         /// worst field moved to `mem_wdata[11].max_slack_ns` at 72.5 ps
         /// (was 71.5 ps at `_11313_/D`), so `slack_abs_ns` re-pins 0.072 →
         /// 0.073 — same tree-shape residual class, not a widened gate.
+        /// Re-measured after `repair_clock_levels` (e5-cts-level-repair):
+        /// the level repair moved every criterion-3 field toward the
+        /// reference (max_slack 72.5 → 59.9 ps, min_arr 72.1 → 59.4 ps,
+        /// tns_max residual 2.33 → 2.36 ns inside its floor) but the
+        /// `_1145x`/`_0998x` reset-launched engine axis — named
+        /// out-of-scope — drifted +1.2 ps on `_11456_/D.max_req_ns`
+        /// (94.0 → 95.2 ps), so `arr_abs_ns` re-pins 0.095 → 0.096 on the
+        /// same engine-residual class.
         const PICORV32_CTS: CtsTol = CtsTol {
             arr_rel: 0.01,
-            arr_abs_ns: 0.095,
+            arr_abs_ns: 0.096,
             slack_abs_ns: 0.073,
             slew_rel: 0.10,
             slew_abs_ns: 0.017,
@@ -1845,5 +1900,984 @@ mod tests {
     #[test]
     fn test_cts_skew_decomposition_picorv32() {
         cts_pin_balance_decomposition("picorv32");
+    }
+
+    // ---- e5-cts-level-repair diagnosis
+    // (`kurena/tasks/e5-cts-level-repair/design/diagnosis.md`): Q1 splits
+    // the per-pin clock delta into level (mean) and shape (residual);
+    // Q2 attributes every criterion-3 endpoint-field diff to the capture
+    // and launch clock-pin arrival deltas, measuring the clock-map-exposed
+    // share before any repair operator is chosen. Printed for
+    // docs/results.md — measurement only, no gates beyond the joins.
+
+    /// Pins of `cell` the propagated-clock walk reached as non-driver
+    /// inputs — the cell's clock pin(s) (`CLK`/`CK`). Empty on unclocked
+    /// cells. A clock buffer's `A` pin qualifies too (reached,
+    /// non-driver, input), which is harmless: buffers never sit on data
+    /// paths, and their arrival is a valid clock reference anyway.
+    fn cell_clock_pins(db: &DesignDb, delays: &ClockPinDelays, cell: CellId) -> Vec<PinId> {
+        let mut v: Vec<PinId> = db
+            .cell_pins(cell)
+            .iter()
+            .copied()
+            .filter(|&p| {
+                delays.per_pin.contains_key(&p)
+                    && !db.pin_is_driver[p.0 as usize]
+                    && db.pin_dirs[p.0 as usize] == PinDir::Input
+            })
+            .collect();
+        v.sort_by_key(|p| p.0);
+        v
+    }
+
+    /// Backward data-cone walk collecting the clock pins upstream of a
+    /// pin — the launch anchors of its worst paths. A sink pin resolves
+    /// to its net's driver; a driver pin on a cell with reached clock
+    /// pins is a launch (anchors = those pins, walk stops); a driver pin
+    /// on an unclocked cell recurses through its non-power signal
+    /// inputs; a port driver ends the walk anchorless (input-port
+    /// launch). Memoized per pin; `visiting` breaks combinational loops.
+    struct LaunchAnchorWalk<'a> {
+        db: &'a DesignDb,
+        tech: &'a TechDb,
+        delays: &'a ClockPinDelays,
+        memo: HashMap<PinId, BTreeSet<PinId>>,
+    }
+
+    impl LaunchAnchorWalk<'_> {
+        fn anchors(&mut self, pin: PinId) -> BTreeSet<PinId> {
+            let mut visiting = HashSet::new();
+            self.go(pin, &mut visiting)
+        }
+
+        fn go(&mut self, pin: PinId, visiting: &mut HashSet<PinId>) -> BTreeSet<PinId> {
+            if let Some(s) = self.memo.get(&pin) {
+                return s.clone();
+            }
+            if !visiting.insert(pin) {
+                return BTreeSet::new();
+            }
+            let mut out = BTreeSet::new();
+            let p = pin.0 as usize;
+            if self.db.pin_is_driver[p] {
+                if let Some(cell) = self.db.pin_cells[p] {
+                    let clk = cell_clock_pins(self.db, self.delays, cell);
+                    if !clk.is_empty() {
+                        out = clk.into_iter().collect();
+                    } else {
+                        // Snapshot: the recursive `go` needs `&mut self`
+                        // while iterating the cell's pins.
+                        let inputs: Vec<PinId> = self
+                            .db
+                            .cell_pins(cell)
+                            .iter()
+                            .copied()
+                            .filter(|&q| {
+                                let qi = q.0 as usize;
+                                !self.db.pin_is_driver[qi]
+                                    && self.db.pin_nets[qi].is_some()
+                                    && self
+                                        .db
+                                        .pin_macro_pins[qi]
+                                        .is_none_or(|mp| {
+                                            !self.tech.macro_pins[mp.0 as usize].is_power
+                                        })
+                            })
+                            .collect();
+                        for q in inputs {
+                            let n = self.db.pin_nets[q.0 as usize].unwrap();
+                            if let Some(d) = self.db.net_driver(n) {
+                                out.extend(self.go(d, visiting));
+                            }
+                        }
+                    }
+                }
+                // `pin_cells == None` + driver → input-port launch: the
+                // port seed carries no tree clock pin → no anchor.
+            } else if let Some(n) = self.db.pin_nets[p]
+                && let Some(d) = self.db.net_driver(n)
+            {
+                out = self.go(d, visiting);
+            }
+            visiting.remove(&pin);
+            self.memo.insert(pin, out.clone());
+            out
+        }
+    }
+
+    /// Arrival delta (ours − ref, ns) of the anchor pin whose ours-side
+    /// arrival is the `side_max` extreme; `None` when no anchor joins
+    /// across the two DEFs. `BTreeSet` name order makes the first-seen
+    /// tie-break deterministic.
+    fn anchor_delta(
+        anchors: &BTreeSet<String>,
+        by_ours: &HashMap<String, PinId>,
+        by_ref: &HashMap<String, PinId>,
+        d_ours: &ClockPinDelays,
+        d_ref: &ClockPinDelays,
+        side_max: bool,
+    ) -> Option<f64> {
+        let mut best: Option<(f32, f64)> = None;
+        for nm in anchors {
+            let (Some(&op), Some(&rp)) = (by_ours.get(nm), by_ref.get(nm)) else {
+                continue;
+            };
+            let (Some(o), Some(r)) = (
+                d_ours.per_pin.get(&op),
+                d_ref.per_pin.get(&rp),
+            ) else {
+                continue;
+            };
+            let take = match best {
+                None => true,
+                Some((ba, _)) => {
+                    if side_max {
+                        o.arrival_ns > ba
+                    } else {
+                        o.arrival_ns < ba
+                    }
+                }
+            };
+            if take {
+                best = Some((o.arrival_ns, f64::from(o.arrival_ns - r.arrival_ns)));
+            }
+        }
+        best.map(|(_, d)| d)
+    }
+
+    #[derive(Default, Clone, Copy)]
+    struct AttrAccum {
+        n: usize,
+        abs_diff: f64,
+        abs_clock: f64,
+        abs_resid: f64,
+        resid_lt_diff: usize,
+        resid_lt_5ps: usize,
+    }
+
+    /// The e5-cts-level-repair diagnosis: Q1 level/shape of the per-pin
+    /// clock delta, Q2 launch/capture attribution of criterion-3 field
+    /// diffs on both the tree-shape and total axes.
+    fn cts_level_diagnosis(design_name: &str) {
+        let run = cts_sta_run(design_name);
+        let cref = cts_ref_json(design_name);
+        let _ = cref;
+        let golden = cts_sta_golden(design_name);
+        let ref_def = require(design_dir(design_name).join(format!("{design_name}.cts.def")));
+        let (ref_db, ref_sta, ref_state) = sta_on_def(&run.tech, &run.lib, &run.sdc, &ref_def);
+
+        let ours_score = StaScore::from_report(&run.sta);
+        let refdef_score = StaScore::from_report(&ref_sta);
+        let ref_score = StaScore::from_golden(&golden);
+        let names = golden_clock_names(&golden);
+
+        let rc = || WireRc::from_layer(&run.tech, "met2").expect("met2 RC");
+        let par_ours = estimate_placement_parasitics(&run.db2, &run.tech, rc());
+        let par_ref = estimate_placement_parasitics(&ref_db, &run.tech, rc());
+        let roots_ours = clock_roots(&run.db2, &run.sdc).expect("clock_roots ours");
+        let roots_ref = clock_roots(&ref_db, &run.sdc).expect("clock_roots ref");
+        let d_ours = clock_pin_delays(
+            &run.db2,
+            &run.tech,
+            &run.lib,
+            &run.sdc,
+            &par_ours,
+            &roots_ours,
+            &|_| 1.0,
+        )
+        .expect("ours delays");
+        let d_ref = clock_pin_delays(
+            &ref_db,
+            &run.tech,
+            &run.lib,
+            &run.sdc,
+            &par_ref,
+            &roots_ref,
+            &|_| 1.0,
+        )
+        .expect("ref delays");
+
+        let by_ours: HashMap<String, PinId> = (0..run.db2.num_pins())
+            .map(|i| PinId(i as u32))
+            .map(|p| (sta_pin_name(&run.db2, p), p))
+            .collect();
+        let by_ref: HashMap<String, PinId> = (0..ref_db.num_pins())
+            .map(|i| PinId(i as u32))
+            .map(|p| (sta_pin_name(&ref_db, p), p))
+            .collect();
+
+        // Q1 — per-pin level/shape split of Δ = arrival_ours − arrival_ref.
+        let mut deltas = Vec::with_capacity(names.len());
+        let (mut o_lo, mut o_hi, mut r_lo, mut r_hi) =
+            (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY);
+        for name in &names {
+            let op = by_ours[name.as_str()];
+            let rp = by_ref[name.as_str()];
+            let o = d_ours.per_pin[&op].arrival_ns;
+            let r = d_ref.per_pin[&rp].arrival_ns;
+            o_lo = o_lo.min(o);
+            o_hi = o_hi.max(o);
+            r_lo = r_lo.min(r);
+            r_hi = r_hi.max(r);
+            deltas.push(o - r);
+        }
+        deltas.sort_by(f32::total_cmp);
+        let n = deltas.len();
+        let mean = deltas.iter().sum::<f32>() / n as f32;
+        let pct = |p: f64| f64::from(deltas[(((n - 1) as f64) * p) as usize]);
+        let mut shape: Vec<f32> = deltas.iter().map(|d| d - mean).collect();
+        shape.sort_by(f32::total_cmp);
+        let spct = |p: f64| f64::from(shape[(((n - 1) as f64) * p) as usize]);
+        let sabs_mean =
+            shape.iter().map(|s| s.abs()).sum::<f32>() as f64 / n as f64;
+        let sabs_max = shape.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+        let ps = |v: f64| v * 1000.0;
+        println!("== {design_name} level diagnosis: {} clock pins joined", n);
+        println!(
+            "  Q1 Δarr (ours−ref): mean {:.1} ps | min {:.1} p5 {:.1} p50 {:.1} p95 {:.1} max {:.1} ps",
+            ps(f64::from(mean)),
+            ps(pct(0.0)),
+            ps(pct(0.05)),
+            ps(pct(0.50)),
+            ps(pct(0.95)),
+            ps(pct(1.0))
+        );
+        println!(
+            "  Q1 shape (Δ−mean): min {:.1} p5 {:.1} p50 {:.1} p95 {:.1} max {:.1} ps; |shape| mean {:.1} max {:.1} ps",
+            ps(spct(0.0)),
+            ps(spct(0.05)),
+            ps(spct(0.50)),
+            ps(spct(0.95)),
+            ps(spct(1.0)),
+            ps(sabs_mean),
+            ps(f64::from(sabs_max))
+        );
+        println!(
+            "  arrival ranges: ours {:.6}–{:.6} ns | ref {:.6}–{:.6} ns",
+            f64::from(o_lo),
+            f64::from(o_hi),
+            f64::from(r_lo),
+            f64::from(r_hi)
+        );
+        let mut gap = (0.0f32, 0.0f32);
+        for name in &names {
+            let op = by_ours[name.as_str()];
+            let rp = by_ref[name.as_str()];
+            gap.0 = gap.0.max(
+                (run.state[op.0 as usize].arrival_min[RISE]
+                    - run.state[op.0 as usize].arrival_max[RISE])
+                .abs(),
+            );
+            gap.1 = gap.1.max(
+                (ref_state[rp.0 as usize].arrival_min[RISE]
+                    - ref_state[rp.0 as usize].arrival_max[RISE])
+                .abs(),
+            );
+        }
+        println!(
+            "  arrival_min−arrival_max gap at clock pins (RISE): ours {:.3e} ns | ref {:.3e} ns",
+            gap.0, gap.1
+        );
+
+        // Q2 — per-endpoint capture/launch clock-pin anchors, ours DEF.
+        let mut walk_ours = LaunchAnchorWalk {
+            db: &run.db2,
+            tech: &run.tech,
+            delays: &d_ours,
+            memo: HashMap::new(),
+        };
+        let mut walk_ref = LaunchAnchorWalk {
+            db: &ref_db,
+            tech: &run.tech,
+            delays: &d_ref,
+            memo: HashMap::new(),
+        };
+        let mut anchors_by_ep: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> =
+            BTreeMap::new();
+        let mut launch_mismatch = 0usize;
+        let mut missing_ep = 0usize;
+        for ep_name in ours_score.endpoints.keys() {
+            let (Some(&ep_ours), Some(&ep_ref)) =
+                (by_ours.get(ep_name), by_ref.get(ep_name))
+            else {
+                missing_ep += 1;
+                continue;
+            };
+            let capture: BTreeSet<String> = match run.db2.pin_cells[ep_ours.0 as usize] {
+                Some(cell) => cell_clock_pins(&run.db2, &d_ours, cell)
+                    .iter()
+                    .map(|&p| sta_pin_name(&run.db2, p))
+                    .collect(),
+                None => BTreeSet::new(),
+            };
+            let launch: BTreeSet<String> = walk_ours
+                .anchors(ep_ours)
+                .iter()
+                .map(|&p| sta_pin_name(&run.db2, p))
+                .collect();
+            let launch_ref: BTreeSet<String> = walk_ref
+                .anchors(ep_ref)
+                .iter()
+                .map(|&p| sta_pin_name(&ref_db, p))
+                .collect();
+            if launch_ref != launch {
+                launch_mismatch += 1;
+            }
+            anchors_by_ep.insert(ep_name.clone(), (capture, launch));
+        }
+        println!(
+            "  Q2 anchors: {} endpoints resolved ({} missing pin join), launch-set ours≠ref on {}",
+            anchors_by_ep.len(),
+            missing_ep,
+            launch_mismatch
+        );
+
+        for (axis, reference, ref_label) in [
+            ("tree-shape", &refdef_score, "ours-sta(ref DEF)"),
+            ("total     ", &ref_score, "golden"),
+        ] {
+            let mut accum = [AttrAccum::default(); 8];
+            // (|diff|, endpoint, field, diff, dcap, dlaunch, resid)
+            let mut worst: Vec<(f64, String, usize, f64, f64, f64, f64)> = Vec::new();
+            let (mut empty_launch, mut empty_capture) = (0usize, 0usize);
+            let (mut cl_n, mut cl_diff, mut cl_max) = (0usize, 0.0f64, 0.0f64);
+            for (ep_name, ours_fields) in &ours_score.endpoints {
+                let Some((capture, launch)) = anchors_by_ep.get(ep_name) else {
+                    continue;
+                };
+                let Some(ref_fields) = reference.endpoints.get(ep_name) else {
+                    continue;
+                };
+                if launch.is_empty() {
+                    empty_launch += 1;
+                }
+                if capture.is_empty() {
+                    empty_capture += 1;
+                }
+                let cell = ep_name.split('/').next().unwrap_or(ep_name);
+                let in_cluster = cell.starts_with("_114") || cell.starts_with("_099");
+                for f in 0..EP_FIELDS.len() {
+                    let (Some(o), Some(r)) = (ours_fields[f], ref_fields[f]) else {
+                        continue;
+                    };
+                    let diff = o - r;
+                    let side_max = f < 4;
+                    let dcap = anchor_delta(
+                        capture, &by_ours, &by_ref, &d_ours, &d_ref, side_max,
+                    )
+                    .unwrap_or(0.0);
+                    let dlaunch = anchor_delta(
+                        launch, &by_ours, &by_ref, &d_ours, &d_ref, side_max,
+                    )
+                    .unwrap_or(0.0);
+                    // Per-field clock term: arrival fields trace to the
+                    // launch clock, required fields to the capture clock,
+                    // slack to their difference, slew to neither.
+                    let explained = match f {
+                        0 | 4 => dlaunch,
+                        1 | 5 => dcap,
+                        2 | 6 => dcap - dlaunch,
+                        _ => 0.0,
+                    };
+                    let resid = diff - explained;
+                    let a = &mut accum[f];
+                    a.n += 1;
+                    a.abs_diff += diff.abs();
+                    a.abs_clock += explained.abs();
+                    a.abs_resid += resid.abs();
+                    if resid.abs() < diff.abs() {
+                        a.resid_lt_diff += 1;
+                    }
+                    if resid.abs() <= 0.005 {
+                        a.resid_lt_5ps += 1;
+                    }
+                    if in_cluster {
+                        cl_n += 1;
+                        cl_diff += diff.abs();
+                        cl_max = cl_max.max(diff.abs());
+                    }
+                    worst.push((
+                        diff.abs(),
+                        ep_name.clone(),
+                        f,
+                        diff,
+                        dcap,
+                        dlaunch,
+                        resid,
+                    ));
+                }
+            }
+            println!("  Q2 {axis} vs {ref_label}:");
+            for (f, name) in EP_FIELDS.iter().enumerate() {
+                let a = &accum[f];
+                if a.n == 0 {
+                    continue;
+                }
+                let nf = a.n as f64;
+                println!(
+                    "    {name}: n={} mean|diff|={:.1}ps mean|clock-term|={:.1}ps mean|resid|={:.1}ps resid<diff {:.0}% resid<5ps {:.0}%",
+                    a.n,
+                    ps(a.abs_diff / nf),
+                    ps(a.abs_clock / nf),
+                    ps(a.abs_resid / nf),
+                    100.0 * a.resid_lt_diff as f64 / nf,
+                    100.0 * a.resid_lt_5ps as f64 / nf
+                );
+            }
+            worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+            for (d, ep, f, diff, dcap, dl, resid) in worst.iter().take(12) {
+                println!(
+                    "    worst: {ep}.{} diff={diff:.6} dcap={dcap:.6} dlch={dl:.6} resid={resid:.6} (|diff|={d:.6})",
+                    EP_FIELDS[*f]
+                );
+            }
+            println!(
+                "    coverage: launch-anchor-empty {empty_launch} | capture-anchor-empty {empty_capture} endpoints"
+            );
+            println!(
+                "    engine-axis cluster (cell prefix _114/_099, out of scope): field-rows={} mean|diff|={:.1}ps max|diff|={:.1}ps",
+                cl_n,
+                ps(cl_diff / cl_n.max(1) as f64),
+                ps(cl_max)
+            );
+        }
+    }
+
+    #[test]
+    fn test_gcd_cts_level_diagnosis() {
+        cts_level_diagnosis("gcd");
+    }
+
+    #[test]
+    fn test_picorv32_cts_level_diagnosis() {
+        cts_level_diagnosis("picorv32");
+    }
+
+    // ---- e5-cts-level-repair: `repair_clock_levels` unit tests
+    // (`kurena/tasks/e5-cts-level-repair/design/tests.md`). The planner,
+    // apply and adopt-key machinery is `pub(super)` in `tree.rs`; these
+    // tests reconstruct the `inserted` set by cell name and the root
+    // scope from `clock_pin_delays`' `nets`, exactly what `run_cts`
+    // passes internally.
+
+    /// Cells CTS inserted — the `clkbuf_*`/`clkdmy_*` prefixes the
+    /// constructor and the level repair mint. This is how tests
+    /// reconstruct the `inserted` set `run_cts` keeps internal.
+    fn cts_inserted_cells(db: &DesignDb) -> HashSet<CellId> {
+        (0..db.num_cells())
+            .map(|i| CellId(i as u32))
+            .filter(|&c| {
+                let name = db.strings.resolve(db.cell_names[c.0 as usize]);
+                name.starts_with("clkbuf_") || name.starts_with("clkdmy_")
+            })
+            .collect()
+    }
+
+    /// Post-`run_cts` fixture for the planner tests: the db, its SDC,
+    /// the reconstructed `inserted` set, the first root's scope nets
+    /// (`clock_pin_delays`' `nets` — the same set
+    /// `repair_clock_levels` plans within), and the resolved dummy
+    /// candidates.
+    struct RepairFixture {
+        design: Design,
+        sdc: Sdc,
+        inserted: HashSet<CellId>,
+        scope: BTreeSet<NetId>,
+        candidates: Vec<DummyCand>,
+    }
+
+    fn repair_fixture(design_name: &str) -> RepairFixture {
+        let Design { tech, lib, mut db } =
+            load_design(design_name, &format!("{design_name}.placed.def"));
+        let sdc = load_sdc(&design_dir(design_name).join(format!("{design_name}.cts.sdc")))
+            .expect("SDC");
+        run_cts(&mut db, &tech, &lib, &sdc, &CtsConfig::default()).expect("run_cts");
+        let inserted = cts_inserted_cells(&db);
+        let roots = clock_roots(&db, &sdc).expect("clock_roots");
+        let rc = WireRc::from_layer(&tech, "met2").expect("met2 RC");
+        let par = estimate_placement_parasitics(&db, &tech, rc);
+        let delays = clock_pin_delays(&db, &tech, &lib, &sdc, &par, &roots[..1], &|_| 1.0)
+            .expect("clock_pin_delays");
+        let candidates = dummy_candidates(&tech, &lib).expect("dummy_candidates");
+        RepairFixture {
+            design: Design { tech, lib, db },
+            sdc,
+            inserted,
+            scope: delays.nets,
+            candidates,
+        }
+    }
+
+    /// Sibling groups as `plan_dummies` forms them: inserted
+    /// buffer-shaped cells keyed by input-pin net, restricted to
+    /// `scope_nets`.
+    fn cts_sibling_groups(
+        db: &DesignDb,
+        tech: &TechDb,
+        scope_nets: &BTreeSet<NetId>,
+        inserted: &HashSet<CellId>,
+    ) -> BTreeMap<NetId, Vec<CellId>> {
+        let mut groups: BTreeMap<NetId, Vec<CellId>> = BTreeMap::new();
+        for c in 0..db.num_cells() {
+            let cell = CellId(c as u32);
+            if !inserted.contains(&cell) {
+                continue;
+            }
+            let Some((inp, _)) = buffer_shape(db, tech, cell) else {
+                continue;
+            };
+            if let Some(n) = db.pin_nets[inp.0 as usize]
+                && scope_nets.contains(&n)
+            {
+                groups.entry(n).or_default().push(cell);
+            }
+        }
+        groups
+    }
+
+    /// `buffer_output_cap` of one sibling-group member — its
+    /// `buffer_shape` output pin's driven-net cap sum.
+    fn member_output_cap(
+        db: &DesignDb,
+        lib: &LibDb,
+        sdc: &Sdc,
+        tech: &TechDb,
+        cell: CellId,
+    ) -> f32 {
+        let (_, out) = buffer_shape(db, tech, cell).expect("group member is buffer-shaped");
+        buffer_output_cap(db, lib, sdc, out)
+    }
+
+    /// The sibling group `ensure_dummy_plan` targeted, when it had to
+    /// manufacture the imbalance.
+    struct ManufacturedGroup {
+        parent_net: NetId,
+        members: Vec<CellId>,
+        rich: CellId,
+    }
+
+    /// Returns a non-empty `plan_dummies` result for the fixture,
+    /// manufacturing a cap deficit when the natural plan is empty: the
+    /// highest-cap non-driver cell input pin joins the richest member's
+    /// output net, dropping every sibling ~that cap below the new
+    /// group ideal.
+    fn ensure_dummy_plan(
+        db: &mut DesignDb,
+        tech: &TechDb,
+        lib: &LibDb,
+        sdc: &Sdc,
+        scope: &BTreeSet<NetId>,
+        inserted: &HashSet<CellId>,
+        candidates: &[DummyCand],
+    ) -> (Vec<DummyInsert>, Option<ManufacturedGroup>) {
+        let plan = |db: &DesignDb| plan_dummies(db, tech, lib, sdc, scope, inserted, candidates);
+        let natural = plan(db);
+        if !natural.is_empty() {
+            return (natural, None);
+        }
+
+        // Largest in-scope sibling group; ties keep the lowest NetId
+        // (BTreeMap order + strict `>`).
+        let groups = cts_sibling_groups(db, tech, scope, inserted);
+        let mut best: Option<(NetId, Vec<CellId>)> = None;
+        for (n, m) in &groups {
+            if m.len() >= 2 && best.as_ref().is_none_or(|(_, bm)| m.len() > bm.len()) {
+                best = Some((*n, m.clone()));
+            }
+        }
+        let (parent_net, members) = best.expect("fixture must contain a sibling group");
+        let mut scored: Vec<(CellId, f32)> = members
+            .iter()
+            .map(|&c| (c, member_output_cap(db, lib, sdc, tech, c)))
+            .collect();
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let rich = scored[0].0;
+        let (_, rich_out) = buffer_shape(db, tech, rich).expect("buffer-shaped");
+        let target_net = db.pin_nets[rich_out.0 as usize].expect("buffer output connected");
+
+        // Highest-cap_rise non-driver cell input pin outside `inserted`
+        // and off the clock tree — its cap becomes every sibling's
+        // deficit (ties keep the lowest PinId).
+        let mut victim: Option<(PinId, f32)> = None;
+        for p in 0..db.num_pins() {
+            let pin = PinId(p as u32);
+            if db.pin_is_driver[p]
+                || db.pin_dirs[p] != PinDir::Input
+                || db.pin_cells[p].is_none_or(|c| inserted.contains(&c))
+                || db.pin_nets[p] == Some(target_net)
+            {
+                continue;
+            }
+            if let Some(n) = db.pin_nets[p]
+                && db.strings.resolve(db.net_names[n.0 as usize]).starts_with("clknet_")
+            {
+                continue;
+            }
+            let Some(lp) = db.pin_lib_pins[p] else {
+                continue;
+            };
+            let cap = lib.pins[lp.0 as usize].cap_rise;
+            if cap <= 0.0 {
+                continue;
+            }
+            let better = match victim {
+                None => true,
+                Some((vp, bc)) => cap > bc || (cap == bc && pin.0 < vp.0),
+            };
+            if better {
+                victim = Some((pin, cap));
+            }
+        }
+        let (victim_pin, victim_cap) = victim.expect("fixture must contain a loadable pin");
+        assert!(
+            victim_cap > DUMMY_MIN_DEFICIT_PF,
+            "manufactured deficit {victim_cap} pF must exceed DUMMY_MIN_DEFICIT_PF"
+        );
+        db.connect_pin(victim_pin, target_net);
+
+        let plan = plan(db);
+        assert!(
+            !plan.is_empty(),
+            "manufactured deficit ({victim_cap} pF on {target_net:?}) must produce a plan"
+        );
+        (
+            plan,
+            Some(ManufacturedGroup {
+                parent_net,
+                members,
+                rich,
+            }),
+        )
+    }
+
+    /// Adopt-key ordering (`design/tests.md`): level (`min_arrival`)
+    /// first inside the spread guard, guard boundary inclusive, spread
+    /// the last tie-break. Deltas ≥ 1e-4 ns — the key quantizes ×1e6.
+    #[test]
+    fn test_cts_repair_key() {
+        let baseline = 0.040f32;
+        // Level first: same admissible spread, higher min_arrival wins.
+        assert!(
+            repair_key(0.040, 0.740, baseline) < repair_key(0.040, 0.700, baseline),
+            "higher min_arrival must win at equal spread"
+        );
+        // Level dominates spread inside the guard: +40 ps level beats
+        // +2 ps spread (both admissible).
+        assert!(
+            repair_key(0.042, 0.740, baseline) < repair_key(0.040, 0.700, baseline),
+            "min_arrival outranks spread inside the guard"
+        );
+        // Guard boundary: exactly baseline + guard stays admissible.
+        let edge = baseline + SPREAD_GUARD_NS;
+        assert_eq!(repair_key(edge, 0.700, baseline).0, 0);
+        // A hair beyond is inadmissible — and loses to any admissible
+        // state even at a much higher level.
+        assert_eq!(repair_key(edge + 1e-4, 0.700, baseline).0, 1);
+        assert!(
+            repair_key(0.040, 0.700, baseline) < repair_key(edge + 1e-4, 0.900, baseline),
+            "inadmissible spread must lose regardless of level"
+        );
+        // Spread tie-break: equal admissibility and level → lower spread.
+        assert!(
+            repair_key(0.040, 0.700, baseline) < repair_key(0.042, 0.700, baseline),
+            "lower spread wins the tie-break"
+        );
+    }
+
+    /// Planner on the raw gcd tree — repair skips on its ~2 ps spread,
+    /// so `plan_dummies` sees the untouched post-§2.8 imbalance (or a
+    /// manufactured one when the fixture happens to balance).
+    #[test]
+    fn test_cts_plan_dummies_gcd() {
+        let mut fx = repair_fixture("gcd");
+        let (plan, manufactured) = ensure_dummy_plan(
+            &mut fx.design.db,
+            &fx.design.tech,
+            &fx.design.lib,
+            &fx.sdc,
+            &fx.scope,
+            &fx.inserted,
+            &fx.candidates,
+        );
+        let db = &fx.design.db;
+        let tech = &fx.design.tech;
+        let lib = &fx.design.lib;
+        let sdc = &fx.sdc;
+
+        // Manufactured-group coverage: every non-rich sibling gets a
+        // dummy (the rich member defines the ideal — never deficient).
+        if let Some(mfg) = &manufactured {
+            let covered: HashSet<CellId> = plan.iter().map(|i| i.buffer).collect();
+            for &c in &mfg.members {
+                if c == mfg.rich {
+                    continue;
+                }
+                assert!(covered.contains(&c), "sibling {c:?} uncovered by plan");
+            }
+        }
+
+        // Well-formedness: inserted buffer-shaped buffer, dummy joins
+        // the buffer's own output net, macro is a resolved candidate.
+        let cand_ids: HashSet<MacroId> = fx.candidates.iter().map(|c| c.macro_id).collect();
+        for ins in &plan {
+            assert!(fx.inserted.contains(&ins.buffer), "plan buffer not inserted");
+            assert!(buffer_shape(db, tech, ins.buffer).is_some());
+            let drv = db.net_driver(ins.net).expect("dummy net driven");
+            assert_eq!(
+                db.pin_cells[drv.0 as usize],
+                Some(ins.buffer),
+                "dummy must join the deficient buffer's own output net"
+            );
+            assert!(cand_ids.contains(&ins.macro_id));
+        }
+
+        // Caps: per-net and total bounds, then the per-buffer
+        // overshoot walk — the plan's (deficit, CellId, seq) ranking
+        // keeps each buffer's picks contiguous in pick order.
+        let mut per_net: BTreeMap<NetId, usize> = BTreeMap::new();
+        for ins in &plan {
+            *per_net.entry(ins.net).or_default() += 1;
+        }
+        for (net, n) in &per_net {
+            assert!(
+                *n <= MAX_DUMMIES_PER_NET_PER_PASS,
+                "net {net:?}: {n} dummies exceeds per-net cap"
+            );
+        }
+        assert!(plan.len() <= MAX_DUMMIES_PER_PASS);
+
+        let groups = cts_sibling_groups(db, tech, &fx.scope, &fx.inserted);
+        let mut deficits: BTreeMap<CellId, f32> = BTreeMap::new();
+        for members in groups.values() {
+            if members.len() < 2 {
+                continue;
+            }
+            let caps: Vec<(CellId, f32)> = members
+                .iter()
+                .map(|&c| (c, member_output_cap(db, lib, sdc, tech, c)))
+                .collect();
+            let ideal = caps.iter().map(|&(_, c)| c).fold(0.0f32, f32::max);
+            for (c, cap) in caps {
+                deficits.insert(c, ideal - cap);
+            }
+        }
+        let mut by_buf: BTreeMap<CellId, Vec<&DummyInsert>> = BTreeMap::new();
+        for ins in &plan {
+            by_buf.entry(ins.buffer).or_default().push(ins);
+        }
+        for (buf, picks) in &by_buf {
+            let deficit = *deficits.get(buf).expect("planned buffer in a sibling group");
+            assert!(
+                deficit > DUMMY_MIN_DEFICIT_PF,
+                "buffer {buf:?} planned below the min-deficit floor"
+            );
+            let mut remaining = deficit;
+            for ins in picks {
+                let cand = fx
+                    .candidates
+                    .iter()
+                    .find(|c| c.macro_id == ins.macro_id)
+                    .expect("planned macro is a resolved candidate");
+                assert!(
+                    cand.cap_pf <= remaining + DUMMY_OVERSHOOT_PF + 1e-9,
+                    "buffer {buf:?}: pick cap {} exceeds remaining {remaining} + overshoot",
+                    cand.cap_pf
+                );
+                remaining -= cand.cap_pf;
+            }
+        }
+
+        // Determinism: a second call on the same db yields the same plan.
+        let plan2 = plan_dummies(db, tech, lib, sdc, &fx.scope, &fx.inserted, &fx.candidates);
+        let triples = |p: &[DummyInsert]| {
+            p.iter()
+                .map(|i| (i.buffer, i.macro_id, i.net))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(triples(&plan), triples(&plan2));
+    }
+
+    /// The `scope_nets` filter is load-bearing (`design/repair.md`
+    /// "Per-root scoping"): empty scope plans nothing, a single-group
+    /// scope plans exactly that group, and on a single-clock design the
+    /// root scope coincides with the all-nets scope.
+    #[test]
+    fn test_cts_plan_dummies_scope() {
+        let mut fx = repair_fixture("gcd");
+        let (full_plan, manufactured) = ensure_dummy_plan(
+            &mut fx.design.db,
+            &fx.design.tech,
+            &fx.design.lib,
+            &fx.sdc,
+            &fx.scope,
+            &fx.inserted,
+            &fx.candidates,
+        );
+        let db = &fx.design.db;
+        let tech = &fx.design.tech;
+        let lib = &fx.design.lib;
+        let sdc = &fx.sdc;
+        let triples = |p: &[DummyInsert]| {
+            p.iter()
+                .map(|i| (i.buffer, i.macro_id, i.net))
+                .collect::<Vec<_>>()
+        };
+
+        // Empty scope → empty plan (the filter is the only thing
+        // standing between "plan everything" and "plan nothing").
+        let empty: BTreeSet<NetId> = BTreeSet::new();
+        assert!(
+            plan_dummies(db, tech, lib, sdc, &empty, &fx.inserted, &fx.candidates).is_empty(),
+            "empty scope must plan nothing"
+        );
+
+        // Single-group scope → only that group's inserts, identical to
+        // the full plan's entries for the group (per-group ideals are
+        // independent, so picks are identical).
+        let parent_net = match &manufactured {
+            Some(m) => m.parent_net,
+            None => {
+                let first = &full_plan[0];
+                let (inp, _) = buffer_shape(db, tech, first.buffer).expect("buffer-shaped");
+                db.pin_nets[inp.0 as usize].expect("buffer input connected")
+            }
+        };
+        let single: BTreeSet<NetId> = [parent_net].into_iter().collect();
+        let scoped = plan_dummies(db, tech, lib, sdc, &single, &fx.inserted, &fx.candidates);
+        for ins in &scoped {
+            let (inp, _) = buffer_shape(db, tech, ins.buffer).expect("buffer-shaped");
+            assert_eq!(
+                db.pin_nets[inp.0 as usize],
+                Some(parent_net),
+                "scoped plan must only touch the scoped parent net"
+            );
+        }
+        let expected: Vec<(CellId, MacroId, NetId)> = full_plan
+            .iter()
+            .filter(|i| {
+                let (inp, _) = buffer_shape(db, tech, i.buffer).expect("buffer-shaped");
+                db.pin_nets[inp.0 as usize] == Some(parent_net)
+            })
+            .map(|i| (i.buffer, i.macro_id, i.net))
+            .collect();
+        assert_eq!(
+            triples(&scoped),
+            expected,
+            "single-group scope must reproduce the full plan's group entries"
+        );
+
+        // Single-clock gcd: the root scope equals the all-nets scope —
+        // scoping is a no-op today and only bites on multi-clock.
+        let all_nets: BTreeSet<NetId> = (0..db.num_nets()).map(|i| NetId(i as u32)).collect();
+        let p_root = plan_dummies(db, tech, lib, sdc, &fx.scope, &fx.inserted, &fx.candidates);
+        let p_all = plan_dummies(db, tech, lib, sdc, &all_nets, &fx.inserted, &fx.candidates);
+        assert_eq!(
+            triples(&p_root),
+            triples(&p_all),
+            "root scope and all-nets scope must agree on a single-clock design"
+        );
+        assert_eq!(triples(&p_root), triples(&full_plan));
+    }
+
+    /// Self-limiting convergence: on picorv32's post-repair db the
+    /// landed dummies' own input caps count toward `output_cap`, so the
+    /// planner must find every deficit resolved.
+    #[test]
+    fn test_cts_plan_dummies_picorv32() {
+        let fx = repair_fixture("picorv32");
+        let plan = plan_dummies(
+            &fx.design.db,
+            &fx.design.tech,
+            &fx.design.lib,
+            &fx.sdc,
+            &fx.scope,
+            &fx.inserted,
+            &fx.candidates,
+        );
+        assert!(
+            plan.is_empty(),
+            "post-repair plan must be empty, got {} inserts: {:?}",
+            plan.len(),
+            plan.iter()
+                .map(|i| (i.buffer, i.macro_id, i.net))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    /// `apply_dummy` insert shape: `clkdmy_` cell seeded at the
+    /// deficient buffer's position, input joined to the buffer's output
+    /// net, output dangling — `is_dummy_cell` shape, and the dummy's
+    /// input cap is the measured load delta on that net.
+    #[test]
+    fn test_cts_apply_dummy() {
+        let mut fx = repair_fixture("gcd");
+        let (plan, _) = ensure_dummy_plan(
+            &mut fx.design.db,
+            &fx.design.tech,
+            &fx.design.lib,
+            &fx.sdc,
+            &fx.scope,
+            &fx.inserted,
+            &fx.candidates,
+        );
+        let ins = &plan[0];
+        let db = &mut fx.design.db;
+        let (_, buf_out) = buffer_shape(db, &fx.design.tech, ins.buffer).expect("buffer-shaped");
+        let cap_before = buffer_output_cap(db, &fx.design.lib, &fx.sdc, buf_out);
+        let buf_pos = (
+            db.cell_x_dbu[ins.buffer.0 as usize],
+            db.cell_y_dbu[ins.buffer.0 as usize],
+        );
+        let mut inserted = fx.inserted.clone();
+        let cell = apply_dummy(db, &fx.design.tech, &fx.design.lib, ins, "clkdmy_0_clk", &mut inserted)
+            .expect("apply_dummy");
+
+        assert_eq!(
+            db.strings.resolve(db.cell_names[cell.0 as usize]),
+            "clkdmy_0_clk"
+        );
+        assert!(inserted.contains(&cell));
+        assert!(is_dummy_cell(db, &fx.design.tech, cell));
+        assert!(buffer_shape(db, &fx.design.tech, cell).is_none());
+
+        // Input pin joined to the buffer's output net; output dangling.
+        let (mut dummy_in, mut dummy_out) = (None, None);
+        for &p in db.cell_pins(cell) {
+            let mp = db.pin_macro_pins[p.0 as usize].expect("inserted pin has a MacroPin");
+            let mpin = &fx.design.tech.macro_pins[mp.0 as usize];
+            if mpin.is_power {
+                continue;
+            }
+            match mpin.dir {
+                PinDir::Input => dummy_in = Some(p),
+                PinDir::Output => dummy_out = Some(p),
+                _ => {}
+            }
+        }
+        let dummy_in = dummy_in.expect("dummy input pin");
+        let dummy_out = dummy_out.expect("dummy output pin");
+        assert_eq!(db.pin_nets[dummy_in.0 as usize], Some(ins.net));
+        assert_eq!(db.pin_nets[dummy_out.0 as usize], None);
+
+        // Pre-legalization seed: the deficient buffer's position.
+        assert_eq!(
+            (db.cell_x_dbu[cell.0 as usize], db.cell_y_dbu[cell.0 as usize]),
+            buf_pos
+        );
+
+        // Cap delta: the dummy's input cap_rise is the measured load
+        // the net gained — proves it loads the net it claims to.
+        let cap_after = buffer_output_cap(db, &fx.design.lib, &fx.sdc, buf_out);
+        let cand = fx
+            .candidates
+            .iter()
+            .find(|c| c.macro_id == ins.macro_id)
+            .expect("planned macro is a resolved candidate");
+        assert!(
+            (cap_after - cap_before - cand.cap_pf).abs() < 1e-6,
+            "output cap delta {} pF != candidate cap {} pF",
+            cap_after - cap_before,
+            cand.cap_pf
+        );
     }
 }

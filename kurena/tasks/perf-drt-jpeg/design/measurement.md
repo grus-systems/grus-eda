@@ -54,11 +54,16 @@ actually left: HashMap probe vs Vec index.
 
 Two builds, same host, same session where deltas are claimed:
 
-- **B0 baseline:** dev HEAD (`97108db`/`fafd34d`) plain — has
-  `cost_cache` HashMap, no `RoutePhases`. Build in a separate
-  worktree (`git worktree add` off `dev`); do not disturb the task
-  worktree. Its `drt: phase`/`drt: res`/`drt: iter` lines already
-  give the coarse split — that *is* the baseline profile.
+- **B0 baseline:** dev HEAD plain — has `cost_cache` HashMap, no
+  `RoutePhases`. Build in a separate worktree (`git worktree
+  add` off `dev`); do not disturb the task worktree. Its
+  `drt: phase`/`drt: res`/`drt: iter` lines already give the
+  coarse split — that *is* the baseline profile. **Rev 3:** dev
+  HEAD is now `d577aae` (`drt-wave-steer-picorv32` +
+  `drt-displacer-ripup` on top of `fafd34d`); an earlier Epoch-B
+  pass measured against `fafd34d` and those numbers are superseded
+  — B0 must be `d577aae` for the delta claim to hold on mergeable
+  code.
 - **B1 candidate:** the ported branch — `ecost` Vec +
   `RoutePhases`/`GRUS_DRT_HARD_PROBE`/`SlowNet`. Identical commands.
 
@@ -66,7 +71,7 @@ Two builds, same host, same session where deltas are claimed:
 |---|---|---|---|
 | B-gcd | gcd placed DEF + guide, `GRUS_DRT_TIMING=1`, both builds | seconds–minutes | cheap identity + engagement check (`cost_hits`/`ec_memo_*` both > 0); prove-it-red scratch leg lives here |
 | B-pic1 | picorv32 L1 real command verbatim → `/tmp/picorv32.drt.timing.dev.def` / `.fix2.def` | ~27 min each | **primary delta leg**: `route_ms`, `drt: phase iter=` wave/extract/attach/close/tail, `drt: res` cost_calls/cost_hits, `drt: phases` wave + `ec_memo_*`, DEF sha, `GRUS_DRT_MEM` RSS |
-| B-pic2 | picorv32 L2 probe command verbatim | ~26 min each | parallel-arm delta + probe-DEF sha pair |
+| B-pic2 | picorv32 L2 probe command verbatim (B1 only — `GRUS_DRT_HARD_PROBE` does not exist on B0) | ~26 min | probe-DEF sha anchor + parallel-arm `ec_memo_*`/`cost_*` engagement; B0 has no probe arm to pair against |
 | B-jpg | jpeg L3′ probe command verbatim, detached + watcher | ~1.7 h each | scale leg — only if picorv32 delta is ambiguous or budget allows; the ~20 G memo hits/iter is where Vec-vs-HashMap should show |
 
 Ordering: B-gcd first (identity must hold before any long leg),
@@ -115,4 +120,11 @@ bad set, inert `res_hist` under `hard`.
 - If B-jpg cannot run inside the stage budget, the recorded
   fallback is: picorv32-calibrated delta + Epoch A's jpeg
   mechanism evidence + an explicit "jpeg Vec-vs-HashMap delta
-  unmeasured" residual — never an inferred number.
+  unmeasured" residual — never an inferred number. **Rev 3
+  outcome:** the full B-jpg pair was infeasible (serial hard arm
+  stalls identically on both builds — algorithmic, documented in
+  `docs/results.md`), so the jpeg leg ran **truncated at iter-1**
+  on `d577aae`: wave CPU −28.1 % but search wall −0.4 %
+  (straggler-bound makespan), all counters bit-identical, RSS
+  +130 MB. Delta beyond iter-1 and the real hard arm remain
+  unmeasured — the recorded residual stands.

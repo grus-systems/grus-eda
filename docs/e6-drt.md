@@ -581,15 +581,20 @@ where `occ`/`res_hist` differ.
 attempt first builds an attach-offer table — `attach_offer(pi, v)`
 prices the cheapest §3.2 attach candidate `v` alone could commit
 for pin `pi` (the `try_pin_paint` Proj/Access arms restricted to
-one node, `ATTACH_BLOCK_PRICE` when nothing is admissible). Each
-extension round then charges `attach_w[to]` — the min offer over
-the round's unconnected attachable member pins — inside the
+one node, the configured block price when nothing is admissible —
+`ATTACH_BLOCK_PRICE` shipped, `--attach-block-price` overrides for
+sweeps). Each extension round then charges `attach_w[to]` — the min
+offer over the round's unconnected attachable member pins — inside the
 relaxation (`nd = d + ec + attach_w[to]`), so the first-target-pop
 means cheapest *path+attach*, not cheapest path. `hop`, `found`,
 backtrack, and `absorb_taps` are unchanged; `OccMode::Disabled`
-never builds the table (byte-identical). Measured on gcd: +10
-routed nets at ≥16× `route_ms` — shipped opt-in
-(`docs/results.md` 2026-12-01).
+never builds the table (byte-identical), and `wave_steer: false`
+leaves `attach_block_price` dead config. Measured on gcd: +10
+routed nets at ≥16× `route_ms`; on picorv32: −323 unrouted nets
+(−15.1 %) at 2.89× `route_ms` — shipped opt-in
+(`docs/results.md` 2026-12-01); the `drt-wave-steer-picorv32`
+sweep found no better `attach_block_price` (flat across
+{4096, 16384, 65536, 1048576}).
 
 **Costs** — hop count, not distance (recorded simplification):
 
@@ -601,7 +606,7 @@ routed nets at ≥16× `route_ms` — shipped opt-in
 | `OCC_PENALTY` | 8 | per distinct foreign net hit, soft iterations |
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
 | `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
-| `ATTACH_BLOCK_PRICE` | 1<<16 | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` only) |
+| `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` only) |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode |
 
 Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
@@ -726,7 +731,16 @@ foreign party may be a kept net (committed in an earlier iteration,
 its marks still in `occ`), so `bad[i+1]` need not ⊆ `bad[i]` and
 `iter_progress` is not guaranteed non-increasing; each bad net's
 marks are ripped up and its `hist` escalates — per-net escalation
-breaks the two-net ping-pong cycle. Kept nets stay committed and
+breaks the two-net ping-pong cycle. `MazeConfig::ripup`
+(`RipupMode`, `docs/e6-negotiation.md` §2.4, `drt-displacer-ripup`)
+selects the rule: `BothParties` (the shipped default) is the
+construction above; `Displacer` builds `bad` as failed ∪ the
+committers whose `probe_collisions` recorded ≥1 foreign `Net`/`Pin`
+hit — the displaced-upon party keeps its route, so `bad[i+1] ⊆
+bad[i]` there; `ResHistOnly` resolves to `Displacer` iff
+`res_hist_step > 0`. `OccMode::Disabled` never probes, so every
+mode degenerates to the failed-only set and stays byte-identical.
+Kept nets stay committed and
 price later re-routes. Cap `MAX_ITERS = 8`; the last iteration runs
 hard mode and its failures become the unrouted report. Each
 iteration's `bad`-set size, committed-route count, and deduped
@@ -1138,7 +1152,9 @@ full Magic deck check on our routed DEF is `e6-drt-e2e`.
 grus-eda drt --tlef <t> --lef <l> --def <placed.def> \
     --guide <d>.guide --out-def <routed.def> \
     [--reference <d>.drt.reference.json] [--self-drc | --no-self-drc] \
-    [--self-drc-tolerance N] [--occ enabled|disabled] [--max-iters N]
+    [--self-drc-tolerance N] [--occ enabled|disabled] [--max-iters N] \
+    [--res-hist-step N] \
+    [--ripup-mode both-parties|displacer|res-hist]
 ```
 
 prints the emit census (`guided/routed/unrouted/projected/

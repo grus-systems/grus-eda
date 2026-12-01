@@ -32,6 +32,7 @@ fn extend_once(
     res_hist: &ResHist,
     attach_offers: Option<&[Vec<u32>]>,   // dev — keep
     stats: &mut AttachStats,              // dev — keep (steer_*)
+    attach_block_price: u32,              // dev (d577aae) — keep
     phases: &mut RoutePhases,             // ours — append last
 ) -> Option<usize>
 
@@ -41,14 +42,21 @@ pub(crate) fn route_one_net(
     stats: &mut AttachStats,              // dev
     census: &mut AttachAttemptCensus,     // dev
     wave_steer: bool,                     // dev
+    attach_block_price: u32,              // dev (d577aae) — keep
     phases: &mut RoutePhases,             // ours — append last
 ) -> NetOutcome
 ```
 
 `phases` is always the **last** parameter — matches both sides'
 conventions and the review's stated order
-(`route_one_net(…, stats, census, wave_steer, phases)`,
-`extend_once(…, attach_offers, stats, phases)`).
+(`route_one_net(…, stats, census, wave_steer, attach_block_price,
+phases)`, `extend_once(…, attach_offers, stats, attach_block_price,
+phases)`). Rev 3 note: dev `d577aae` (`drt-wave-steer-picorv32` +
+`drt-displacer-ripup`) added `attach_block_price: u32` as the last
+parameter of both functions and made `probe_collisions` return a
+`bool` displacer signal consumed by `route_prepared`'s
+`RipupMode`/`displacers` rip-up set — `phases` still appends after
+them.
 
 ## 2. `extend_once` body — merged wave loop
 
@@ -122,7 +130,8 @@ Dev's loop + our per-attempt `ph`:
   `route_one_net` → `ph.route`, `commit_route` → `ph.commit_route`
   (ours); dev's `attempt_hi` mem accounting unchanged.
 - Call: `route_one_net(…, true, cfg.occ, &res_hist,
-  &mut attach_iter, &mut ac, cfg.wave_steer, &mut ph)`.
+  &mut attach_iter, &mut ac, cfg.wave_steer, cfg.attach_block_price,
+  &mut ph)`.
 - After the match: dev's
   `fold_attach_census(&mut attach_census, ac, true, false, it)`
   **stays, same args, same position** (comment: hard iteration's
@@ -154,7 +163,7 @@ struct ArmOutcome {
   `NetAdj::new`/`route_one_net`; call passes `hard` (pass-through —
   `false` on soft iters, `true` only under `GRUS_DRT_HARD_PROBE`),
   `cfg.occ`, `&res_hist`, `&mut st`, `&mut ac`, `cfg.wave_steer`,
-  `&mut ph`.
+  `cfg.attach_block_price`, `&mut ph`.
 - Dev's enriched per-net `drt:   net[…] (interleaved) res pops=…
   phase w=…` eprintln stays verbatim (it reads the global
   `res_hist` atomics — unaffected by `ph`).
@@ -172,7 +181,13 @@ struct ArmOutcome {
   - `ph = ao.phases`; `probe_collisions` timed → `ph.commit_probe`
     under `cfg.occ == OccMode::Enabled && !hard` (ours; dev's
     parallel arm is soft-only so dev's guard lacks `!hard` — the
-    merged guard is required for probe mode);
+    merged guard is required for probe mode). Dev `d577aae` made
+    `probe_collisions` return a `bool` displacer signal — inside
+    the same timed block, `if probe_collisions(…) {
+    displacers.insert(join.nets[i].0); }` feeds
+    `route_prepared`'s `RipupMode` rip-up set; the `!hard` guard
+    means probe mode records no displacers (it breaks before
+    rip-up anyway);
     `commit_route` timed → `ph.commit_route`.
   - `phases_iter += ph`; `note_slow` under `hard` (probe arm's
     top-24 table).
@@ -200,20 +215,22 @@ One `route_one_net` call site (~line 432) plus imports:
   branch lacks entirely.
 - Call args become `…, &mut AttachStats::default(),
   &mut AttachAttemptCensus::default(), wave_steer,
-  &mut RoutePhases::default()` — census + wave_steer + phases
-  together, per the review. The probe discards all three
-  (observational), same as today.
+  attach_block_price, &mut RoutePhases::default()` — census +
+  wave_steer + block price + phases together, per the review. The
+  probe discards all of them (observational), same as today.
 
 ## 6. Test call sites (maze.rs `mod tests`)
 
 Mechanical appends — every site keeps dev's args and gains ours:
 
 - `route_one_net` sites (~8: square-route test, census/reject
-  fixtures, steer-adjacent tests): append `&mut
-  RoutePhases::default()` after the existing `false`/`wave_steer`
-  arg.
+  fixtures, steer-adjacent tests): append `ATTACH_BLOCK_PRICE,
+  &mut RoutePhases::default()` after the existing
+  `false`/`wave_steer` arg (dev `d577aae` added the block-price
+  parameter; `phases` stays last).
 - `extend_once` sites (5 steer tests ~lines 10042–10159): append
-  `&mut RoutePhases::default()` after `&mut stats`; keep
+  `block_price`/`ATTACH_BLOCK_PRICE` then `&mut
+  RoutePhases::default()` after `&mut stats`; keep
   `None`/`Some(&offers)` attach_offers args.
 - `NetRun::new` fixtures (paint fixture ~9193, `steer_run`
   ~10021, and our old `fx_paint` site): add the `edge_space`

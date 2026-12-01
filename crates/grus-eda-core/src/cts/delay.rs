@@ -58,8 +58,8 @@ pub(crate) struct ClockPinDelays {
     /// Every pin the propagated-clock walk reached → its decomposed delay.
     pub per_pin: BTreeMap<PinId, PinDelay>,
     /// Nets whose canonical driver the walk reached — the clock tree's
-    /// net set, used by the `#[cfg(test)]` decomposition census.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// net set. `repair_clock_levels` scopes dummy planning to it;
+    /// the `#[cfg(test)]` decomposition census reads it too.
     pub nets: BTreeSet<NetId>,
 }
 
@@ -210,8 +210,10 @@ struct Walk<'a> {
 
 /// `Context::sink_cap` restricted to the RISE transition, with the
 /// `cap_scale` hook multiplied into the cell-pin result — zeroing a
-/// dummy load's input cap needs no parasitics rebuild.
-fn sink_cap_rise(
+/// dummy load's input cap needs no parasitics rebuild. Also the
+/// per-pin cap lookup `repair_clock_levels`' `outputCap` sums over a
+/// buffer's output-net sinks (`cap_scale` = identity there).
+pub(crate) fn sink_cap_rise(
     db: &DesignDb,
     lib: &LibDb,
     sdc: &Sdc,
