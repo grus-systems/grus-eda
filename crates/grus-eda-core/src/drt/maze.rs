@@ -86,6 +86,13 @@ pub struct MazeConfig {
     /// §3.2 attach offer inside `extend_once`. `false` is the
     /// shipped default — opt-in pending the measurement card.
     pub wave_steer: bool,
+    /// Last-resort attach-entry price inside the `wave_steer`
+    /// offer table — the value `attach_offer` returns when a node
+    /// offers no admissible §3.2 candidate, and the threshold
+    /// `extend_once` counts as `steer_blocked`. `ATTACH_BLOCK_PRICE`
+    /// is the shipped value; `--attach-block-price` overrides for
+    /// sweeps (`docs/results.md` pick).
+    pub attach_block_price: u32,
 }
 
 impl Default for MazeConfig {
@@ -96,6 +103,7 @@ impl Default for MazeConfig {
             threads: 0,
             res_hist_step: RES_HIST_STEP_DEFAULT,
             wave_steer: false,
+            attach_block_price: ATTACH_BLOCK_PRICE,
         }
     }
 }
@@ -3174,6 +3182,7 @@ impl<'t> NetRun<'t> {
         res_hist: &ResHist,
         attach_offers: Option<&[Vec<u32>]>,
         stats: &mut AttachStats,
+        attach_block_price: u32,
     ) -> Option<usize> {
         let topo = self.topo;
         let adj = self.adj;
@@ -3301,7 +3310,7 @@ impl<'t> NetRun<'t> {
             // `attach_w[v]` is exactly the charge `dist[v]` carried —
             // the wave's actual attach spend this round.
             stats.steer_paid += w[v as usize] as u64;
-            if w[v as usize] == ATTACH_BLOCK_PRICE {
+            if w[v as usize] == attach_block_price {
                 stats.steer_blocked += 1;
             }
         }
@@ -3348,6 +3357,7 @@ pub(crate) fn route_one_net(
     stats: &mut AttachStats,
     census: &mut AttachAttemptCensus,
     wave_steer: bool,
+    attach_block_price: u32,
 ) -> NetOutcome {
     let m = g.pin_nodes.len();
     // Eager `NotAttempted` mark: every pre-extraction `fail` return
@@ -3491,6 +3501,7 @@ pub(crate) fn route_one_net(
                                 res_hist,
                                 &mut hits,
                                 &mut keys,
+                                attach_block_price,
                             )
                         })
                         .collect()
@@ -3518,6 +3529,7 @@ pub(crate) fn route_one_net(
                 res_hist,
                 attach_offers.as_deref(),
                 stats,
+                attach_block_price,
             )
             .is_none()
         {
@@ -4150,8 +4162,10 @@ enum ClosureResult {
 }
 
 /// Cheapest §3.2 attach score `v` alone could commit for pin `pi`,
-/// or `ATTACH_BLOCK_PRICE` when `v` offers no admissible candidate
-/// (`docs/e6-negotiation.md` §3.4 wave steering). Pure/read-only:
+/// or `block_price` when `v` offers no admissible candidate
+/// (`docs/e6-negotiation.md` §3.4 wave steering; the shipped value
+/// is `ATTACH_BLOCK_PRICE`, `MazeConfig::attach_block_price`
+/// overrides it for sweeps). Pure/read-only:
 /// no paint, no tried-set mutation, no stats — the wave-side
 /// projection of `try_pin_paint`'s candidate evaluation restricted
 /// to one node, with `v` treated as the in-tree node. `hits`/`keys`
@@ -4175,6 +4189,7 @@ fn attach_offer(
     res_hist: &ResHist,
     hits: &mut Vec<Hit>,
     keys: &mut Vec<ResKey>,
+    block_price: u32,
 ) -> u32 {
     let (pin, ref strict) = g.pin_nodes[pi];
     if strict.contains(&v) {
@@ -4316,7 +4331,7 @@ fn attach_offer(
         }
         admissible = true;
     }
-    if admissible { best } else { ATTACH_BLOCK_PRICE }
+    if admissible { best } else { block_price }
 }
 
 /// Paints pin `pi`'s best legal attach element — the extraction-time
@@ -5872,6 +5887,7 @@ fn route_prepared(
                 match route_one_net(
                     db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true,
                     cfg.occ, &res_hist, &mut attach_iter, &mut ac, cfg.wave_steer,
+                    cfg.attach_block_price,
                 ) {
                     NetOutcome::Routed(route, _probes, res) => {
                         routed += 1;
@@ -5941,6 +5957,7 @@ fn route_prepared(
                             let out = route_one_net(
                                 db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i],
                                 false, cfg.occ, &res_hist, &mut st, &mut ac, cfg.wave_steer,
+                                cfg.attach_block_price,
                             );
                             if timing {
                                 let el = tn.elapsed();
@@ -6819,6 +6836,7 @@ mod tests {
             &mut AttachStats::default(),
             &mut AttachAttemptCensus::new(),
             false,
+            ATTACH_BLOCK_PRICE,
         );
         let NetOutcome::Routed(route, _, _) = outcome else {
             panic!("square must route");
@@ -8045,6 +8063,7 @@ mod tests {
             &mut AttachStats::default(),
             &mut census,
             false,
+            ATTACH_BLOCK_PRICE,
         );
         let NetOutcome::Routed(route, probes, res) = outcome else {
             panic!("fixture must route");
@@ -8310,6 +8329,8 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
+            ATTACH_BLOCK_PRICE,
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
         assert_eq!(census.len(), 2);
@@ -8350,6 +8371,8 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
+            ATTACH_BLOCK_PRICE,
         );
         let NetOutcome::Failed { stub_blocked, .. } = outcome else {
             panic!("fixture must fail stub_blocked");
@@ -8414,6 +8437,8 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
+            ATTACH_BLOCK_PRICE,
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
         let t = &census[&PinId(1)];
@@ -8455,6 +8480,8 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
+            ATTACH_BLOCK_PRICE,
         );
         assert!(matches!(outcome, NetOutcome::Routed(..)));
         let t = &census[&PinId(1)];
@@ -9159,6 +9186,7 @@ mod tests {
             &mut astats,
             &mut acensus,
             false,
+            ATTACH_BLOCK_PRICE,
         );
         let NetOutcome::Routed(route, probes, _res) = outcome else {
             panic!("provisional attach must route");
@@ -9227,6 +9255,7 @@ mod tests {
                 &mut st,
                 &mut ac,
                 false,
+                ATTACH_BLOCK_PRICE,
             );
             assert!(
                 matches!(out, NetOutcome::Failed { .. }),
@@ -9263,6 +9292,7 @@ mod tests {
             &ResHist::default(),
             &mut hits,
             &mut keys,
+            ATTACH_BLOCK_PRICE,
         )
     }
 
@@ -9367,6 +9397,44 @@ mod tests {
             ATTACH_BLOCK_PRICE,
             "projected=false skips the Proj arm; no arcs → no candidate"
         );
+    }
+
+    /// `MazeConfig::attach_block_price` plumbing: an inadmissible
+    /// `(pi, v)` returns the *configured* last-resort price, not the
+    /// `ATTACH_BLOCK_PRICE` const — the sweep knob must reach the
+    /// offer table's block value (`docs/results.md` pick).
+    #[test]
+    fn test_attach_offer_block_price_passthrough() {
+        // Obs-sealed stub → no admissible candidate (same fixture
+        // arm as `test_attach_offer_scoring`'s immovable case).
+        let mut fx = attach_fx(false);
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Obs(3), None);
+        let mut hits = Vec::new();
+        let mut keys = Vec::new();
+        let mut offer = |block_price: u32| {
+            attach_offer(
+                &fx.db,
+                &fx.tech,
+                &fx.tracks,
+                &fx.g,
+                &fx.topo,
+                &fx.vias,
+                &fx.occ,
+                &fx.mask,
+                0,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &ResHist::default(),
+                &mut hits,
+                &mut keys,
+                block_price,
+            )
+        };
+        assert_eq!(offer(ATTACH_BLOCK_PRICE), ATTACH_BLOCK_PRICE);
+        assert_eq!(offer(7), 7, "inadmissible offer must return the configured price");
     }
 
     /// Wave-steering fixture: node0 = (0,1000) strict driver attach;
@@ -9497,6 +9565,7 @@ mod tests {
                             &ResHist::default(),
                             &mut hits,
                             &mut keys,
+                            ATTACH_BLOCK_PRICE,
                         )
                     })
                     .collect()
@@ -9541,6 +9610,7 @@ mod tests {
                 &ResHist::default(),
                 None,
                 &mut stats,
+                ATTACH_BLOCK_PRICE,
             )
             .expect("unsteered wave must connect");
         assert_eq!(pi, 1);
@@ -9563,6 +9633,7 @@ mod tests {
                 &ResHist::default(),
                 Some(&offers),
                 &mut stats,
+                ATTACH_BLOCK_PRICE,
             )
             .expect("steered wave must connect");
         assert_eq!(pi, 1, "the same pin connects — via the clean node");
@@ -9603,6 +9674,7 @@ mod tests {
                 &ResHist::default(),
                 Some(&offers),
                 &mut stats,
+                ATTACH_BLOCK_PRICE,
             )
             .expect("steered wave must connect");
         assert_eq!(pi, 1);
@@ -9637,6 +9709,7 @@ mod tests {
                 &ResHist::default(),
                 None,
                 &mut stats,
+                ATTACH_BLOCK_PRICE,
             )
             .expect("unsteered wave must connect");
         assert_eq!(pi, 1, "unsteered: the contested node1 wins the tie");
@@ -9658,11 +9731,74 @@ mod tests {
                 &ResHist::default(),
                 Some(&offers),
                 &mut stats,
+                ATTACH_BLOCK_PRICE,
             )
             .expect("steered wave must connect");
         assert_eq!(pi, 2, "steered: the clean node2 serves pin2 first");
         assert!(!run.in_tree[1] && run.in_tree[2]);
         assert!(run.connected[2] && !run.connected[1]);
+    }
+
+    /// `steer_blocked` counts against the *configured*
+    /// `attach_block_price`, not the const: pin1's only attach node
+    /// carries a blocked offer of 7, so the second `extend_once`
+    /// round's winning node prices `attach_w[v] == 7` — counted as
+    /// blocked iff the configured price is 7, paid either way.
+    #[test]
+    fn test_extend_once_steer_blocked_custom_price() {
+        let fx = steer_fx(vec![vec![0], vec![1], vec![2]]);
+        // pin1's attach node blocked at the custom price; pin2's clean.
+        let offers = vec![vec![0], vec![7], vec![0]];
+        let round = |stats: &mut AttachStats, block_price: u32| {
+            let mut run = steer_run(&fx);
+            // Round 1 serves pin2 through the clean node2 (w = 0).
+            run.extend_once(
+                &fx.g,
+                &fx.tracks,
+                &fx.tech,
+                &fx.vias,
+                &fx.occ,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &ResHist::default(),
+                Some(&offers),
+                stats,
+                block_price,
+            )
+            .expect("steered wave must connect pin2");
+            // Round 2 is forced through pin1's blocked node1 (w = 7).
+            run.extend_once(
+                &fx.g,
+                &fx.tracks,
+                &fx.tech,
+                &fx.vias,
+                &fx.occ,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &ResHist::default(),
+                Some(&offers),
+                stats,
+                block_price,
+            )
+            .expect("steered wave must connect pin1");
+        };
+
+        let mut stats = AttachStats::default();
+        round(&mut stats, 7);
+        assert_eq!(stats.steer_paid, 7, "the blocked offer is still paid");
+        assert_eq!(stats.steer_blocked, 1, "w == configured price counts blocked");
+
+        let mut stats = AttachStats::default();
+        round(&mut stats, ATTACH_BLOCK_PRICE);
+        assert_eq!(stats.steer_paid, 7);
+        assert_eq!(
+            stats.steer_blocked, 0,
+            "the shipped const no longer matches a swept price"
+        );
     }
 
     // --- Occupancy differential oracle ---------------------------------

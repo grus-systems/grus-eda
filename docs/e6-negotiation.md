@@ -478,17 +478,30 @@ never unreachable); gates mirror `try_pin_paint` exactly
 Details: `kurena/tasks/drt-wave-steer/design/{model,api}.md`;
 measurement: `docs/results.md` 2026-12-01.
 
-**Measured outcome (gcd, release): the mechanism works and the
-cost model does not scale.** The steered route rescued 10 nets
-(199 routed / 70 unrouted vs 189 / 80) with identical
-`iter_progress`/`iter_prov`, but `route_ms` grew ≥16× — soft
-iterations were untouched (`steer_paid=0` everywhere offers were
-uniform-clean) while the hard iteration's all-`ATTACH_BLOCK_PRICE`
-frontier forced full-graph settles per wave round (one 3,765-node
-net took ~1,166 s of ~1,211 s). picorv32 was not run — infeasible
-by extrapolation. Shipped **opt-in** (`--wave-steer`, default
-`false`); a bounded-surcharge or windowed-steering variant is the
-named follow-up.
+**Measured outcome (gcd + picorv32, release): the mechanism works
+and the cost model does not scale — shipped opt-in.** On gcd the
+steered route rescued 10 nets (199 routed / 70 unrouted vs 189 /
+80) with identical `iter_progress`/`iter_prov`, but `route_ms`
+grew ≥16× — soft iterations were untouched (`steer_paid=0`
+everywhere offers were uniform-clean) while the hard iteration's
+all-`ATTACH_BLOCK_PRICE` frontier forced full-graph settles per
+wave round. On picorv32 (`drt-wave-steer-picorv32`, v0.17.3) the
+census benefit is larger — 1,814 vs 2,137 unrouted nets (−15.1 %),
+`neg_attach_stub` 1,539→1,077 probe pins — at 2.89× `route_ms`
+(9.80M vs 3.39M ms same-session): two giant hard-iter nets alone
+burned ~91 min of frontier flooding (`net[4958]`: 1,853 nodes,
+4,318.9 s — cost follows frontier dynamics, not graph size). A gcd
+`ATTACH_BLOCK_PRICE` sweep {4096, 16384, 65536, 1048576} was flat —
+identical census and `route_ms` at every price (`steer_paid` scales
+∝B; the blocked set is price-invariant), so the shipped `1<<16`
+stands and no smaller-B confirm leg was warranted. Soft-iteration
+`iter_progress`/`iter_prov` are *identical* to the unsteered
+same-session leg (both sit in the 6261/378,248 fixed point — the
+earlier recorded decaying series predates `drt-attach-probes`).
+Shipped **opt-in** (`--wave-steer`,
+default `false`); a bounded-surcharge or windowed-steering variant
+remains the named follow-up — the flood is structural, not
+price-proportional.
 
 ## 4. Interaction and sequencing
 

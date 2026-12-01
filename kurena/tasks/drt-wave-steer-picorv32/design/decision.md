@@ -61,8 +61,38 @@ and why here.
 
 ## 4. Outcome (filled at measurement time)
 
-- Posture: _TBD_
-- picorv32 A/B: _TBD_
-- Sweep pick `B*`: _TBD_
-- Evidence pointers: `docs/results.md` entries, committed leg
-  logs under `tests/designs/picorv32/`
+- Posture: **opt-in confirmed** — `--wave-steer` stays default-off;
+  `ATTACH_BLOCK_PRICE` stays `1<<16`. Census benefit is real
+  (picorv32 −15.1 % unrouted nets) but `route_ms` 2.89× OFF fails
+  the §5 ≤1.5× bound — the `iter_prov` tail is *equal* to OFF's
+  (both flat at 378,248×7 on this build), so that criterion ties,
+  not fails. §1 default-on fails on cost alone; no default flip.
+- picorv32 A/B: ON 6,744/4,930/**1,814** unrouted vs OFF
+  6,744/4,607/**2,137** (−323 nets, −15.1 %); unrouted pins
+  3,188 vs 3,489; probe negotiation share 83.1 % vs 84.6 %
+  (`neg_attach_stub` 1,077 vs 1,539, `neg_wave` 1,477 vs 1,312 —
+  the attach↔wave frontier shift at scale). `route_ms`
+  9,795,082 vs 3,392,226 same-session (**2.89×**); peak RSS
+  938.8 MB vs 923.4 MB (+1.7 %). Full tables: `docs/results.md`
+  2026-12-01 `drt-wave-steer-picorv32` Leg G/ON/OFF/S entries.
+- Sweep pick `B*`: **65,536 — flat sweep, status quo.** gcd CLI
+  legs at {4096, 16384, 65536, 1048576} all reproduce 199/70 with
+  identical iter series and `route_ms` within ±5 %; `steer_paid`
+  scales ∝B but the flood is structural (blocked set is
+  price-invariant). No `B*≠65536`, so Leg C was skipped — Leg ON
+  is the shipped-price confirm.
+- Mechanism note for follow-ups: the cost is the hard iteration's
+  all-`ATTACH_BLOCK_PRICE` frontier, concentrated in rare giant
+  nets (picorv32 `net[4593]` 1,192,719 nodes → 1,157.5 s;
+  `net[4958]` 1,853 nodes → 4,318.9 s — frontier flooding, not
+  graph size). Bounded-surcharge/windowed steering remains the
+  named follow-up; a smaller `B` does not shrink the flood radius.
+- Evidence pointers: `docs/results.md` entries; raw leg logs
+  `tests/designs/{gcd,picorv32}/runs/leg-*.log` (gitignored);
+  Leg G reproduced the recorded gcd steered shape exactly
+  (199/70, probe 40/40/4).
+- §2 open questions resolved as implemented: sweep set accepted;
+  env-knob sweep leg (§3 `GRUS_DRT_BLOCK_PRICE`) not needed — the
+  flat sweep produced no `B*` to confirm; `GCD_STEER_LEG` refactor
+  and `probe_unrouted` `attach_block_price` param accepted and
+  landed.

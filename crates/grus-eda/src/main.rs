@@ -847,6 +847,14 @@ struct DrtArgs {
                 entry inside the maze wave (docs/e6-negotiation.md §3.4)"
     )]
     wave_steer: bool,
+
+    #[arg(
+        long,
+        default_value_t = grus_eda_core::drt::maze::ATTACH_BLOCK_PRICE,
+        help = "Last-resort attach-entry price for --wave-steer offer \
+                pricing (docs/e6-negotiation.md §3.4; sweep knob)"
+    )]
+    attach_block_price: u32,
 }
 
 /// Shared load path of the `congestion` and `route` arms: tech + placed DEF
@@ -2637,6 +2645,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     threads,
                     res_hist_step: args.res_hist_step,
                     wave_steer: args.wave_steer,
+                    attach_block_price: args.attach_block_price,
                 },
                 Some(&mut sink),
             );
