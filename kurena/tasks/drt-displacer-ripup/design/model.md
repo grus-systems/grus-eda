@@ -229,3 +229,8 @@ Properties:
 - **`ResHistOnly` at `res_hist_step = 0`** resolves to
   `BothParties` — the shipped default route cannot move even if the
   default mode were flipped to `ResHistOnly` later.
+
+## Files
+
+- `crates/grus-eda-core/src/drt/maze.rs` (all mechanism changes — landed at `5c65084`)
+- `kurena/tasks/drt-displacer-ripup/design/model.md` (this file)

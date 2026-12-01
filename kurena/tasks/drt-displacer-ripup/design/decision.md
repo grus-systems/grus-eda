@@ -5,30 +5,37 @@ The spec is explicit: "Gate decision is the card's, not yours" and
 options and the decision rule; `docs/results.md` supplies the
 numbers; the card picks.
 
-**Data observed at resume (2026-12-01, mechanism already landed at
-checkpoint `5c65084` with default `BothParties`):**
+**Data observed at resume (2026-12-01 pass 3, mechanism landed at
+checkpoint `5c65084` + results draft `dde9e32`, default
+`BothParties`):**
 
-- gcd is a clean win on both measured legs so far: s0 unrouted
-  80→78 with zero regressions; s4 `iter_prov` tail descending
-  (7165→5628→4622 partial) where both-parties *rose* to 9788.
+- gcd is a clean win on step-0 (unrouted 80→78, zero regressions)
+  but step-4 is now **non-monotone under displacer too**:
+  `iter_prov` 7165→5628→4622→**5412** — descended 35 % into iter 3
+  then rose 17 % at iter 4 (iters 5–8 pending; leg alive). The
+  both-parties tail rose every iteration to 9788.
 - picorv32 s0 is a net win with a stranding signature: unrouted
   2137→2113 but **36 individual regressions** against 60 rescues;
   `iter_prov` drops ~29 % onto a new ~269–270k plateau (vs flat
   378248) rather than descending to 0.
-- picorv32 s4 (the triggering leg) is only partially measured:
-  `prov` 378248→329408→386294 — still rising at iter 3 under
-  displacer; both-parties s4 was already infeasible.
+- picorv32 s4 (the triggering leg) shows the same non-monotone
+  shape: `prov` 378248→329408→**386294** — rose at iter 3 while
+  `bad` fell; `failed` climbs 62→92→114. Both-parties s4 was
+  already recorded infeasible; the leg is still running detached
+  (~14.5 h, iter-4 search in progress).
 
-Emerging shape: **always-on is unlikely to clear its bar** ("no
-measured regression anywhere" — picorv32 s0 has 36 stranded
-nets), **res-hist-only is weakened but not dead** (step-0 stays
-bit-identical by construction, and gcd s4 — the leg that actually
-completed — improves; the picorv32 s4 counter-evidence is partial
-and both-parties-infeasible). **flag** (keep `BothParties` default,
-mechanism opt-in via `--ripup-mode`) is the fallback if the card
-wants the A/B surface without a posture commitment. The final
-recommendation waits on the gcd s4 re-run and the picorv32 s4
-state at finalize — `steps.md` Steps 1–4.
+Emerging shape — **the §2.4 trigger symptom is not resolved on
+either step-4 leg so far**: `prov` rises mid-tail under displacer
+on both designs (+17 % at the observed inflection on each),
+while `bad` keeps shrinking — collisions migrate rather than
+resolve. If the completed tails confirm non-convergence, the
+honest verdict is that displacer rip-up does **not** fix the
+herd oscillation it was designed for; the recommendation then
+defaults to **flag** (mechanism stays opt-in, default unchanged)
+— stated explicitly with the full vectors, per the review memo.
+**always-on** remains ruled out by the picorv32 s0 stranded-victim
+diff regardless. The final recommendation waits on the two
+in-flight legs — `steps.md` Steps 1–3.
 
 ## Postures
 
@@ -48,7 +55,22 @@ moves.
 
 ## Decision rule (what the data must show)
 
-Pick **res-hist-only** if:
+**Non-convergence branch (check first — the memo's explicit
+ask).** If the completed step-4 `iter_prov` tails under
+displacer are non-convergent on the measured designs — i.e. the
+vector does not descend to ~0 / a clearly lower plateau, and the
+observed mid-tail rises (gcd iter-4 4622→5412; picorv32 iter-3
+329,408→386,294) are not reversed by iters 5–8 — then the §2.4
+trigger symptom is *not* resolved by the mechanism. In that case
+recommend **flag** and say so explicitly with the full vectors:
+the displacer rule is real, pinned, and measurable, but it does
+not fix the oscillation it was designed for; it stays opt-in via
+`--ripup-mode` and the default stays `BothParties`. This branch
+does not require unrouted to regress — non-convergence of the
+trigger metric alone defeats the res-hist-only rationale.
+
+Pick **res-hist-only** if (and only if the non-convergence branch
+does not fire):
 
 - gcd step-4 `iter_prov` tail flattens or drops vs both-parties
   (the §2.4 trigger symptom improves), AND
@@ -76,6 +98,9 @@ not "step-4 improved."
 
 Pick **flag** (keep `BothParties` default, mechanism opt-in) if:
 
+- the step-4 `iter_prov` tails are non-convergent under displacer
+  (the non-convergence branch above — the expected outcome given
+  the iter-4/iter-3 rises already recorded), OR
 - displacer helps step-4 but the help is modest or design-specific
   (gcd improves, picorv32 step-0/step-4 does not), OR
 - victim-stranding shows up as unrouted regressions on some legs

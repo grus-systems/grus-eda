@@ -12,13 +12,49 @@ posture (always-on / flag / res-hist-only / not at all) is the
 card's decision, presented with the A/B data — default routing is
 not changed silently.
 
-## Resume state (revised 2026-12-01 — do not restart)
+## Resume state (revised 2026-12-01, pass 3 — poll, do not restart)
 
-The first implement run timed out mid-measurement. Its wip
-checkpoint `5c65084` ("kurena: wip checkpoint") on this branch is
-the resume point — the mechanism, all pins, CLI surface, mechanism
-docs, and a drafted `docs/results.md` entry are already committed
-there. Pick up at measurement completion; do **not** re-implement.
+The first implement run timed out mid-measurement; the second run
+(`dde9e32`) filled the `docs/results.md` draft but was rejected at
+review because it merged with **IN FLIGHT cells** while two legs
+were still running detached. Human memo of record: *poll the legs
+to completion, then finalize the entry and verdict with complete
+numbers; if a leg proves genuinely infeasible, document that as
+the finding with the partial data and wall-time evidence — do not
+restart them, do not merge placeholders.*
+
+The wip checkpoint `5c65084` ("kurena: wip checkpoint") plus
+`dde9e32` (results draft) on this branch are the resume point —
+the mechanism, all pins, CLI surface, mechanism docs, and the
+`docs/results.md` draft are committed. **Do not re-implement and
+do not relaunch either leg.**
+
+Leg state at this planning pass (2026-12-01 ~15:00 JST, verified
+against logs + `ps`):
+
+- `gcd.displacer.s4` re-run — alive (PID 46930, launched `nohup`
+  10:53 JST, identical argv to the killed attempt). iters 1–4
+  complete: `bad` 181→141→114→99, `prov` 7165→5628→4622→**5412** —
+  the iter-4 *rise* the review memo cites is confirmed in the log
+  (`iter 4 bad=99 failed=10 prov=5412`, search=5,228 s under
+  contention). Iter-5 search in progress. Determinism re-verified:
+  iters 1–3 reproduce the killed attempt's `bad`/`prov` exactly.
+- `picorv32.displacer.s4` — alive (PID 80724, launched 00:17 JST,
+  ~14.5 h wall). iters 1–3 complete: `bad` 4,778→4,177→3,802,
+  `prov` 378,248→329,408→**386,294** (rose at iter 3 — same
+  non-monotone signature as gcd s4). Iter-4 search over the
+  3,802-net bad set in progress; per-net lines show pathological
+  searches (single nets at 5,889 s / 9,631 s), log quiet since
+  09:40 but CPU advancing — silence is not death.
+
+**Emerging verdict signal (both step-4 legs now non-monotone):**
+`prov` rises at iter 4 on gcd (4622→5412, +17 %) and at iter 3 on
+picorv32 (329,408→386,294, +17 %) while `bad` keeps shrinking —
+the herd-oscillation shape §2.4 names is *not* resolved by the
+displacer rule on either design so far. If iters 5–8 confirm
+non-convergence, the `ResHistOnly` posture loses its motivating
+evidence and the recommendation defaults to **flag** — stated
+explicitly with numbers per the memo (`decision.md`).
 
 Landed at the checkpoint (verified against the diff and spot-runs
 at planning time — `cargo check --workspace` green, all four new
@@ -35,11 +71,13 @@ under `--profile verify`):
   updated to the landed semantics.
 - Version bump 0.17.1 → 0.17.2 (`Cargo.toml` + `Cargo.lock`).
 - `docs/results.md` dated entry drafted: all four gcd legs'
-  numbers recorded; picorv32 cells marked IN FLIGHT.
+  numbers recorded; picorv32 cells marked IN FLIGHT (the draft
+  was extended at `dde9e32` — still with IN FLIGHT cells, which
+  is why it was rejected).
 
-Remaining work is measurement completion + results
-finalization + verify — `steps.md` is the resume plan, and
-`measurement.md` §3 records each leg's actual state.
+Remaining work is leg completion + results finalization +
+verify — `steps.md` is the resume plan, and `measurement.md` §3
+records each leg's actual state.
 
 ## The semantics question this design resolves
 
@@ -48,9 +86,9 @@ recorded the hit keeps its route, the displaced-upon party is
 re-queued." Read literally that puts the *foreign* party in `bad` —
 the opposite of `acceptance.md`, which defines the bad-set input as
 "the displacer set (committers with ≥1 recorded `probe_collisions`
-hit)", and of `e6-negotiation.md` §2.4, which says to "collect
-`BTreeSet<NetId>` of committers with ≥1 recorded collision" and
-that "the displaced-upon party keeps its new route committed."
+hit)", and of `e6-negotiation.md` §2.4, which specifies collecting
+`BTreeSet<NetId>` of committers with ≥1 recorded collision into
+`bad` — i.e. the committer is the party that re-queues.
 
 **Resolution (model.md §1): the later committer is the displacer
 and is re-queued; the already-committed foreign party keeps its
@@ -93,13 +131,15 @@ to state the landed semantics unambiguously (`docs.md`).
    picorv32 — unrouted census, `iter_prov` tail shape, `route_ms`,
    peak RSS — before/after tables in `docs/results.md`, plus the
    commit-order-bias and stranded-victim checks. `measurement.md`.
-   **In progress at resume** — gcd s4 displacer leg killed
-   mid-run, picorv32 s4 still in flight; see `measurement.md` §3.
+   **In progress at resume** — gcd s4 displacer re-run and
+   picorv32 s4 displacer both alive mid-run; see `measurement.md`
+   §3 and `steps.md` for the poll-to-completion plan.
 6. Docs: `e6-negotiation.md` §2.4/§3.3 record what landed;
    `e6-drt.md` §7/§8 describe the mode; `results.md` dated entry;
    `status.md` only if the posture lands release-worthy.
    `docs.md`, `decision.md`. **Mechanism docs landed; the
-   `results.md` entry is a draft awaiting final cells.**
+   `results.md` entry is a draft that must not merge with IN
+   FLIGHT cells — finalize only after the legs resolve.**
 
 ## Key decisions
 

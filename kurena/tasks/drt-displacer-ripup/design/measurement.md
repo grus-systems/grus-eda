@@ -6,9 +6,12 @@ before/after tables in `docs/results.md`, plus the two named costs
 (the shipped default, unchanged this ticket); "after" =
 `Displacer` (and the `ResHistOnly` resolution where it differs).
 
-**Resume note (2026-12-01):** the first implement run timed out
-mid-measurement; leg state below is actual, not planned. See
-`steps.md` for the completion plan.
+**Resume note (2026-12-01, pass 3):** two implement runs have
+landed the mechanism and drafted the entry; the review rejected
+the draft for merging with IN FLIGHT cells while two legs still
+run detached. Leg state below is actual at ~15:00 JST — do not
+restart them; see `steps.md` for the poll-then-finalize plan and
+the §3 criteria for completion vs genuine infeasibility.
 
 ## 1. What to measure
 
@@ -60,7 +63,7 @@ scripts). The `displacer`/step-4 legs have no committed script —
 run the binary directly and record the exact argv in
 `docs/results.md`.
 
-## 3. Runtime budget — actual leg states at resume
+## 3. Runtime budget — actual leg states at resume (pass 3)
 
 `workflow.toml` `timeout_sec = 7200` per subprocess; picorv32
 step-0 legs ran ~6.2 h wall under heavy sibling-worktree
@@ -70,20 +73,47 @@ contention (gcd step-4 both-parties iteration searches reached
 leg died precisely because it was a foreground subprocess of the
 timed-out driver).
 
+**Review-memo rules of record (2026-12-01):** do NOT restart the
+in-flight legs; do NOT merge `docs/results.md` with IN FLIGHT
+cells. Poll them to completion, then finalize the entry and
+verdict with complete numbers. A leg that proves *genuinely
+infeasible* is documented as the finding — partial `iter` vector
++ wall-time evidence + last completed iteration — which is the
+honest result, not a placeholder.
+
 | leg | state at resume | action |
 |---|---|---|
 | gcd bp s0 / s4, gcd disp s0 | complete, numbers in the drafted entry | none |
-| gcd disp s4 | killed mid iter-4 (elapsed 2386 s; partial `iter_prov` 7165,5628,4622,… and `attempted` 269,181,141,114 already recorded) | re-run detached, identical argv (`steps.md` Step 1) |
-| picorv32 disp s0 | complete — unrouted=2113 (−24 vs 2137), `iter_prov` 378248,281254,272096,269072,268996,269303,269934,0, route_ms=22,305,435 (contended), RSS=767,377,408 | extract + name diff (`steps.md` Step 2) |
-| picorv32 disp s4 | running detached since 00:17 JST; iters 1–3 complete: `bad` 4778→4177→3802, `prov` 378248→329408→**386294** (rose at iter 3) | observe only — record last completed vector at finalize; do not kill, do not restart (`steps.md` Step 3) |
+| gcd disp s4 | **re-run alive** (PID 46930, `nohup` 10:53 JST, argv identical to killed attempt — iters 1–3 reproduce it bit-for-bit in `bad`/`prov`). iters 1–4 done: `bad` 181→141→114→99, `prov` 7165→5628→4622→**5412** (iter-4 rise confirmed), iter-5 search in progress | **poll to completion** — `steps.md` Step 1 |
+| picorv32 disp s0 | complete — unrouted=2113 (−24 vs 2137), `iter_prov` 378248,281254,272096,269072,268996,269303,269934,0, route_ms=22,305,435 (contended), RSS=767,377,408 | none — extracted into the draft entry already |
+| picorv32 disp s4 | **alive** (PID 80724, since 00:17 JST, ~14.5 h wall). iters 1–3 done: `bad` 4778→4177→3802, `prov` 378248→329408→**386294** (rose at iter 3), `failed` 62→92→114, `search=` 1,715→15,905→5,644 s. Iter-4 search over bad=3802 in progress; pathological single-net searches (5,889 s, 9,631 s); log quiet since 09:40 but CPU advancing | **poll to completion** — `steps.md` Step 2; if it cannot finish in the session window, the partial vector + wall-time IS the finding |
 | picorv32 bp s0 / s4 | not re-run — recorded baselines cited (byte-identical `BothParties` code path; s4 infeasible in v0.17.0) | none |
 
+### Completion / infeasibility criteria
+
+- **Complete**: the log shows the `guided=` census line +
+  `wrote routed DEF` and the process has exited; `status.txt`
+  (or an appended `EXIT=` line) records the exit status. Fill
+  every table cell with measured numbers.
+- **Genuinely infeasible**: (a) the process exits without a
+  `guided=` line (crash/OOM — capture the log tail as evidence),
+  or (b) at finalize time it is still mid-iteration after the
+  bounded poll window in `steps.md` — record the last completed
+  `iter N bad=/prov=/failed=/search=` vector, cumulative wall
+  time, per-iteration search times, and "still running detached
+  at write time — final cells updatable in a follow-up entry."
+  Every table cell then carries the partial vector or an explicit
+  `iter k/m complete` marker — never the literal `IN FLIGHT`.
+- **Silence is not death**: per-net `net[..../N]` lines only print
+  on completion and single searches have hit 9,631 s; a quiet log
+  with an advancing PID/CPU-time is a live leg. Check `ps` before
+  declaring anything dead.
+
 The picorv32 s4 both-parties leg stays "infeasible" as recorded;
-the displacer s4 leg's partial vector is the only step-4
-picorv32 displacer evidence — if it never completes, the honest
-record is the partial vector + elapsed + in-flight status, exactly
-as the drafted entry already frames it. Do not claim a completed
-step-4 picorv32 number that was not measured.
+the displacer s4 leg's vector — complete or partial-with-evidence
+— is the only step-4 picorv32 displacer evidence that exists.
+Do not claim a completed step-4 picorv32 number that was not
+measured, and do not leave a cell blank or marked `IN FLIGHT`.
 
 ## 4. Evidence for the two named costs
 
@@ -132,24 +162,46 @@ next route would have fit better elsewhere. Check:
   269072→268996→269303→269934 — a mild late rise, record it).
   `bad` collapses 4778 → 4473 then plateaus — a persistent
   ~4,473-net collision herd remains under displacer.
-- picorv32 s4 (partial): `prov` 378248 → 329408 → 386294 — rose at
-  iter 3 while `bad` fell; the step-4 tail is not yet descending
-  under displacer either. Both-parties s4 was already recorded
-  infeasible, so this partial vector may be the only step-4
-  picorv32 evidence the ticket gets.
+- gcd s4 (re-run, iters 1–4 of 8): `prov` 7165→5628→4622→**5412** —
+  descended 35 % into iter 3 then **rose 17 % at iter 4** while
+  `bad` kept shrinking 181→141→114→99 and `failed` climbed
+  4→5→8→10. Same non-monotone signature as picorv32 s4.
+- picorv32 s4 (iters 1–3 of 8): `prov` 378248 → 329408 →
+  **386294** — rose at iter 3 while `bad` fell 4778→4177→3802;
+  `failed` climbs 62→92→114. Both-parties s4 was already recorded
+  infeasible, so this vector may be the only step-4 picorv32
+  evidence the ticket gets.
+
+**Non-convergence watch:** both step-4 displacer legs now show a
+`prov` rise mid-tail. If the remaining iterations confirm the
+tail never converges (no descent to ~0 / plateau below the
+both-parties rise), the §2.4 trigger symptom is *not* resolved by
+the displacer rule — that is the honest-negative branch in
+`decision.md`, and the results entry must say so with the full
+vectors, not smooth it.
 
 ## 5. Recording
 
 `docs/results.md` dated entry (append at end, matching existing
-format):
+format — the 2026-12-01 entry already exists as a draft; this
+step *finalizes* it):
 
 - Header: date, task `drt-displacer-ripup`, designs, modes.
 - Before/after table per design × step: unrouted, `iter_prov`
   vector, `route_ms`, peak RSS — `both-parties` vs `displacer`.
+- **No `IN FLIGHT` cells at merge.** Every cell is a measured
+  number, an explicit `infeasible` (with the §3 evidence), or a
+  partial vector labeled `iters k/m complete, still running at
+  write time` — the rejected draft's literal `IN FLIGHT` tokens
+  must all be replaced.
 - Commit-order-bias and stranded-victim verdict paragraphs (the
   §4 checks, with the actual net names / counts).
-- Ship-posture recommendation feeding `decision.md`.
-- Exact argv per leg + what ran vs untested (E0 rule 9).
+- Ship-posture recommendation feeding `decision.md` — including
+  the explicit non-convergence statement if the step-4 tails
+  confirm it (§4 watch).
+- Exact argv per leg + what ran vs untested (E0 rule 9), naming
+  the killed gcd attempt, its detached re-run, and each leg's
+  final state (completed / still-running-partial / crashed).
 
 `docs/e6-negotiation.md` §2.4 gets a one-line pointer to the
 results entry once numbers exist (`docs.md`).
