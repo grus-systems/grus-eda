@@ -8310,6 +8310,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
         assert_eq!(census.len(), 2);
@@ -8350,6 +8351,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
         );
         let NetOutcome::Failed { stub_blocked, .. } = outcome else {
             panic!("fixture must fail stub_blocked");
@@ -8414,6 +8416,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
         let t = &census[&PinId(1)];
@@ -8455,6 +8458,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
         );
         assert!(matches!(outcome, NetOutcome::Routed(..)));
         let t = &census[&PinId(1)];

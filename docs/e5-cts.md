@@ -163,6 +163,48 @@ dummies cost ~250 cells for a *worse* 62.4 ps spread (the
 not ours), and the wire term (~1.6 ps) never justified reparenting —
 see `docs/results.md` `cts-pin-balance` for the tuning record.
 
+### 2.9 Post-build level repair (`repair_clock_levels`)
+
+§2.8 equalizes *spread*; the `e5-cts-level-repair` diagnosis
+(`docs/results.md`, 2026-12-02) showed the remaining criterion-3 gap
+is a per-pin *level* shift — mean Δarrival −37.2 ps, shape residual
+~8 ps — with req fields ~fully explained by capture/launch clock
+arrival deltas. The repair re-implements TritonCTS
+`writeDummyLoadsToDb` semantics on top of the settled tree:
+
+- **Sibling groups** — buffer-shaped inserted cells whose input pins
+  share one parent net (the root buffer's port-net input is alone →
+  never deficient).
+- **`outputCap`** — Σ input-pin caps (`sink_cap_rise`, RISE) over the
+  non-driver members of the buffer's *output* net; pin caps only, wire
+  caps excluded (upstream `// TODO` parity). Dummy inputs already on
+  the net count → self-limiting across passes.
+- **Plan** — each member below the group max gets greedy picks from
+  `DUMMY_CANDIDATES` (`clkbuf_1/2/4/8/16`, `clkinv_2`, `inv_6` —
+  1-in/1-out, validated like `buf_list`), minimizing
+  `|cap − deficit|` within a 1 fF overshoot; ≤3 per net, ≤64 per
+  pass, ranked deficit-desc/`CellId`.
+- **Apply** — `clkdmy_<n>_<root>` seeded at the deficient buffer's
+  position, input joined to its output net, output dangling →
+  `is_dummy_cell` shape, zero new nets.
+- **Adopt** — ≤6 passes; a trial replaces the working db only while
+  `spread ≤ baseline + 5 ps` and the key
+  `(inadmissible, −min_arrival, spread)` strictly improves — level
+  floor first, criterion 1 protected by construction. Skipped below
+  15 ps spread (gcd's ~2 ps exits here).
+
+Measured on picorv32: 6 dummies (3×`clkbuf_1`, 3×`clkbuf_16`) —
+sibling groups were already near-balanced after §2.8 retargets, so
+the self-limiting equalization stops early (ref: 56). Level gap mean
+−37.2 → −28.2 ps; spread 38.343 → 42.251 ps (inside criterion and
+the guard); criterion-3 field maxima improve (`max_slack` 72.5 →
+59.9 ps, `min_arr` 72.1 → 59.4, `min_req` 69.7 → 56.5, `min_slack`
+71.9 → 59.4 ps) except `max_req` +1.2 ps on the named `_1145x`
+engine axis (`arr_abs_ns` re-pinned 0.095 → 0.096). The remaining
+~28 ps mean level gap is named: equalization buys *relative* cap
+balance, not the uniform level the reference's dummy/`clkbuf_16`-
+heavy construction has.
+
 ---
 
 ## 3. Report schema (`CtsReport`, `--report <json>`)
@@ -176,7 +218,7 @@ exists:
 | `cts_root_buf`, `cts_buf_list` | same | echo of config |
 | `inserted_instances` | same | cells added — tree buffers only; the reference's count includes its dummy loads |
 | `tree_buffers` | same | census by macro name, read back after §2.8 balancing (retargets rewrite `cell_macros`) |
-| `dummy_loads` | same | always `{}` — `repair_clock_nets` is deferred work |
+| `dummy_loads` | same | populated by §2.9 `repair_clock_levels` (`clkdmy_*` cells); `{}` when the pass finds nothing to repair |
 | `clock_subnets` | same | `clknet_*` nets created = `tree_buffers` total (same relation as the reference: subnets count only net-driving buffers) |
 | `sinks` | same | non-driver pins on the clock root nets |
 | `tree_depth` | same | buffers on the longest root→sink path (the `CTS-0102` convention) |
@@ -213,16 +255,19 @@ load-bearing property.
 
 ## 5. Known gaps / limitations
 
-- `dummy_loads` always `{}` (`repair_clock_nets` deferred; §2.8's
-  measured dummy-insert variant was removed — it worsened spread and
-  broke the census bound) — the reference's `inserted_instances` is
-  therefore larger than its `clock_subnets`; ours are equal.
-- The skew criterion is met on both designs since §2.8, but a
-  per-pin *level* shift remains: our latency range sits ~36 ps below
-  the reference's (0.719–0.758 vs 0.758–0.794 ns on picorv32) —
-  TritonCTS's dummy loads and `clkbuf_16`-heavy sizing buy insertion
-  delay we do not model. Spread is bounded; absolute pin latencies are
-  not, and they feed `PICORV32_CTS`'s abs floors.
+- `dummy_loads` is populated by §2.9 but thin (ours 6 vs ref 56 on
+  picorv32): sibling groups were already near-balanced after §2.8
+  retargets, so the self-limiting equalization stops early — the
+  reference's `inserted_instances` is still larger than its
+  `clock_subnets` by more than ours is.
+- A per-pin *level* shift remains after §2.9: mean Δarrival −28.2 ps
+  (was −37.2; ours 0.725–0.767 vs ref 0.758–0.794 ns on picorv32).
+  Sibling equalization buys *relative* cap balance only — the uniform
+  level the reference's dummy/`clkbuf_16`-heavy construction has
+  needs a different operator (uniform level padding cannot move slack
+  fields: same-clock launch/capture shift together). Spread is
+  bounded; absolute pin latencies are not fully, and they feed
+  `PICORV32_CTS`'s abs floors.
 - `avg_sink_wirelength_um` is a recorded proxy, not TritonCTS's `CTS-0101`
   quantity (see schema table).
 - Inserted buffers seed `Unplaced` and legalize into free gaps;
@@ -261,28 +306,29 @@ our DEF vs golden — the gated comparison).
 
 | Criterion | Bound | gcd | picorv32 |
 |---|---|---|---|
-| 1 skew (clock-pin spread) | `max(25 ps, 25%)` | **met** — 2.150 vs 1.372 ps | **met** (`cts-pin-balance`, §2.8) — 38.343 vs 36.209 ps (was 70.563, +34.4 ps over bound) |
-| 2 max insertion delay | within 15% | **met** — 0.306086 vs 0.314567 ns | **met** — 0.757638 vs 0.793474 ns (−4.5%) |
-| 3 per-endpoint STA | `max(5 ps, 1%)` | **named residual, tree-shape** — 42/424 fields (`min_req`/`min_arr`, ~9.5 ps early) | **named residual, tree-shape level-shift + engine** — floors re-measured post-balance: worst abs field `mem_wdata[11].max_slack_ns` 72.5 ps, `tns_max` 2.52 ns |
+| 1 skew (clock-pin spread) | `max(25 ps, 25%)` | **met** — 2.150 vs 1.372 ps | **met** (§2.8 + §2.9) — 42.251 vs 36.209 ps (was 70.563 pre-balance, 38.343 post-balance) |
+| 2 max insertion delay | within 15% | **met** — 0.306086 vs 0.314567 ns | **met** — 0.767281 vs 0.793474 ns (−3.3%) |
+| 3 per-endpoint STA | `max(5 ps, 1%)` | **named residual, tree-shape** — 42/424 fields (`min_req`/`min_arr`, ~9.5 ps early) | **named residual, tree-shape level-shift + engine** — floors re-measured post-repair (§2.9): worst abs field `_11456_/D.max_req_ns` 95.2 ps (engine axis), `tns_max` 2.36 ns; `mem_wdata[11].max_slack_ns` improved 72.5 → 59.9 ps |
 | 4 census + HPWL | informational | printed | printed |
 
 Why the residual is tree-side, not engine-side: on the same TritonCTS DEF
 our engine reproduces every clock-pin latency to ≤0.41 ps (picorv32) /
 ≤0.23 ps (gcd), so a spread or latency gap in `total` can only come from
 the tree we built. `cts-pin-balance` closed the *spread* half with the
-§2.8 retarget pass; what remains is a per-pin *level* shift — our range
-0.719–0.758 ns vs ref 0.758–0.794 ns, worst per-pin diff ~68 ps at the
-fast end (`clknet_50_clk` sinks) — plus the engine axis on picorv32's
-`_1145x`/`_0998x` `resetn`-launched cluster (the E3.5 cell-stage regime,
-≤ ~94 ps on `max_req`). Closing the level shift needs the mechanisms
-ours still lacks — dummy loads (`repair_clock_nets`) and
-`clkbuf_16`-class sizing breadth (§5); the floors in
+§2.8 retarget pass; `e5-cts-level-repair` (§2.9) then bought ~9 ps of
+the per-pin *level* shift with TritonCTS-class dummy loads — mean Δ
+−37.2 → −28.2 ps, ours 0.725–0.767 ns vs ref 0.758–0.794 ns — but the
+remaining ~28 ps is named: sibling equalization is self-limiting and
+cannot buy uniform level. The engine axis on picorv32's
+`_1145x`/`_0998x` `resetn`-launched cluster (the E3.5 cell-stage
+regime, ≤ ~95 ps on `max_req`) stays out of scope. The floors in
 `CtsTol`/`PICORV32_CTS_SKEW_ABS_NS` hold the measured values, each
-documented in `docs/results.md` (`e5-cts-e2e`, `cts-pin-balance`).
-One floor moved **up** under `cts-pin-balance` — `slack_abs_ns`
-0.072 → 0.073, forced because the retargeted tree's worst slack field
-(`mem_wdata[11]`) measures 72.5 ps; every other re-pin went down or
-held (lineage in the `cts/mod.rs` comments).
+documented in `docs/results.md` (`e5-cts-e2e`, `cts-pin-balance`,
+`e5-cts-level-repair`). Two floors moved **up** on measured residuals
+— `slack_abs_ns` 0.072 → 0.073 under `cts-pin-balance` and
+`arr_abs_ns` 0.095 → 0.096 under `e5-cts-level-repair` (the
+`_1145x`-cluster `max_req` drifted +1.2 ps); every other re-pin went
+down or held (lineage in the `cts/mod.rs` comments).
 
 The reference-setup axis also records a convention gap worth knowing
 before comparing skews: the golden's `skew_setup`/`skew_hold` scalars
