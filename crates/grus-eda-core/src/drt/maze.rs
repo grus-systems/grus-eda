@@ -83,6 +83,22 @@ pub enum RipupMode {
     ResHistOnly,
 }
 
+/// How `extend_once` normalizes the per-round attach surcharge
+/// (`docs/e6-negotiation.md` §3.4, `drt-wave-steer-bounded`). Dead
+/// config unless `wave_steer == true` — the offer-table gate is
+/// unchanged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SteerSurcharge {
+    /// Shipped unbounded semantics: the raw per-node `attach_w`
+    /// (`m_r = 0` — no normalization).
+    Absolute,
+    /// Per-round minimum attach offer subtracted before charging:
+    /// uniform offer rounds carry zero surcharge and degenerate to
+    /// the unsteered frontier. The shipped steered mode.
+    #[default]
+    RelativeMin,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct MazeConfig {
     pub occ: OccMode,
@@ -110,6 +126,9 @@ pub struct MazeConfig {
     /// is the shipped value; `--attach-block-price` overrides for
     /// sweeps (`docs/results.md` pick).
     pub attach_block_price: u32,
+    /// Attach-surcharge normalization inside the `wave_steer` offer
+    /// path (`SteerSurcharge`); dead config unless `wave_steer`.
+    pub steer_surcharge: SteerSurcharge,
     /// `bad`-set construction rule — see `RipupMode`. Default
     /// `BothParties`: the displacer rule is opt-in until the card's
     /// ship-posture decision lands.
@@ -125,6 +144,7 @@ impl Default for MazeConfig {
             res_hist_step: RES_HIST_STEP_DEFAULT,
             wave_steer: false,
             attach_block_price: ATTACH_BLOCK_PRICE,
+            steer_surcharge: SteerSurcharge::default(),
             ripup: RipupMode::BothParties,
         }
     }
@@ -3607,6 +3627,51 @@ struct NetRun<'t> {
     stamp: u32,
 }
 
+/// Per-round attach surcharge table (`drt-wave-steer-bounded`,
+/// `docs/e6-negotiation.md` §3.4): `raw[v]` is the cheapest offer
+/// over this round's unconnected attachable member pins whose
+/// `topo.attach[pi]` contains `v` (`u32::MAX` on non-targets — the
+/// BFS `hop == 0` set is exactly the written entries). `Absolute`
+/// returns the raw table with non-targets mapped to 0 and `base =
+/// 0`; `RelativeMin` subtracts the round's minimum target offer so
+/// a uniform offer round charges zero surcharge and its settled A*
+/// frontier degenerates to the unsteered one — the subtraction is
+/// a per-round constant, so `argmin(path + offer)` and every
+/// non-target `dist`/`parent` are unchanged. Returns `(attach_w,
+/// base)`; `extend_once` recovers the raw charge for the
+/// found-node census as `w[v] + base`.
+fn attach_surcharge_table(
+    topo: &NetTopo,
+    connected: &[bool],
+    offers: &[Vec<u32>],
+    n_nodes: usize,
+    mode: SteerSurcharge,
+) -> (Vec<u32>, u32) {
+    let mut w = vec![u32::MAX; n_nodes];
+    for (pi, ids) in topo.attach.iter().enumerate() {
+        if connected[pi] || !topo.attachable[pi] {
+            continue;
+        }
+        for (k, &v) in ids.iter().enumerate() {
+            w[v as usize] = w[v as usize].min(offers[pi][k]);
+        }
+    }
+    let raw_min = w.iter().copied().min().unwrap_or(u32::MAX);
+    let base = match mode {
+        SteerSurcharge::Absolute => 0,
+        SteerSurcharge::RelativeMin if raw_min != u32::MAX => raw_min,
+        SteerSurcharge::RelativeMin => 0,
+    };
+    for x in &mut w {
+        *x = if *x == u32::MAX {
+            0
+        } else {
+            x.saturating_sub(base)
+        };
+    }
+    (w, base)
+}
+
 impl<'t> NetRun<'t> {
     fn new(
         topo: &'t NetTopo,
@@ -3675,6 +3740,7 @@ impl<'t> NetRun<'t> {
         attach_offers: Option<&[Vec<u32>]>,
         stats: &mut AttachStats,
         attach_block_price: u32,
+        steer_surcharge: SteerSurcharge,
         phases: &mut RoutePhases,
     ) -> Option<usize> {
         let topo = self.topo;
@@ -3713,25 +3779,17 @@ impl<'t> NetRun<'t> {
         // Attach-entry surcharge (`docs/e6-negotiation.md` §3.4):
         // per target node, the cheapest attach offer over this
         // round's unconnected attachable member pins — `0` on
-        // non-targets. `None` offers (steering off) allocates
-        // nothing and prices every relaxation identically to the
-        // unsteered wave.
-        let attach_w = attach_offers.map(|offers| {
-            let mut w = vec![u32::MAX; g.nodes.len()];
-            for (pi, ids) in topo.attach.iter().enumerate() {
-                if self.connected[pi] || !topo.attachable[pi] {
-                    continue;
-                }
-                for (k, &v) in ids.iter().enumerate() {
-                    w[v as usize] = w[v as usize].min(offers[pi][k]);
-                }
-            }
-            for x in &mut w {
-                if *x == u32::MAX {
-                    *x = 0;
-                }
-            }
-            w
+        // non-targets — normalized per `steer_surcharge`.
+        // `None` offers (steering off) allocates nothing and prices
+        // every relaxation identically to the unsteered wave.
+        let attach_table = attach_offers.map(|offers| {
+            attach_surcharge_table(
+                topo,
+                &self.connected,
+                offers,
+                g.nodes.len(),
+                steer_surcharge,
+            )
         });
 
         self.stamp += 1;
@@ -3811,7 +3869,9 @@ impl<'t> NetRun<'t> {
                 let Some(ec) = ec else {
                     continue;
                 };
-                let surcharge = attach_w.as_ref().map_or(0, |w| w[to as usize]);
+                let surcharge = attach_table
+                    .as_ref()
+                    .map_or(0, |(w, _)| w[to as usize]);
                 let nd = d.saturating_add(ec).saturating_add(surcharge);
                 let ti = to as usize;
                 let cur = if self.dstamp[ti] == stamp {
@@ -3830,11 +3890,14 @@ impl<'t> NetRun<'t> {
         }
         phases.wave += tw.elapsed();
         let (mut v, pi) = found?;
-        if let Some(w) = &attach_w {
-            // `attach_w[v]` is exactly the charge `dist[v]` carried —
-            // the wave's actual attach spend this round.
-            stats.steer_paid += w[v as usize] as u64;
-            if w[v as usize] == attach_block_price {
+        if let Some((w, base)) = &attach_table {
+            // `w[v] + base` is exactly the raw charge `dist[v]`
+            // carried — the wave's actual attach spend this round,
+            // identical under either `SteerSurcharge` for the same
+            // winner.
+            let paid = w[v as usize].saturating_add(*base);
+            stats.steer_paid += paid as u64;
+            if paid == attach_block_price {
                 stats.steer_blocked += 1;
             }
         }
@@ -3882,6 +3945,7 @@ pub(crate) fn route_one_net(
     census: &mut AttachAttemptCensus,
     wave_steer: bool,
     attach_block_price: u32,
+    steer_surcharge: SteerSurcharge,
     phases: &mut RoutePhases,
 ) -> NetOutcome {
     let m = g.pin_nodes.len();
@@ -4062,6 +4126,7 @@ pub(crate) fn route_one_net(
                 attach_offers.as_deref(),
                 stats,
                 attach_block_price,
+                steer_surcharge,
                 phases,
             )
             .is_none()
@@ -6351,6 +6416,10 @@ struct SlowNet {
     edges: usize,
     /// graph + adj + route_one_net + commit wall for the attempt.
     elapsed: std::time::Duration,
+    /// `extend_once` PQ pops for the attempt — the per-net settle
+    /// count the bounded-surcharge measurement reads
+    /// (`drt-wave-steer-bounded`).
+    pops: u64,
     hop: std::time::Duration,
     wave: std::time::Duration,
     death: std::time::Duration,
@@ -6550,7 +6619,7 @@ fn route_prepared(
                 let outcome = route_one_net(
                     db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true,
                     cfg.occ, &res_hist, &mut attach_iter, &mut ac, cfg.wave_steer,
-                    cfg.attach_block_price, &mut ph,
+                    cfg.attach_block_price, cfg.steer_surcharge, &mut ph,
                 );
                 ph.route = tr.elapsed();
                 match outcome {
@@ -6591,6 +6660,7 @@ fn route_prepared(
                             + ph.route
                             + ph.commit_probe
                             + ph.commit_route,
+                        pops: ph.pq_pops,
                         hop: ph.hop_bfs,
                         wave: ph.wave,
                         death: ph.death,
@@ -6681,7 +6751,7 @@ fn route_prepared(
                         let out = route_one_net(
                             db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i],
                             hard, cfg.occ, &res_hist, &mut st, &mut ac, cfg.wave_steer,
-                            cfg.attach_block_price, &mut ph,
+                            cfg.attach_block_price, cfg.steer_surcharge, &mut ph,
                         );
                         ph.route = tr.elapsed();
                         if timing {
@@ -6812,6 +6882,7 @@ fn route_prepared(
                                 + ph.route
                                 + ph.commit_probe
                                 + ph.commit_route,
+                            pops: ph.pq_pops,
                             hop: ph.hop_bfs,
                             wave: ph.wave,
                             death: ph.death,
@@ -6910,14 +6981,15 @@ fn route_prepared(
                     let (net, _) = &join.nets[rec.i];
                     eprintln!(
                         "drt: hard top bi={} net={} pins={} nodes={} edges={} \
-                         elapsed={:?} hop={:?} wave={:?} death={:?} attach={:?} \
-                         closure={:?}",
+                         elapsed={:?} pops={} hop={:?} wave={:?} death={:?} \
+                         attach={:?} closure={:?}",
                         rec.bi,
                         db.strings.resolve(db.net_names[net.0 as usize]),
                         rec.pins,
                         rec.nodes,
                         rec.edges,
                         rec.elapsed,
+                        rec.pops,
                         rec.hop,
                         rec.wave,
                         rec.death,
@@ -7802,6 +7874,7 @@ mod tests {
             &mut AttachAttemptCensus::new(),
             false,
             ATTACH_BLOCK_PRICE,
+            SteerSurcharge::default(),
             &mut RoutePhases::default(),
         );
         let NetOutcome::Routed(route, _, _) = outcome else {
@@ -9034,6 +9107,7 @@ mod tests {
             &mut census,
             false,
             ATTACH_BLOCK_PRICE,
+            SteerSurcharge::default(),
             &mut RoutePhases::default(),
         );
         let NetOutcome::Routed(route, probes, res) = outcome else {
@@ -9302,6 +9376,7 @@ mod tests {
             &mut census,
             false,
             ATTACH_BLOCK_PRICE,
+            SteerSurcharge::default(),
             &mut RoutePhases::default(),
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
@@ -9345,6 +9420,7 @@ mod tests {
             &mut census,
             false,
             ATTACH_BLOCK_PRICE,
+            SteerSurcharge::default(),
             &mut RoutePhases::default(),
         );
         let NetOutcome::Failed { stub_blocked, .. } = outcome else {
@@ -9412,6 +9488,7 @@ mod tests {
             &mut census,
             false,
             ATTACH_BLOCK_PRICE,
+            SteerSurcharge::default(),
             &mut RoutePhases::default(),
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
@@ -9456,6 +9533,7 @@ mod tests {
             &mut census,
             false,
             ATTACH_BLOCK_PRICE,
+            SteerSurcharge::default(),
             &mut RoutePhases::default(),
         );
         assert!(matches!(outcome, NetOutcome::Routed(..)));
@@ -10166,6 +10244,7 @@ mod tests {
             &mut acensus,
             false,
             ATTACH_BLOCK_PRICE,
+            SteerSurcharge::default(),
             &mut RoutePhases::default(),
         );
         let NetOutcome::Routed(route, probes, _res) = outcome else {
@@ -10236,6 +10315,7 @@ mod tests {
                 &mut ac,
                 false,
                 ATTACH_BLOCK_PRICE,
+                SteerSurcharge::default(),
                 &mut RoutePhases::default(),
             );
             assert!(
@@ -10598,6 +10678,7 @@ mod tests {
                 None,
                 &mut stats,
                 ATTACH_BLOCK_PRICE,
+                SteerSurcharge::default(),
                 &mut RoutePhases::default(),
             )
             .expect("unsteered wave must connect");
@@ -10622,6 +10703,7 @@ mod tests {
                 Some(&offers),
                 &mut stats,
                 ATTACH_BLOCK_PRICE,
+                SteerSurcharge::RelativeMin,
                 &mut RoutePhases::default(),
             )
             .expect("steered wave must connect");
@@ -10664,6 +10746,7 @@ mod tests {
                 Some(&offers),
                 &mut stats,
                 ATTACH_BLOCK_PRICE,
+                SteerSurcharge::RelativeMin,
                 &mut RoutePhases::default(),
             )
             .expect("steered wave must connect");
@@ -10700,6 +10783,7 @@ mod tests {
                 None,
                 &mut stats,
                 ATTACH_BLOCK_PRICE,
+                SteerSurcharge::default(),
                 &mut RoutePhases::default(),
             )
             .expect("unsteered wave must connect");
@@ -10723,6 +10807,7 @@ mod tests {
                 Some(&offers),
                 &mut stats,
                 ATTACH_BLOCK_PRICE,
+                SteerSurcharge::RelativeMin,
                 &mut RoutePhases::default(),
             )
             .expect("steered wave must connect");
@@ -10758,6 +10843,7 @@ mod tests {
                 Some(&offers),
                 stats,
                 block_price,
+                SteerSurcharge::RelativeMin,
                 &mut RoutePhases::default(),
             )
             .expect("steered wave must connect pin2");
@@ -10776,6 +10862,7 @@ mod tests {
                 Some(&offers),
                 stats,
                 block_price,
+                SteerSurcharge::RelativeMin,
                 &mut RoutePhases::default(),
             )
             .expect("steered wave must connect pin1");
@@ -10792,6 +10879,158 @@ mod tests {
         assert_eq!(
             stats.steer_blocked, 0,
             "the shipped const no longer matches a swept price"
+        );
+    }
+
+    // --- Bounded attach surcharge (`drt-wave-steer-bounded`) ---------
+
+    /// `attach_surcharge_table` pins (tests.md §1): the pure per-round
+    /// normalization. Fixture topology: pin0→{0} (connected in every
+    /// case — excluded), pin1→{1,2}, pin2→{2}; node 3 is never an
+    /// attach target. `offers` is parallel to `topo.attach`.
+    #[test]
+    fn test_attach_surcharge_table() {
+        let topo = || NetTopo {
+            attach: vec![vec![0], vec![1, 2], vec![2]],
+            projected: vec![false; 3],
+            attachable: vec![true; 3],
+            access: vec![vec![], vec![], vec![]],
+            cover: PinCover::new(),
+        };
+        let connected = [true, false, false];
+        let table = |offers: &[Vec<u32>], mode: SteerSurcharge| {
+            attach_surcharge_table(&topo(), &connected, offers, 4, mode)
+        };
+
+        // Mixed offers with a clean target: `base == 0`, so
+        // `RelativeMin` degenerates to the raw table — identical to
+        // `Absolute`.
+        let offers = vec![vec![0], vec![8, 4], vec![0]];
+        let (w_rel, b_rel) = table(&offers, SteerSurcharge::RelativeMin);
+        let (w_abs, b_abs) = table(&offers, SteerSurcharge::Absolute);
+        assert_eq!(b_rel, 0);
+        assert_eq!(b_abs, 0);
+        assert_eq!(w_rel, w_abs);
+        assert_eq!(
+            w_rel,
+            vec![0, 8, 0, 0],
+            "node3 is a non-target; node2's min offer is the clean 0"
+        );
+
+        // Uniform positive offers: `RelativeMin` zeroes every target
+        // and returns the round minimum as `base`; `Absolute` keeps
+        // the raw prices.
+        let offers = vec![vec![0], vec![7, 7], vec![7]];
+        let (w_rel, b_rel) = table(&offers, SteerSurcharge::RelativeMin);
+        let (w_abs, b_abs) = table(&offers, SteerSurcharge::Absolute);
+        assert_eq!(b_rel, 7);
+        assert_eq!(w_rel, vec![0, 0, 0, 0]);
+        assert_eq!(b_abs, 0);
+        assert_eq!(w_abs, vec![0, 7, 7, 0]);
+
+        // Non-target exclusion: pin2 unattachable → its offer never
+        // reaches the table or `base`; only pin1's offers count.
+        let mut topo = topo();
+        topo.attachable[2] = false;
+        let offers = vec![vec![0], vec![8, 4], vec![9]];
+        let (w_rel, b_rel) =
+            attach_surcharge_table(&topo, &connected, &offers, 4, SteerSurcharge::RelativeMin);
+        let (w_abs, b_abs) =
+            attach_surcharge_table(&topo, &connected, &offers, 4, SteerSurcharge::Absolute);
+        assert_eq!(b_rel, 4, "base is pin1's min offer — pin2's 9 is excluded");
+        assert_eq!(w_rel, vec![0, 4, 0, 0]);
+        assert_eq!(w_abs, vec![0, 8, 4, 0]);
+        assert_eq!(b_abs, 0);
+
+        // Empty target set: every pin connected → `base == 0`, all-zero
+        // table under both modes.
+        let connected_all = [true, true, true];
+        for mode in [SteerSurcharge::Absolute, SteerSurcharge::RelativeMin] {
+            let (w, b) =
+                attach_surcharge_table(&topo, &connected_all, &offers, 4, mode);
+            assert_eq!(b, 0, "{mode:?}: no targets → no base");
+            assert_eq!(w, vec![0; 4], "{mode:?}: no targets → zero table");
+        }
+    }
+
+    /// Uniform-offer degeneration (tests.md §1): every unconnected
+    /// attachable pin offers the same positive price — the
+    /// all-`ATTACH_BLOCK_PRICE` hard-iteration frontier the bounded
+    /// variant exists to defuse. All three waves must connect the
+    /// same pins through the same attach nodes; `RelativeMin` must
+    /// also match the unsteered settle count (`pq_pops`) — uniform
+    /// offers normalize to a zero surcharge, i.e. the unsteered
+    /// frontier. The steered census still reports the raw charge —
+    /// `steer_paid == attach_block_price` per round via `w[v] + base`
+    /// recovery, `steer_blocked` counted against the raw price.
+    /// (`Absolute` may settle strictly more: its inflated target `f`
+    /// lets stale tree seeds interleave — the bloat being bounded.)
+    #[test]
+    fn test_extend_once_steer_uniform_offers_degenerate() {
+        let fx = steer_fx(vec![vec![0], vec![1], vec![2]]);
+        let offers = [
+            vec![0],
+            vec![ATTACH_BLOCK_PRICE],
+            vec![ATTACH_BLOCK_PRICE],
+        ];
+        let mut route_shape = Vec::new();
+        let mut pops = Vec::new();
+        let mut paid = Vec::new();
+        for (offers_arg, surcharge) in [
+            (None, SteerSurcharge::default()),
+            (Some(&offers[..]), SteerSurcharge::Absolute),
+            (Some(&offers[..]), SteerSurcharge::RelativeMin),
+        ] {
+            let mut stats = AttachStats::default();
+            let mut phases = RoutePhases::default();
+            let mut run = steer_run(&fx);
+            let mut pis = Vec::new();
+            for _ in 0..2 {
+                pis.push(
+                    run.extend_once(
+                        &fx.g,
+                        &fx.tracks,
+                        &fx.tech,
+                        &fx.vias,
+                        &fx.occ,
+                        0,
+                        0,
+                        false,
+                        OccMode::Enabled,
+                        &ResHist::default(),
+                        offers_arg,
+                        &mut stats,
+                        ATTACH_BLOCK_PRICE,
+                        surcharge,
+                        &mut phases,
+                    )
+                    .expect("wave must connect"),
+                );
+            }
+            route_shape.push((pis, run.in_tree.clone()));
+            pops.push(phases.pq_pops);
+            paid.push((stats.steer_paid, stats.steer_blocked));
+        }
+        for mode in 1..3 {
+            assert_eq!(
+                route_shape[0], route_shape[mode],
+                "every mode must pick the same pins/nodes on uniform offers"
+            );
+        }
+        assert_eq!(
+            pops[0], pops[2],
+            "RelativeMin must settle exactly the unsteered frontier \
+             when every offer is uniform"
+        );
+        assert_eq!(paid[0], (0, 0), "unsteered pays no attach price");
+        assert_eq!(
+            paid[1],
+            (2 * ATTACH_BLOCK_PRICE as u64, 2),
+            "Absolute reports the raw charge per round"
+        );
+        assert_eq!(
+            paid[2], paid[1],
+            "RelativeMin's `w[v] + base` recovery reports the same raw charge"
         );
     }
 
