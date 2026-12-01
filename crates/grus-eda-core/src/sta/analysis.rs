@@ -229,9 +229,9 @@ impl PinTimingState {
 /// s1 — `max(8, next_pow2(4)) = 8`, no slot exceeds the cap on either
 /// fixture, so pruning never fires in the regression matrix. The
 /// per-field keep-set in [`merge_event`] retains every extreme the
-/// scalar borrow merge consumes; capped-vs-uncapped equality is
-/// enforced by the cap-retention test. `usize::MAX` disables pruning
-/// (census runs).
+/// scalar borrow merge consumes — unconditionally only for `cap >= 6`;
+/// capped-vs-uncapped equality is enforced by the cap-retention test.
+/// `usize::MAX` disables pruning (census runs).
 const EVENT_CAP: usize = 8;
 
 /// One launch's arrival at a borrow-cone pin, per transition. `origin` is
@@ -276,7 +276,12 @@ type EventFieldPick = (fn(&ArrivalEvent) -> f32, bool);
 /// `{arrival, dly, slew} × {max, min}` — every extreme the scalar borrow
 /// merge can consume — then fills remaining slots by
 /// `(arr_max desc, arr_min asc, slew_max desc, slew_min asc, origin asc)`
-/// with `f32::total_cmp`, so reruns are bit-stable.
+/// with `f32::total_cmp`, so reruns are bit-stable. The unconditional
+/// all-six-extremes retention holds only for `cap >= 6`; for smaller caps
+/// the keep-set is truncated in construction order — the field picks in
+/// `{arrival_max, arrival_min, dly_max, dly_min, slew_max, slew_min}`
+/// order, then ranked-fill entries — so arrival extremes outrank delay
+/// extremes outrank slew extremes.
 fn merge_event(events: &mut Vec<ArrivalEvent>, e: ArrivalEvent, cap: usize) {
     if let Some(x) = events
         .iter_mut()
@@ -347,6 +352,11 @@ fn merge_event(events: &mut Vec<ArrivalEvent>, e: ArrivalEvent, cap: usize) {
             keep.push(i);
         }
     }
+    // `cap` is a hard bound for every value: with `cap < 6` the forced
+    // keep-set alone can exceed it, so truncate in construction order —
+    // the six field picks first (arrival extremes before delay before
+    // slew), then ranked-fill entries.
+    keep.truncate(cap);
     // `keep` holds absolute indices; events of the other polarity survive.
     let mut idx = 0usize;
     events.retain(|e| {
@@ -3746,28 +3756,31 @@ fn eval_sta(
                         .get(net_idx as usize)
                         .and_then(|w| w.as_ref())
                 };
-                if driver_state.reached(RISE) || driver_state.reached(FALL) {
-                    let is_port = design.pin_cells[drv.0 as usize].is_none();
-                    next = sink_state_with_wire(driver_state, net_wire(), pin_idx, is_port, false, sdc);
-                    // Event analogue of `sink_state_with_wire`: each driver
-                    // event shifts by this sink's wire delay and slew
-                    // degradation, transition unchanged. Gated on the same
-                    // `reached` branch — the slew-only branch carries no
-                    // arrivals to shift.
-                    if prepared.borrow_cone[p] {
-                        for e in &events[drv.0 as usize] {
-                            let mut ev = *e;
-                            shift_event_wire(&mut ev, net_wire(), pin_idx, is_port, sdc);
-                            merge_event(&mut next_events, ev, event_cap);
-                        }
-                        events_changed = true;
+                let is_port = design.pin_cells[drv.0 as usize].is_none();
+                // Event analogue of `sink_state_with_wire`: each driver
+                // event shifts by this sink's wire delay and slew
+                // degradation, transition unchanged. Runs ahead of the
+                // scalar `reached`/`slew_reached` split — `reached` tests
+                // only the max corner, and a driver holding min-only
+                // events (`arrival_max = -INF`, `arrival_min` finite)
+                // must still cross the net, matching the arc-leg event
+                // propagation below which precedes its own `!reached`
+                // scalar gate.
+                if prepared.borrow_cone[p] && !events[drv.0 as usize].is_empty() {
+                    for e in &events[drv.0 as usize] {
+                        let mut ev = *e;
+                        shift_event_wire(&mut ev, net_wire(), pin_idx, is_port, sdc);
+                        merge_event(&mut next_events, ev, event_cap);
                     }
+                    events_changed = true;
+                }
+                if driver_state.reached(RISE) || driver_state.reached(FALL) {
+                    next = sink_state_with_wire(driver_state, net_wire(), pin_idx, is_port, false, sdc);
                     changed = true;
                 } else if slew_reached(&driver_state, RISE) || slew_reached(&driver_state, FALL) {
                     // An unclocked or false-path-filtered driver carries no
                     // arrival, yet still drives the net physically — propagate
                     // slew so `sta_pin_slews` stays honest for power.
-                    let is_port = design.pin_cells[drv.0 as usize].is_none();
                     let sink = slew_sink(driver_state, net_wire(), pin_idx, is_port);
                     for pol in [RISE, FALL] {
                         merge_slew(&mut next, pol, sink.slew_max[pol], sink.slew_min[pol]);
@@ -14985,6 +14998,18 @@ mod tests {
         )
         .expect("eval_sta");
         let eval_ms = t0.elapsed().as_secs_f64() * 1e3;
+        // Capped wall time for the results.md uncapped-vs-capped
+        // comparison (`design/census.md` R1).
+        let t1 = std::time::Instant::now();
+        eval_sta(
+            &prepared,
+            None,
+            &HashSet::new(),
+            prepared.skipped.clone(),
+            EVENT_CAP,
+        )
+        .expect("eval_sta capped");
+        let eval_ms_capped = t1.elapsed().as_secs_f64() * 1e3;
 
         let latch_d: HashSet<u32> = prepared
             .graph
@@ -14993,12 +15018,22 @@ mod tests {
             .filter(|(_, c)| c.latch)
             .map(|&(d, _)| d)
             .collect();
-        let borrow_src: HashSet<u32> = prepared
+        // `latch_borrow` keys are `(D, Q)`: the Q pin is where per-launch
+        // fan-in materializes (`borrow-Q`); the D pin is already covered
+        // by the latch-D check class (`borrow_d ⊆ latch_d` sanity).
+        let borrow_q: HashSet<u32> = prepared
             .graph
             .latch_borrow
             .keys()
             .map(|&(_, q)| q)
             .collect();
+        let borrow_d: HashSet<u32> = prepared
+            .graph
+            .latch_borrow
+            .keys()
+            .map(|&(d, _)| d)
+            .collect();
+        let borrow_d_subset = borrow_d.is_subset(&latch_d);
         // (pin, pol, n_events) per occupied slot.
         let mut slots: Vec<(u32, usize)> = Vec::new();
         let mut total_events = 0usize;
@@ -15039,23 +15074,37 @@ mod tests {
                 _ => 7,
             }] += 1;
         }
-        // Class split: latch-D check pins, borrow sources, other cone pins.
+        // Class split: latch-D check pins, borrow-Q pins (the `latch_borrow`
+        // dst — where per-launch fan-in materializes), other cone pins.
+        // `min_only` counts events with `arrival_max == -INF &&
+        // arrival_min < +INF` per class — the R1.3 net-stage-hoist
+        // reachability evidence (`design/census.md`).
         let mut class_slots = [0usize; 3];
         let mut class_events = [0usize; 3];
+        let mut class_min_only = [0usize; 3];
+        let mut total_min_only = 0usize;
         for &(p, pol) in &slots {
-            let n = outcome.events[p as usize]
+            let slot_events: Vec<&ArrivalEvent> = outcome.events[p as usize]
                 .iter()
                 .filter(|e| e.pol as usize == pol)
-                .count();
+                .collect();
             let c = if latch_d.contains(&p) {
                 0
-            } else if borrow_src.contains(&p) {
+            } else if borrow_q.contains(&p) {
                 1
             } else {
                 2
             };
             class_slots[c] += 1;
-            class_events[c] += n;
+            class_events[c] += slot_events.len();
+            let min_only = slot_events
+                .iter()
+                .filter(|e| {
+                    e.arrival_max == f32::NEG_INFINITY && e.arrival_min < f32::INFINITY
+                })
+                .count();
+            class_min_only[c] += min_only;
+            total_min_only += min_only;
         }
         // Cap demand: slots exceeding each candidate cap.
         let mut cap_over = [0usize; 4];
@@ -15113,15 +15162,20 @@ mod tests {
             }
             prune[if cap == 8 { 0 } else { 1 }] = (dropped, lost_slots);
         }
-        // Structural sanity: latch-D pins carry events.
+        // Structural sanity: latch-D pins carry events, and every
+        // `latch_borrow` D pin is a latch-D check pin.
         assert!(
             slots.iter().any(|&(p, _)| latch_d.contains(&p)),
             "{label}: no latch-D pin carries events"
         );
+        assert!(
+            borrow_d_subset,
+            "{label}: latch_borrow D pin outside the latch-D check set"
+        );
 
         println!("=== borrow-cone census: {label} ===");
         println!(
-            "cone_pins={cone_pins} num_pins={} slots={n_slots} total_events={total_events} eval_ms={eval_ms:.1}",
+            "cone_pins={cone_pins} num_pins={} slots={n_slots} total_events={total_events} eval_ms={eval_ms:.1} eval_ms_capped={eval_ms_capped:.1}",
             design.num_pins()
         );
         println!(
@@ -15133,9 +15187,15 @@ mod tests {
             "hist[1,2,4,8,16,32,64,>64]={hist:?}"
         );
         println!(
-            "classes latch-D slots={} events={} | borrow-src slots={} events={} | other slots={} events={}",
-            class_slots[0], class_events[0], class_slots[1], class_events[1], class_slots[2],
-            class_events[2]
+            "classes latch-D slots={} events={} min_only={} | borrow-Q slots={} events={} min_only={} | other slots={} events={} min_only={} | min_only_total={total_min_only}",
+            class_slots[0], class_events[0], class_min_only[0],
+            class_slots[1], class_events[1], class_min_only[1],
+            class_slots[2], class_events[2], class_min_only[2]
+        );
+        println!(
+            "borrow_d={} latch_d={} borrow_d_subset_latch_d={borrow_d_subset}",
+            borrow_d.len(),
+            latch_d.len()
         );
         println!(
             "cap demand >4={} >8={} >16={} >32={} (of {n_slots} slots)",
@@ -15200,6 +15260,16 @@ mod tests {
         .expect("DEF");
         let sdc = load_sdc(&dir.join("latchscale.sdc")).expect("SDC");
         borrow_cone_census(&design, &lib, &sdc, None, "latchscale/s1");
+    }
+
+    /// `latch_borrow` uncapped census — the second borrow-cone fixture for
+    /// the `min_only` evidence (`design/census.md` §Measurements 3), wired
+    /// like `slew_parity_fixture`/`assert_sta_edge_reference`.
+    #[test]
+    fn borrow_cone_census_latch_borrow() {
+        let dir = design_dir("sta_edge").join("latch_borrow");
+        let (design, lib, sdc) = slew_parity_fixture(&dir, "latch_borrow.def", "latch.sdc");
+        borrow_cone_census(&design, &lib, &sdc, None, "latch_borrow/latch.sdc");
     }
 
     /// Cap retention (`design/tests.md`): `EVENT_CAP` vs `usize::MAX` on
@@ -15449,6 +15519,121 @@ mod tests {
             format!("{:?}", b.events),
             "event tables differ between eval_sta runs"
         );
+    }
+
+    /// `merge_event` cap contract (`design/tests.md` R1): `cap` is a hard
+    /// per-`pol` bound for every value — with `cap < 6` the forced
+    /// keep-set alone can exceed it, so the keep-set truncates in field
+    /// order (arrival extremes before delay before slew). Eight RISE
+    /// events give each of the six field picks a distinct origin; at
+    /// `cap = 4` the arrival/delay picks survive and the slew picks are
+    /// truncated — the documented `cap < 6` trade-off.
+    #[test]
+    fn merge_event_cap_below_six() {
+        #[allow(clippy::too_many_arguments)]
+        fn ev(
+            origin: u32,
+            pol: usize,
+            arr_max: f32,
+            arr_min: f32,
+            dly_max: f32,
+            dly_min: f32,
+            slew_max: f32,
+            slew_min: f32,
+        ) -> ArrivalEvent {
+            ArrivalEvent {
+                origin,
+                pol: pol as u8,
+                arrival_max: arr_max,
+                arrival_min: arr_min,
+                dly_max,
+                dly_min,
+                slew_max,
+                slew_min,
+                par_max: 0,
+                par_min: 0,
+                crpr_max: 0,
+                crpr_min: 0,
+                dom_max: 0,
+                dom_min: 0,
+            }
+        }
+        // Baseline 5.0/0.5 on every field; each event below owns one
+        // field's arg-extreme so the six keep-set picks are distinct.
+        let mut rise = Vec::new();
+        for origin in 0..8u32 {
+            let (arr_max, arr_min, dly_max, dly_min, slew_max, slew_min) = match origin {
+                0 => (9.0, 5.0, 5.0, 5.0, 0.5, 0.5),  // arrival_max pick
+                1 => (5.0, 0.1, 5.0, 5.0, 0.5, 0.5),  // arrival_min pick
+                2 => (5.0, 5.0, 8.0, 5.0, 0.5, 0.5),  // dly_max pick
+                3 => (5.0, 5.0, 5.0, 0.2, 0.5, 0.5),  // dly_min pick
+                4 => (5.0, 5.0, 5.0, 5.0, 0.9, 0.5),  // slew_max pick
+                5 => (5.0, 5.0, 5.0, 5.0, 0.5, 0.01), // slew_min pick
+                _ => (5.0, 5.0, 5.0, 5.0, 0.5, 0.5),  // fillers
+            };
+            rise.push(ev(
+                origin, RISE, arr_max, arr_min, dly_max, dly_min, slew_max, slew_min,
+            ));
+        }
+        let fall = [
+            ev(8, FALL, 7.0, 5.0, 5.0, 5.0, 0.5, 0.5),
+            ev(9, FALL, 5.0, 0.5, 5.0, 5.0, 0.5, 0.5),
+        ];
+        let run = |order: &[usize]| {
+            let mut events = Vec::new();
+            for &i in order {
+                merge_event(&mut events, rise[i], 4);
+            }
+            for f in fall {
+                merge_event(&mut events, f, 4);
+            }
+            let mut keys: Vec<(u32, u8)> = events.iter().map(|e| (e.origin, e.pol)).collect();
+            keys.sort_unstable();
+            keys
+        };
+        let fwd: Vec<usize> = (0..8).collect();
+        let rev: Vec<usize> = (0..8).rev().collect();
+        let survivors = run(&fwd);
+        // Per-`pol` accounting: 4 RISE (the four arrival/delay field
+        // picks, origins 0-3) + both FALL events untouched.
+        assert_eq!(
+            survivors,
+            run(&rev),
+            "survivor set must not depend on insertion order"
+        );
+        assert_eq!(
+            survivors
+                .iter()
+                .filter(|&&(_, pol)| pol as usize == RISE)
+                .count(),
+            4
+        );
+        assert_eq!(
+            survivors
+                .iter()
+                .filter(|&&(_, pol)| pol as usize == FALL)
+                .count(),
+            2
+        );
+        let rise_origins: Vec<u32> = survivors
+            .iter()
+            .filter(|&&(_, pol)| pol as usize == RISE)
+            .map(|&(o, _)| o)
+            .collect();
+        assert_eq!(rise_origins, vec![0, 1, 2, 3]);
+        // Uncapped and cap=8 runs keep the whole set (the RISE slot is
+        // exactly at the cap-8 boundary — `slot.len() <= cap` prunes
+        // nothing).
+        for cap in [usize::MAX, 8] {
+            let mut events = Vec::new();
+            for e in &rise {
+                merge_event(&mut events, *e, cap);
+            }
+            for f in fall {
+                merge_event(&mut events, f, cap);
+            }
+            assert_eq!(events.len(), 10, "cap={cap} must not prune");
+        }
     }
 
     struct ReproSweepRow {

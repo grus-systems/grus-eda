@@ -14462,3 +14462,148 @@ tests, both `*_pinned` strict tests, `golden_subset`,
 `icg_latches_spef`, all `sta::` path-trace and `latch_borrow` suites
 green; the pre-change baseline was re-measured by stash (27/101)
 before landing. Design: `kurena/tasks/sta-borrow-event-prop/design/`.
+
+### 2026-12-01 — sta-borrow-event-prop R1: review follow-up (v0.17.6)
+
+Post-review revision of the per-launch `ArrivalEvent` work above
+(`design/overview.md` "Review memo → revision items" — two mediums,
+four lows). All items landed; every gate is green and **no fixture
+output moved** — each R1 change is latent on the committed fixtures.
+
+**R1.1 — `merge_event` hard cap for `cap < 6`** (review LOW): the
+forced keep-set (≤6 arg-extremes) was retained before the ranked fill
+and never truncated, so a `(pin, pol)` slot could keep up to 6 events
+under `cap = 4` — the census's own cap-demand probe over-reported
+retention. `merge_event` now truncates `keep` to `cap` in construction
+order — the six field picks in `{arrival_max, arrival_min, dly_max,
+dly_min, slew_max, slew_min}` order, then ranked-fill entries — so
+arrival extremes outrank delay extremes outrank slew extremes. The
+unconditional all-six-extremes retention guarantee is documented as
+requiring `cap >= 6` (`EVENT_CAP = 8` unaffected). New unit test
+`merge_event_cap_below_six`: 8 synthetic RISE events each owning one
+field's arg-extreme plus 2 FALL events, replayed at `cap = 4` → exactly
+the four arrival/delay picks survive per `pol` (slew picks
+truncated — the documented `cap < 6` trade-off), the survivor set is
+insertion-order independent, and `cap = 8`/`usize::MAX` keep all 10.
+
+**R1.2 — census instrumentation** (review LOW): the class split was
+mislabeled — `latch_borrow.keys().map(|&(_, q)| q)` yields the Q (dst)
+pin, not the D source, and latch-D check pins already cover every D
+pin. Classes are now `latch-D` / `borrow-Q` / `other`, with
+`borrow_d`/`latch_d` counts printed and `borrow_d ⊆ latch_d`
+asserted. Added the `min_only` event counter (`arrival_max == -INF &&
+arrival_min < +INF`, total + per class), `latch_borrow` (`latch.sdc`)
+as a third census fixture, and a second timed `eval_sta` at
+`EVENT_CAP` (`eval_ms` vs `eval_ms_capped`). The complete re-run
+output is below — it supersedes the condensed table in the v0.17.5
+entry.
+
+**`min_only` verdict: zero on every fixture.** No event has
+`arrival_max == -INF && arrival_min < +INF` on `latch_parasitic`
+(both modes), `latch_borrow`, or `latchscale` s1. The R1.3 hoist is
+**latent on current fixtures — defensive consistency with arc legs,
+not a measured correction**. Post-R1.3 census distributions are
+identical to pre-R1.3 on all four runs (same cone pins, slots, event
+totals, class split, cap demand).
+
+**R1.3 — net-stage event shift ungated from `reached()`** (review
+MEDIUM): the driver-event shift sat inside
+`driver_state.reached(RISE) || reached(FALL)`, and `reached()` tests
+only `arrival_max` — a driver holding min-only events
+(`arrival_max = -INF`, `arrival_min` finite, seedable from `-min`-only
+port anchors) fell into the `slew_reached` slew-only branch and its
+events never crossed the net, while arc legs propagate the same
+events before their own `!reached` scalar gate. The shift now runs
+whenever the `pin_driver` + `!clock_net` guard holds and the sink is
+in `borrow_cone`, ahead of the scalar `reached`/`slew_reached` split;
+`is_port` is computed once and shared with `sink_state_with_wire` /
+`slew_sink`, whose branches are byte-identical. `events_changed` is
+set only when the driver event list is non-empty. Endpoint deltas
+produced: **zero** — every report bit-identical (all `sta_edge/*`
+fixtures green, both `*_pinned` strict tests green, cap-retention and
+cap-sensitivity tests pass).
+
+**R1.4 — docs** (review MEDIUM + LOW): this entry, the
+`docs/status.md` E3 row clause and Last-updated chain, and the SPEF
+residual named as follow-up below rather than absorbed.
+
+**Census — complete `borrow_cone_census` `--nocapture` output**
+(`cargo test -p grus-eda-core --profile verify borrow_cone_census --
+--nocapture --test-threads=1`, 2026-12-01; `eval_ms` is the uncapped /
+`EVENT_CAP` `eval_sta` wall time inside the test — informational, see
+measurement note):
+
+```text
+=== borrow-cone census: latch_parasitic/zero_wire ===
+cone_pins=163 num_pins=531 slots=326 total_events=734 eval_ms=0.1 eval_ms_capped=0.1
+n_events max=4 mean=2.25 p50=2 p99=4
+hist[1,2,4,8,16,32,64,>64]=[98, 72, 156, 0, 0, 0, 0, 0]
+classes latch-D slots=26 events=66 min_only=0 | borrow-Q slots=20 events=44 min_only=0 | other slots=280 events=624 min_only=0 | min_only_total=0
+borrow_d=13 latch_d=13 borrow_d_subset_latch_d=true
+cap demand >4=0 >8=0 >16=0 >32=0 (of 326 slots)
+prune cap8 dropped=0 extreme-loss-slots=0 | cap16 dropped=0 extreme-loss-slots=0
+
+=== borrow-cone census: latch_parasitic/spef ===
+cone_pins=163 num_pins=531 slots=326 total_events=734 eval_ms=2.7 eval_ms_capped=2.7
+n_events max=4 mean=2.25 p50=2 p99=4
+hist[1,2,4,8,16,32,64,>64]=[98, 72, 156, 0, 0, 0, 0, 0]
+classes latch-D slots=26 events=66 min_only=0 | borrow-Q slots=20 events=44 min_only=0 | other slots=280 events=624 min_only=0 | min_only_total=0
+borrow_d=13 latch_d=13 borrow_d_subset_latch_d=true
+cap demand >4=0 >8=0 >16=0 >32=0 (of 326 slots)
+prune cap8 dropped=0 extreme-loss-slots=0 | cap16 dropped=0 extreme-loss-slots=0
+
+=== borrow-cone census: latch_borrow/latch.sdc ===
+cone_pins=44 num_pins=276 slots=88 total_events=88 eval_ms=0.1 eval_ms_capped=0.1
+n_events max=1 mean=1.00 p50=1 p99=1
+hist[1,2,4,8,16,32,64,>64]=[88, 0, 0, 0, 0, 0, 0, 0]
+classes latch-D slots=22 events=22 min_only=0 | borrow-Q slots=0 events=0 min_only=0 | other slots=66 events=66 min_only=0 | min_only_total=0
+borrow_d=11 latch_d=11 borrow_d_subset_latch_d=true
+cap demand >4=0 >8=0 >16=0 >32=0 (of 88 slots)
+prune cap8 dropped=0 extreme-loss-slots=0 | cap16 dropped=0 extreme-loss-slots=0
+
+=== borrow-cone census: latchscale/s1 ===
+cone_pins=2852 num_pins=7929 slots=5704 total_events=22734 eval_ms=2.5 eval_ms_capped=3.0
+n_events max=8 mean=3.99 p50=4 p99=8
+hist[1,2,4,8,16,32,64,>64]=[1182, 702, 1414, 2406, 0, 0, 0, 0]
+classes latch-D slots=1024 events=4480 min_only=0 | borrow-Q slots=896 events=4032 min_only=0 | other slots=3784 events=14222 min_only=0 | min_only_total=0
+borrow_d=512 latch_d=512 borrow_d_subset_latch_d=true
+cap demand >4=2406 >8=0 >16=0 >32=0 (of 5704 slots)
+prune cap8 dropped=0 extreme-loss-slots=0 | cap16 dropped=0 extreme-loss-slots=0
+```
+
+**`EVENT_CAP` decision (unchanged at 8).** Per the census decision
+rule `cap = max(8, next_pow2(max n_events))`: the largest observed
+launch fan-in is 8 on `latchscale` s1 and 4 on `latch_parasitic`
+(both modes identical) — `max(8, 8) = 8`. Zero `(pin, pol)` slots on
+any fixture exceed 8, so the cap prunes nothing in the regression
+matrix; 2406 of 5704 latchscale slots carry 5–8 events (the >4 cap
+demand is the sensitivity bound — `cap = 4` would prune 42% of
+latchscale slots, which is why the floor is 8, not 4). The
+cap-sensitivity test (`borrow_event_cap_sensitivity_latchscale`)
+reports **0 moved endpoint fields** at `EVENT_CAP` vs uncapped.
+
+**Residual named as follow-up (review ruling — not this ticket's
+scope).** The strict-field residual vs the OpenSTA golden
+(`reference.pinned.json`, 19 zero-wire / 98 SPEF fields) is different
+root causes from the borrow-launch collapse this ticket fixed, and is
+recorded as follow-up rather than absorbed: (1) **min/hold-side
+launch pairing** — the `par_min`/`dom_min` fallback selects a
+different launch than OpenSTA's per-path scoring (e.g. `u_lb3/D.min`:
+golden's 1.135458 ns arrival is the `origin=0` event our
+`par_min=0 → parity-0` fallback realigns by a full period); (2) the
+**pre-existing SPEF gated-clock slew divergence** named in the
+v0.17.2 entry (`pulse_width` `required_ns` ~2x on the propagated
+gated clock, `hold_violations` 1 vs 0).
+
+**What ran** (E0 rule 9): `cargo test --workspace --profile verify`
+green — 644 `grus-eda-core` lib tests (2 pre-existing ignores),
+including the three census tests, `merge_event_cap_below_six`,
+cap-retention, cap-sensitivity (**0 moved fields**), borrow-launch
+coverage, SPEF determinism, both `*_pinned` strict tests,
+`golden_subset`, `icg_latches_spef`, and every other `sta_edge/*`
+fixture; `cargo clippy --workspace --all-targets -- -D warnings`
+clean. `eval_ms` figures are informational single `eval_sta` wall
+times inside the census tests, measured with `--test-threads=1`:
+parallel census runs contend on rayon pools and showed up to ~1.3 s
+of noise on `latchscale` — the verify-profile suite wall time is the
+real number. Design: `kurena/tasks/sta-borrow-event-prop/design/`.
