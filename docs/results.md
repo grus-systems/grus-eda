@@ -12183,21 +12183,37 @@ e7-antenna) — `route_ms`/wall times are heavily contended (gcd
 step-4 both-parties iteration searches reached ~1,754 s each);
 every deterministic count below is exact.
 
-**Headline (partial — picorv32 legs in flight at write time):**
-on gcd the mechanism does what §2.4 predicted. Step-0
-`iter_prov` goes from a *flat 7165 plateau* under both-parties
-(the same collisions recur identically every soft iteration —
-both parties re-queue and re-collide) to a monotone descent
-7165→2345→0 under displacer, the bad set shrinks strictly
+**Headline (gcd step-4 displacer + picorv32 step-4 displacer still
+in flight at write time — final cells pending):** on gcd the
+mechanism does what §2.4 predicted. Step-0 `iter_prov` goes from
+a *flat 7165 plateau* under both-parties (the same collisions
+recur identically every soft iteration — both parties re-queue
+and re-collide) to a monotone descent 7165→2345→0 under
+displacer, the bad set shrinks strictly
 (269,181,146,137,134,131,128,121 — the `bad[i+1] ⊆ bad[i]`
 property holds in the field), and unrouted *improves* 80→78
 (`req_msg[28]`, `resp_msg[0]` route under displacer, stay
-unrouted under both-parties). Step-4 is the decisive leg: the
-both-parties `iter_prov` tail *rises* 6800→9788 across soft
-iterations (the §2.4 herd-oscillation trigger, first measured on
-gcd here — the prior trigger was picorv32), while displacer's
-tail is already descending 7165→5628→4622 with the bad set
-collapsing 181→141→114 vs both-parties' 250→224→201.
+unrouted under both-parties, zero regressions). Step-4 is the
+decisive leg: the both-parties `iter_prov` tail *rises*
+6800→9788 across soft iterations (the §2.4 herd-oscillation
+trigger, first measured on gcd here — the prior trigger was
+picorv32), while displacer's partial vector descends
+7165→5628→4622 with the bad set collapsing 181→141→114 vs
+both-parties' 250→224→201 (first attempt killed by a driver
+timeout mid iter-4; re-run detached, final cells pending).
+At picorv32 scale the picture is mixed: step-0 unrouted
+improves net −24 (2,137→2,113) but the name diff is two-way —
+60 nets rescued, **36 newly unrouted** (the stranded-victim
+signature §2.4 predicts, now measured at scale) — `iter_prov`
+descends 378,248→~269k onto a new plateau ~29 % below the
+both-parties flat 378,248 (with a mild late rise
+269,072→268,996→269,303→269,934 recorded, not smoothed).
+picorv32 step-4 displacer (partial, still running): `prov`
+378,248→329,408→**386,294** — *rose* at iter 3 while `bad` fell
+4,778→4,177→3,802; the step-4 tail is not descending under
+displacer either, and both-parties step-4 was already recorded
+infeasible — the partial vector is the only step-4 picorv32
+displacer evidence that exists.
 
 **Leg matrix** (`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1
 target/release/grus-eda drt --tlef <tlef> --lef <lef> --def
@@ -12230,15 +12246,19 @@ the both-parties bad set *cannot shrink* because every prov
 collision re-queues both parties, so the same 250 nets re-route
 and re-collide every soft iteration).
 
-**gcd, `--res-hist-step 4`** (both-parties complete; displacer in
-flight — partial vector shown, final cells pending):
+**gcd, `--res-hist-step 4`** (both-parties complete; displacer
+re-run in flight — the first attempt was killed by a driver
+timeout mid iter-4 at elapsed 2,386 s; its partial vector is
+preserved as `gcd.displacer.s4.killed-iter4.log` and the detached
+re-run reproduces iter 1 identically (`bad=181`); final cells
+pending):
 
 | metric | both-parties | displacer |
 |---|---|---|
 | guided / routed / unrouted | 269 / 212 / 57 | IN FLIGHT |
 | projected | 14 | IN FLIGHT |
-| `iter_progress` | 269,250,224,201,190,180,170,161 | 269,181,141,114,… (iters 1–3) |
-| `iter_prov` | 7165,6800,7003,8032,8354,8880,9788,0 | 7165,5628,4622,… (iters 1–3) |
+| `iter_progress` | 269,250,224,201,190,180,170,161 | 269,181,141,114,… (iters 1–3, killed attempt) |
+| `iter_prov` | 7165,6800,7003,8032,8354,8880,9788,0 | 7165,5628,4622,… (iters 1–3, killed attempt) |
 | `route_ms` (contended) | 6,430,681 | IN FLIGHT |
 | peak RSS `post_route` | 67,895,296 B | IN FLIGHT |
 | `unrouted_kinds` | NoPath=37 Unattachable=35 | IN FLIGHT |
@@ -12253,63 +12273,165 @@ displacer the same three completed iterations show prov
 i.e. collisions are being *resolved* (one party keeps its route)
 rather than re-queued symmetrically.
 
-**picorv32** (step-0 displacer + step-4 displacer legs in flight;
-both-parties column is the recorded v0.17.0/v0.17.1 baseline —
-`BothParties` is byte-identical by the `GCD_ROUTE_DIGEST` /
-`GCD_OCC_OFF_DIGEST` pins and the unchanged-code-path argument, so
-re-running it would only re-measure wall time):
+**picorv32, `--res-hist-step 0`** (displacer complete; the
+both-parties column is the recorded baseline — `BothParties` is
+byte-identical by the `GCD_ROUTE_DIGEST`/`GCD_OCC_OFF_DIGEST`
+pins and the unchanged-code-path argument, so re-running it
+would only re-measure wall time; numbers from
+`picorv32.drt.ours.reference.json` (v0.16.2 emit leg,
+`route_ms=2,755,283`) and the v0.17.1 attach-census leg
+(`route_ms=2,615,424`, "ran mostly uncontended", RSS
+796,426,240 B — same route digest ⇒ same route)):
 
-| metric | both-parties (recorded) | displacer (in flight) |
+| metric | both-parties (recorded) | displacer |
 |---|---|---|
-| guided / routed / unrouted | 6,744 / 4,607 / 2,137 | IN FLIGHT |
-| `iter_prov` | 378,248×7,0 — **flat plateau all 7 soft iters** | 378,248,281,252,… (iters 1–2 complete at write time) |
-| step-4 | infeasible (>55 min iteration-2 search, recorded) | iter-2 search >105 min at write time — same infeasible class |
+| guided / routed / unrouted | 6,744 / 4,607 / 2,137 | 6,744 / 4,631 / 2,113 |
+| projected | 134 | 134 |
+| collisions / iterations | 0 / 8 | 0 / 8 |
+| `iter_progress` | 6,744,6,261,6,261,6,261,6,261,6,261,6,261,6,261 — flat | 6,744,4,778,4,517,4,477,4,474,4,473,4,473,4,473 |
+| `iter_prov` | 378,248×7,0 — flat plateau all 7 soft iters | 378,248,281,254,272,096,269,072,268,996,269,303,269,934,0 |
+| `route_ms` | 2,755,283 / 2,615,424, mostly uncontended | 22,305,435 — heavily contended (~6.2 h wall alongside ≥4 sibling legs; see caveat below) |
+| peak RSS `post_route` | 796,426,240 B (v0.17.1 census leg) | 767,377,408 B |
+| `unrouted_kinds` | NoPath=1,950 Unattachable=1,539 | NoPath=1,966 Unattachable=1,512 |
+| `unrouted_blockers` | l0Obs=9 l0ObsPin=27 l1Obs=415 l1ObsPin=2 l1Net=848 l2Obs=1 l2Net=269 l3Pin=5 | l0Obs=6 l0ObsPin=28 l1Obs=422 l1ObsPin=2 l1Net=873 l2Obs=2 l2Net=262 l3Pin=6 |
+| self-DRC | TOLERATED findings=3 tolerance=3 | TOLERATED findings=3 tolerance=3 |
 
-Even the two completed picorv32 displacer iterations carry the
-signal: `iter_prov` 378,248→281,252 after one soft iteration
-(−26 %) where both-parties sat at exactly 378,248 for all seven —
-the fixed-point collision population is finally being drained.
-`bad` 4,778→4,517 (−5.5 %) vs the both-parties plateau behavior.
+Unrouted name diff (log `  unrouted` census lines vs
+`ours_router.unrouted` in the reference json, DEF spellings on
+both sides): **60 nets routed under displacer that were unrouted
+under both-parties; 36 newly unrouted; net −24.** The regressions
+are not `_NNNNN_`-placeholder noise — they include real design
+nets (`alu_out[18]`, `cpuregs[20][27]`, `cpuregs[21][19]`,
+`count_instr[55]`, `reg_next_pc[4]`, `reg_out[2]`, `reg_pc[4]`,
+plus 29 `_NNNNN_` cells) — the stranded-victim signature at
+scale, itemized in the verdict below.
 
-**Commit-order bias / stranded-victim verdict (gcd evidence).**
-The `bad[i+1] ⊆ bad[i]` property holds in the field on every
-completed displacer leg (attempted sequences above are strictly
-decreasing — a kept net is never pulled back, so no bug-shaped
-rise is present). Unrouted deltas are *negative* (improvement),
-not regressions: gcd s0 80→78, and the two flipped nets
-(`req_msg[28]`, `resp_msg[0]`) are both NoPath-class pins that
-found room once the symmetric re-queue stopped evicting the
-incumbent. No systematic stranding signature is visible on gcd —
-the kept party is the earlier committer in `bad` order, and on
-these designs the earlier committers are not disproportionately
-the would-be-unrouted ones. picorv32 pending.
+`route_ms` honesty note: 22,305,435 ms vs the ~2.6–2.8 M ms
+baseline is **not** a clean A/B — the displacer leg ran ~6.2 h
+wall under the same ≥4-sibling-worktree contention recorded in
+the header while the baseline legs ran mostly uncontended, and
+no same-contention both-parties picorv32 leg exists to isolate
+the mechanism's share. What is exact: the soft-iteration search
+sum is ~19,880 s across 7 iters (~2,840 s/iter avg on a shrinking
+~4,473-net bad set) vs the both-parties flat-6,261-net bad set —
+per-net searches under kept-incumbent density plausibly cost
+more (re-queued nets route around marks the both-parties mode
+would have ripped up), but the contention factor cannot be
+decomposed from this leg alone. RSS is the clean resource
+signal: 767 MB vs 796 MB baseline (−3.6 %).
 
-**Ship posture.** The data so far fits the **res-hist-only**
-profile best: step-0 already improves under `Displacer` outright
-(unrouted −2, prov plateau→descent, bad-set collapse, +7 % RSS /
-+6 % route_ms contended), and step-4 — the leg that motivated the
-ticket — shows the prov tail going from rising to falling. If
-the in-flight legs confirm no unrouted regression at scale,
-`ResHistOnly` as default is defensible (step-0 route cannot move
-under it by construction — `res_hist_step=0` resolves to
-both-parties, pinned); `Displacer`-always-on is also on the
-table since step-0 improved rather than merely held. Final
-recommendation waits on the picorv32 legs; the merged default
-stays `BothParties` regardless pending the card.
+**picorv32, `--res-hist-step 4`** (both-parties recorded
+infeasible — >55 min iteration-2 search, v0.17.0 entry; displacer
+still running detached at write time, ~11.6 h elapsed, iter 4 in
+progress — the only step-4 picorv32 displacer evidence that
+exists):
+
+| metric | both-parties (recorded) | displacer (partial) |
+|---|---|---|
+| `bad=` size after each iter | infeasible | 4,778 → 4,177 → 3,802 (iters 1–3) |
+| `iter_prov` | infeasible | 378,248 → 329,408 → **386,294** (rose at iter 3) |
+| `failed` per iter | infeasible | 62 → 92 → 114 |
+| soft `search=` per iter | infeasible | 1,715 s → 15,905 s → 5,644 s |
+
+The step-4 tail is *not* descending under displacer on picorv32:
+`prov` fell 13 % into iter 2 then rose 17 % at iter 3, while
+`failed` climbs every iteration (62→92→114) — the same
+herd-oscillation shape §2.4 names, not yet resolved. Whether
+iter 4+ converges is unknown at write time; recorded as partial,
+not smoothed.
+
+**Commit-order bias / stranded-victim verdict.** The
+`bad[i+1] ⊆ bad[i]` property holds in the field on every
+completed displacer leg — attempted sequences are non-increasing
+everywhere (gcd s0 strictly 269,181,146,137,134,131,128,121;
+picorv32 s0 …4,473,4,473,4,473 plateau; gcd s4 partial
+269,181,141,114; picorv32 s4 6,744→4,778→4,177→3,802) — a kept
+net is
+never pulled back, so no bug-shaped rise is present. The bias
+itself is real but its *sign* is design-dependent: on gcd the
+earlier-committer-keeps rule produced a clean win (s0 unrouted
+80→78, exactly two nets flipped — `req_msg[28]`, `resp_msg[0]`,
+both NoPath-class pins that found room once the symmetric
+re-queue stopped evicting the incumbent — **zero regressions**).
+On picorv32 the same rule produced **36 newly unrouted nets
+against 60 rescues** — order-arbitrary incumbents do strand
+victims at scale (the 36 include `alu_out[18]`,
+`cpuregs[20][27]`, `cpuregs[21][19]`, `count_instr[55]`,
+`reg_next_pc[4]`, `reg_out[2]`, `reg_pc[4]` and 29 `_NNNNN_`
+cells). Net unrouted still improved on both designs (−2, −24),
+so stranding is a *churn* cost, not a count regression — but it
+is measured, not hypothetical, and it is why "no measured
+regression anywhere" fails for always-on. `iter_prov` tail:
+displacer converts the both-parties flat/rising plateau into a
+lower plateau on picorv32 s0 (~269–270k vs 378,248, with a mild
+late rise 269,072→268,996→269,303→269,934 recorded) and a
+descent on gcd s0 (→0); on picorv32 s4 the tail is still rising
+at iter 3 (partial). Per-resource `hist` differentiation under
+res-hist is exercised by the s4 legs; the gcd s4 final cells
+are pending.
+
+**Ship posture.** Reading `decision.md` against this data:
+
+- **always-on (`Displacer` default)** — fails its bar. Step-0
+  does improve net unrouted on both designs, but picorv32 s0
+  carries 36 individual stranded regressions, `route_ms` is
+  inflated beyond clean attribution, and picorv32 s4's prov
+  tail is still rising. "No measured regression anywhere" is
+  unmet.
+- **res-hist-only (`ResHistOnly` default)** — the live
+  candidate. Step-0 is bit-identical by construction
+  (`res_hist_step=0` ⇒ `BothParties`; pinned by
+  `test_ripup_res_hist_only_resolution`), so the shipped default
+  route cannot move — "default routing not changed" is
+  satisfied *and* the mechanism lands exactly where the §2.4
+  trigger fired. Supporting data: gcd s4 prov tail descending
+  7165→5628→4622 vs both-parties rising to 9788 (final cells
+  pending); picorv32 s4 partial shows prov still oscillating
+  under displacer, but the both-parties alternative there was
+  already recorded infeasible — displacer is not worse than no
+  route. Caveat: picorv32 s4's iter-3 rise means the mechanism
+  is not a proven fix at scale under res-hist either.
+- **flag (status quo: `BothParties` default, `--ripup-mode`
+  opt-in)** — the conservative fallback if the card wants the
+  A/B surface without coupling displacer to res-hist runs.
+
+**Recommendation: `ResHistOnly` as default**, conditional on the
+gcd s4 re-run completing with unrouted ≤ 57 (the both-parties
+count) and a converging `iter_prov` tail; if it regresses or
+fails to converge, **flag**. Always-on is ruled out by the
+picorv32 s0 stranded-victim diff. The flip itself is a
+one-line `MazeConfig::default().ripup` + CLI
+`default_value_t` change plus the gcd digest re-pin *only if*
+the card picks `Displacer` — `ResHistOnly` cannot move the
+step-0 digest by construction.
 
 **What ran** (E0 rule 9): the four gcd legs and two picorv32
 legs above as direct release-binary invocations (argv in the leg
-matrix; per-leg logs in `tests/designs/*/runs/drt-displacer/`);
-`cargo test --workspace --profile verify` all green (cli 8,
-core lib 579+2 ignored, drc 18, drt 43+4 ignored, irdrop 2, spef
-10 — incl. the new `drt::maze::tests::test_record_hits_*` /
+matrix; per-leg logs in `tests/designs/*/runs/drt-displacer/`).
+The gcd displacer step-4 leg ran twice: the first attempt died
+with its driver timeout mid iter-4 (partial log preserved as
+`gcd.displacer.s4.killed-iter4.log`); the re-run was launched
+`nohup`-detached at 10:53 JST with identical argv and is in
+flight at write time. The picorv32 displacer step-4 leg has run
+detached since 00:17 JST (~11.6 h at write time, iter 4 of the
+soft loop in progress) — left running; its final cells are
+updatable in a follow-up entry. Unrouted name diffs were
+computed by set-diffing the log `  unrouted` census lines
+against `ours_router.unrouted` in
+`picorv32.drt.ours.reference.json` (DEF-escaped spellings on
+both sides — verified no escaping asymmetry). `cargo test
+--workspace --profile verify` re-run on the final tree — all
+green, exit 0 (cli 8, core lib 582+2 ignored, drc 18, drt
+46+4 ignored in 1,985 s, irdrop 2 — incl. the new
+`drt::maze::tests::test_record_hits_*` /
 `test_probe_collisions_*` / `test_displacer_ripup_bad_set` /
 `test_ripup_res_hist_only_resolution` unit pins and
 `tests/drt.rs::test_displacer_ripup_divergence` /
 `test_displacer_ripup_occ_disabled` /
-`test_displacer_rayon_determinism`); prove-it-red checks during
-development (bad-set branch reverted → divergence pin red);
-`cargo clippy --workspace --all-targets -- -D warnings` clean.
+`test_displacer_rayon_determinism`); `cargo clippy
+--workspace --all-targets -- -D warnings` clean; prove-it-red
+checks during development (bad-set branch reverted →
+divergence pin red).
 **Goldens.** `generate_drt_ours.sh gcd` (committed script, CLI
 defaults = `BothParties` + `res_hist_step` default): routed DEF
 **byte-identical** to the committed golden — OURS-SHA
