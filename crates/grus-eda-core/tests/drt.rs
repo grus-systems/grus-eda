@@ -1397,7 +1397,8 @@ fn test_via_edge_fixture() {
 
 use grus_eda_core::drt::maze::{
     ATTACH_BLOCK_PRICE, AttachCensus, FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP,
-    RouteDb, RouteProgress, overlap_census, route_digest, route_nets, route_nets_with_progress,
+    RipupMode, RouteDb, RouteProgress, overlap_census, route_digest, route_nets,
+    route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{
     AttachCrosstab, ProbeNet, ProbePin, ProbeReport, RootCause, attach_crosstab, probe_unrouted,
@@ -3433,6 +3434,103 @@ fn maze_census_steer(name: &str) {
     }
 }
 
+/// §2.4 displacer rip-up A/B (`drt-displacer-ripup` tests.md §3a/§3c):
+/// identical inputs, only `MazeConfig::ripup` differs. `BothParties`
+/// is the shipped default — its digest must equal the pinned
+/// production route; `Displacer` must move gcd's route (the prov
+/// tail is nonzero, so the bad-set difference is exercised) with a
+/// non-increasing `attempted` sequence (`bad[i+1] ⊆ bad[i]` — a kept
+/// net can never be pulled back in) and a clean end state.
+/// `ResHistOnly` at `res_hist_step = 0` resolves to both-parties —
+/// the step-0 route cannot move even if the default posture flips.
+#[test]
+fn test_displacer_ripup_divergence() {
+    let leg = gcd_leg();
+    let route_with = |ripup: RipupMode, res_hist_step: u32| {
+        route_nets(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &MazeConfig {
+                ripup,
+                res_hist_step,
+                ..leg.cfg
+            },
+        )
+    };
+    let both = route_with(RipupMode::BothParties, leg.cfg.res_hist_step);
+    let disp = route_with(RipupMode::Displacer, leg.cfg.res_hist_step);
+    let rh0 = route_with(RipupMode::ResHistOnly, 0);
+    assert_eq!(
+        route_digest(&both),
+        GCD_ROUTE_DIGEST,
+        "BothParties is the shipped default — the A/B baseline must equal the pinned production route"
+    );
+    assert_ne!(
+        route_digest(&disp),
+        route_digest(&both),
+        "displacer rip-up produced an identical route on gcd — the bad-set difference was never exercised"
+    );
+    assert!(
+        disp.iter_stats
+            .windows(2)
+            .all(|w| w[0].attempted >= w[1].attempted),
+        "displacer attempted sequence rose — a kept net was pulled back into bad: {:?}",
+        disp.iter_stats
+    );
+    let last = disp.iter_stats.last().expect("at least one iteration");
+    assert_eq!(last.prov_collisions, 0);
+    assert!(disp.collisions.is_empty());
+    assert!(disp.pin_collisions.is_empty());
+    assert_eq!(
+        route_digest(&rh0),
+        GCD_ROUTE_DIGEST,
+        "ResHistOnly at res_hist_step = 0 must resolve to both-parties — the step-0 route cannot move"
+    );
+    println!(
+        "displacer A/B: both iters={:?} | disp iters={:?} unrouted={}",
+        both.iter_stats
+            .iter()
+            .map(|s| (s.attempted, s.prov_collisions))
+            .collect::<Vec<_>>(),
+        disp.iter_stats
+            .iter()
+            .map(|s| (s.attempted, s.prov_collisions))
+            .collect::<Vec<_>>(),
+        disp.unrouted.len(),
+    );
+}
+
+/// `OccMode::Disabled` never calls `probe_collisions`, so
+/// `displacers` stays empty and every `RipupMode` degenerates to the
+/// same `failed`-only `bad` — the byte-identity pin for the spec's
+/// hard constraint (`docs/e6-negotiation.md` §2.4).
+#[test]
+fn test_displacer_ripup_occ_disabled() {
+    let leg = gcd_leg();
+    let off = route_nets(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        &MazeConfig {
+            occ: OccMode::Disabled,
+            ripup: RipupMode::Displacer,
+            ..leg.cfg
+        },
+    );
+    assert_eq!(
+        route_digest(&off),
+        GCD_OCC_OFF_DIGEST,
+        "OccMode::Disabled route drifted under RipupMode::Displacer"
+    );
+}
+
 /// Determinism with nonzero evidence (§7.7): two full `route_nets`
 /// calls produce an identical `RouteDb` and identical digest on both
 /// designs.
@@ -3695,6 +3793,42 @@ fn test_rayon_route_determinism() {
         r1.collisions.len(),
         r1.iterations
     );
+}
+
+/// The displacer's `BTreeSet<NetId>` → `BTreeSet<usize>` → `Vec`
+/// ordering must not leak thread-count nondeterminism into the
+/// committed stream (`drt-displacer-ripup` tests.md §5): threads 1
+/// vs 8 agree on the `Displacer` route digest.
+#[test]
+fn test_displacer_rayon_determinism() {
+    let leg = gcd_leg();
+    let route = |threads: usize| {
+        route_nets(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &MazeConfig {
+                threads,
+                ripup: RipupMode::Displacer,
+                ..leg.cfg
+            },
+        )
+    };
+    let r1 = route(1);
+    let r8 = route(8);
+    assert!(
+        r1.iter_stats[0].prov_collisions > 0,
+        "the displacer arm must exercise the collision path"
+    );
+    assert_eq!(
+        route_digest(&r1),
+        route_digest(&r8),
+        "displacer route diverged across thread counts"
+    );
+    assert!(r1.collisions.is_empty());
 }
 
 // ---------------------------------------------------------------------------

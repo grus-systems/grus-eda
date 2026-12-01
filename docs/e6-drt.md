@@ -722,7 +722,16 @@ foreign party may be a kept net (committed in an earlier iteration,
 its marks still in `occ`), so `bad[i+1]` need not ⊆ `bad[i]` and
 `iter_progress` is not guaranteed non-increasing; each bad net's
 marks are ripped up and its `hist` escalates — per-net escalation
-breaks the two-net ping-pong cycle. Kept nets stay committed and
+breaks the two-net ping-pong cycle. `MazeConfig::ripup`
+(`RipupMode`, `docs/e6-negotiation.md` §2.4, `drt-displacer-ripup`)
+selects the rule: `BothParties` (the shipped default) is the
+construction above; `Displacer` builds `bad` as failed ∪ the
+committers whose `probe_collisions` recorded ≥1 foreign `Net`/`Pin`
+hit — the displaced-upon party keeps its route, so `bad[i+1] ⊆
+bad[i]` there; `ResHistOnly` resolves to `Displacer` iff
+`res_hist_step > 0`. `OccMode::Disabled` never probes, so every
+mode degenerates to the failed-only set and stays byte-identical.
+Kept nets stay committed and
 price later re-routes. Cap `MAX_ITERS = 8`; the last iteration runs
 hard mode and its failures become the unrouted report. Each
 iteration's `bad`-set size, committed-route count, and deduped
@@ -1092,7 +1101,9 @@ full Magic deck check on our routed DEF is `e6-drt-e2e`.
 grus-eda drt --tlef <t> --lef <l> --def <placed.def> \
     --guide <d>.guide --out-def <routed.def> \
     [--reference <d>.drt.reference.json] [--self-drc | --no-self-drc] \
-    [--self-drc-tolerance N] [--occ enabled|disabled] [--max-iters N]
+    [--self-drc-tolerance N] [--occ enabled|disabled] [--max-iters N] \
+    [--res-hist-step N] \
+    [--ripup-mode both-parties|displacer|res-hist]
 ```
 
 prints the emit census (`guided/routed/unrouted/projected/

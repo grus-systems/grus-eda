@@ -10,12 +10,16 @@ Every finding was verified against the code and this revision
 incorporates them. Landed so far: the §3.1 probe prerequisite
 (`drt-attach-probes`, v0.16.2), §2 Mechanism A opt-in
 (`drt-res-hist`, v0.17.0 — shipped `RES_HIST_STEP_DEFAULT = 0`),
-and §3 Mechanism B (`drt-provisional-attach`, v0.17.1). §3.4
-attach-cost-aware wave steering also landed (`drt-wave-steer`,
-v0.17.2) — implemented and measured, shipped **opt-in**
-(`--wave-steer`): it rescued 10 gcd nets at ≥16× `route_ms`, so the
-default stays off (`docs/results.md` 2026-12-01). The named
-follow-up is the §2.4 displacer rip-up plus a bounded-cost
+and §3 Mechanism B (`drt-provisional-attach`, v0.17.1), §3.4
+attach-cost-aware wave steering (`drt-wave-steer`, v0.17.2 —
+implemented and measured, shipped **opt-in** (`--wave-steer`):
++10 gcd nets at ≥16× `route_ms`, and the picorv32 A/B
+(`drt-wave-steer-picorv32`) bought −15.1 % unrouted at 2.89×
+`route_ms` — opt-in confirmed, `docs/results.md` 2026-12-01/02),
+and the §2.4 displacer rip-up (`drt-displacer-ripup`, v0.17.2 —
+opt-in `RipupMode`, default `BothParties`; the step-4
+`iter_prov` tail stays non-monotone on both designs, so the
+default does not flip). The named follow-up is a bounded-cost
 steering variant; the measurement record lives in
 `docs/results.md`.
 
@@ -300,24 +304,31 @@ Mitigations, in order of preference:
    gcd + picorv32 shows whether oscillation actually appears in
    `iter_prov` (it would show as a *rising* or non-monotone tail,
    not a plateau).
-2. **Displacer rip-up (fallback, designed here so it is a known
-   quantity)**: change `bad` construction from "both parties of
-   every `prov`" to "the *displacer* only" — the committing net
-   whose `probe_collisions` recorded the hit (collect
-   `BTreeSet<NetId>` of committers with ≥1 recorded collision
-   during the commit loop; no `Collision` shape change). The
-   displaced-upon party keeps its new route committed, so every
-   contested resource retains ≥1 claimant in `occ` — which also
-   makes hit-conditional reads sufficient again and shrinks `bad`
-   (less work per iteration, `hist` differentiates naturally
-   because only losers escalate). Costs: commit-order bias
-   (earlier-in-`bad` nets win contests — deterministic but
-   arbitrary), and *stranded victims* (a kept net is never
-   re-evaluated even if its route is the problem — incumbency
-   bias). If Mechanism-A (K2-sweep) measurements show oscillation
-   or victim-stranding regressions, this is the escalation; it is
-   a ~50-line change
-   in `route_prepared` plus tests, deliberately kept out of v1.
+2. **Displacer rip-up (implemented, `drt-displacer-ripup`)**: the
+   K2 sweep's rising `iter_prov` tail fired the trigger, so the
+   fallback landed as `RipupMode` on `MazeConfig` —
+   `BothParties` (the shipped default, unchanged), `Displacer`,
+   and `ResHistOnly` (displacer iff `res_hist_step > 0`), all
+   reachable from the CLI as `--ripup-mode
+   {both-parties,displacer,res-hist}`. Under `Displacer`, `bad` is
+   failed ∪ the committers whose `probe_collisions` recorded ≥1
+   foreign `Net`/`Pin` hit (`record_hits`/`probe_collisions` now
+   return that flag; the commit loop collects them into a
+   `BTreeSet<NetId>`). The *later* committer in `bad` order — the
+   net whose probes found foreign marks already in `occ` — is the
+   displacer and re-queues; the already-committed foreign party
+   keeps its route, so every contested resource retains ≥1
+   claimant in `occ` and `bad[i+1] ⊆ bad[i]`. `prov_pins` needs
+   no special case: its `a` side is the committer, so the
+   directed wire→pin re-queue is preserved by construction.
+   `Collision` shape, `prov`/`prov_pins` contents, `iter_stats`,
+   and `OccMode::Disabled` byte-identity are unchanged. The
+   predicted costs stand and are measured in `docs/results.md`
+   (2026-12-01): commit-order bias (earlier-in-`bad` nets win
+   contests — deterministic but arbitrary) and *stranded
+   victims* (a kept net is never re-evaluated — incumbency
+   bias). Ship posture is the card's call; the merged default
+   stays `BothParties`.
 3. Rejected alternative — sequential rip-up-and-reroute against
    live `occ`: restores pre-rayon semantics and forfeits the
    −70 % `route_ms` win of v0.14.3; not worth it for a price-signal
@@ -455,10 +466,14 @@ path as edge probes (§3.1 makes this possible). The re-queue
 semantics differ by hit kind and are already correct:
 
 - foreign `Net` hits → canonical net×net `prov` → **both**
-  parties enter `bad` (under §2.4-fallback displacer rip-up, the
-  displacer rule applies instead — noted there);
+  parties enter `bad` under `RipupMode::BothParties` (the
+  default); when the displacer rule is active
+  (`RipupMode::Displacer`, or `ResHistOnly` with
+  `res_hist_step > 0`), only the committing net re-queues — §2.4;
 - foreign `Pin` hits → directed `prov_pins` → only the attaching
-  wire net `a` re-queues (`b` is an immovable port).
+  wire net `a` re-queues (`b` is an immovable port) — identical
+  under every `RipupMode`, since `a` is the committer and lands
+  in the displacer set by construction.
 
 Either way the attaching net is re-queued, so a provisional attach
 can never survive to emit unresolved: negotiation clears it, or
@@ -579,8 +594,11 @@ Per AGENTS.md §2 — reference comparison and honest measurement:
 - Displacer rip-up (§2.4 fallback): victim-stranding bound — a
   kept net whose resources accumulate high `res_hist` never
   re-evaluates; acceptable as incumbency, or does it need a
-  periodic both-party rip? Decide from the Mechanism-A (K2)
-  measurements.
+  periodic both-party rip? The mechanism landed opt-in
+  (`drt-displacer-ripup`); the measured verdict — including
+  whether victim-stranding regresses the unrouted census — is in
+  `docs/results.md` 2026-12-01 and feeds the card's posture
+  decision.
 - `Collision`'s missing `x_axis` aliases two resources on one
   layer in the *report*; harmless for counts, noted for anyone
   keying off `RouteDb.collisions` later. The ResHist demand set
