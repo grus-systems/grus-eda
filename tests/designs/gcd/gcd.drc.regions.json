@@ -1,0 +1,30 @@
+{
+  "design": "gcd",
+  "image": "ghcr.io/librelane/librelane:3.0.16",
+  "input_def": "tests/designs/gcd/gcd.routed.def",
+  "magic_unit_to_dbu": 5,
+  "filtered_to": "lef_expressible rule ids (first_paren_id of golden magic_rules_checked.names classified lef_expressible)",
+  "clean": {},
+  "sanity_control": {
+    "Metal2 spacing < 0.14um (met2.2)": [
+      [
+        10310,
+        49020,
+        10420,
+        49160
+      ],
+      [
+        10450,
+        48610,
+        10560,
+        49020
+      ],
+      [
+        10310,
+        48610,
+        10420,
+        49160
+      ]
+    ]
+  }
+}

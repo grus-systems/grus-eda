@@ -506,3 +506,262 @@ both designs) while we report the offending rect pairs — nonzero,
 never asserted equal to 3. A `drc listall` bbox-level comparison is
 the compatible next step; findings already emit `[xl,yl,xh,yh]` DBU
 per shape for exactly that.
+
+# E7 follow-up (`e7-magic-bbox`): bbox-level comparison vs Magic error regions
+
+§18 named the unit mismatch; this section lands the region-level
+comparison. `drc::report::regions` merges findings (ours) and `drc
+listall` bbox fragments (Magic) into error regions under one
+documented connectivity rule and joins them per rule. Finding-level
+output, the 50-rule gate and the goldens are unchanged — regions are
+a reporting surface.
+
+## 19. Error regions — merge semantics
+
+`regions::merge(&SubsetReport)` groups each `RuleOutcome`'s
+`findings` into spatially-connected regions:
+
+- **Node** = one `Finding`; its geometry set is `Finding.bboxes`
+  (1 rect for width/enclosure/area/hole, 2 for spacing pairs).
+- **Edge** between findings `i`, `j` iff *any* member bbox of `i`
+  touches *any* member bbox of `j` — a spacing finding whose two
+  shapes bridge two otherwise-disjoint clusters merges them, because
+  the violation involves both shapes.
+- **Touch** = closed-box intersection on both axes
+  (`a.xl <= b.xh && b.xl <= a.xh && a.yl <= b.yh && b.yl <= a.yh`) —
+  edge and corner contact count, the same convention the spacing
+  family's connectivity islands and `drc::union`'s component merge
+  use ("closed touch regardless of net"). No inflation, no tolerance:
+  integer-exact DBU.
+- **Region** = one connected component (union-find over findings).
+  `ErrorRegion.bbox` is the union of *all* member findings' *all*
+  bboxes; `ErrorRegion.findings` is the ascending member-index list.
+- **Net-agnostic and per-rule**: merge is purely spatial within one
+  `RuleOutcome`, matching Magic's per-`why` grouping; no cross-rule
+  merge.
+- **Deterministic**: regions emit sorted by
+  `(xl, yl, xh, yh, first member index)` — a total order, so output
+  is input-order independent. Cost is O(n²·k²) per rule with k ≤ 2
+  member rects; n is single digits on every committed fixture, so a
+  sweep would be unjustified complexity for a reporting path.
+
+What this does *not* do: no bbox inflation (Magic's true region
+boundary semantics on error polygons are not exactly recoverable
+from bboxes — exact contact is the documented approximation), no
+change to `Finding`/`RuleOutcome`/`SubsetReport`, no CLI surface.
+
+## 20. Magic side — `drc listall` fragments and units
+
+`drc listall why` does **not** emit Magic's final error regions: it
+emits per-`why` bbox *fragments* in Magic internal units (lambda
+grid). Two consequences, both measured:
+
+- **Units**: sky130 lambda is 0.005 µm while routed DEFs are
+  `UNITS DISTANCE MICRONS 1000` (1 DBU = 1 nm), so Magic units ×5 =
+  DEF DBU — the factor the DRT entries in `docs/results.md` already
+  established and re-verified against the met2 probe geometry. The
+  factor is sky130-specific; the artifact records it as data
+  (`"magic_unit_to_dbu": 5`).
+- **Fragments ≠ regions**: on the sanity control Magic reports
+  `met2.2` = **3** fragments while `drc count total` grows by **+2**
+  on both designs — `drc count` merges touch-connected fragments
+  into regions. We apply the *same* connectivity predicate (§19) to
+  the fragment list, making the comparison symmetric: both sides are
+  "connected components of touching bboxes within a rule". Magic's
+  true region formation may use polygon connectivity rather than
+  bbox contact — inferred from the +2-vs-3 observation, not from
+  Magic source; the residual risk is named here and in
+  `docs/results.md`.
+
+The reference surface is the sidecar artifact
+`tests/designs/<d>/<d>.drc.regions.json`, emitted by
+`generate_drc_ref.sh` step E next to the untouched golden:
+`{design, image, input_def, magic_unit_to_dbu, clean, sanity_control,
+filtered_to}` where each run section maps verbatim rendered `why`
+strings to `[[x1,y1,x2,y2], ...]` in DBU. Sections are filtered to
+whys whose `first_paren_id` is an implemented (`lef_expressible`)
+rule id — picorv32's nwell fragments alone are ~11 k bboxes of
+`magic_only` noise the checker never claims; those stay count-only
+in the golden. On clean designs every implemented rule is absent, so
+`"clean": {}` — the explicit empty object is the evidence.
+
+The composite-paren caveat is inherited from `magic_deltas`:
+`(met4.3 - via3.4)` / `(met5.3 - via4.4)` are shared by
+`lef_expressible` and `magic_only` MiM names, so `first_paren_id`
+attribution can mis-assign a MiM variant's fragments to our rule —
+same join, same caveat, not re-solved here.
+
+## 21. Region-level join
+
+`regions::compare(&SubsetReport, &artifact, run)` produces a
+`RegionReport` — one `RegionDelta` per implemented rule (all 50,
+zeros included, `SubsetReport.rules` order) plus
+`unclaimed_whys` (artifact whys whose `first_paren_id` claimed no
+rule, with fragment counts — the `MagicDelta::unclaimed` bookkeeping
+role):
+
+| field | meaning |
+|---|---|
+| `ours_regions` | our merged region count |
+| `magic_fragments` | raw `listall` fragment count — cross-checked == golden `magic_per_rule` / `sanity_control.magic_per_rule` |
+| `magic_regions` | Magic fragments after the same connectivity merge |
+| `matched` | greedy one-to-one pairs with IoU > 0 |
+| `ours_only` / `magic_only` | unmatched region bboxes — the residual classes |
+| `iou_min/mean/max` | IoU over matched pairs (`None` when matched == 0) |
+
+Matching is greedy max-IoU: candidate pairs sort by
+`(-iou, our_idx, magic_idx)` and assign one-to-one. Region counts
+per rule are tiny (0–few) and the statistic is a similarity signal,
+not an assignment problem — a documented simplification, not hidden.
+
+**Residual classes** (every unmatched region falls in exactly one;
+observed ones are named in `docs/results.md`):
+
+- **false_positive** — `ours_only`: our finding where Magic reports
+  nothing.
+- **missed_violation** — `magic_only`: Magic region with no ours —
+  the dangerous class, a checker blind spot.
+- **split_vs_merge** — count delta for the *same* physical
+  violation: our findings merge where Magic's regions stay disjoint
+  (or vice versa). Diagnosed by checking whether the unmatched
+  bboxes touch/overlap the matched counterpart — overlap means a
+  merge-semantics gap, not a detection gap.
+- **partial_overlap** — `matched` with low IoU: both sides see the
+  violation but paint different geometry. Expected and structural —
+  our bbox is *offending geometry* (the metal rects), Magic's is
+  *violation space* (the gap/edge region); they are different objects
+  by design. Reported, never asserted away.
+- **attribution** — regions present on both sides but joined to
+  different rule ids (composite-paren caveat).
+
+**Gate posture** (decision rule fixed before looking at data): if
+`ours_only` and `magic_only` are both empty on every exercised rule
+and run, region-level agreement may be cited alongside finding
+counts; if any residual class appears, it is named with root cause
+and the finding-level gate remains the sole authoritative surface —
+the region comparison stays reporting-only until the residual is
+resolved or explicitly accepted. The measured outcome is recorded in
+`docs/results.md`.
+
+# E7 ticket 6 (`e7-antenna`): PAR/PSR/CAR/CSR antenna checking
+
+A sibling check beside the 50-rule subset — not a `Family`, not a
+`magic_per_rule` claim. Semantics source: pinned OpenROAD
+`check_antennas` (`openroad-2026-02-17`, commit `3193955f`,
+`AntennaChecker.cc`; BSD-3, studied-not-copied — the design docs
+under `kurena/tasks/e7-antenna/design/` hold the line-level notes).
+Master/pinned divergences that matter: `avoidPinIntersection`
+subtracts the net's own pin PORT rects before node extraction;
+`gate_info` accumulates per iterm→layer with a first-node-only
+`iterm_gate_area`/`iterm_diff_area`/`CAR` quirk (`operator+=` sums
+only PAR/PSR/diff_*/area/side_area); CAR/CSR accumulate over two
+independent chains (routing vs cut).
+
+## 19. Pipeline (`drc::antenna`)
+
+Per routed non-special net (`net_geoms` wire rects + `expand_via`
+rects; special nets live in `pdn_nets` and are never iterated):
+
+1. LEF stack bottom→top derived from `RoutingLayer` order +
+   `CutLayer.above`; elements below the first routing layer
+   (`licon`) are absent — the reference walk starts at
+   `findRoutingLayer(1)` and never visits them (their nodes could
+   only act as union bridges; unreachable on sky130 signal DEFs).
+2. Pin PORT rects (macro coords → `orient_rect` + cell origin)
+   subtract from routing-layer rect sets via `rect_minus`.
+3. Closed-touch connected components per element = graph nodes.
+4. Each pin box probes its own layer + full-stack neighbors for
+   node ids (`pin_nbrs`); each cut element's nodes probe lower/upper
+   neighbors into `low_adj`.
+5. Literal `saveGates` walk: `pin_polys` sorted descending by
+   routing level, popped when the lower neighbor is a routing layer
+   whose level covers them; chain-union of `pin_nbrs`; `low_adj`
+   unions; per-node gate attachment by DSU-set membership.
+6. `calculateAreas` → `gate_info[iterm][elem]` (valid gates only:
+   `dir == Input && gateArea > 0`; every attached iterm still
+   contributes `iterm_gate_area`/`iterm_diff_area` to the node —
+   outputs inflate the diff branch).
+7. `calculatePAR`/`ViaPar` + two-chain `calculateCAR`, then
+   `checkPAR/PSR/CAR/CSR` vs the layer's `AntennaRule`
+   (`has_rule` gates checking; rule-less layers still appear in the
+   report).
+
+LEF coverage: the classic `ANTENNA*` keyword set is retained on
+routing/cut layers (`AntennaRule`) and pins (`PinAntenna` — only
+`GATEAREA`/`DIFFAREA` max-values are read, matching
+`Impl::gateArea`/`diffArea`); `THICKNESS` feeds PSR side area.
+Unmodeled `ANTENNA*` keywords are counted through the LEF skip
+report **and** recorded on `TechDb.antenna_unmodeled` at all three
+scopes (layer rule, pin, macro) — `antenna::check` refuses loudly
+when the set is non-empty rather than approximating (lef.md
+policy). The refusal is `Err` for library callers but **non-fatal
+at the `grus-eda drc` boundary**: the command prints
+`antenna <design>: unavailable — <reason>` plus a stderr
+`warning: antenna check unavailable: <reason>`, the JSON report
+carries `"antenna": null` and an additive `"antenna_error"` string
+(absent on success), and the 50-rule report, `--reference` deltas,
+`--json`, and exit code are produced exactly as without the check
+(`cli_drc_antenna_refusal_still_reports` pins this; the run record
+is in `docs/results.md`). `AREAFACTOR`/`SIDEAREAFACTOR` `DIFFUSEONLY`,
+`AREAMINUSDIFF`, `GATEPLUSDIFF`, `AREADIFFREDUCEPWL` and the
+`DIFF*` PWL ratios are implemented; `ANTENNADIFFUSEONLY`-style
+partial/MAX terms are stored but unused, as in the reference.
+
+Stack edge cases: a cut layer sitting above the top routing layer
+keeps its lower-neighbor adjacency (upper hits are empty) instead
+of being skipped; `check` also refuses a stack with no routing
+layers or a cut layer outside the derived order.
+
+## 20. Gate posture and residuals
+
+`picorv32.routed.def` joins the committed OpenROAD golden
+**exactly**: 19 net / 19 pin violations, and the per-net join
+(net name, every `gate_info` pin label, violated layer set)
+matches `antenna_per_net` in `picorv32.drc.reference.json`;
+`gcd.routed.def` and `gcd.drt.ours.routed.def` are 0/0. The check
+is a correctness gate on those surfaces. Named residuals: node
+order is our component order (observable only through the
+first-node `gate_info` quirk — censused below, did not diverge);
+rect-union perimeter/area replaces gtl polygon semantics
+(hole/point-touch surfaces censused below — both empty on the
+committed DEFs); `picorv32.drt.ours`
+antenna surface untested — its routed DEF is gitignored and was
+not regenerated (the committed reference JSON records OpenROAD
+115/184; spec text quoting 106/152 is stale). `grus-eda drc` prints
+an `antenna` section and an additive `"antenna"` JSON object;
+`IMPLEMENTED_RULES`/`magic_per_rule`/claim boundary are unchanged.
+
+## 21. Residual census (tests.md §21–23)
+
+`check_census` runs the same pipeline plus three counters; results
+on the committed routed DEFs (pinned as a regression test):
+
+| design | corner-touch pairs | edge-touch pairs | interior pin boxes | multi-node (iterm, layer) merges |
+|---|---|---|---|---|
+| gcd | 0 | 2 | 0 | 2,560 |
+| picorv32 | 0 | 46 | 0 | 622,397 |
+
+- **Point/edge touch (§21)**: zero corner-only contacts on either
+  DEF — the gtl polygon-merge divergence surface is empty.
+  Edge-only contacts exist (2 / 46 pairs) but merge identically
+  under rect-piece and polygon semantics, so they carry no
+  residual.
+- **Interior pin holes (§22)**: zero pin boxes strictly interior
+  to the pre-subtraction union — no polygon-hole perimeter
+  divergence on these inputs.
+- **First-node quirk (§23)**: **observable** — 622,397
+  (iterm, layer) merges on picorv32 means the pinned
+  `NodeInfo::operator+=` first-node `iterm_gate_area` behavior
+  fires constantly; the exact per-net golden join (and the
+  mutation check below) is what validates it.
+
+## 22. Mutation checks run (tests.md §20, AGENTS lesson 7)
+
+| mutation | result |
+|---|---|
+| pin-rect subtraction disabled | 6 synthetic tests red (counts moved on every pin-bearing fixture) |
+| first-node quirk dropped (`iterm_gate_area`/`iterm_diff_area` accumulate in `AddAssign`) | 5 tests red incl. picorv32 golden join (16 vs 19 violating nets) |
+| closed-touch → strict overlap (`for_each_pair_within(1)` → `(0)`) | 3 synthetic tests red; committed-DEF joins stayed green — edge-touch merging does not affect these inputs' antenna numbers |
+
+All mutations reverted; `cargo clippy --workspace --all-targets --
+-D warnings` clean.

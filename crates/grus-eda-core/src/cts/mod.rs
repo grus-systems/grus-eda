@@ -17,6 +17,7 @@
 //! a name collision on re-run fails loudly in `insert_cell`/`create_net`
 //! — the honest failure for running CTS on an already-buffered design.
 
+mod delay;
 mod tree;
 
 pub use tree::run_cts;
@@ -75,7 +76,11 @@ pub struct CtsReport {
     pub inserted_instances: usize,
     /// Inserted cells censused by macro name.
     pub tree_buffers: BTreeMap<String, usize>,
-    /// Always empty: `repair_clock_nets` dummy loads are deferred work.
+    /// Inserted buffer-shaped cells whose output drives at most one
+    /// pin (the reference `repair_clock_nets` `outfan <= 1` census
+    /// rule). Empty today — no operator inserts dummy loads — but
+    /// populated by the same census, so a future dummy-shaped
+    /// inserted cell is counted, not silently missed.
     pub dummy_loads: BTreeMap<String, usize>,
     /// `clknet_*` nets created — equals the `tree_buffers` total since
     /// each tree buffer creates exactly one net (the reference's
@@ -105,10 +110,11 @@ pub struct CtsReport {
 
 #[cfg(test)]
 mod tests {
+    use super::delay::{ClockPinDelays, clock_pin_delays};
     use super::tree::{clock_roots, run_cts};
     use super::*;
     use crate::design_db::{DesignDb, PlacementStatus};
-    use crate::interner::{NetId, PinId, StringInterner};
+    use crate::interner::{NetId, PinDir, PinId, StringInterner};
     use crate::lib_db::LibDb;
     use crate::placement::verify_legality;
     use crate::readers::def::{parse_def, write_def_full};
@@ -761,11 +767,16 @@ mod tests {
         /// `tns_abs_ns` holds the measured WNS-composed TNS residual
         /// (2.520 ns vs ref −96.036); `slew_abs_ns` the measured slew
         /// residual (16.9 ps on ~23–55 ps slews — tree-shifted clock-pin
-        /// slews feeding launch stages).
+        /// slews feeding launch stages). Re-measured 2026-12-01 after the
+        /// `balance_clock_trees` pass (cts-pin-balance): spread
+        /// 70.563 → 38.343 ps, skew back inside criterion; the slack
+        /// worst field moved to `mem_wdata[11].max_slack_ns` at 72.5 ps
+        /// (was 71.5 ps at `_11313_/D`), so `slack_abs_ns` re-pins 0.072 →
+        /// 0.073 — same tree-shape residual class, not a widened gate.
         const PICORV32_CTS: CtsTol = CtsTol {
             arr_rel: 0.01,
             arr_abs_ns: 0.095,
-            slack_abs_ns: 0.072,
+            slack_abs_ns: 0.073,
             slew_rel: 0.10,
             slew_abs_ns: 0.017,
             tns_rel: 0.025,
@@ -776,15 +787,17 @@ mod tests {
     /// Criterion-1 skew bound `|our_spread − ref_spread| <= max(skew_abs,
     /// 25%·ref_spread)`; gcd uses the criterion's 25 ps floor itself.
     const GCD_CTS_SKEW_ABS_NS: f64 = 0.025;
-    /// picorv32 skew floor, measured 2026-11-23: |70.563 − 36.209| = 34.35
-    /// ps past the `max(25 ps, 25%)` criterion — a named **tree-shape**
-    /// residual: the depth-balanced tree equalizes *buffer count* (depth 4
-    /// everywhere), not per-pin RC, so fast sinks land at 0.7315 ns (ref
-    /// min 0.7573) while the slow tail reaches 0.8021 (ref max 0.7935).
-    /// The engine residual on TritonCTS's own tree is ≤0.41 ps per pin
-    /// (`test_picorv32_cts_decomposition`), so the gap is incontrovertibly
-    /// tree-side. See docs/results.md `e5-cts-e2e`.
-    const PICORV32_CTS_SKEW_ABS_NS: f64 = 0.036;
+    /// picorv32 skew floor, re-measured 2026-12-01: the criterion's own
+    /// 25 ps — `balance_clock_trees` (buffer-strength retarget only;
+    /// dummy insert and reparent measured ~0 contribution and are not
+    /// implemented) cut the spread 70.563 → 38.343 ps vs ref 36.209 ps,
+    /// |diff| 2.13 ps, back inside `max(25 ps, 25%)`. The residual is a
+    /// per-pin *level* shift the spread criterion does not bound: our
+    /// latency range sits ~36 ps below the reference's (ours
+    /// 0.719–0.758 vs ref 0.758–0.794 ns; worst per-pin diff ~68 ps),
+    /// feeding `PICORV32_CTS`'s abs floors. See docs/results.md
+    /// `e5-cts-e2e`.
+    const PICORV32_CTS_SKEW_ABS_NS: f64 = 0.025;
     /// Per-pin clock sanity bound `max(25 ps, 15%·ref_pin)` — a
     /// degenerate-tree catch (one-buffer-per-sink spreads latency far
     /// wider), not the criterion; criterion 1 is the aggregate spread.
@@ -1439,5 +1452,398 @@ mod tests {
     #[test]
     fn test_picorv32_cts_decomposition() {
         cts_decomposition("picorv32");
+    }
+
+    // ---- cts-pin-balance: per-pin delay breakdown instrument
+    // (`kurena/tasks/cts-pin-balance/design/diagnosis.md`). The replay
+    // must reproduce `arrival_max[RISE]` pin-for-pin before any
+    // wire/cell/dummy attribution is believed.
+
+    /// Runs `clock_pin_delays` on one CTS'd DEF and asserts every golden
+    /// clock pin's decomposed arrival matches `arrival_max[RISE]` from
+    /// `run_sta_with_state` — the instrument's validation gate.
+    fn delay_replay_check(
+        db: &DesignDb,
+        tech: &TechDb,
+        lib: &LibDb,
+        sdc: &Sdc,
+        state: &[PinTimingState],
+        sink_names: &BTreeSet<String>,
+        label: &str,
+    ) {
+        let roots = clock_roots(db, sdc).expect("clock_roots");
+        let rc = WireRc::from_layer(tech, "met2").expect("met2 RC");
+        let par = estimate_placement_parasitics(db, tech, rc);
+        let delays = delay::clock_pin_delays(db, tech, lib, sdc, &par, &roots, &|_| 1.0)
+            .expect("clock_pin_delays");
+        let by_name: HashMap<String, PinId> = (0..db.num_pins())
+            .map(|i| PinId(i as u32))
+            .map(|p| (sta_pin_name(db, p), p))
+            .collect();
+        let mut max_diff = 0.0f32;
+        let mut worst = String::new();
+        for name in sink_names {
+            let &pin = by_name
+                .get(name)
+                .unwrap_or_else(|| panic!("{label}: clock pin {name} missing"));
+            let rep = delays
+                .per_pin
+                .get(&pin)
+                .unwrap_or_else(|| panic!("{label}: clock pin {name} not reached by the walk"))
+                .arrival_ns;
+            let sta = state[pin.0 as usize].arrival_max[RISE];
+            let diff = (rep - sta).abs();
+            if diff > max_diff {
+                max_diff = diff;
+                worst = name.clone();
+            }
+        }
+        println!(
+            "{label}: {} clock pins replayed, max |arrival diff| {max_diff:.3e} ns ({worst})",
+            sink_names.len()
+        );
+        assert!(
+            max_diff <= 1e-5,
+            "{label}: replay diverges from STA by {max_diff} ns at {worst}"
+        );
+    }
+
+    fn golden_clock_names(golden: &CtsStaBlock) -> BTreeSet<String> {
+        golden.clock_pins.iter().map(|p| p.pin.clone()).collect()
+    }
+
+    /// Ours tree: the emitted CTS DEF re-parsed (`run.db2`) is the same
+    /// object the gated STA ran on.
+    fn ours_delay_replay(design_name: &str) {
+        let run = cts_sta_run(design_name);
+        let names = golden_clock_names(&cts_sta_golden(design_name));
+        delay_replay_check(
+            &run.db2,
+            &run.tech,
+            &run.lib,
+            &run.sdc,
+            &run.state,
+            &names,
+            &format!("{design_name} ours tree"),
+        );
+    }
+
+    /// Reference tree: `<d>.cts.def` parsed the same way — the instrument
+    /// must be right on TritonCTS's buffers and dummy loads too.
+    fn reference_delay_replay(design_name: &str) {
+        let run = cts_sta_run(design_name);
+        let names = golden_clock_names(&cts_sta_golden(design_name));
+        let ref_def = require(design_dir(design_name).join(format!("{design_name}.cts.def")));
+        let (ref_db, _ref_sta, ref_state) = sta_on_def(&run.tech, &run.lib, &run.sdc, &ref_def);
+        delay_replay_check(
+            &ref_db,
+            &run.tech,
+            &run.lib,
+            &run.sdc,
+            &ref_state,
+            &names,
+            &format!("{design_name} reference tree"),
+        );
+    }
+
+    #[test]
+    fn test_cts_delay_breakdown_matches_sta_gcd() {
+        ours_delay_replay("gcd");
+    }
+
+    #[test]
+    fn test_cts_delay_breakdown_matches_sta_picorv32() {
+        ours_delay_replay("picorv32");
+    }
+
+    #[test]
+    fn test_cts_delay_breakdown_matches_sta_reference_gcd() {
+        reference_delay_replay("gcd");
+    }
+
+    #[test]
+    fn test_cts_delay_breakdown_matches_sta_reference_picorv32() {
+        reference_delay_replay("picorv32");
+    }
+
+    /// Dummy-load pins per the reference census rule (`outfan <= 1`):
+    /// a reached non-driver pin whose cell is buffer-shaped *ignoring*
+    /// output connectivity — exactly one non-power input and one
+    /// non-power output — and whose output pin is unconnected or drives
+    /// a net with at most one pin. FFs fail the pin-count shape
+    /// structurally; tree buffers fail the connectivity check.
+    fn dummy_load_pins(db: &DesignDb, tech: &TechDb, delays: &ClockPinDelays) -> BTreeSet<PinId> {
+        let mut out = BTreeSet::new();
+        for &p in delays.per_pin.keys() {
+            let pi = p.0 as usize;
+            if db.pin_is_driver[pi] {
+                continue;
+            }
+            let Some(cell) = db.pin_cells[pi] else {
+                continue;
+            };
+            let (mut ins, mut outs) = (0usize, 0usize);
+            let mut out_pin = None;
+            for &q in db.cell_pins(cell) {
+                let Some(mp) = db.pin_macro_pins[q.0 as usize] else {
+                    continue;
+                };
+                let mpin = &tech.macro_pins[mp.0 as usize];
+                if mpin.is_power {
+                    continue;
+                }
+                match mpin.dir {
+                    PinDir::Input => ins += 1,
+                    PinDir::Output => {
+                        outs += 1;
+                        out_pin = Some(q);
+                    }
+                    _ => {}
+                }
+            }
+            if ins != 1 || outs != 1 {
+                continue;
+            }
+            let Some(o) = out_pin else { continue };
+            let dangling = match db.pin_nets[o.0 as usize] {
+                None => true,
+                Some(n) => db.net_pins(n).len() <= 1,
+            };
+            if dangling {
+                out.insert(p);
+            }
+        }
+        out
+    }
+
+    /// The skew-gap attribution of `diagnosis.md`: per-pin `W`/`C` on
+    /// ours / ref / ref_nd (dummy caps zeroed) joined by `inst.pin`
+    /// name, then the `A B C D S_r` spread table with both telescoping
+    /// orderings. Printed verbatim into `docs/results.md`.
+    fn cts_pin_balance_decomposition(design_name: &str) {
+        let run = cts_sta_run(design_name);
+        let cref = cts_ref_json(design_name);
+        let golden = cts_sta_golden(design_name);
+        let names = golden_clock_names(&golden);
+        let ref_def = require(design_dir(design_name).join(format!("{design_name}.cts.def")));
+        let (ref_db, _ref_sta, _ref_state) = sta_on_def(&run.tech, &run.lib, &run.sdc, &ref_def);
+
+        let rc = || WireRc::from_layer(&run.tech, "met2").expect("met2 RC");
+        let par_ours = estimate_placement_parasitics(&run.db2, &run.tech, rc());
+        let par_ref = estimate_placement_parasitics(&ref_db, &run.tech, rc());
+        let roots_ours = clock_roots(&run.db2, &run.sdc).expect("clock_roots ours");
+        let roots_ref = clock_roots(&ref_db, &run.sdc).expect("clock_roots ref");
+
+        let d_ours = clock_pin_delays(
+            &run.db2,
+            &run.tech,
+            &run.lib,
+            &run.sdc,
+            &par_ours,
+            &roots_ours,
+            &|_| 1.0,
+        )
+        .expect("ours delays");
+        let d_ref = clock_pin_delays(
+            &ref_db,
+            &run.tech,
+            &run.lib,
+            &run.sdc,
+            &par_ref,
+            &roots_ref,
+            &|_| 1.0,
+        )
+        .expect("ref delays");
+        let dummies = dummy_load_pins(&ref_db, &run.tech, &d_ref);
+        let d_ref_nd = clock_pin_delays(
+            &ref_db,
+            &run.tech,
+            &run.lib,
+            &run.sdc,
+            &par_ref,
+            &roots_ref,
+            &|p| {
+                if dummies.contains(&p) {
+                    0.0
+                } else {
+                    1.0
+                }
+            },
+        )
+        .expect("ref_nd delays");
+
+        let by_ours: HashMap<String, PinId> = (0..run.db2.num_pins())
+            .map(|i| PinId(i as u32))
+            .map(|p| (sta_pin_name(&run.db2, p), p))
+            .collect();
+        let by_ref: HashMap<String, PinId> = (0..ref_db.num_pins())
+            .map(|i| PinId(i as u32))
+            .map(|p| (sta_pin_name(&ref_db, p), p))
+            .collect();
+
+        // Per-pin (W, C) joined by `inst.pin` name — the ours and ref
+        // PinIds live in different DesignDbs.
+        struct Row {
+            name: String,
+            ref_pin: PinId,
+            w_o: f32,
+            c_o: f32,
+            w_r: f32,
+            c_r: f32,
+            w_n: f32,
+            c_n: f32,
+            arr_o: f32,
+            arr_r: f32,
+            sl_o: f32,
+            sl_r: f32,
+        }
+        let mut rows = Vec::with_capacity(names.len());
+        let mut joined = 0usize;
+        for name in &names {
+            let (Some(&op), Some(&rp)) = (by_ours.get(name), by_ref.get(name)) else {
+                panic!("{design_name}: clock pin {name} does not join across ours/ref DEFs");
+            };
+            joined += 1;
+            let (Some(o), Some(r), Some(n)) = (
+                d_ours.per_pin.get(&op),
+                d_ref.per_pin.get(&rp),
+                d_ref_nd.per_pin.get(&rp),
+            ) else {
+                panic!("{design_name}: clock pin {name} missing from a delay walk");
+            };
+            rows.push(Row {
+                name: name.clone(),
+                ref_pin: rp,
+                w_o: o.wire_ns,
+                c_o: o.cell_ns,
+                w_r: r.wire_ns,
+                c_r: r.cell_ns,
+                w_n: n.wire_ns,
+                c_n: n.cell_ns,
+                arr_o: o.arrival_ns,
+                arr_r: r.arrival_ns,
+                sl_o: o.slew_ns,
+                sl_r: r.slew_ns,
+            });
+        }
+        assert_eq!(joined, names.len(), "{design_name}: join must be total");
+
+        // `lat = seed + W + C` is exact by construction up to f32
+        // association — print the residual as an instrument self-check.
+        let reconstruct_err = rows
+            .iter()
+            .map(|r| (r.arr_o - (r.w_o + r.c_o)).abs())
+            .fold(0.0f32, f32::max);
+        println!(
+            "== {design_name} pin-balance decomposition: {} sinks joined, visited nets ours={} ref={}, dummy pins {}, dummy cells(ref) {}",
+            rows.len(),
+            d_ours.nets.len(),
+            d_ref.nets.len(),
+            dummies.len(),
+            cref.dummy_loads.values().sum::<usize>()
+        );
+        println!("  reconstruct |arrival - (wire+cell)| max {reconstruct_err:.3e} ns");
+
+        let spread = |f: &dyn Fn(&Row) -> f32| {
+            let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+            for r in &rows {
+                let v = f(r);
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
+            f64::from(hi - lo)
+        };
+        let ps = |v: f64| v * 1000.0;
+        let a = spread(&|r| r.w_o + r.c_o);
+        let b = spread(&|r| r.w_o + r.c_n);
+        let c = spread(&|r| r.w_n + r.c_o);
+        let d = spread(&|r| r.w_n + r.c_n);
+        let sr = spread(&|r| r.w_r + r.c_r);
+        println!(
+            "  spreads (ps): A(ours)={:.3} B(ourW+refND_C)={:.3} C(refND_W+ourC)={:.3} D(refND)={:.3} S_r(ref)={:.3}",
+            ps(a),
+            ps(b),
+            ps(c),
+            ps(d),
+            ps(sr)
+        );
+        let g = a - sr;
+        println!(
+            "  gap G=A-S_r={:.3} ps = (A-D)+(D-S_r) = {:.3} + {:.3} ps; D-S_r(dummy)={:.3} ps",
+            ps(g),
+            ps(a - d),
+            ps(d - sr),
+            ps(d - sr)
+        );
+        println!(
+            "  A-D both orderings: wire-first (A-C)+(C-D)={:.3}+{:.3}; cell-first (A-B)+(B-D)={:.3}+{:.3}; interaction B-C={:.3} ps",
+            ps(a - c),
+            ps(c - d),
+            ps(a - b),
+            ps(b - d),
+            ps(b - c)
+        );
+
+        // Extreme pins on each tree (min/max of W+C ≈ arrival - seed).
+        let (mut o_lo, mut o_hi, mut r_lo, mut r_hi) = (&rows[0], &rows[0], &rows[0], &rows[0]);
+        for r in &rows {
+            if r.w_o + r.c_o < o_lo.w_o + o_lo.c_o {
+                o_lo = r;
+            }
+            if r.w_o + r.c_o > o_hi.w_o + o_hi.c_o {
+                o_hi = r;
+            }
+            if r.w_r + r.c_r < r_lo.w_r + r_lo.c_r {
+                r_lo = r;
+            }
+            if r.w_r + r.c_r > r_hi.w_r + r_hi.c_r {
+                r_hi = r;
+            }
+        }
+        for (label, which, r, ours_side) in [
+            ("ours", "min", o_lo, true),
+            ("ours", "max", o_hi, true),
+            ("ref ", "min", r_lo, false),
+            ("ref ", "max", r_hi, false),
+        ] {
+            let (w, c_, arr, sl) = if ours_side {
+                (r.w_o, r.c_o, r.arr_o, r.sl_o)
+            } else {
+                (r.w_r, r.c_r, r.arr_r, r.sl_r)
+            };
+            let dum = !ours_side && dummies.contains(&r.ref_pin);
+            println!(
+                "  {label} {which}: {} W={:.4} C={:.4} arrival={:.6} slew={:.4} ns dummy={dum}",
+                r.name,
+                f64::from(w) * 1e3,
+                f64::from(c_) * 1e3,
+                f64::from(arr),
+                f64::from(sl)
+            );
+        }
+
+        // Per-pin |ΔW|/|ΔC| ours vs ref (as built).
+        let mut dw: Vec<f32> = rows.iter().map(|r| (r.w_o - r.w_r).abs()).collect();
+        let mut dc: Vec<f32> = rows.iter().map(|r| (r.c_o - r.c_r).abs()).collect();
+        dw.sort_by(|x, y| y.total_cmp(x));
+        dc.sort_by(|x, y| y.total_cmp(x));
+        let mean = |v: &[f32]| v.iter().map(|&x| x as f64).sum::<f64>() / v.len() as f64;
+        println!(
+            "  per-pin |Δ| ours-ref: W max {:.3} ps mean {:.3} ps | C max {:.3} ps mean {:.3} ps",
+            ps(f64::from(*dw.first().unwrap())),
+            ps(mean(&dw)),
+            ps(f64::from(*dc.first().unwrap())),
+            ps(mean(&dc))
+        );
+    }
+
+    #[test]
+    fn test_cts_skew_decomposition_gcd() {
+        cts_pin_balance_decomposition("gcd");
+    }
+
+    #[test]
+    fn test_cts_skew_decomposition_picorv32() {
+        cts_pin_balance_decomposition("picorv32");
     }
 }

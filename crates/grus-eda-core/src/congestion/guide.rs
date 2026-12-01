@@ -656,6 +656,8 @@ mod tests {
                 spacing_table: Vec::new(),
                 area_dbu2: 0,
                 min_enclosed_area_dbu2: 0,
+                thickness_dbu: 0,
+                antenna: None,
             });
         }
         // One macro, two li1 pins; offsets land the design pins in the
@@ -684,6 +686,7 @@ mod tests {
                 offset_y_frac: false,
                 layer: Some(LayerId(0)), // li1
                 rects: Vec::new(),
+                antenna: Default::default(),
             });
         }
         t.rebuild_maps();
@@ -1216,6 +1219,8 @@ mod tests {
             spacing_table: Vec::new(),
             area_dbu2: 0,
             min_enclosed_area_dbu2: 0,
+            thickness_dbu: 0,
+            antenna: None,
         });
         tech.rebuild_maps();
         let design = mini_design();

@@ -1,0 +1,1090 @@
+*SPEF "ieee 1481-1999"
+*DESIGN "latch_parasitic"
+*DATE "normalized"
+*VENDOR "hand-written fixture"
+*PROGRAM "grus-eda tests"
+*VERSION "1.0"
+*DESIGN_FLOW "NAME_SCOPE LOCAL" "PIN_CAP NONE"
+*DIVIDER /
+*DELIMITER :
+*BUS_DELIMITER []
+*T_UNIT 1 NS
+*C_UNIT 1 PF
+*R_UNIT 1 OHM
+*L_UNIT 1 HENRY
+
+*D_NET clk 0.003000
+*CONN
+*P clk I
+*I u_clkb:A I *D sky130_fd_sc_hd__clkbuf_2
+*CAP
+1 clk 0.001500
+2 u_clkb:A 0.001500
+*RES
+1 clk u_clkb:A 230.0
+*END
+
+*D_NET clk_trunk 0.015000
+*CONN
+*I u_clkb:X I *D sky130_fd_sc_hd__clkbuf_2
+*I u_fb0:CLK_N I *D sky130_fd_sc_hd__dfrtn_1
+*I u_ffn:CLK I *D sky130_fd_sc_hd__dfxtp_1
+*I u_icg:CLK I *D sky130_fd_sc_hd__dlclkp_1
+*I u_lc0:GATE I *D sky130_fd_sc_hd__dlxtp_1
+*I u_lc1:GATE_N I *D sky130_fd_sc_hd__dlxtn_1
+*I u_lc2:GATE_N I *D sky130_fd_sc_hd__dlxbn_1
+*I u_lc3:GATE I *D sky130_fd_sc_hd__dlrtp_1
+*I u_lc4:GATE I *D sky130_fd_sc_hd__dlrbp_1
+*CAP
+1 u_clkb:X 0.001500
+2 clk_trunk:0 0.001500
+3 u_fb0:CLK_N 0.001500
+4 u_ffn:CLK 0.001500
+5 u_icg:CLK 0.001500
+6 u_lc0:GATE 0.001500
+7 u_lc1:GATE_N 0.001500
+8 u_lc2:GATE_N 0.001500
+9 u_lc3:GATE 0.001500
+10 u_lc4:GATE 0.001500
+*RES
+1 u_clkb:X clk_trunk:0 390.0
+2 clk_trunk:0 u_fb0:CLK_N 91.0
+3 clk_trunk:0 u_ffn:CLK 91.0
+4 clk_trunk:0 u_icg:CLK 91.0
+5 clk_trunk:0 u_lc0:GATE 91.0
+6 clk_trunk:0 u_lc1:GATE_N 91.0
+7 clk_trunk:0 u_lc2:GATE_N 91.0
+8 clk_trunk:0 u_lc3:GATE 91.0
+9 clk_trunk:0 u_lc4:GATE 91.0
+*END
+
+*D_NET d_a0 0.004000
+*CONN
+*P d_a0 I
+*I u_x0:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 d_a0 0.002000
+2 u_x0:A 0.002000
+*RES
+1 d_a0 u_x0:A 195.0
+*END
+
+*D_NET d_b0 0.004000
+*CONN
+*P d_b0 I
+*I u_x29:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 d_b0 0.002000
+2 u_x29:A 0.002000
+*RES
+1 d_b0 u_x29:A 195.0
+*END
+
+*D_NET d_c0 0.004000
+*CONN
+*P d_c0 I
+*I u_x41:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 d_c0 0.002000
+2 u_x41:A 0.002000
+*RES
+1 d_c0 u_x41:A 195.0
+*END
+
+*D_NET d_la0 0.004000
+*CONN
+*I u_la0:D I *D sky130_fd_sc_hd__dlxtn_1
+*I u_x3:X I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x3:X 0.002000
+2 u_la0:D 0.002000
+*RES
+1 u_x3:X u_la0:D 195.0
+*END
+
+*D_NET d_la1 0.004000
+*CONN
+*I u_la1:D I *D sky130_fd_sc_hd__dlxtp_1
+*I u_x6:X I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x6:X 0.002000
+2 u_la1:D 0.002000
+*RES
+1 u_x6:X u_la1:D 195.0
+*END
+
+*D_NET d_la2 0.004000
+*CONN
+*I u_la2:D I *D sky130_fd_sc_hd__dlxtn_1
+*I u_x13:Y I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x13:Y 0.002000
+2 u_la2:D 0.002000
+*RES
+1 u_x13:Y u_la2:D 195.0
+*END
+
+*D_NET d_la3 0.106000
+*CONN
+*I u_la3:D I *D sky130_fd_sc_hd__dlxtp_1
+*I u_x28:Y I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x28:Y 0.002000
+2 d_la3:0 0.002000
+3 u_la3:D 0.002000
+4 d_la3:0 gclk_net:0 0.100000
+*RES
+1 u_x28:Y d_la3:0 140.0
+2 d_la3:0 u_la3:D 55.0
+*END
+
+*D_NET d_lb0 0.004000
+*CONN
+*I u_lb0:D I *D sky130_fd_sc_hd__dlxtp_1
+*I u_x31:X I *D sky130_fd_sc_hd__or2_1
+*CAP
+1 u_x31:X 0.002000
+2 u_lb0:D 0.002000
+*RES
+1 u_x31:X u_lb0:D 195.0
+*END
+
+*D_NET d_lb1 0.004000
+*CONN
+*I u_lb1:D I *D sky130_fd_sc_hd__dlxtn_1
+*I u_x34:Y I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x34:Y 0.002000
+2 u_lb1:D 0.002000
+*RES
+1 u_x34:Y u_lb1:D 195.0
+*END
+
+*D_NET d_lb2 0.004000
+*CONN
+*I u_lb2:D I *D sky130_fd_sc_hd__dlxtp_1
+*I u_x37:X I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x37:X 0.002000
+2 u_lb2:D 0.002000
+*RES
+1 u_x37:X u_lb2:D 195.0
+*END
+
+*D_NET d_lb3 0.004000
+*CONN
+*I u_lb3:D I *D sky130_fd_sc_hd__dlxtn_1
+*I u_x40:X I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x40:X 0.002000
+2 u_lb3:D 0.002000
+*RES
+1 u_x40:X u_lb3:D 195.0
+*END
+
+*D_NET d_lc0 0.004000
+*CONN
+*I u_lc0:D I *D sky130_fd_sc_hd__dlxtp_1
+*I u_x43:X I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x43:X 0.002000
+2 u_lc0:D 0.002000
+*RES
+1 u_x43:X u_lc0:D 195.0
+*END
+
+*D_NET d_lc1 0.004000
+*CONN
+*I u_lc1:D I *D sky130_fd_sc_hd__dlxtn_1
+*I u_x46:X I *D sky130_fd_sc_hd__or2_1
+*CAP
+1 u_x46:X 0.002000
+2 u_lc1:D 0.002000
+*RES
+1 u_x46:X u_lc1:D 195.0
+*END
+
+*D_NET d_lc2 0.004000
+*CONN
+*I u_lc2:D I *D sky130_fd_sc_hd__dlxbn_1
+*I u_x50:X I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x50:X 0.002000
+2 u_lc2:D 0.002000
+*RES
+1 u_x50:X u_lc2:D 195.0
+*END
+
+*D_NET d_lc3 0.004000
+*CONN
+*I u_lc3:D I *D sky130_fd_sc_hd__dlrtp_1
+*I u_x53:Y I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x53:Y 0.002000
+2 u_lc3:D 0.002000
+*RES
+1 u_x53:Y u_lc3:D 195.0
+*END
+
+*D_NET d_lc4 0.004000
+*CONN
+*I u_lc4:D I *D sky130_fd_sc_hd__dlrbp_1
+*I u_x58:Y I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x58:Y 0.002000
+2 u_lc4:D 0.002000
+*RES
+1 u_x58:Y u_lc4:D 195.0
+*END
+
+*D_NET en 0.042000
+*CONN
+*P en I
+*I u_enbuf:A I *D sky130_fd_sc_hd__buf_2
+*I u_x12:B I *D sky130_fd_sc_hd__and2_1
+*I u_x16:B I *D sky130_fd_sc_hd__or2_1
+*I u_x17:B I *D sky130_fd_sc_hd__and2_1
+*I u_x1:B I *D sky130_fd_sc_hd__and2_1
+*I u_x20:B I *D sky130_fd_sc_hd__or2_1
+*I u_x21:B I *D sky130_fd_sc_hd__and2_1
+*I u_x2:B I *D sky130_fd_sc_hd__or2_1
+*I u_x31:B I *D sky130_fd_sc_hd__or2_1
+*I u_x33:B I *D sky130_fd_sc_hd__and2_1
+*I u_x35:B I *D sky130_fd_sc_hd__or2_1
+*I u_x3:B I *D sky130_fd_sc_hd__and2_1
+*I u_x40:B I *D sky130_fd_sc_hd__and2_1
+*I u_x43:B I *D sky130_fd_sc_hd__and2_1
+*I u_x46:B I *D sky130_fd_sc_hd__or2_1
+*I u_x48:B I *D sky130_fd_sc_hd__and2_1
+*I u_x51:B I *D sky130_fd_sc_hd__or2_1
+*I u_x56:B I *D sky130_fd_sc_hd__and2_1
+*I u_x9:B I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 en 0.002000
+2 en:0 0.002000
+3 u_enbuf:A 0.002000
+4 u_x12:B 0.002000
+5 u_x16:B 0.002000
+6 u_x17:B 0.002000
+7 u_x1:B 0.002000
+8 u_x20:B 0.002000
+9 u_x21:B 0.002000
+10 u_x2:B 0.002000
+11 u_x31:B 0.002000
+12 u_x33:B 0.002000
+13 u_x35:B 0.002000
+14 u_x3:B 0.002000
+15 u_x40:B 0.002000
+16 u_x43:B 0.002000
+17 u_x46:B 0.002000
+18 u_x48:B 0.002000
+19 u_x51:B 0.002000
+20 u_x56:B 0.002000
+21 u_x9:B 0.002000
+*RES
+1 en en:0 210.0
+2 en:0 u_enbuf:A 71.5
+3 en:0 u_x12:B 71.5
+4 en:0 u_x16:B 71.5
+5 en:0 u_x17:B 71.5
+6 en:0 u_x1:B 71.5
+7 en:0 u_x20:B 71.5
+8 en:0 u_x21:B 71.5
+9 en:0 u_x2:B 71.5
+10 en:0 u_x31:B 71.5
+11 en:0 u_x33:B 71.5
+12 en:0 u_x35:B 71.5
+13 en:0 u_x3:B 71.5
+14 en:0 u_x40:B 71.5
+15 en:0 u_x43:B 71.5
+16 en:0 u_x46:B 71.5
+17 en:0 u_x48:B 71.5
+18 en:0 u_x51:B 71.5
+19 en:0 u_x56:B 71.5
+20 en:0 u_x9:B 71.5
+*END
+
+*D_NET en_net 0.003000
+*CONN
+*I u_enbuf:X I *D sky130_fd_sc_hd__buf_2
+*I u_icg:GATE I *D sky130_fd_sc_hd__dlclkp_1
+*CAP
+1 u_enbuf:X 0.001500
+2 u_icg:GATE 0.001500
+*RES
+1 u_enbuf:X u_icg:GATE 230.0
+*END
+
+*D_NET gclk_net 0.018000
+*CONN
+*I u_fa0:CLK I *D sky130_fd_sc_hd__dfxtp_1
+*I u_fa1:CLK I *D sky130_fd_sc_hd__dfxtp_1
+*I u_icg:GCLK I *D sky130_fd_sc_hd__dlclkp_1
+*I u_la0:GATE_N I *D sky130_fd_sc_hd__dlxtn_1
+*I u_la1:GATE I *D sky130_fd_sc_hd__dlxtp_1
+*I u_la2:GATE_N I *D sky130_fd_sc_hd__dlxtn_1
+*I u_la3:GATE I *D sky130_fd_sc_hd__dlxtp_1
+*I u_lb0:GATE I *D sky130_fd_sc_hd__dlxtp_1
+*I u_lb1:GATE_N I *D sky130_fd_sc_hd__dlxtn_1
+*I u_lb2:GATE I *D sky130_fd_sc_hd__dlxtp_1
+*I u_lb3:GATE_N I *D sky130_fd_sc_hd__dlxtn_1
+*CAP
+1 u_icg:GCLK 0.001500
+2 gclk_net:0 0.001500
+3 u_fa0:CLK 0.001500
+4 u_fa1:CLK 0.001500
+5 u_la0:GATE_N 0.001500
+6 u_la1:GATE 0.001500
+7 u_la2:GATE_N 0.001500
+8 u_la3:GATE 0.001500
+9 u_lb0:GATE 0.001500
+10 u_lb1:GATE_N 0.001500
+11 u_lb2:GATE 0.001500
+12 u_lb3:GATE_N 0.001500
+*RES
+1 u_icg:GCLK gclk_net:0 390.0
+2 gclk_net:0 u_fa0:CLK 91.0
+3 gclk_net:0 u_fa1:CLK 91.0
+4 gclk_net:0 u_la0:GATE_N 91.0
+5 gclk_net:0 u_la1:GATE 91.0
+6 gclk_net:0 u_la2:GATE_N 91.0
+7 gclk_net:0 u_la3:GATE 91.0
+8 gclk_net:0 u_lb0:GATE 91.0
+9 gclk_net:0 u_lb1:GATE_N 91.0
+10 gclk_net:0 u_lb2:GATE 91.0
+11 gclk_net:0 u_lb3:GATE_N 91.0
+*END
+
+*D_NET n_la0_0 0.004000
+*CONN
+*I u_x0:X I *D sky130_fd_sc_hd__buf_2
+*I u_x1:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x0:X 0.002000
+2 u_x1:A 0.002000
+*RES
+1 u_x0:X u_x1:A 195.0
+*END
+
+*D_NET n_la0_1 0.004000
+*CONN
+*I u_x1:X I *D sky130_fd_sc_hd__and2_1
+*I u_x2:A I *D sky130_fd_sc_hd__or2_1
+*CAP
+1 u_x1:X 0.002000
+2 u_x2:A 0.002000
+*RES
+1 u_x1:X u_x2:A 195.0
+*END
+
+*D_NET n_la0_2 0.004000
+*CONN
+*I u_x2:X I *D sky130_fd_sc_hd__or2_1
+*I u_x3:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x2:X 0.002000
+2 u_x3:A 0.002000
+*RES
+1 u_x2:X u_x3:A 195.0
+*END
+
+*D_NET n_la1_0 0.004000
+*CONN
+*I u_x4:X I *D sky130_fd_sc_hd__buf_2
+*I u_x5:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x4:X 0.002000
+2 u_x5:A 0.002000
+*RES
+1 u_x4:X u_x5:A 195.0
+*END
+
+*D_NET n_la1_1 0.004000
+*CONN
+*I u_x5:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x6:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x5:Y 0.002000
+2 u_x6:A 0.002000
+*RES
+1 u_x5:Y u_x6:A 195.0
+*END
+
+*D_NET n_la2_0 0.004000
+*CONN
+*I u_x7:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x8:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x7:Y 0.002000
+2 u_x8:A 0.002000
+*RES
+1 u_x7:Y u_x8:A 195.0
+*END
+
+*D_NET n_la2_1 0.004000
+*CONN
+*I u_x8:X I *D sky130_fd_sc_hd__buf_2
+*I u_x9:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x8:X 0.002000
+2 u_x9:A 0.002000
+*RES
+1 u_x8:X u_x9:A 195.0
+*END
+
+*D_NET n_la2_2 0.004000
+*CONN
+*I u_x10:A I *D sky130_fd_sc_hd__inv_2
+*I u_x9:X I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x9:X 0.002000
+2 u_x10:A 0.002000
+*RES
+1 u_x9:X u_x10:A 195.0
+*END
+
+*D_NET n_la2_3 0.004000
+*CONN
+*I u_x10:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x11:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x10:Y 0.002000
+2 u_x11:A 0.002000
+*RES
+1 u_x10:Y u_x11:A 195.0
+*END
+
+*D_NET n_la2_4 0.004000
+*CONN
+*I u_x11:X I *D sky130_fd_sc_hd__buf_2
+*I u_x12:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x11:X 0.002000
+2 u_x12:A 0.002000
+*RES
+1 u_x11:X u_x12:A 195.0
+*END
+
+*D_NET n_la2_5 0.004000
+*CONN
+*I u_x12:X I *D sky130_fd_sc_hd__and2_1
+*I u_x13:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x12:X 0.002000
+2 u_x13:A 0.002000
+*RES
+1 u_x12:X u_x13:A 195.0
+*END
+
+*D_NET n_la3_0 0.004000
+*CONN
+*I u_x14:X I *D sky130_fd_sc_hd__buf_2
+*I u_x15:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x14:X 0.002000
+2 u_x15:A 0.002000
+*RES
+1 u_x14:X u_x15:A 195.0
+*END
+
+*D_NET n_la3_1 0.004000
+*CONN
+*I u_x15:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x16:A I *D sky130_fd_sc_hd__or2_1
+*CAP
+1 u_x15:Y 0.002000
+2 u_x16:A 0.002000
+*RES
+1 u_x15:Y u_x16:A 195.0
+*END
+
+*D_NET n_la3_10 0.004000
+*CONN
+*I u_x24:X I *D sky130_fd_sc_hd__buf_2
+*I u_x25:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x24:X 0.002000
+2 u_x25:A 0.002000
+*RES
+1 u_x24:X u_x25:A 195.0
+*END
+
+*D_NET n_la3_11 0.004000
+*CONN
+*I u_x25:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x26:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x25:Y 0.002000
+2 u_x26:A 0.002000
+*RES
+1 u_x25:Y u_x26:A 195.0
+*END
+
+*D_NET n_la3_12 0.004000
+*CONN
+*I u_x26:X I *D sky130_fd_sc_hd__buf_2
+*I u_x27:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x26:X 0.002000
+2 u_x27:A 0.002000
+*RES
+1 u_x26:X u_x27:A 195.0
+*END
+
+*D_NET n_la3_13 0.004000
+*CONN
+*I u_x27:X I *D sky130_fd_sc_hd__buf_2
+*I u_x28:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x27:X 0.002000
+2 u_x28:A 0.002000
+*RES
+1 u_x27:X u_x28:A 195.0
+*END
+
+*D_NET n_la3_2 0.004000
+*CONN
+*I u_x16:X I *D sky130_fd_sc_hd__or2_1
+*I u_x17:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x16:X 0.002000
+2 u_x17:A 0.002000
+*RES
+1 u_x16:X u_x17:A 195.0
+*END
+
+*D_NET n_la3_3 0.004000
+*CONN
+*I u_x17:X I *D sky130_fd_sc_hd__and2_1
+*I u_x18:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x17:X 0.002000
+2 u_x18:A 0.002000
+*RES
+1 u_x17:X u_x18:A 195.0
+*END
+
+*D_NET n_la3_4 0.004000
+*CONN
+*I u_x18:X I *D sky130_fd_sc_hd__buf_2
+*I u_x19:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x18:X 0.002000
+2 u_x19:A 0.002000
+*RES
+1 u_x18:X u_x19:A 195.0
+*END
+
+*D_NET n_la3_5 0.004000
+*CONN
+*I u_x19:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x20:A I *D sky130_fd_sc_hd__or2_1
+*CAP
+1 u_x19:Y 0.002000
+2 u_x20:A 0.002000
+*RES
+1 u_x19:Y u_x20:A 195.0
+*END
+
+*D_NET n_la3_6 0.004000
+*CONN
+*I u_x20:X I *D sky130_fd_sc_hd__or2_1
+*I u_x21:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x20:X 0.002000
+2 u_x21:A 0.002000
+*RES
+1 u_x20:X u_x21:A 195.0
+*END
+
+*D_NET n_la3_7 0.004000
+*CONN
+*I u_x21:X I *D sky130_fd_sc_hd__and2_1
+*I u_x22:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x21:X 0.002000
+2 u_x22:A 0.002000
+*RES
+1 u_x21:X u_x22:A 195.0
+*END
+
+*D_NET n_la3_8 0.004000
+*CONN
+*I u_x22:X I *D sky130_fd_sc_hd__buf_2
+*I u_x23:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x22:X 0.002000
+2 u_x23:A 0.002000
+*RES
+1 u_x22:X u_x23:A 195.0
+*END
+
+*D_NET n_la3_9 0.004000
+*CONN
+*I u_x23:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x24:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x23:Y 0.002000
+2 u_x24:A 0.002000
+*RES
+1 u_x23:Y u_x24:A 195.0
+*END
+
+*D_NET n_lb0_0 0.004000
+*CONN
+*I u_x29:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x30:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x29:Y 0.002000
+2 u_x30:A 0.002000
+*RES
+1 u_x29:Y u_x30:A 195.0
+*END
+
+*D_NET n_lb0_1 0.004000
+*CONN
+*I u_x30:X I *D sky130_fd_sc_hd__buf_2
+*I u_x31:A I *D sky130_fd_sc_hd__or2_1
+*CAP
+1 u_x30:X 0.002000
+2 u_x31:A 0.002000
+*RES
+1 u_x30:X u_x31:A 195.0
+*END
+
+*D_NET n_lb1_0 0.004000
+*CONN
+*I u_x32:X I *D sky130_fd_sc_hd__buf_2
+*I u_x33:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x32:X 0.002000
+2 u_x33:A 0.002000
+*RES
+1 u_x32:X u_x33:A 195.0
+*END
+
+*D_NET n_lb1_1 0.004000
+*CONN
+*I u_x33:X I *D sky130_fd_sc_hd__and2_1
+*I u_x34:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x33:X 0.002000
+2 u_x34:A 0.002000
+*RES
+1 u_x33:X u_x34:A 195.0
+*END
+
+*D_NET n_lb2_0 0.004000
+*CONN
+*I u_x35:X I *D sky130_fd_sc_hd__or2_1
+*I u_x36:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x35:X 0.002000
+2 u_x36:A 0.002000
+*RES
+1 u_x35:X u_x36:A 195.0
+*END
+
+*D_NET n_lb2_1 0.004000
+*CONN
+*I u_x36:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x37:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x36:Y 0.002000
+2 u_x37:A 0.002000
+*RES
+1 u_x36:Y u_x37:A 195.0
+*END
+
+*D_NET n_lb3_0 0.004000
+*CONN
+*I u_x38:X I *D sky130_fd_sc_hd__buf_2
+*I u_x39:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x38:X 0.002000
+2 u_x39:A 0.002000
+*RES
+1 u_x38:X u_x39:A 195.0
+*END
+
+*D_NET n_lb3_1 0.004000
+*CONN
+*I u_x39:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x40:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x39:Y 0.002000
+2 u_x40:A 0.002000
+*RES
+1 u_x39:Y u_x40:A 195.0
+*END
+
+*D_NET n_lc0_0 0.004000
+*CONN
+*I u_x41:X I *D sky130_fd_sc_hd__buf_2
+*I u_x42:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x41:X 0.002000
+2 u_x42:A 0.002000
+*RES
+1 u_x41:X u_x42:A 195.0
+*END
+
+*D_NET n_lc0_1 0.004000
+*CONN
+*I u_x42:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x43:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x42:Y 0.002000
+2 u_x43:A 0.002000
+*RES
+1 u_x42:Y u_x43:A 195.0
+*END
+
+*D_NET n_lc1_0 0.004000
+*CONN
+*I u_x44:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x45:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x44:Y 0.002000
+2 u_x45:A 0.002000
+*RES
+1 u_x44:Y u_x45:A 195.0
+*END
+
+*D_NET n_lc1_1 0.004000
+*CONN
+*I u_x45:X I *D sky130_fd_sc_hd__buf_2
+*I u_x46:A I *D sky130_fd_sc_hd__or2_1
+*CAP
+1 u_x45:X 0.002000
+2 u_x46:A 0.002000
+*RES
+1 u_x45:X u_x46:A 195.0
+*END
+
+*D_NET n_lc2_0 0.004000
+*CONN
+*I u_x47:X I *D sky130_fd_sc_hd__buf_2
+*I u_x48:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x47:X 0.002000
+2 u_x48:A 0.002000
+*RES
+1 u_x47:X u_x48:A 195.0
+*END
+
+*D_NET n_lc2_1 0.004000
+*CONN
+*I u_x48:X I *D sky130_fd_sc_hd__and2_1
+*I u_x49:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x48:X 0.002000
+2 u_x49:A 0.002000
+*RES
+1 u_x48:X u_x49:A 195.0
+*END
+
+*D_NET n_lc2_2 0.004000
+*CONN
+*I u_x49:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x50:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x49:Y 0.002000
+2 u_x50:A 0.002000
+*RES
+1 u_x49:Y u_x50:A 195.0
+*END
+
+*D_NET n_lc3_0 0.004000
+*CONN
+*I u_x51:X I *D sky130_fd_sc_hd__or2_1
+*I u_x52:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x51:X 0.002000
+2 u_x52:A 0.002000
+*RES
+1 u_x51:X u_x52:A 195.0
+*END
+
+*D_NET n_lc3_1 0.004000
+*CONN
+*I u_x52:X I *D sky130_fd_sc_hd__buf_2
+*I u_x53:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x52:X 0.002000
+2 u_x53:A 0.002000
+*RES
+1 u_x52:X u_x53:A 195.0
+*END
+
+*D_NET n_lc4_0 0.004000
+*CONN
+*I u_x54:X I *D sky130_fd_sc_hd__buf_2
+*I u_x55:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x54:X 0.002000
+2 u_x55:A 0.002000
+*RES
+1 u_x54:X u_x55:A 195.0
+*END
+
+*D_NET n_lc4_1 0.004000
+*CONN
+*I u_x55:Y I *D sky130_fd_sc_hd__inv_2
+*I u_x56:A I *D sky130_fd_sc_hd__and2_1
+*CAP
+1 u_x55:Y 0.002000
+2 u_x56:A 0.002000
+*RES
+1 u_x55:Y u_x56:A 195.0
+*END
+
+*D_NET n_lc4_2 0.004000
+*CONN
+*I u_x56:X I *D sky130_fd_sc_hd__and2_1
+*I u_x57:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_x56:X 0.002000
+2 u_x57:A 0.002000
+*RES
+1 u_x56:X u_x57:A 195.0
+*END
+
+*D_NET n_lc4_3 0.004000
+*CONN
+*I u_x57:X I *D sky130_fd_sc_hd__buf_2
+*I u_x58:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_x57:X 0.002000
+2 u_x58:A 0.002000
+*RES
+1 u_x57:X u_x58:A 195.0
+*END
+
+*D_NET q_la0 0.004000
+*CONN
+*I u_la0:Q I *D sky130_fd_sc_hd__dlxtn_1
+*I u_x4:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_la0:Q 0.002000
+2 u_x4:A 0.002000
+*RES
+1 u_la0:Q u_x4:A 195.0
+*END
+
+*D_NET q_la1 0.004000
+*CONN
+*I u_la1:Q I *D sky130_fd_sc_hd__dlxtp_1
+*I u_x7:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_la1:Q 0.002000
+2 u_x7:A 0.002000
+*RES
+1 u_la1:Q u_x7:A 195.0
+*END
+
+*D_NET q_la2 0.004000
+*CONN
+*I u_la2:Q I *D sky130_fd_sc_hd__dlxtn_1
+*I u_x14:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_la2:Q 0.002000
+2 u_x14:A 0.002000
+*RES
+1 u_la2:Q u_x14:A 195.0
+*END
+
+*D_NET q_la3 0.004000
+*CONN
+*I u_fa0:D I *D sky130_fd_sc_hd__dfxtp_1
+*I u_la3:Q I *D sky130_fd_sc_hd__dlxtp_1
+*CAP
+1 u_la3:Q 0.002000
+2 u_fa0:D 0.002000
+*RES
+1 u_la3:Q u_fa0:D 195.0
+*END
+
+*D_NET q_lb0 0.004000
+*CONN
+*I u_lb0:Q I *D sky130_fd_sc_hd__dlxtp_1
+*I u_x32:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_lb0:Q 0.002000
+2 u_x32:A 0.002000
+*RES
+1 u_lb0:Q u_x32:A 195.0
+*END
+
+*D_NET q_lb1 0.004000
+*CONN
+*I u_lb1:Q I *D sky130_fd_sc_hd__dlxtn_1
+*I u_x35:A I *D sky130_fd_sc_hd__or2_1
+*CAP
+1 u_lb1:Q 0.002000
+2 u_x35:A 0.002000
+*RES
+1 u_lb1:Q u_x35:A 195.0
+*END
+
+*D_NET q_lb2 0.004000
+*CONN
+*I u_lb2:Q I *D sky130_fd_sc_hd__dlxtp_1
+*I u_x38:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_lb2:Q 0.002000
+2 u_x38:A 0.002000
+*RES
+1 u_lb2:Q u_x38:A 195.0
+*END
+
+*D_NET q_lb3 0.004000
+*CONN
+*I u_fa1:D I *D sky130_fd_sc_hd__dfxtp_1
+*I u_lb3:Q I *D sky130_fd_sc_hd__dlxtn_1
+*CAP
+1 u_lb3:Q 0.002000
+2 u_fa1:D 0.002000
+*RES
+1 u_lb3:Q u_fa1:D 195.0
+*END
+
+*D_NET q_lc0 0.004000
+*CONN
+*I u_lc0:Q I *D sky130_fd_sc_hd__dlxtp_1
+*I u_x44:A I *D sky130_fd_sc_hd__inv_2
+*CAP
+1 u_lc0:Q 0.002000
+2 u_x44:A 0.002000
+*RES
+1 u_lc0:Q u_x44:A 195.0
+*END
+
+*D_NET q_lc1 0.004000
+*CONN
+*I u_lc1:Q I *D sky130_fd_sc_hd__dlxtn_1
+*I u_x47:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_lc1:Q 0.002000
+2 u_x47:A 0.002000
+*RES
+1 u_lc1:Q u_x47:A 195.0
+*END
+
+*D_NET q_lc2 0.004000
+*CONN
+*I u_lc2:Q I *D sky130_fd_sc_hd__dlxbn_1
+*I u_x51:A I *D sky130_fd_sc_hd__or2_1
+*CAP
+1 u_lc2:Q 0.002000
+2 u_x51:A 0.002000
+*RES
+1 u_lc2:Q u_x51:A 195.0
+*END
+
+*D_NET q_lc3 0.004000
+*CONN
+*I u_lc3:Q I *D sky130_fd_sc_hd__dlrtp_1
+*I u_x54:A I *D sky130_fd_sc_hd__buf_2
+*CAP
+1 u_lc3:Q 0.002000
+2 u_x54:A 0.002000
+*RES
+1 u_lc3:Q u_x54:A 195.0
+*END
+
+*D_NET q_lc4 0.004000
+*CONN
+*I u_fb0:D I *D sky130_fd_sc_hd__dfrtn_1
+*I u_lc4:Q I *D sky130_fd_sc_hd__dlrbp_1
+*CAP
+1 u_lc4:Q 0.002000
+2 u_fb0:D 0.002000
+*RES
+1 u_lc4:Q u_fb0:D 195.0
+*END
+
+*D_NET qn_lc2 0.004000
+*CONN
+*I u_ffn:D I *D sky130_fd_sc_hd__dfxtp_1
+*I u_lc2:Q_N I *D sky130_fd_sc_hd__dlxbn_1
+*CAP
+1 u_lc2:Q_N 0.002000
+2 u_ffn:D 0.002000
+*RES
+1 u_lc2:Q_N u_ffn:D 195.0
+*END
+
+*D_NET rst_b 0.007500
+*CONN
+*I u_fb0:RESET_B I *D sky130_fd_sc_hd__dfrtn_1
+*I u_lc3:RESET_B I *D sky130_fd_sc_hd__dlrtp_1
+*I u_lc4:RESET_B I *D sky130_fd_sc_hd__dlrbp_1
+*I u_rstbuf:X I *D sky130_fd_sc_hd__clkbuf_2
+*CAP
+1 u_rstbuf:X 0.001500
+2 rst_b:0 0.001500
+3 u_fb0:RESET_B 0.001500
+4 u_lc3:RESET_B 0.001500
+5 u_lc4:RESET_B 0.001500
+*RES
+1 u_rstbuf:X rst_b:0 160.0
+2 rst_b:0 u_fb0:RESET_B 70.0
+3 rst_b:0 u_lc3:RESET_B 70.0
+4 rst_b:0 u_lc4:RESET_B 70.0
+*END
+
+*D_NET rst_n 0.003000
+*CONN
+*P rst_n I
+*I u_rstbuf:A I *D sky130_fd_sc_hd__clkbuf_2
+*CAP
+1 rst_n 0.001500
+2 u_rstbuf:A 0.001500
+*RES
+1 rst_n u_rstbuf:A 230.0
+*END
+
+*D_NET y_a 0.004000
+*CONN
+*P y_a O
+*I u_fa0:Q I *D sky130_fd_sc_hd__dfxtp_1
+*CAP
+1 u_fa0:Q 0.002000
+2 y_a 0.002000
+*RES
+1 u_fa0:Q y_a 195.0
+*END
+
+*D_NET y_b 0.004000
+*CONN
+*P y_b O
+*I u_fb0:Q I *D sky130_fd_sc_hd__dfrtn_1
+*CAP
+1 u_fb0:Q 0.002000
+2 y_b 0.002000
+*RES
+1 u_fb0:Q y_b 195.0
+*END
+
+*D_NET y_c 0.004000
+*CONN
+*P y_c O
+*I u_fa1:Q I *D sky130_fd_sc_hd__dfxtp_1
+*CAP
+1 u_fa1:Q 0.002000
+2 y_c 0.002000
+*RES
+1 u_fa1:Q y_c 195.0
+*END
+
+*D_NET y_n 0.004000
+*CONN
+*P y_n O
+*I u_ffn:Q I *D sky130_fd_sc_hd__dfxtp_1
+*CAP
+1 u_ffn:Q 0.002000
+2 y_n 0.002000
+*RES
+1 u_ffn:Q y_n 195.0
+*END

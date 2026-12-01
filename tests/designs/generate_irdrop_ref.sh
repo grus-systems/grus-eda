@@ -306,6 +306,39 @@ if m is None:
     fail("report_power design-total row not found")
 design_total_w = float(m.group(4))
 
+# -- report_power group table (the `report_power -digits 6` block): one row
+#    per power group plus Total, fields internal/switching/leakage/total/pct.
+#    The exact row set is asserted — an unrecognized group, a missing Total,
+#    or a duplicate row fails rather than default-filling.
+GROUP_ROW = re.compile(
+    r"^\s*(Sequential|Combinational|Clock|Macro|Pad|Total)\s+"
+    r"(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+%)\s*$")
+power_groups = {}
+for line in log.splitlines():
+    m = GROUP_ROW.match(line)
+    if m is None:
+        continue
+    name = m.group(1)
+    if name in power_groups:
+        fail(f"duplicate report_power group row: {name}")
+    try:
+        vals = [float(m.group(i)) for i in range(2, 6)]
+    except ValueError:
+        fail(f"non-numeric report_power group row: {line!r}")
+    if not m.group(6).endswith("%"):
+        fail(f"report_power group row without pct column: {line!r}")
+    power_groups[name] = {
+        "internal_w": vals[0],
+        "switching_w": vals[1],
+        "leakage_w": vals[2],
+        "total_w": vals[3],
+    }
+expected_groups = {"Sequential", "Combinational", "Clock", "Macro", "Pad",
+                   "Total"}
+if set(power_groups) != expected_groups:
+    fail(f"report_power group rows {sorted(power_groups)} != "
+         f"{sorted(expected_groups)}")
+
 # -- a_scalars.tcl
 scalars = {}
 for line in open(f"{run}/a_scalars.tcl"):
@@ -367,17 +400,34 @@ for line in rpt_lines[3:]:
     name = parts[4]
     if name not in comp_names:
         fail(f"inst_power row name {name!r} absent from DEF COMPONENTS")
-    rows.append((name, total))
+    rows.append((name, internal, switching, leakage, total))
 report_rows = len(rows)
 if report_rows != inst_count:
     fail(f"inst_power rows {report_rows} != inst_count {inst_count} "
          f"(report_power -instances silently dropped fed instances)")
 
+# -- inst_power.components.tsv: the full per-instance component split the
+#    n7-power-gap decomposition joins against our N7 per-instance report.
+#    TSV fields are literal (names may carry [ ] DEF escapes; no Tcl bracing
+#    needed). Golden-size rule: committed only under 1 MB — picorv32's
+#    ~10,205 rows measure ~0.7 MB; a breach fails loudly here.
+tsv_path = f"{run}/inst_power.components.tsv"
+tsv_bytes = 0
+with open(tsv_path, "wb") as fp:
+    for name, internal, switching, leakage, total in rows:
+        line = (f"{name}\t{internal:.12e}\t{switching:.12e}\t"
+                f"{leakage:.12e}\t{total:.12e}\n").encode()
+        fp.write(line)
+        tsv_bytes += len(line)
+if tsv_bytes >= 1_000_000:
+    fail(f"inst_power.components.tsv is {tsv_bytes} bytes >= 1 MB — "
+         "the golden rule needs per-cell-type aggregation instead")
+
 # -- emit inst_power.tcl; braces protect [ ] in names, reject the one char
 #    braces cannot hold.
 applied = 0
 with open(f"{run}/inst_power.tcl", "w") as fp:
-    for name, total in rows:
+    for name, _internal, _switching, _leakage, total in rows:
         if "{" in name or "}" in name:
             fail(f"instance name {name!r} cannot be Tcl-braced")
         fp.write(f"set_pdnsim_inst_power -inst {{{name}}} -power {total}\n")
@@ -391,6 +441,7 @@ json.dump({
     "connectivity": conn,
     "verdict": verdict,
     "embedded": {n: conv_metrics(embedded[n], n) for n, _ in pdn_nets},
+    "power_groups": power_groups,
     "inst_power_feed": {
         "source": "report_power -instances [get_cells *] -digits 12",
         "def_components": def_components,
@@ -398,7 +449,7 @@ json.dump({
         "report_rows": report_rows,
         "applied": applied,
         "design_report_total_w": design_total_w,
-        "inst_feed_total_w": sum(r[1] for r in rows),
+        "inst_feed_total_w": sum(r[4] for r in rows),
     },
 }, open(f"{run}/step_a.json", "w"), indent=2)
 print(f"step B: {applied} set_pdnsim_inst_power lines emitted "
@@ -676,6 +727,18 @@ inst_power_feed["feed_file"] = feed_name
 inst_power_feed["feed_size_bytes"] = len(feed_bytes)
 inst_power_feed["feed_sha256_16"] = hashlib.sha256(feed_bytes).hexdigest()[:16]
 
+# -- the step-B per-instance component split (internal/switching/leakage/
+#    total per DEF component), published beside the feed for the N7 gap
+#    decomposition test.
+components_bytes = open(f"{run}/inst_power.components.tsv", "rb").read()
+components_name = f"{design}.irdrop.inst_power.components.tsv"
+shutil.copyfile(f"{run}/inst_power.components.tsv",
+                f"{outdir}/{components_name}")
+inst_power_feed["components_file"] = components_name
+inst_power_feed["components_size_bytes"] = len(components_bytes)
+inst_power_feed["components_sha256_16"] = hashlib.sha256(
+    components_bytes).hexdigest()[:16]
+
 out = {
     "design": design,
     "input_def": f"{design}.placed.def",
@@ -688,6 +751,7 @@ out = {
     # an external per-instance estimator maps onto the embedded path.
     "convention_mirrored": "embedded",
     "conventions": ["embedded", "sta_per_instance"],
+    "power_groups": step_a["power_groups"],
     "inst_power_feed": inst_power_feed,
     "nets": nets_json,
 }

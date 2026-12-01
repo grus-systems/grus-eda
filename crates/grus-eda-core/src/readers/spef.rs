@@ -152,6 +152,9 @@ pub fn parse_spef(text: &str) -> Result<Spef> {
                 if tokens.len() < 3 {
                     bail!("{}: malformed *D_NET", at());
                 }
+                if current.is_some() {
+                    bail!("{}: *D_NET without *END", at());
+                }
                 let net = SpefNet {
                     total_cap_pf: fast_float2::parse::<f32, _>(tokens[2]).with_context(at)? * c_scale,
                     ..Default::default()
@@ -314,6 +317,13 @@ mod tests {
     fn rejects_a_net_without_end() {
         let text = SAMPLE.replace("*END\n", "");
         let msg = format!("{:#}", parse_spef(&text).unwrap_err());
+        assert!(msg.contains("without *END"), "{msg}");
+    }
+
+    #[test]
+    fn rejects_a_second_d_net_before_the_first_one_ends() {
+        let text = "*D_NET A 1\n*D_NET B 1\n*END\n";
+        let msg = format!("{:#}", parse_spef(text).unwrap_err());
         assert!(msg.contains("without *END"), "{msg}");
     }
 

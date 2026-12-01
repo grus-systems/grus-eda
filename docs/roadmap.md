@@ -505,10 +505,14 @@ Remaining:
   constant marginal is the measured 0.0 — cp.def probe); **AP3 done**
   (v0.2.17 — sequential data-pin propagation: `ff.next_state` /
   `latch.data_in` parsed into `LibCell::seq`, Q copies the D net's
-  `{P, d}` verbatim (origin `propagated`), resolution iterates to a
-  fixed point, leftover `Default` nets become `unknown {0,0}` and
-  taint; all 12 `mba` sessions match the golden per-pin and
-  `EXPECTED_DIVERGENT` is empty); **AP4 done** (v0.3.0 —
+  `{P, d}`; at that point resolution was a single Kahn pass — the
+  "iterates to a fixed point" wording here was aspirational until
+  `n7-power-gap` (v0.17.2) made it true: two-phase propagate (Kahn +
+  `cyclic_fixed_point` Gauss-Seidel sweeps over grounded cyclic
+  leftovers, comb-topological order, `ff` outputs clipped at
+  `min(d_D, f_clk)`, ungrounded cones → `unknown`, `Unknown` inputs
+  supply `{0,0}` rather than tainting), all 12 `mba` sessions match
+  the golden per-pin and `EXPECTED_DIVERGENT` is empty); **AP4 done** (v0.3.0 —
   `ActivityOverrides::pins` per-pin `-pins` overrides and the native
   `user` origin (also emitted by `-input_ports`), `dead_user_entries`,
   `pins`≡`input_ports` equivalence pinned on the golden; two VCD
@@ -566,7 +570,13 @@ the DMP `table` closure — instrumented counts first: 0.0% cross-call
 intra-call `table(c)` repeats chose the mechanism, 43.7%
 `rc_crossing` Brent share named residual; jpeg `sta.placement`
 1290 → 1090 ms, `power.placement` 740 → 630 ms, `cmp`-clean
-throughout — `docs/results.md` 2026-11-22 perf-dmp-hotloop entry).
+throughout — `docs/results.md` 2026-11-22 perf-dmp-hotloop entry);
+`perf-activity-cyclic` (candidate, measured 2026-12-01 — the N7
+`cyclic_fixed_point` phase costs 512 sweeps × ~6.6k candidates ≈
+23 s debug on picorv32 standalone `grus-eda power`; direction:
+worklist/early-exit iteration evaluating only candidates whose inputs
+changed, with a per-candidate budget — correctness gates are green
+without it, so it is a candidate, not a commitment).
 `sta.prepare.clock.slew` / `sta.eval.walk` remain the co-dominant
 phases on `sta` and `power` (the shared DMP inner loop, now minus
 the `eval_2d` redundancy). Every optimization ticket lands only with
@@ -668,15 +678,14 @@ surface, from the first large-design run's feedback
   `e5-insert-api` landed the `DesignDb` mutation API; ticket 3 `e5-cts-tree`
   (`v0.5.0`) landed the depth-balanced constructor; ticket 4 `e5-cts-e2e`
   (`v0.5.1`) scored our CTS DEFs against the committed goldens — criteria 2
-  (insertion) met on both designs, criterion 1 (skew) met on gcd, and the
-  named residual is **tree-shape** (our depth-balanced tree equalizes
-  buffer count, not per-pin RC): picorv32 skew +34.4 ps over bound (engine
-  residual on the same tree ≤0.41 ps), gcd hold-side endpoint fields ~9.5
-  ps early, picorv32 endpoints up to 94.4 ps with a secondary engine axis
-  on the `_1145x` reset-launched cluster; see `docs/e5-cts.md` and
-  `docs/results.md`. Remaining: dummy-load repair
-  (`repair_clock_nets`-class work) and, if the skew residual is to be
-  closed, a per-pin RC/latency balancing pass.
+  (insertion) met on both designs, criterion 1 (skew) met on gcd; ticket 5
+  `cts-pin-balance` added the §2.8 retarget pass and **closed criterion 1
+  on picorv32** (38.343 vs 36.209 ps, was 70.563, +34.4 ps over bound).
+  Named residuals that remain: a per-pin *level* shift (~68 ps at the fast
+  end), the engine axis on the `_1145x` reset-launched cluster (E3.5
+  cell-stage regime, ≤ ~94 ps), and dummy-load repair
+  (`repair_clock_nets`-class work); see `docs/e5-cts.md` and
+  `docs/results.md`.
 - Sizing: ~6–8 tickets (M–L).
 
 ### E8. IR drop (power-grid analysis)
@@ -751,6 +760,39 @@ surface, from the first large-design run's feedback
   per-instance powers our mesh/solver lands inside the strict bound
   everywhere (mesh axis max 0.13–0.69 mV), so the residual is the
   **N7 power estimator**, not the engine. See `docs/results.md`.
+- Progress 2026-12-01 (ticket `n7-power-gap`): the estimator gap is
+  materially reduced — two-phase activity propagation (Kahn +
+  cyclic fixed-point sweeps, `ff` `min(d_D, f_clk)` clip,
+  unknown-inputs-supply-`{0,0}`) moved `inst_feed_total_w` (delta =
+  OpenSTA feed − ours) from +72.5 % to **+0.5 %** on gcd and +43.5 %
+  to **−17.4 %** on picorv32 vs OpenSTA's per-instance feed — ours
+  went from 72.5 %/43.5 % below OpenSTA to 0.5 % below / 17.4 %
+  above; gcd's residual is closed, picorv32's remainder is named
+  (cyclic iterates rise with sweep count — a 20k-sweep run totalled
+  1.97e-2 W vs OpenSTA 1.44e-2 W — so the overshoot is a
+  fixed-point property; the 512 cap keeps the smaller iterate and
+  counts 5922 `cyclic_unconverged`). gcd E8 worst-drop deltas shrank ~13×
+  (−4.103e-4 → −3.169e-5 V) and the VGND strict over-count went
+  146 → 0; the `irdrop.rs` gate still passes both designs. See
+  `docs/results.md` 2026-12-01.
+- Progress 2026-12-01 (`n7-power-gap` review follow-up, `v0.17.3`):
+  the earned picorv32 VGND named floor is **retired** —
+  `PICORV32_VGND_PIN_FLOOR_V`/`pin_floor_v` removed, every per-pin
+  bound is the strict `max(5% |V_ref|, 1 mV)`; the gate re-run prints
+  `over_strict=0`/`over_tol=0` on all four maps (worst |dV| 7.429e-4 V
+  on picorv32 VGND) with byte-identical solves — a tightening, not a
+  widening. The VCD-annotated gcd `report_power` was re-measured on
+  this branch per review: ours vs OpenSTA re-verified (~2 % claim
+  holds — total −0.4 %, switching −2.1 % the largest column move,
+  sequential switching −4.3 % and combinational leakage +23 % at
+  1.9e-10 W absolute remain the named residuals), ours vs the recorded
+  AP4 table agrees at recorded precision, and the JSON diagnostics
+  prove the phase-2 early-out (`activity_origin_counts` only
+  `annotated`/`clock`, `cyclic_unconverged=0`). The picorv32
+  cyclic-iteration cost (512 sweeps × ~6.6k candidates ≈ 23 s debug
+  `grus-eda power`) is documented as an accepted residual with
+  `perf-activity-cyclic` (worklist/early-exit iteration) named under
+  N8. See `docs/results.md` 2026-12-01 review follow-up.
 - Remaining: nothing structural — E8's engine is complete and its
   mesh/solver axis verified; tighter drop agreement tracks the N7
   estimator, not the solver.
@@ -935,3 +977,16 @@ surface, from the first large-design run's feedback
   `magic_per_rule` (50/50 rules, `ours == magic` at 0 on both
   designs), honest claim-boundary output on every run; E7 stage gate
   passed — the `magic_only` deck remainder stays out of scope.
+- **`e7-antenna` landed 2026-12-01** (`v0.17.2`): `drc::antenna` —
+  a studied-not-copied port of pinned OpenROAD `check_antennas`
+  (PAR/PSR/CAR/CSR over LEF-retained antenna rules and pin
+  GATEAREA/DIFFAREA). Exact join on `picorv32.routed.def` (19 net /
+  19 pin, per-net/per-pin/per-layer vs `antenna_per_net`) and 0/0 on
+  both gcd surfaces; additive `antenna` section + JSON on
+  `grus-eda drc`. Sibling surface — the 50-rule claim boundary is
+  unchanged; `picorv32.drt.ours` antenna surface deferred (gitignored
+  DEF, ~46 min regen). Review fix (`v0.17.3`): an `antenna::check`
+  refusal now degrades the CLI section to `unavailable` +
+  `"antenna": null`/`"antenna_error"` (stderr `warning:`) instead of
+  aborting the 50-rule report; the `results.md` violated-layer
+  histogram corrected to met1 ×11 / met2 ×4 / met3 ×4.

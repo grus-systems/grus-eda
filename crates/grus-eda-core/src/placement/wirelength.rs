@@ -401,6 +401,7 @@ mod tests {
             offset_y_frac: false,
             layer: None,
         rects: Vec::new(),
+        antenna: Default::default(),
         });
 
         let mac = MacroDef {
