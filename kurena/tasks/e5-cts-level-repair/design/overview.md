@@ -152,7 +152,9 @@ engine, not the tree).
   2).
 - `crates/grus-eda-core/src/cts/delay.rs` — `sink_cap_rise`
   promoted `pub(crate)` (cap lookup reuse); `buffer_shape`
-  already `pub(crate)`. No behavior change to the delay walk.
+  already `pub(crate)`; `ClockPinDelays.nets` loses its
+  test-only `allow(dead_code)` — production `plan_dummies` scoping
+  reads it (revision 2). No behavior change to the delay walk.
 - `crates/grus-eda-core/src/cts/mod.rs` — constants
   (`REPAIR_MAX_PASSES`, `REPAIR_SKIP_NS`, `SPREAD_GUARD_NS`,
   `DUMMY_*`), `clkdmy_` naming, T2 assertion update

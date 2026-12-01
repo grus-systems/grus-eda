@@ -58,8 +58,8 @@ pub(crate) struct ClockPinDelays {
     /// Every pin the propagated-clock walk reached → its decomposed delay.
     pub per_pin: BTreeMap<PinId, PinDelay>,
     /// Nets whose canonical driver the walk reached — the clock tree's
-    /// net set, used by the `#[cfg(test)]` decomposition census.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// net set. `repair_clock_levels` scopes dummy planning to it;
+    /// the `#[cfg(test)]` decomposition census reads it too.
     pub nets: BTreeSet<NetId>,
 }
 

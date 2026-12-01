@@ -174,7 +174,12 @@ arrival deltas. The repair re-implements TritonCTS
 
 - **Sibling groups** — buffer-shaped inserted cells whose input pins
   share one parent net (the root buffer's port-net input is alone →
-  never deficient).
+  never deficient). Groups are scoped **per root**: `plan_dummies`
+  sees only buffers whose input-pin net belongs to the repaired
+  root's `ClockPinDelays.nets`, so a multi-clock design cannot let
+  one root's dummy plan read another root's tree. `legalize_inserted_only`
+  stays global — a root's dummies can shift sibling roots' buffer
+  placements (bounded; each root's pass re-measures, §5).
 - **`outputCap`** — Σ input-pin caps (`sink_cap_rise`, RISE) over the
   non-driver members of the buffer's *output* net; pin caps only, wire
   caps excluded (upstream `// TODO` parity). Dummy inputs already on
@@ -188,7 +193,8 @@ arrival deltas. The repair re-implements TritonCTS
   position, input joined to its output net, output dangling →
   `is_dummy_cell` shape, zero new nets.
 - **Adopt** — ≤6 passes; a trial replaces the working db only while
-  `spread ≤ baseline + 5 ps` and the key
+  `spread ≤ baseline + 5 ps` and the scalar key
+  `repair_key(spread, min_arrival, baseline_spread)` =
   `(inadmissible, −min_arrival, spread)` strictly improves — level
   floor first, criterion 1 protected by construction. Skipped below
   15 ps spread (gcd's ~2 ps exits here).
@@ -218,7 +224,7 @@ exists:
 | `cts_root_buf`, `cts_buf_list` | same | echo of config |
 | `inserted_instances` | same | cells added — tree buffers only; the reference's count includes its dummy loads |
 | `tree_buffers` | same | census by macro name, read back after §2.8 balancing (retargets rewrite `cell_macros`) |
-| `dummy_loads` | same | populated by §2.9 `repair_clock_levels` (`clkdmy_*` cells); `{}` when the pass finds nothing to repair |
+| `dummy_loads` | same | populated by §2.9 `repair_clock_levels` (`clkdmy_*` cells); `{}` when the pass finds nothing to repair. Census by `is_dummy_cell` shape — 1 non-power input + 1 non-power output, output unconnected or `outfan ≤ 1` (the reference's rule); dummy macro names overlap `clkbuf_*` tree buffers, so the census is at cell level, not name level |
 | `clock_subnets` | same | `clknet_*` nets created = `tree_buffers` total (same relation as the reference: subnets count only net-driving buffers) |
 | `sinks` | same | non-driver pins on the clock root nets |
 | `tree_depth` | same | buffers on the longest root→sink path (the `CTS-0102` convention) |
@@ -240,7 +246,12 @@ exists:
 | `test_cts_def_roundtrip_{gcd,picorv32}` | T3: emitted DEF re-parses, `verify_legality` passes in-memory and on re-read, every pre-existing cell keeps status + position |
 | `test_cts_untouched_def_identical` | T4: PINS block, all component lines, all non-`clk` net lines byte-identical; control net `ctrl.state.out[1]` member positions + HPWL unchanged |
 | `test_cts_propagated_sta_{gcd,picorv32}` | T5: propagated STA on the re-parsed CTS DEF; every original sink keeps a propagated arrival; gcd spread soft-bounded (≤ 0.5 ns — the "tens-of-ps band" is informational) |
-| `test_cts_census_picorv32` | T6: 1,597 sinks, depth 3–6, census 100–450 (the ~200-buffer league) |
+| `test_cts_census_picorv32` | T6: 1,597 sinks, depth 3–6, census 100–450 (the ~200-buffer league); §2.9 census: `dummy_loads` non-empty, `clkdmy_` cell count == `dummy_loads` total, `tree_buffers + dummy_loads == inserted_instances`, every `clkdmy_` cell `is_dummy_cell`-classified |
+| `test_cts_repair_key` | §2.9 adopt key: level-first ordering, `SPREAD_GUARD_NS` boundary (== admissible, +1e-4 ns inadmissible), guard dominates level, spread tie-break |
+| `test_cts_plan_dummies_gcd` | §2.9 planner on the raw post-§2.8 tree: guaranteed non-empty plan (manufactured deficit when needed), insert well-formedness (`buffer ∈ inserted`, output-net membership, candidate macro), per-net/per-pass caps + overshoot, determinism |
+| `test_cts_plan_dummies_scope` | per-root `scope_nets` filter: empty scope → empty plan; single-group scope → only that group's inserts; full scope == root scope on single-clock designs (scoping is a no-op today, load-bearing only multi-clock) |
+| `test_cts_plan_dummies_picorv32` | self-limiting convergence: post-repair db plans nothing (pass-1 dummy caps count toward `outputCap`) |
+| `test_cts_apply_dummy` | insert shape: `is_dummy_cell`-classified, output pin unconnected, input joined to `ins.net`, seeded at the buffer's position, `buffer_output_cap` delta ≈ picked `cap_pf` |
 | `test_cts_root_errors` | T7: same-port dedup; missing port errors without mutating; virtual-only `Sdc` (hand-built — `parse_sdc` rejects design-clock-free files) errors |
 | `cli_cts_parse_and_gcd_e2e` | parse: missing any of `--tlef/--lef/--lib/--def/--sdc/--def-out` errors; e2e: gcd run emits DEF + report JSON, re-parse + legality pass |
 
@@ -249,7 +260,12 @@ single group turns `test_cts_tree_structure_gcd` and
 `test_cts_census_picorv32` red (`depth 1`); restored green. A one-group-per-
 sink mutation was also tried first — it loops the level construction
 forever (group count never shrinks), which is itself the constructor's
-load-bearing property.
+load-bearing property. §2.9 breaks: inverted `repair_key` level term →
+`test_cts_repair_key` red; dropped `scope_nets` filter →
+`test_cts_plan_dummies_scope` red; `plan_dummies` → empty →
+`{gcd,scope,apply_dummy,census}` red; `apply_dummy` connecting the output
+→ `is_dummy_cell`/census red; `buffer_output_cap` ignoring `clkdmy_` pins
+→ `test_cts_plan_dummies_picorv32` red (self-limiting broken).
 
 ---
 
@@ -282,6 +298,12 @@ load-bearing property.
   `clock_roots` but untested — no fixture (tests.md T7 names this
   reviewed-only). Multi-root runs across distinct nets are likewise
   unexercised; the committed SDCs carry one design clock each.
+- §2.9 per-root scoping is unit-test-verified only — no committed
+  fixture has >1 design clock. `plan_dummies` sees only the repaired
+  root's `delays.nets`, but `legalize_inserted_only` is global, so a
+  root's dummy inserts can shift a sibling root's buffer placements;
+  bounded (each root's pass re-measures and the adopt guard protects
+  its own spread), unmeasured on a real multi-clock design.
 - picorv32's negative setup WNS (−1.77 ns) matches the reference's own
   (−1.78 ns on its `cts_placement_rc` golden) — a design property, not a
   CTS regression.

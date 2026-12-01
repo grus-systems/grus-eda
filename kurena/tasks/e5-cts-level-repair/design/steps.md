@@ -37,7 +37,8 @@ rows (`docs.md`). Commit 1 is unchanged — it already landed.
   `repair_key` scalar signature, `pub(super)` on the test surface,
   doc comments stating the scoping contract.
 - `delay.rs`: `sink_cap_rise` → `pub(crate)` (already landed);
-  `buffer_shape` already `pub(crate)`.
+  `buffer_shape` already `pub(crate)`; `ClockPinDelays.nets` loses
+  its test-only `allow(dead_code)` (revision-2 scoping reads it).
 - `mod.rs`: constants (`REPAIR_MAX_PASSES`, `REPAIR_SKIP_NS`,
   `SPREAD_GUARD_NS`, `DUMMY_*`), `clkdmy_` naming, T2 assertion
   update (`clkbuf_` → `clkbuf_`|`clkdmy_`), unit tests

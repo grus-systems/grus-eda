@@ -27,7 +27,7 @@ use crate::sta::parasitics::{WireRc, estimate_placement_parasitics};
 use crate::sta::sdc::Sdc;
 use crate::tech_db::TechDb;
 use anyhow::{Context, Result, bail};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// One design clock anchored on the net its source port sits on.
 #[derive(Debug)]
@@ -386,7 +386,7 @@ fn measure_root(
 /// connectivity — one non-power input and one non-power output — and
 /// its output pin is unconnected or drives a net with at most one pin
 /// (the reference census's `outfan <= 1` rule).
-fn is_dummy_cell(db: &DesignDb, tech: &TechDb, cell: CellId) -> bool {
+pub(super) fn is_dummy_cell(db: &DesignDb, tech: &TechDb, cell: CellId) -> bool {
     let (mut ins, mut outs) = (0usize, 0usize);
     let mut out_pin = None;
     for &p in db.cell_pins(cell) {
@@ -752,16 +752,16 @@ const REPAIR_MAX_PASSES: usize = 6;
 const REPAIR_SKIP_NS: f32 = 0.015;
 /// Adopt guard: a trial's spread may exceed the post-§2.8 baseline by
 /// at most this much — criterion 1 is protected by construction.
-const SPREAD_GUARD_NS: f32 = 0.005;
+pub(super) const SPREAD_GUARD_NS: f32 = 0.005;
 /// Below this deficit (pF) no candidate is useful — filters float noise.
-const DUMMY_MIN_DEFICIT_PF: f32 = 0.0005;
+pub(super) const DUMMY_MIN_DEFICIT_PF: f32 = 0.0005;
 /// A candidate may overshoot the remaining deficit by at most this
 /// much (pF); beyond it the pick is left as residual.
-const DUMMY_OVERSHOOT_PF: f32 = 0.001;
+pub(super) const DUMMY_OVERSHOOT_PF: f32 = 0.001;
 /// Dummy inserts allowed on one buffer's output net per pass.
-const MAX_DUMMIES_PER_NET_PER_PASS: usize = 3;
+pub(super) const MAX_DUMMIES_PER_NET_PER_PASS: usize = 3;
 /// Dummy inserts allowed per pass across the whole design.
-const MAX_DUMMIES_PER_PASS: usize = 64;
+pub(super) const MAX_DUMMIES_PER_PASS: usize = 64;
 
 /// Dummy-load masters, fixed order (tie-break only — the greedy pick
 /// searches all by |cap − remaining|). The `clkbuf` family gives fine
@@ -779,9 +779,9 @@ const DUMMY_CANDIDATES: [&str; 7] = [
 
 /// A resolved dummy candidate: macro id plus its input pin's
 /// Liberty `cap_rise` (pF) — the load one dummy adds to its net.
-struct DummyCand {
-    macro_id: MacroId,
-    cap_pf: f32,
+pub(super) struct DummyCand {
+    pub(super) macro_id: MacroId,
+    pub(super) cap_pf: f32,
 }
 
 /// `outputCap(buffer)`: the Σ of input-pin caps over the non-driver
@@ -789,7 +789,7 @@ struct DummyCand {
 /// excluded (upstream `// TODO` parity, named limitation). Dummy
 /// inputs already on the net count automatically → self-limiting
 /// across passes.
-fn buffer_output_cap(db: &DesignDb, lib: &LibDb, sdc: &Sdc, out_pin: PinId) -> f32 {
+pub(super) fn buffer_output_cap(db: &DesignDb, lib: &LibDb, sdc: &Sdc, out_pin: PinId) -> f32 {
     let Some(net) = db.pin_nets[out_pin.0 as usize] else {
         return 0.0;
     };
@@ -803,10 +803,10 @@ fn buffer_output_cap(db: &DesignDb, lib: &LibDb, sdc: &Sdc, out_pin: PinId) -> f
 /// One planned dummy insert: the deficient buffer (position seed and
 /// census anchor), the macro, and the net its input joins — the
 /// buffer's own output net.
-struct DummyInsert {
-    buffer: CellId,
-    macro_id: MacroId,
-    net: NetId,
+pub(super) struct DummyInsert {
+    pub(super) buffer: CellId,
+    pub(super) macro_id: MacroId,
+    pub(super) net: NetId,
 }
 
 /// Plans this pass's dummy inserts on `db`'s current state — the
@@ -816,11 +816,16 @@ struct DummyInsert {
 /// deficient buffer's own output net. Returns `(buffer, macro)` pairs
 /// ranked by deficit desc then `CellId`, capped at
 /// `MAX_DUMMIES_PER_PASS`.
-fn plan_dummies(
+///
+/// `scope_nets` must be the repaired root's tree nets (`delays.nets`
+/// of that root's `measure_root`) — planning outside the scope would
+/// let one root's adopt commit another root's mutations.
+pub(super) fn plan_dummies(
     db: &DesignDb,
     tech: &TechDb,
     lib: &LibDb,
     sdc: &Sdc,
+    scope_nets: &BTreeSet<NetId>,
     inserted: &HashSet<CellId>,
     candidates: &[DummyCand],
 ) -> Vec<DummyInsert> {
@@ -840,10 +845,15 @@ fn plan_dummies(
     }
     // Sibling groups: buffers whose input pins share one parent net.
     // The root buffer's input sits alone on the port-driven root net →
-    // group of 1 → never deficient (upstream parity).
+    // group of 1 → never deficient (upstream parity). Only buffers
+    // whose input net is in `scope_nets` are considered — sibling
+    // groups cannot span roots (nets belong to one tree), so this is
+    // the repaired root's tree and nothing else.
     let mut groups: BTreeMap<NetId, Vec<CellId>> = BTreeMap::new();
     for (&cell, &(inp, _, _)) in &infos {
-        if let Some(n) = db.pin_nets[inp.0 as usize] {
+        if let Some(n) = db.pin_nets[inp.0 as usize]
+            && scope_nets.contains(&n)
+        {
             groups.entry(n).or_default().push(cell);
         }
     }
@@ -917,7 +927,7 @@ fn plan_dummies(
 /// output net, output left unconnected — the reference DEF's shape,
 /// classified by `is_dummy_cell` and rejected by `buffer_shape`.
 /// Returns the new cell's `CellId`.
-fn apply_dummy(
+pub(super) fn apply_dummy(
     db: &mut DesignDb,
     tech: &TechDb,
     lib: &LibDb,
@@ -941,34 +951,24 @@ fn apply_dummy(
 /// Adopt key: among states whose spread stays within `SPREAD_GUARD_NS`
 /// of the post-§2.8 baseline, maximize `min_arrival` (the level floor —
 /// raising the fastest sinks is the repair goal), tie-break lower
-/// spread. Inadmissible spreads always sort last.
-fn repair_key(m: &RootMeasure, baseline_spread: f32) -> (u8, i64, i64) {
-    let admissible = m.spread <= baseline_spread + SPREAD_GUARD_NS;
+/// spread. Inadmissible spreads always sort last. Scalar arguments so
+/// the adopt rule is unit-testable without a `RootMeasure` fixture.
+pub(super) fn repair_key(spread: f32, min_arrival: f32, baseline_spread: f32) -> (u8, i64, i64) {
+    let admissible = spread <= baseline_spread + SPREAD_GUARD_NS;
     (
         if admissible { 0 } else { 1 },
-        -(m.min_arrival * 1e6) as i64,
-        (m.spread * 1e6) as i64,
+        -(min_arrival * 1e6) as i64,
+        (spread * 1e6) as i64,
     )
 }
 
-/// Post-build per-pin level repair (`design/repair.md`): after §2.8
-/// settles the shape, hang dummy loads on deficient sibling buffers'
-/// output nets so fast subtrees gain the delay the reference's
-/// `repair_clock_nets` gave them. Adopt-if-better per root against the
-/// §2.8 baseline — a no-op is an honest outcome. `inserted` gains the
-/// dummy cells so downstream census and the delay walk classify them
-/// correctly.
-pub(super) fn repair_clock_levels(
-    db: &mut DesignDb,
-    tech: &TechDb,
-    lib: &LibDb,
-    sdc: &Sdc,
-    cfg: &CtsConfig,
-    inserted: &mut HashSet<CellId>,
-) -> Result<()> {
-    // Validate candidates up front, same loud-error rule as buf_list:
-    // each must exist in the tech DB with exactly one non-power
-    // input and output.
+/// Resolves `DUMMY_CANDIDATES` against the tech/lib DBs — the same
+/// loud-error rule as `buf_list`: each macro must exist with exactly
+/// one non-power input and output, and its input pin's Liberty
+/// `cap_rise` (pF) is the load one dummy adds. Unmapped lib → 0 →
+/// never picked. Extracted so tests build the identical candidate
+/// list without running the pass.
+pub(super) fn dummy_candidates(tech: &TechDb, lib: &LibDb) -> Result<Vec<DummyCand>> {
     let mut candidates = Vec::with_capacity(DUMMY_CANDIDATES.len());
     for name in DUMMY_CANDIDATES {
         let sym = tech
@@ -1008,7 +1008,25 @@ pub(super) fn repair_clock_levels(
             .unwrap_or(0.0);
         candidates.push(DummyCand { macro_id, cap_pf });
     }
+    Ok(candidates)
+}
 
+/// Post-build per-pin level repair (`design/repair.md`): after §2.8
+/// settles the shape, hang dummy loads on deficient sibling buffers'
+/// output nets so fast subtrees gain the delay the reference's
+/// `repair_clock_nets` gave them. Adopt-if-better per root against the
+/// §2.8 baseline — a no-op is an honest outcome. `inserted` gains the
+/// dummy cells so downstream census and the delay walk classify them
+/// correctly.
+pub(super) fn repair_clock_levels(
+    db: &mut DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    sdc: &Sdc,
+    cfg: &CtsConfig,
+    inserted: &mut HashSet<CellId>,
+) -> Result<()> {
+    let candidates = dummy_candidates(tech, lib)?;
     let roots = clock_roots(db, sdc)?;
     let rc = WireRc::from_layer(tech, &cfg.wire_layer)
         .with_context(|| format!("cts: sizing wire layer `{}`", cfg.wire_layer))?;
@@ -1027,7 +1045,12 @@ pub(super) fn repair_clock_levels(
             continue;
         }
         let baseline_spread = initial.spread;
-        let initial_key = repair_key(&initial, baseline_spread);
+        // This root's tree nets — the scope `plan_dummies` plans
+        // within. Pass-invariant: dummy inserts add cells, never nets.
+        // `legalize_inserted_only` below stays global (shared placement
+        // grid) — the residual is named in docs/e5-cts.md §5.
+        let scope = &initial.delays.nets;
+        let initial_key = repair_key(initial.spread, initial.min_arrival, baseline_spread);
         let mut best_key = initial_key;
         let mut best_db = db.clone();
         let mut best_inserted = inserted.clone();
@@ -1036,7 +1059,7 @@ pub(super) fn repair_clock_levels(
         let mut dctr = 0usize;
 
         for _pass in 0..REPAIR_MAX_PASSES {
-            let plan = plan_dummies(&trial, tech, lib, sdc, &trial_inserted, &candidates);
+            let plan = plan_dummies(&trial, tech, lib, sdc, scope, &trial_inserted, &candidates);
             if plan.is_empty() {
                 break;
             }
@@ -1064,7 +1087,7 @@ pub(super) fn repair_clock_levels(
             let Ok(m) = measure_root(&trial, tech, lib, sdc, rc, root, &trial_inserted) else {
                 break;
             };
-            let key = repair_key(&m, baseline_spread);
+            let key = repair_key(m.spread, m.min_arrival, baseline_spread);
             if key < best_key {
                 best_key = key;
                 best_db = trial.clone();

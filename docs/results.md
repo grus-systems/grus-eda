@@ -13528,8 +13528,13 @@ parity); each member below group max gets greedy dummy picks
 ≤64/pass, overshoot ≤1 fF, min deficit 0.5 fF); ≤6 passes;
 `clkdmy_<n>_<root>` cells seeded at the deficient buffer's position,
 input joined to its output net, output dangling → `is_dummy_cell`
-shape, no new nets. Adopt key: spread ≤ baseline+5 ps, then max
-`min_arrival`, then min spread; strict improvement only.
+shape, no new nets. Planning is scoped per root — `plan_dummies`
+sees only buffers whose input-pin net is in that root's
+`ClockPinDelays.nets` (Revision-2 review fix; a no-op on the
+single-clock fixtures, load-bearing only multi-clock). Adopt key:
+scalar `repair_key(spread, min_arrival, baseline_spread)` =
+`(inadmissible, −min_arrival, spread)` — spread ≤ baseline+5 ps,
+then max `min_arrival`, then min spread; strict improvement only.
 
 **Measured (picorv32, `--profile verify`, 2026-12-02)**:
 
@@ -13584,11 +13589,37 @@ widened gate. All other floors re-measured inside.
 - `_1145x`/`_0998x` `resetn`-launched engine axis: out of scope,
   unchanged (~95 ps worst field).
 
-**Runtime**: `cts::` suite 23/23 green in ~22 s `--profile verify`
+**Unit tests + prove-it-red** (Revision 2 — five new `cts::tests`,
+each break applied, confirmed red, restored green; AGENTS §7.7):
+
+- `test_cts_repair_key` — invert the level term in `repair_key`
+  (higher `min_arrival` loses) → red on "higher min_arrival must win
+  at equal spread"; restored.
+- `test_cts_plan_dummies_scope` — drop the `scope_nets` filter in
+  `plan_dummies` → red on "empty scope must plan nothing"; restored.
+- `test_cts_plan_dummies_{gcd,picorv32}`, `test_cts_apply_dummy`,
+  `test_cts_census_picorv32` — `plan_dummies` early-returns empty →
+  4 tests red (gcd manufactured-deficit plan, scope, apply_dummy,
+  census `dummy_total > 0`); restored.
+- `test_cts_apply_dummy` + census — `apply_dummy` also connects the
+  output pin → red on `is_dummy_cell` classification (output no
+  longer dangling) and census `dummy_total > 0`; restored.
+- `test_cts_plan_dummies_picorv32` — `buffer_output_cap` excludes
+  `clkdmy_`-cell pins → self-limiting broken, post-repair plan
+  returns 6 spurious inserts → red; restored.
+
+Census assertions added to `test_cts_census_picorv32`: `dummy_loads`
+total > 0, `clkdmy_` cell count == `dummy_loads` total,
+`tree_buffers + dummy_loads == inserted_instances`, every `clkdmy_`
+cell `is_dummy_cell`-classified. `test_cts_tree_structure_gcd` keeps
+its `dummy_loads.is_empty()` assertion — gcd's ~2 ps spread never
+reaches the pass (`REPAIR_SKIP_NS`).
+
+**Runtime**: `cts::` suite 28/28 green in ~5 s `--profile verify`
 (includes 2× full run_cts+STA per design for the diagnosis tests);
 repair adds ≤6 × (parasitics + delay walk + legalize) per root —
 picorv32 adopted after few passes (6 inserts total).
 
 **What ran**: `cargo test -p grus-eda-core --profile verify cts::`
-(23/23), `cargo test --workspace --profile verify`, diagnosis tests
+(28/28), `cargo test --workspace --profile verify`, diagnosis tests
 with `--nocapture` (output above), clippy `-D warnings`.

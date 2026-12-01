@@ -111,9 +111,11 @@ imbalance. `inserted` via `cts_inserted_cells`; `scope` =
 - **Self-limiting / convergence**: on picorv32's *post-repair*
   db (6 dummies already landed), `plan_dummies` returns empty —
   pass-1 caps counted toward `output_cap`, deficits resolved.
-  If a straggler remains, assert instead that every entry's
-  deficit ≤ `DUMMY_MIN_DEFICIT_PF + DUMMY_OVERSHOOT_PF` and
-  record which in results.md.
+  *(Landed as its own test `test_cts_plan_dummies_picorv32` —
+  the post-repair db needs a second `run_cts` fixture, too heavy
+  to fold into the gcd test.)* If a straggler remains, assert
+  instead that every entry's deficit ≤ `DUMMY_MIN_DEFICIT_PF +
+  DUMMY_OVERSHOOT_PF` and record which in results.md.
 
 ### `test_cts_plan_dummies_scope` — per-root filter (the review fix)
 

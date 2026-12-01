@@ -357,8 +357,8 @@ legalize — same shape as a §2.8 pass (~sub-second on picorv32;
 §2.8's ≤6 passes already fit the runtime budget). Early exits:
 skip threshold, empty plan, adopt convergence. Measured on
 picorv32: 6 inserts total across the pass loop (3×`clkbuf_1`,
-3×`clkbuf_16`), `cts::` suite ~22 s `--profile verify` including
-the diagnosis tests — details in `docs/results.md`.
+3×`clkbuf_16`), `cts::` suite 28/28 in ~5 s `--profile verify`
+including the diagnosis tests — details in `docs/results.md`.
 
 ## Named limitations / residuals (pre-registered)
 
