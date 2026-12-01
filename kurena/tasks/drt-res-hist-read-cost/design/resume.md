@@ -207,3 +207,35 @@ pico.s4fix.log`. Do not restart it; its binary == HEAD.
 - `crates/grus-eda-core/src/drt/maze.rs` (only if verify goes red)
 - `kurena/tasks/drt-res-hist-read-cost/` (this file + status
   notes in sibling design docs)
+
+## 6. Implementation-session status (2026-12-01 ~11:40 JST)
+
+Second implement run, per `steps.md` R0–R4. State at handoff:
+
+- **R1 done (uncommitted)**: `Cargo.toml` + `Cargo.lock`
+  `0.17.1 → 0.17.2`.
+- **R2 done**: `cargo clippy --workspace --all-targets --
+  -D warnings` clean; `cargo test --workspace --profile verify`
+  **all green** — 8 bin + 579 lib + 18 drc + 43 drt + 2 irdrop,
+  0 failed (6 ignored, same set as dev); `test_res_hist_step_
+  divergence` passed (~33 min under load).
+- **R3 docs written**: `docs/results.md` entry 2 (post-fix table,
+  counter deltas, DEF sha256 proofs, gate outcome, not-run
+  notes), entry-1 stale "Leg B continues" line corrected,
+  `docs/e6-negotiation.md` §2.2/§2.5/§6 K3 row updated to the
+  landed `BTreeMap`+`cells_nonzero` store, `docs/e6-drt.md` §7
+  res-hist paragraph updated, `docs/status.md` head + E6 row
+  updated. No knobs moved.
+- **Leg `pico.s4fix` RESOLVED**: iter-3 completed 11:32 JST
+  (`search=25,649s`, `bad` 5,847→5,660, `prov` 405,914→510,285);
+  killed ~3 min into iter-4 at the boundary per §3(b) — PID
+  20575 terminated ~11:33 JST, ~9 h 28 m elapsed, no DEF emitted.
+  Iter-3 `sample` → `/tmp/rescost/pico.s4fix.s3.txt` (~81% of
+  samples `route_one_net`→`BTreeMap::insert` under
+  `close_self_spacing`). Gate: **honest negative** — ~4.2× the
+  step-0 wall bound; cumulative `search=` through iter-3 ≈4.1×
+  the step-0 entire-route wall. results.md entry 2 records the
+  final leg table + kill-of-record counters.
+- **Gate**: `RES_HIST_STEP_DEFAULT = 0` stands — bound condition
+  failed; residual = `close_self_spacing` fixpoint on
+  res-altered routes (feeds `drt-displacer-ripup`).

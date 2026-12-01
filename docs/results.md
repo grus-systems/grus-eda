@@ -12209,8 +12209,10 @@ extract=50ms attach=539ms close=16.6s tail=59ms` (CPU sums).
 ecalls=1,199,480,304`. iter-2 in progress at kill-of-record time
 (~40 min in): cumulative `pops=273.6M ecalls=2,065M`, phase
 `w=5811 c=53 t=166` (ms units; iter-2 deltas ≈ wave 2513 CPU-s,
-close ≈ 36 CPU-s). `route_ms`/final census pending — Leg B
-continues on the pre-fix binary.
+close ≈ 36 CPU-s). `route_ms`/final census pending — **Leg B was
+later killed mid-iter-2** (last write 01:49 JST, no process
+remains); the completed step-0 baseline is the post-fix
+`pico.s0fix` leg in entry 2 below.
 
 ### Leg C — picorv32 step-4, bounded + sampled (iter-2 window, killed)
 
@@ -12304,3 +12306,191 @@ honestly rather than extending scope silently.
 Unit pin added: `test_cells_nonzero_read_write_agreement` —
 nonzero-only read emission == stored ∩ window, `res_term` sums
 identical, and the write path still enumerates empty cells.
+
+## 2026-12-01 — drt-res-hist-read-cost: post-fix legs + gate (R2b + R1)
+
+Same machine/invocation as entry 1 (Mac mini M4, macOS 27.2.1,
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`, contended host — sibling kurena
+legs ran throughout; walls contended, counters/DEFs not). Post-fix
+legs ran the release binary built 02:03 JST from the committed
+`fd108d0` source (R2b `BTreeMap` store + `cells_nonzero` read +
+R1 `NetRun.cost_cache` memo + `ResStats`/`PhaseStats` census);
+pre-fix legs ran the instrumented-only build. `drt: res iter=N`
+lines are per-iteration deltas; `net[…]` prints and `res totals`
+are cumulative. `cost_calls` counts `extend_once` memo
+consultations (≈ pre-fix `ecalls` — every request used to compute
+`edge_cost`); `ecalls` post-fix counts actual `edge_cost`
+computations (cache misses + `NoPath` diagnostics).
+
+### Post-fix legs
+
+| leg | arm | status | route_ms | unrouted | iter_prov tail | peak RSS |
+|---|---|---|---|---|---|---|
+| `gcd.s0fix` | step 0 | complete 02:05 | 21,265 | 80 | 7165×7,0 | 81,821,696 (`post_route`) |
+| `gcd.s4fix` | step 4 | complete 03:30 | 5,111,842 | **57** | 7165,6800,7003,8032,8354,8880,9788,0 | 76,611,584 |
+| `pico.s0fix` | step 0 | complete 04:21 | 8,194,127 | 2,137 | 378248×7,0 (flat) | 854,327,296 |
+| `pico.s4fix` | step 4 | **killed in iter-4 at the iter-3 boundary** (~9 h 28 m elapsed) per `resume.md` §3(b) — see below | — (killed) | — | prov 378,248 / 405,914 / 510,285 (iters 1–3) | iter-3 `mem` rss=835,207,168 |
+
+`pico.s4fix` per-iteration:
+
+| iter | bad | prov | search= | commit= | phase wave / close (CPU-s) |
+|---|---|---|---|---|---|
+| 1 | 6,261 | 378,248 | 924.36s | 16.91s | 1,296.6 / 51.1 |
+| 2 | 5,847 | 405,914 | 7,015.56s | 11.03s | 1,873.4 / **22,851.8** |
+| 3 | 5,660 | 510,285 | **25,649.04s** | 3.76s | 1,956.2 / **57,426.3** |
+| 4 | — | — | killed ~3 min in | — | partial only |
+
+iter-1 `search=`/`bad=`/`prov=` are identical to step-0's
+(`pricing()` false until `apply` fills — expected); `commit=`
+16.9s vs 2.4s step-0 is the write-side cost (~7×, matching the
+pre-merge 7.7× figure). iter-3 completed after ~7.1 h of search —
+its `res iter=3` delta: `pops=346,968,295 ecalls=62,973,839
+edges_priced=55,482,684 cells_edge=160,575,875
+keys_edge=703,438,538 gets=527,264,817 attach_cands=30,292
+demand_keys=324,831 cost_calls=2,382,309,802
+cost_hits=2,319,341,376 (97.4%) map_len=1,155,415`. Cumulative
+`search=` through iter-3 = 33,589.0s ≈ **4.1× the step-0
+entire-route wall** (8,194.1s) before iter-4 even started.
+
+iter-3 ran ~04:23→11:32 JST (25,649s search) and was silent
+06:25→11:32 (~5 h) on straggler net(s) before completing — last
+pre-silence completion `net[4980]` (1,192,719 nodes, 1,598 pins)
+at 6,779.6s; a 60 s `sample` at ~9 h elapsed
+(`/tmp/rescost/pico.s4fix.s3.txt`) puts ~81% of *all* samples
+(37,585/46,451) inside `route_one_net` →
+`BTreeMap<RectDbu, BTreeSet<PaintSrc>>::insert` under
+`close_self_spacing` — the read side is no longer the wall.
+Kill-of-record counters (last `net[…]` print, iter-4 partial):
+`pops=823,211,015 ecalls=178,288,340 gets=944,414,966
+att=67,882 phase w=5,339,603ms c=80,342,071ms`.
+
+### Read-side reduction — counters
+
+**gcd step-4 totals** (pre-fix → post-fix):
+
+| counter | pre-fix | post-fix | ratio |
+|---|---|---|---|
+| `pops` | 15,511,608 | 15,511,608 | identical — same wave |
+| `gets` | 1,300,838,254 | 22,002,120 | ~59× |
+| `keys_edge` | 1,849,259,555 | 31,893,464 | ~58× |
+| `cells_edge` | 243,077,837 | 27,107,779 | ~9× |
+| `edges_priced` | 85,485,681 | 9,011,271 | ~9.5× (memo) |
+| requests (`ecalls`↔`cost_calls`) | 106,928,419 | 106,928,231 | ~identical (−188 = `NoPath` diagnostics bypass the memo) |
+| `cost_hits`/`cost_calls` | — | 94,264,443 (88.2%) | memo removes ~88% of `edge_cost` evals |
+
+Per-priced-edge read price: ~21.6 enumerated keys → ~3.5
+nonzero-range keys; ~15.2 → ~2.4 `get()`s. `pops` identical and
+the routed DEF byte-identical (below) — the wave explores exactly
+the same space; only the per-edge price collapsed.
+
+**picorv32 step-4 iter-2 delta** (the iteration pre-fix never
+finished): `pops=294,318,146` vs step-0 iter-2 `158,498,078`
+(**1.86× wave expansion** — mild, same class as gcd's ~2.4×);
+`cost_calls=2,090,181,291` vs step-0 `1,197,714,329` (1.75× edge
+evaluations requested); `cost_hits` 97.3%; `edges_priced=
+49,783,433`, `cells_edge=145,521,890`, `keys_edge=447,002,871`
+(~9 keys/priced edge), `gets=339,735,085`, `attach_cands=32,337`,
+`cells_write=985,064 keys_write=236,762,938 fhits=464,822
+demand_keys=377,270`, `map_len=846,791`. Compare pre-fix iter-2
+*killed at 38 min*: `gets=15.17B` already accumulated — the
+post-fix *complete* iteration totals 339.7M gets, ~45× smaller
+than the pre-fix partial.
+
+**picorv32 step-0 totals** (`pico.s0fix`, the completed Leg-B
+replacement): `pops=1,381,109,210`, `ecalls=368,968,567` actual
+computations vs `cost_calls=10,328,069,141` requests —
+`cost_hits=9,959,162,698` (**96.4%** hit rate; ~28× fewer
+`edge_cost` runs). Phase totals `wave=8,765.2 CPU-s` vs the
+pre-fix Leg-B iter-1 `wave=3,298.0 CPU-s` alone — iter-1 wave CPU
+post-fix 1,312.7s vs pre-fix 3,298.0s (**~2.5× less wave CPU at
+step-0**, the memo's output-invariant speedup; contended walls
+cannot show it, CPU-sums can). iter-1 `search=` 922.3s vs pre-fix
+2,474.0s (same caveat).
+
+### Output identity
+
+```
+gcd.s0.def    == gcd.s0fix.def    sha256=9e58a68489b78a03…
+gcd.s4.def    == gcd.s4fix.def    sha256=d03c397a60a7a6e4…
+gcd.s0fix.def == tests/designs/gcd/gcd.drt.ours.routed.def  (golden)
+```
+
+Step-0 AND step-4 gcd routed DEFs are byte-identical pre-fix vs
+post-fix, and post-fix step-0 equals the committed golden — R2b+R1
+is empirically output-invariant on both step values. picorv32 has
+no committed routed-DEF golden (deferred in `drt-res-hist`); its
+step-0 leg reproduces the post-attach-probes census exactly
+(`unrouted=2,137`, `iter_prov=378248` flat, `routed=4607`) —
+census-level, not byte-level, identity.
+
+### Gate outcome — `RES_HIST_STEP_DEFAULT = 0` stands
+
+`decision.md` §1 condition 1 (bound) **fails**: `pico.s4fix` was
+killed ~9 h 28 m elapsed (~34,100 s wall) inside iter-4 —
+**~4.2×** the `pico.s0fix` step-0 `route_ms` (8,194,127 ms ≈
+2.28 h; 3× bound ≈ 6.8 h) — and iter-3 alone had already cost
+25,649s of search. On CPU-search sums the bound fails harder:
+cumulative `search=` through iter-3 = 33,589.0s ≈ **4.1×** the
+step-0 *entire-route* wall before iter-4 started.
+Conditions 2–3 are moot once 1 fails; for the record, `bad` fell
+6,261→5,847→5,660 and `prov` rose 378,248→405,914→510,285 across
+iters 1–3 (the mechanism still diverts nets at scale), but the
+final unrouted census and `iter_prov` tail cannot be evaluated —
+the leg never reached its last iteration.
+
+**Which condition failed**: the ~3× wall bound — on wall *and* on
+search-CPU. The residual is named: iter-2's `phase` split is
+`wave=1,873s / close=22,852s`, iter-3's `wave=1,956s /
+close=57,426s` (close ≈ 12× and ≈ 29× wave; step-0 iter-2 was
+wave≈753s / close≈13s), and the iter-3 `sample` attributes ~81%
+of all samples to `close_self_spacing`'s
+`BTreeMap<RectDbu,BTreeSet<PaintSrc>>::insert` fixpoint — the
+res-altered routes send the O(pieces²) close pass into a fixpoint
+the step-0 landscape never enters (step-0 `phase totals`
+`close=546.9 CPU-s` across all 8 iters vs step-4's iter-3 alone
+57,426 CPU-s — >100×). This is the `close_self_spacing` residual
+entry 1 flagged; it is **outside this ticket's read-side scope**
+and is the `drt-displacer-ripup` follow-up's problem (a rising
+`iter_prov`/close tail at scale strengthens that case —
+`decision.md` §2 option (d)).
+
+Leg resolution per `resume.md` §3(b): iter-3 completed → clean
+`drt: res iter=3` delta recorded above → killed ~3 min into
+iter-4 at the iteration boundary. No `--out-def` was emitted
+(kill preceded the emit stage); the leg is labelled **partial —
+iters 1–3 complete, iter-4 killed**.
+
+### Step-0 identity
+
+- `cargo test --workspace --profile verify` — **all green**
+  (2026-12-01, this branch @ `0.17.2`): 8 bin + 579 lib + 18 drc +
+  43 drt + 2 irdrop passed, 0 failed (6 `#[ignore]`d legs incl.
+  the picorv32 route/probe pins — same ignore set as dev);
+  `cargo clippy --workspace --all-targets -- -D warnings` clean.
+  Digest pins `GCD_ROUTE_DIGEST`, `GCD_OCC_OFF_DIGEST`, probe
+  literals, `test_res_hist_step_divergence` (step-4 ≠ step-0 on
+  gcd; explicit-0 == shipped default), and the determinism tests
+  all pass — step-0 output identity holds at the pin level.
+- Release DEF-level: `gcd.s0fix.def` sha256 == committed golden
+  (above); goldens untouched — no regeneration needed.
+- picorv32 step-0 census identical to the post-attach-probes
+  reference (2,137 unrouted / 378,248 prov plateau).
+
+### Not run (explicit)
+
+- **Leg D step sweep {2,4,8}**: not needed — the landed fix
+  (R2b storage + R1 memo) is output-invariant; the cost model did
+  not move (`RES_HIST_QUANTUM`/`STEP`/`CAP`/`STEP_DEFAULT` all
+  unchanged — `docs/e6-negotiation.md` §2/§6 need no knob rows).
+- **Leg E determinism spot-check** (`--threads 1` vs `--threads
+  8` gcd step-4 DEF sha256): skipped — R1's `cost_cache` is
+  per-attempt (single-threaded inside `route_one_net`), R2b stays
+  behind the frozen `&ResHist` snapshot in `par_iter`; no new
+  shared mutable state. `test_rayon_route_determinism` /
+  `test_maze_determinism` cover it.
+- **Leg B pre-fix completion**: killed mid-iter-2 (entry 1);
+  `pico.s0fix` is the completed same-role baseline. Its step-0
+  wall is a *lower bound* on what pre-fix step-0 would have been
+  (the memo only removes work), so the ~4.2× bound-exceeded
+  conclusion is conservative.
+- **picorv32 step-4 completion**: not reached — see gate outcome.

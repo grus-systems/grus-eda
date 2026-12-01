@@ -731,8 +731,23 @@ and every `hit_verdict == Some` candidate pays
 `RES_HIST_STEP · Σ res_hist[cell]` over its distinct committed
 cells, gated `!hard && OccMode::Enabled && pricing()`; blocked
 edges return `None` before any map read and cost accumulation is
-saturating end to end. The write side runs inside the serial
-commit phase: `probe_collisions`/`record_hits` compute
+saturating end to end. The store is a `BTreeMap<ResKey,u32>` whose
+`ResKey` field order *is* the range order, so the read path
+(`cells_nonzero`, used by `edge_cost` and `try_pin_paint`)
+range-scans only stored nonzero cells inside the edge's
+band×bucket window instead of hashing every enumerated cell —
+the write side keeps full-grid `cells()`/`cells_sorted`
+enumeration because demand discovery needs empty cells. Within
+one `route_one_net` attempt `edge_cost` is pure (occ snapshot +
+frozen `res_hist` + per-attempt constants), so `extend_once`
+memoizes it per edge index in `NetRun.cost_cache` — output-
+invariant on both step values, and it removes ~88–96% of `edge_cost`
+evaluations (`cost_calls`/`cost_hits` counters). A `ResStats`
+census (`drt: res iter=N` deltas, `drt: res totals`, cumulative
+fields on the `drt:   net[…]` timing prints) plus `PhaseStats`
+(`drt: phase`) ride the same `&ResHist` — observational only,
+`GRUS_DRT_TIMING`-gated emission. The write side runs inside the
+serial commit phase: `probe_collisions`/`record_hits` compute
 `demand(h) = (own ⊕ s ∩ hit) ∪ (own ∩ hit ⊕ s)` per foreign `Hit`
 into a per-iteration `BTreeSet` (with a scanned-line fallback when
 both intersections are empty), and `ResHist::apply` bumps each key
@@ -740,8 +755,15 @@ once per soft iteration — the hard iteration neither reads nor
 updates, and `OccMode::Disabled` stays a no-op by emptiness.
 `RES_HIST_STEP = 4` is the K2 sweep pick (`docs/results.md`),
 shipped **off** by default (`RES_HIST_STEP_DEFAULT = 0`) — opt in
-via `--res-hist-step N`; `RES_HIST_CAP = 1 << 20`. Measured
-plateau/sweep numbers live in `docs/results.md`.
+via `--res-hist-step N`; `RES_HIST_CAP = 1 << 20`. Post-fix
+measurement (`drt-res-hist-read-cost`, `docs/results.md`
+2026-12-01 entry 2): the read-side fix took picorv32 step-4
+iter-2's total `gets` to 339.7M vs 15.2B accumulated in the
+pre-fix 38-min partial (and gcd's ~59×), but the picorv32 step-4
+leg still exceeds the ~3× step-0 wall bound — the residual is
+the `close_self_spacing` fixpoint on res-altered routes (iter-2
+`phase` close ≈ 12× wave; iter-3 `sample` ~81%
+`BTreeMap::insert`), not the read side.
 
 **Provisional attach** (Mechanism B,
 `docs/e6-negotiation.md` §3, `drt-provisional-attach`): the attach
