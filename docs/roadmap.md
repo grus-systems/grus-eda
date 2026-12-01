@@ -668,15 +668,14 @@ surface, from the first large-design run's feedback
   `e5-insert-api` landed the `DesignDb` mutation API; ticket 3 `e5-cts-tree`
   (`v0.5.0`) landed the depth-balanced constructor; ticket 4 `e5-cts-e2e`
   (`v0.5.1`) scored our CTS DEFs against the committed goldens — criteria 2
-  (insertion) met on both designs, criterion 1 (skew) met on gcd, and the
-  named residual is **tree-shape** (our depth-balanced tree equalizes
-  buffer count, not per-pin RC): picorv32 skew +34.4 ps over bound (engine
-  residual on the same tree ≤0.41 ps), gcd hold-side endpoint fields ~9.5
-  ps early, picorv32 endpoints up to 94.4 ps with a secondary engine axis
-  on the `_1145x` reset-launched cluster; see `docs/e5-cts.md` and
-  `docs/results.md`. Remaining: dummy-load repair
-  (`repair_clock_nets`-class work) and, if the skew residual is to be
-  closed, a per-pin RC/latency balancing pass.
+  (insertion) met on both designs, criterion 1 (skew) met on gcd; ticket 5
+  `cts-pin-balance` added the §2.8 retarget pass and **closed criterion 1
+  on picorv32** (38.343 vs 36.209 ps, was 70.563, +34.4 ps over bound).
+  Named residuals that remain: a per-pin *level* shift (~68 ps at the fast
+  end), the engine axis on the `_1145x` reset-launched cluster (E3.5
+  cell-stage regime, ≤ ~94 ps), and dummy-load repair
+  (`repair_clock_nets`-class work); see `docs/e5-cts.md` and
+  `docs/results.md`.
 - Sizing: ~6–8 tickets (M–L).
 
 ### E8. IR drop (power-grid analysis)
