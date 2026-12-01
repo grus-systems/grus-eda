@@ -1,5 +1,15 @@
 # sta-latch-borrow-prop — Steps
 
+> **Status (2026-12-01, IMPLEMENTATION):** steps 1–2 done — probe
+> transcripts committed (`latch_parasitic/probe_borrow.{tcl,txt}`),
+> baseline + root cause in `docs/results.md` (2026-12-01 entry). Step 3
+> escalated per step 7: the fix is per-launch-event arrival state
+> through the borrow cone (propagation + endpoint scoring + partitioned/
+> trace plumbing, ~`ArrivalEvent` design in `mechanism.md`/`api.md`) —
+> larger than one ticket. No code landed; strict tests stay `#[ignore]`d.
+> A follow-up ticket should implement `mechanism.md`'s fix shape against
+> the now-confirmed semantics.
+
 1. **Probe** (`probe.md`): run the OpenSTA `report_checks` /
    `report_pulse_width_checks` transcripts and the our-side borrow-edge
    census on `latch_parasitic` (zero-wire + SPEF) and size the cone on

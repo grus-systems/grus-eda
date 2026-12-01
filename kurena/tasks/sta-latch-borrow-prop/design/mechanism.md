@@ -61,6 +61,37 @@ it. The same collapse explains the SPEF `wns_min` divergence
 endpoints also come from multiple launch events whose extremes are not
 sufficient for the latch hold/setup windows.
 
+**Probe-confirmed on `latch_parasitic` (2026-12-01,
+`tests/designs/sta_edge/latch_parasitic/probe_borrow.{tcl,txt}`).**
+`find_timing_paths -path_delay max` per latch-D returns several
+`(arrival, required)` candidate pairs whose slack is non-monotone in
+arrival — the reported worst is *not* the max-arrival path:
+
+- `u_lc3/D`: `arr 1.381 → slack 0`, `arr 1.227 → slack 0`
+  (borrow-saturated), `arr 3.367 → slack +0.314` (req 3.681, next
+  window), `arr 2.703 → +0.978`. Worst reported slack is 0, not the
+  largest arrival.
+- `u_lc4/D`: worst `slack −0.311` at `arr 2.094 / req 1.783` (past-cap);
+  `arr 1.79/1.33/1.25` give slack 0.
+- `u_la3/D`: worst `slack −0.141` is the `en`-port path `arr 2.130 /
+  req 1.989` — *not* the latch chain; borrow-saturated paths
+  (`arr = req`) give slack 0.
+- `u_la2/D`: worst `slack +0.684` is again the `en`-port path
+  `arr 1.487 / req 2.171`.
+
+So OpenSTA keeps one arrival/required pair per launch event and reports
+the min-slack one; our scalar `PinTimingState` keeps only the per-polarity
+`arrival_max`/`arrival_min` (here `u_la3/D` collapses to the ~4.25 ns chain
+arrival vs OpenSTA's reported 2.130 ns `en` path) and `eval_setup`'s
+parity-mask cross-product can pair an arrival with a window no single
+launch produces. Endpoint comparison isolates this to launch-event
+*scoring*: `u_lc3/D`'s max side and the `u_lc2/D`/`u_fb0/D`/`u_lc4/D`
+min sides already agree with the golden, while `u_lc4/D`'s reported
+`max_slack` (−0.701) is a phantom pairing of the 2.484 ns arrival with
+the current window — OpenSTA's true worst there is −0.311 at arr 2.094.
+The missing state is the *per-launch-event* set, exactly the
+`ArrivalEvent` side channel below.
+
 ## Why not just fix the endpoint check
 
 `collect_endpoints` already runs the latch setup check at *both*
@@ -71,7 +102,7 @@ borrow arc, the intermediate events are already gone from
 `PinTimingState`. The missing state must exist *during* the levelized
 walk, before `collect_endpoints`.
 
-## Fix shape (bounded, to be confirmed by `probe.md`)
+## Fix shape (bounded — probe-confirmed on `latch_parasitic`)
 
 Keep `PinTimingState` as the two-extreme state for ordinary pins. Add a
 side channel of per-launch *events* carried only on the latch-borrow

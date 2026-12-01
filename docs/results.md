@@ -13069,3 +13069,114 @@ measurement records; the strict tests stay `#[ignore]`d.
   PDK lib/lef parse; the STA phase itself reports `elapsed` 0.14 ms
   zero-wire / 2.99 ms spef, `sta.eval.walk` 0.01-0.04 ms / 1.1-2.2 ms
   (x1 both).
+
+### 2026-12-01 — sta-latch-borrow-prop: borrow-launch arrival-state localization (probe + root cause; implementation deferred to a follow-up)
+
+IMPLEMENTATION-stage probe + localization for the latch-D borrow-launch
+residual named in `sta-latch-parasitic` (rev 1/2 above). The root cause is
+confirmed with OpenSTA reference data; the true fix needs per-launch-event
+arrival state through the borrow cone — larger than one ticket, so this
+stage lands the probe evidence + analysis and defers the code change per
+`design/steps.md` §7 / `spec/goal.md`'s smallest-correct-increment clause.
+
+**Root cause (code evidence).** `PinTimingState`
+(`crates/grus-eda-core/src/sta/analysis.rs` ~L94-220) stores two arrival
+extremes per pin per polarity (`arrival_max`/`arrival_min`, plus the
+winner's `par`/`crpr`/`dom` masks). That collapse is exact for
+combinational logic — arc delay and slew are monotone in input
+arrival/slew — but **not** across a latch `D -> Q` borrow boundary: OpenSTA
+scores *each startpoint path* against its own "time given to startpoint"
+budget, so an endpoint's slack is non-monotone in arrival. An arrival
+inside the transparent window borrows to slack 0; a later one can land in
+the gap before the next open edge and report positive slack; a still-later
+one pairs with the next window's required time. The borrow arm
+(~L3467-3584) reads only `src.arrival_max[src_pol]` and emits a single
+`min(D_arr, open + pulse − unc − setup) + clk2q` launch into `arrival_max`
+— every intermediate-window launch event is discarded before it can reach
+a downstream latch-D check or endpoint. `collect_endpoints` already
+re-checks latch-D at both arrival extremes (~L7351-7496), which is why
+some rows match, but it can only score the two survivors. Which arrival
+state is missing: the per-launch-event arrival set — distinct
+(startpoint, arrival, slew, domain, parity) tuples, not the per-polarity
+min/max.
+
+**OpenSTA measurement** — `tests/designs/sta_edge/latch_parasitic/
+probe_borrow.txt` (+ `probe_borrow.tcl`) for per-endpoint path
+slack/arrival/required tables, and `probe_checks.txt` for the
+`report_checks -path_delay max -format full` borrow-window detail, run
+in the pinned container on `latch_parasitic.def` + `propagated.sdc`,
+zero-wire. `find_timing_paths -path_delay max` per latch-D/FF endpoint
+shows each endpoint carries
+*multiple* (arrival, required) candidate pairs whose slack is non-monotone
+in arrival:
+
+- `u_lc3/D`: arr 1.381→slack 0, arr 1.227→slack 0 (borrow-saturated),
+  arr 3.367→slack **+0.314** (req 3.681 — next window), arr 3.192→+0.489,
+  arr 2.703→+0.978. The reported worst is slack 0, not the largest
+  arrival.
+- `u_lc4/D`: worst slack **−0.311** at arr 2.094/req 1.783 (past-cap);
+  other arrivals 1.79/1.33/1.25 give slack 0.
+- `u_la3/D`: worst slack **−0.141** is the `en`-port path arr 2.130/req
+  1.989 — *not* the latch chain; saturated borrow paths (arr=req 2.10,
+  1.94, 1.84, …) give slack 0.
+- `u_la2/D`: worst slack **+0.684** is again the `en`-port path
+  arr 1.487/req 2.171.
+- Latch-Q vertex arrivals split by enable phase: rise-open latches
+  (`u_la1`,`u_la3`,`u_lb0`,`u_lb2`,`u_lc0`,`u_lc3`,`u_lc4` Q) sit at
+  ~0.7-0.98 ns (open-edge clock-to-Q); fall-open latches
+  (`u_la0`,`u_la2`,`u_lb1`,`u_lb3`,`u_lc1`,`u_lc2` Q) at ~2.5-2.67 ns. The
+  path-level "time given to startpoint" (e.g. `u_lc3`→`u_lc4`: 1.38 ns →
+  `u_lc3/Q` 1.72) is a per-path borrow-clamped launch, not a vertex-max
+  arrival — OpenSTA keeps these per startpoint path.
+
+Our `--paths` trace on the same fixture shows the collapse compounding
+through the chains: `u_la0` open-edge 2.271 → `u_la1/Q` borrow-clamped
+2.313 → `u_la2/Q` 3.023 → `u_la3/D` 4.251, while OpenSTA's reported
+`u_la3/D` arrival is 2.130 (the `en` path). Endpoint-level comparison
+isolates the divergence to launch-event *scoring* rather than raw arc
+propagation: `u_lc3/D`'s max side already agrees (ours 1.381 = ref
+1.381, slack 0) and `u_lc2/D`/`u_fb0/D`/`u_lc4/D` min sides match to
+~1e-4 — yet `u_lc4/D` reports a phantom `max_slack −0.701` (our arr
+2.484 paired against the current window) where OpenSTA's worst is
+`−0.311` at arr 2.094, and `u_la3/D` misses the `−0.141` `en`-path
+violation behind the collapsed 4.25 ns chain arrival. OpenSTA retains
+the *other* launch events our scalar merge discards and scores each
+against its own window.
+
+**Before/after field-mismatch counts.** Strict `compare_sta_edge`
+`failures`: **27 zero_wire / 101 spef** (unchanged — no code landed this
+stage). Endpoint-level diffs vs `latch_parasitic.reference.json` (fields
+beyond `GATE_TOL`): zero_wire 11 endpoints (`u_la2/D`,`u_la3/D`,`u_lc4/D`
+max-side ~2x-late arrivals; `u_lc3/D`,`u_lb2/D` min-side; plus small
+deltas on `u_fa*`,`u_fb0`,`u_lb0`,`u_lb3`,`u_lc2`); spef 28 endpoints
+including the min-side/hold residual (`u_lc3/D` min_arr 4.627 vs 2.679,
+`u_lb2/D` min_arr 4.653 vs 2.888).
+
+**WNS/TNS/hold deltas vs OpenSTA** (ours → ref):
+
+| mode | wns_max | tns_max | wns_min | tns_min | setup_v | hold_v | pulse_rows |
+|------|---------|---------|---------|---------|---------|--------|------------|
+| zero_wire | −0.701 → −0.311 | −1.051 → −0.629 | +0.215 → +0.215 | 0 → 0 | 2 → 3 | 0 → 0 | 22 → 21 |
+| spef     | −0.839 → −0.695 | −1.222 → −1.536 | −0.128 → +0.234 | −0.197 → 0 | 2 → 3 | 2 → 0 | 22 → 21 |
+
+`u_la3/D`-class arrivals are still ~2x late (ours 4.251 vs ref 2.130
+zero-wire) — unchanged, as expected with no code change.
+
+**`eval_setup` min-extreme slew reuse — verified already fixed.** The
+latch `arrival_min` setup re-check pairs `slew_min`/`clk_state.slew_min`
+(`analysis.rs` ~L7484-7496), landed in `sta-latch-parasitic` rev 2;
+re-confirmed in source, no action needed.
+
+**Decision / residual.** The fix is per-launch-event arrival state on the
+borrow cone (design `mechanism.md`/`api.md`: `ArrivalEvent` +
+`borrow_cone` mask + `eval_seed_events` + per-event borrow arm + per-event
+endpoint scoring + `class_events`/`union_events` trace plumbing,
+`EVENT_CAP`≈8). That is arrival-state restructuring across `eval_pin`'s
+levelized walk, `collect_endpoints`, `run_sta_partitioned` and
+`trace_path` — beyond a single ~50-150-line ticket. No scalar
+increment is correct: the slack-relevant launches are *intermediate*
+arrivals that are neither `arrival_max` nor `arrival_min` per polarity
+(e.g. the `en`-port 2.13 ns path at `u_la3/D` vs the 4.25 ns chain max),
+so mask-keyed or two-extreme collapse cannot represent them. Named
+residual: all borrow-cone latch-D endpoint rows above; strict tests stay
+`#[ignore]`d pending the event-state ticket.
