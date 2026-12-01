@@ -1,0 +1,229 @@
+    Finished `release` profile [optimized] target(s) in 0.05s
+     Running tests/drt.rs (target/release/build/grus-eda-core/3bd8969b2373210a/out/drt-3bd8969b2373210a)
+
+running 2 tests
+drt: premark_obs 12.99875ms
+drt: mem post_premark rss=9895936 occ=2648284
+drt: topos 76.095875ms threads=10
+drt: mem post_graphs rss=21807104 graphs=28370836
+drt: mem post_topos rss=21807104 graphs=28370836 topos=262418 attach=64266 access=133320 cover_entries=877 cover_inner=64832 cover_est=70160 occ=2648284 rest=18896402
+drt:   net[0/269] nodes=1529 edges=2816 pins=2 4.666792ms (interleaved)
+drt: mem iter=1 rss=64536576 occ=3715980 marks=1580344 routed=193684 outcomes=824876 attempt_hi=6519748
+drt: iter 1 bad=250 failed=4 prov=7165 search=629.432792ms commit=13.614291ms threads=10 occ wire=7780722 rect=6365002 rect_lines=35515075 ivs=136886703 hits=5516808 marks+=105384 marks-=33067
+drt: attach iter=1 foreign_pooled=0 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: mem iter=2 rss=79151104 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 2 bad=250 failed=4 prov=7165 search=586.347542ms commit=13.201375ms threads=10 occ wire=15470342 rect=12643965 rect_lines=70549774 ivs=278814021 hits=10962345 marks+=138451 marks-=66134
+drt: attach iter=2 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: mem iter=3 rss=84279296 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 3 bad=250 failed=4 prov=7165 search=538.057209ms commit=11.487917ms threads=10 occ wire=23159842 rect=18922850 rect_lines=105584083 ivs=420739597 hits=16407537 marks+=171518 marks-=99201
+drt: attach iter=3 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: mem iter=4 rss=88276992 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 4 bad=250 failed=4 prov=7165 search=466.777208ms commit=12.649084ms threads=10 occ wire=30849342 rect=25201735 rect_lines=140618392 ivs=562665173 hits=21852729 marks+=204585 marks-=132268
+drt: attach iter=4 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: mem iter=5 rss=94224384 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 5 bad=250 failed=4 prov=7165 search=547.672333ms commit=9.4535ms threads=10 occ wire=38538842 rect=31480620 rect_lines=175652701 ivs=704590749 hits=27297921 marks+=237652 marks-=165335
+drt: attach iter=5 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt: mem iter=6 rss=97665024 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 6 bad=250 failed=4 prov=7165 search=625.409459ms commit=11.262666ms threads=10 occ wire=46228342 rect=37759505 rect_lines=210687010 ivs=846516325 hits=32743113 marks+=270719 marks-=198402
+drt: attach iter=6 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt:   net[155/250] nodes=19301 edges=35589 pins=19 588.569833ms (interleaved)
+drt:   net[248/250] nodes=27913 edges=51643 pins=40 652.790625ms (interleaved)
+drt:   net[181/250] nodes=35948 edges=67381 pins=36 571.077333ms (interleaved)
+drt:   net[132/250] nodes=25442 edges=46823 pins=33 711.044042ms (interleaved)
+drt: mem iter=7 rss=98451456 occ=3715980 marks=1580344 routed=193684 outcomes=797188 attempt_hi=6519748
+drt: iter 7 bad=250 failed=4 prov=7165 search=884.605542ms commit=5.412834ms threads=10 occ wire=53917842 rect=44038390 rect_lines=245721319 ivs=988441901 hits=38188305 marks+=303786 marks-=231469
+drt: attach iter=7 foreign_pooled=1 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0
+drt:   net[0/250] nodes=1479 edges=2681 pins=2 921.333µs
+drt:   net[120/250] nodes=25442 edges=46823 pins=33 988.327583ms
+drt:   net[165/250] nodes=35948 edges=67381 pins=36 566.198167ms
+test test_maze_census_steer_gcd has been running for over 60 seconds
+test test_unrouted_probe_gcd_steer has been running for over 60 seconds
+drt:   net[187/250] nodes=3765 edges=6949 pins=6 198.42660975s
+drt:   net[229/250] nodes=27913 edges=51643 pins=40 1.163603375s
+drt: mem iter=8 rss=102383616 occ=3726732 marks=862008 routed=134064 outcomes=0 attempt_hi=6519748
+drt: attach iter=8 foreign_pooled=0 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=4915200 steer_blocked=75
+drt: attach-census pins=931 attached=668 refused=40 not_attempted=223
+drt: min-area patch patches=0 residuals=0 175.678542ms
+drt: occ-scan totals wire=72996378 rect=59306161 rect_lines=331714122 ivs=1593363245 hits=55249229 marks+=321635 marks-=231469 | ivs/wire_call=21.8 lines/rect_call=5.6 hits/scan=0.42
+drt: mem post_route rss=102383616 occ=3726732 marks=862008 routes=134064 residuals=12912
+== gcd maze census (wave_steer) ==
+gcd: guided=269 routed=199 pins_connected=552 projected=8 unrouted=70 collisions=0 iterations=8 ms=207850 digest=0x9e55ce1b47630d34
+gcd: iter_progress=269,250,250,250,250,250,250,250 iter_prov=7165,7165,7165,7165,7165,7165,7165,0
+  unrouted _043_ pins=["_190_/B:NoPath"]
+  unrouted _047_ pins=["_195_/B:NoPath"]
+  unrouted _057_ pins=["_213_/A2:NoPath", "_208_/B:NoPath", "_207_/B:NoPath", "_230_/A1:NoPath"]
+  unrouted _064_ pins=["_218_/B1:Unattachable"]
+  unrouted _065_ pins=["_218_/A2:NoPath"]
+  unrouted _070_ pins=["_227_/C:NoPath"]
+  unrouted _087_ pins=["_243_/B:Unattachable"]
+  unrouted _093_ pins=["_254_/A2:Unattachable"]
+  unrouted _097_ pins=["_255_/B1:Unattachable"]
+  unrouted _103_ pins=["_267_/B:Unattachable"]
+  unrouted _106_ pins=["_266_/B:Unattachable"]
+  unrouted _108_ pins=["_294_/C:NoPath"]
+  unrouted _110_ pins=["_295_/B1:NoPath"]
+  unrouted _111_ pins=["_271_/B:NoPath", "_274_/A2:NoPath"]
+  unrouted _121_ pins=["_283_/B:Unattachable"]
+  unrouted _124_ pins=["_288_/A2:Unattachable"]
+  unrouted _127_ pins=["_294_/A_N:NoPath"]
+  unrouted _132_ pins=["_356_/A2:NoPath"]
+  unrouted _133_ pins=["_301_/A2:Unattachable"]
+  unrouted _144_ pins=["_316_/B1:NoPath"]
+  unrouted _146_ pins=["_319_/B1:Unattachable"]
+  unrouted _147_ pins=["_322_/A2:NoPath"]
+  unrouted _150_ pins=["_325_/B1:Unattachable"]
+  unrouted _153_ pins=["_331_/A2:Unattachable"]
+  unrouted _160_ pins=["_340_/B1:NoPath"]
+  unrouted _169_ pins=["_356_/C1:NoPath"]
+  unrouted clk pins=["_387_/CLK:Unattachable", "_385_/CLK:Unattachable"]
+  unrouted ctrl.state.out[1] pins=["_286_/B1_N:NoPath"]
+  unrouted ctrl.state.out[2] pins=["_295_/C1:NoPath", "_287_/A:NoPath"]
+  unrouted dpath.a_lt_b$in0[10] pins=["_252_/B1:Unattachable"]
+  unrouted dpath.a_lt_b$in0[11] pins=["_252_/A2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[2] pins=["_352_/A1:Unattachable", "_306_/B2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[4] pins=["_312_/B2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[5] pins=["_358_/A1:NoPath", "_211_/A_N:NoPath", "_210_/B:NoPath"]
+  unrouted dpath.a_lt_b$in0[6] pins=["_318_/B2:Unattachable", "_228_/A2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[7] pins=["_222_/B:NoPath"]
+  unrouted dpath.a_lt_b$in0[8] pins=["_324_/B2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[9] pins=["_366_/A1:Unattachable"]
+  unrouted dpath.a_lt_b$in1[0] pins=["_299_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[10] pins=["_253_/A2_N:NoPath"]
+  unrouted dpath.a_lt_b$in1[11] pins=["_370_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[12] pins=["_372_/B2:Unattachable"]
+  unrouted dpath.a_lt_b$in1[14] pins=["_264_/B:NoPath"]
+  unrouted dpath.a_lt_b$in1[15] pins=["_295_/A1:NoPath"]
+  unrouted dpath.a_lt_b$in1[1] pins=["_188_/A:NoPath"]
+  unrouted dpath.a_lt_b$in1[2] pins=["_352_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[3] pins=["_198_/A_N:NoPath"]
+  unrouted dpath.a_lt_b$in1[4] pins=["_356_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[5] pins=["_358_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[6] pins=["_360_/B2:Unattachable", "_183_/A:Unattachable"]
+  unrouted dpath.a_lt_b$in1[7] pins=["_320_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[8] pins=["_231_/A_N:NoPath"]
+  unrouted dpath.a_lt_b$in1[9] pins=["_366_/B2:NoPath"]
+  unrouted req_msg[12] pins=["_371_/B:Unattachable"]
+  unrouted req_msg[15] pins=["_377_/B:Unattachable"]
+  unrouted req_msg[16] pins=["_300_/A2:Unattachable"]
+  unrouted req_msg[17] pins=["_303_/A2:Unattachable"]
+  unrouted req_msg[25] pins=["_327_/A2:Unattachable"]
+  unrouted req_msg[28] pins=["_336_/A2:Unattachable"]
+  unrouted req_msg[30] pins=["_342_/A2:Unattachable"]
+  unrouted req_msg[31] pins=["_344_/A2:NoPath"]
+  unrouted req_rdy pins=["_344_/A1:NoPath", "_336_/A1:NoPath", "_315_/A1:NoPath", "_300_/A1:NoPath"]
+  unrouted req_val pins=["_181_/A:Unattachable"]
+  unrouted resp_msg[0] pins=["_299_/A1:Unattachable"]
+  unrouted resp_msg[1] pins=["_302_/A1:Unattachable"]
+  unrouted resp_msg[4] pins=["_311_/A1:Unattachable"]
+  unrouted resp_msg[5] pins=["_314_/A1:Unattachable"]
+  unrouted resp_msg[7] pins=["_320_/A1:Unattachable"]
+  unrouted resp_msg[9] pins=["_326_/A1:Unattachable"]
+  unrouted resp_rdy pins=["_286_/A1:NoPath"]
+test test_maze_census_steer_gcd ... ok
+== gcd-steer unrouted probe ==
+gcd-steer: unrouted_nets=70 unrouted_pins=84 unguided_io_only=0 probe_ms=411
+gcd-steer: geom_disjoint=0 nets=0
+gcd-steer: geom_met3_bridge=0 nets=0
+gcd-steer: geom_no_in_region=0 nets=0
+gcd-steer: geom_obs_sealed=0 nets=0
+gcd-steer: geom_off_track=0 nets=0
+gcd-steer: geom_pocket=4 nets=4
+gcd-steer: neg_attach_port=0 nets=0
+gcd-steer: neg_attach_stub=40 nets=36
+gcd-steer: neg_wave=40 nets=31
+gcd-steer: neg_wave_obs_frontier=0 nets=0
+gcd-steer: neg_wave_unattributed=0 nets=0
+gcd-steer: residual_attach_inconsistent=0 nets=0
+gcd-steer: residual_missing_pin=0 nets=0
+  _043_ pins=["_190_/B:geom_pocket"]
+  _047_ pins=["_195_/B:geom_pocket"]
+  _057_ pins=["_213_/A2:neg_wave", "_208_/B:neg_wave", "_207_/B:neg_wave", "_230_/A1:neg_wave"]
+  _064_ pins=["_218_/B1:neg_attach_stub"]
+  _065_ pins=["_218_/A2:neg_wave"]
+  _070_ pins=["_227_/C:neg_wave"]
+  _087_ pins=["_243_/B:neg_attach_stub"]
+  _093_ pins=["_254_/A2:neg_attach_stub"]
+  _097_ pins=["_255_/B1:neg_attach_stub"]
+  _103_ pins=["_267_/B:neg_attach_stub"]
+  _106_ pins=["_266_/B:neg_attach_stub"]
+  _108_ pins=["_294_/C:neg_wave"]
+  _110_ pins=["_295_/B1:neg_wave"]
+  _111_ pins=["_271_/B:geom_pocket", "_274_/A2:neg_wave"]
+  _121_ pins=["_283_/B:neg_attach_stub"]
+  _124_ pins=["_288_/A2:neg_attach_stub"]
+  _127_ pins=["_294_/A_N:neg_wave"]
+  _132_ pins=["_356_/A2:neg_wave"]
+  _133_ pins=["_301_/A2:neg_attach_stub"]
+  _144_ pins=["_316_/B1:neg_wave"]
+  _146_ pins=["_319_/B1:neg_attach_stub"]
+  _147_ pins=["_322_/A2:neg_wave"]
+  _150_ pins=["_325_/B1:neg_attach_stub"]
+  _153_ pins=["_331_/A2:neg_attach_stub"]
+  _160_ pins=["_340_/B1:neg_wave"]
+  _169_ pins=["_356_/C1:neg_wave"]
+  clk pins=["_387_/CLK:neg_attach_stub", "_385_/CLK:neg_attach_stub"]
+  ctrl.state.out[1] pins=["_286_/B1_N:neg_wave"]
+  ctrl.state.out[2] pins=["_295_/C1:neg_wave", "_287_/A:neg_wave"]
+  dpath.a_lt_b$in0[10] pins=["_252_/B1:neg_attach_stub"]
+  dpath.a_lt_b$in0[11] pins=["_252_/A2:neg_attach_stub"]
+  dpath.a_lt_b$in0[2] pins=["_352_/A1:neg_attach_stub", "_306_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[4] pins=["_312_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[5] pins=["_358_/A1:neg_wave", "_211_/A_N:neg_wave", "_210_/B:neg_wave"]
+  dpath.a_lt_b$in0[6] pins=["_318_/B2:neg_attach_stub", "_228_/A2:neg_attach_stub"]
+  dpath.a_lt_b$in0[7] pins=["_222_/B:geom_pocket"]
+  dpath.a_lt_b$in0[8] pins=["_324_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[9] pins=["_366_/A1:neg_attach_stub"]
+  dpath.a_lt_b$in1[0] pins=["_299_/B2:neg_wave"]
+  dpath.a_lt_b$in1[10] pins=["_253_/A2_N:neg_wave"]
+  dpath.a_lt_b$in1[11] pins=["_370_/B2:neg_wave"]
+  dpath.a_lt_b$in1[12] pins=["_372_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in1[14] pins=["_264_/B:neg_wave"]
+  dpath.a_lt_b$in1[15] pins=["_295_/A1:neg_wave"]
+  dpath.a_lt_b$in1[1] pins=["_188_/A:neg_wave"]
+  dpath.a_lt_b$in1[2] pins=["_352_/B2:neg_wave"]
+  dpath.a_lt_b$in1[3] pins=["_198_/A_N:neg_wave"]
+  dpath.a_lt_b$in1[4] pins=["_356_/B2:neg_wave"]
+  dpath.a_lt_b$in1[5] pins=["_358_/B2:neg_wave"]
+  dpath.a_lt_b$in1[6] pins=["_360_/B2:neg_attach_stub", "_183_/A:neg_attach_stub"]
+  dpath.a_lt_b$in1[7] pins=["_320_/B2:neg_wave"]
+  dpath.a_lt_b$in1[8] pins=["_231_/A_N:neg_wave"]
+  dpath.a_lt_b$in1[9] pins=["_366_/B2:neg_wave"]
+  req_msg[12] pins=["_371_/B:neg_attach_stub"]
+  req_msg[15] pins=["_377_/B:neg_attach_stub"]
+  req_msg[16] pins=["_300_/A2:neg_attach_stub"]
+  req_msg[17] pins=["_303_/A2:neg_attach_stub"]
+  req_msg[25] pins=["_327_/A2:neg_attach_stub"]
+  req_msg[28] pins=["_336_/A2:neg_attach_stub"]
+  req_msg[30] pins=["_342_/A2:neg_attach_stub"]
+  req_msg[31] pins=["_344_/A2:neg_wave"]
+  req_rdy pins=["_344_/A1:neg_wave", "_336_/A1:neg_wave", "_315_/A1:neg_wave", "_300_/A1:neg_wave"]
+  req_val pins=["_181_/A:neg_attach_stub"]
+  resp_msg[0] pins=["_299_/A1:neg_attach_stub"]
+  resp_msg[1] pins=["_302_/A1:neg_attach_stub"]
+  resp_msg[4] pins=["_311_/A1:neg_attach_stub"]
+  resp_msg[5] pins=["_314_/A1:neg_attach_stub"]
+  resp_msg[7] pins=["_320_/A1:neg_attach_stub"]
+  resp_msg[9] pins=["_326_/A1:neg_attach_stub"]
+  resp_rdy pins=["_286_/A1:neg_wave"]
+gcd-steer: bridged_union_nets=2 geom_met3_bridge_pins=0 rescued_pins=2
+== gcd-steer attach crosstab ==
+gcd-steer: census_missing=0
+gcd-steer: geom_pocket × not_attempted_pre_attach = 4
+gcd-steer: neg_attach_stub × empty = 40
+gcd-steer: neg_wave × not_attempted_pre_attach = 40
+gcd-steer: neg_attach_stub refusal-skip foreign_gate_off = 76
+gcd-steer: neg_attach_stub refusal-skip immovable = 0
+gcd-steer: neg_attach_stub refusal-skip layer_mismatch = 0
+gcd-steer: neg_attach_stub refusal-skip mask_skip = 0
+gcd-steer: neg_attach_stub refusal-skip no_access = 0
+gcd-steer: neg_attach_stub refusal-skip no_arc = 0
+gcd-steer: neg_attach_stub refusal-skip no_proj_window = 0
+gcd-steer: neg_attach_stub refusal-skip nonadjacent = 0
+gcd-steer: neg_attach_stub refusal-skip not_in_tree = 244
+gcd-steer: neg_attach_stub refusal-skip tried = 0
+gcd-steer: neg_attach_stub refusal-pin-skip foreign_gate_off = 40
+gcd-steer: neg_attach_stub refusal-pin-skip not_in_tree = 40
+test test_unrouted_probe_gcd_steer ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 53 filtered out; finished in 208.27s
+

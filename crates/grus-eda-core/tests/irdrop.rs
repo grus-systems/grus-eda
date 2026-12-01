@@ -6,8 +6,7 @@
 //! no parasitics, N7 per-instance feed), byte-checks the committed ours CSVs,
 //! asserts an identical `(Instance, Terminal)` row set before any value
 //! comparison, and applies the roadmap bounds: per-pin `max(5%, 1 mV)` and
-//! worst drop/bounce `max(5%, 5 mV)`. picorv32 VGND runs against the named
-//! `PICORV32_VGND_PIN_FLOOR_V` residual instead of the strict floor.
+//! worst drop/bounce `max(5%, 5 mV)`.
 //!
 //! `test_irdrop_reference_power_axis` is the diagnostic decomposition: it
 //! re-solves each mesh on the committed OpenSTA per-instance feed
@@ -26,7 +25,7 @@ use grus_eda_core::pdn::{
     PdnMesh, PdnSolve, SolveOptions, VoltageRow, build_mesh, solve_pdn_net, voltage_rows,
     write_voltage_csv,
 };
-use grus_eda_core::power::estimate_power;
+use grus_eda_core::power::{PowerReport, estimate_power};
 use grus_eda_core::readers::{VcdActivity, load_liberty, load_tech_db, parse_def};
 use grus_eda_core::sta::{load_sdc, sta_pin_slews};
 use grus_eda_core::tech_db::TechDb;
@@ -34,16 +33,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const CSV_HEADER: &str = "Instance,Terminal,Layer,X location,Y location,Voltage";
-
-/// Named picorv32 VGND residual floor. The strict rule `max(5%, 1 mV)` is
-/// unmeetable on this near-zero map: the committed starting point measures
-/// max |dV| = 3.164 mV with 146/10,205 rows over the strict bound.
-/// `test_irdrop_reference_power_axis` names the cause **power estimator** —
-/// on the OpenSTA per-instance feed the mesh axis stays inside the strict
-/// bound (max 0.505 mV) while the estimator axis carries the deviation
-/// (max 3.094 mV); recorded in docs/results.md (2026-11-23). This constant
-/// bounds the measured map, it does not widen silently.
-const PICORV32_VGND_PIN_FLOOR_V: f64 = 0.0032;
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -92,10 +81,12 @@ struct LoadedDesign {
     tech_db: TechDb,
     design: DesignDb,
     ref_json: serde_json::Value,
+    report: PowerReport,
     cell_power_n7_w: Vec<f64>,
     n7_total_w: f64,
     cell_power_ref_w: Vec<f64>,
     feed_total_w: f64,
+    components: BTreeMap<String, (f64, f64, f64, f64)>,
     current_scale_v: f64,
 }
 
@@ -253,16 +244,42 @@ fn load_design(name: &str) -> LoadedDesign {
         "{name}: feed sum {feed_total_w} != inst_feed_total_w {expected_feed}"
     );
 
+    // The step-B per-instance component split published beside the feed:
+    // `name<TAB>internal<TAB>switching<TAB>leakage<TAB>total` per DEF
+    // component — the join target for the N7 gap decomposition.
+    let components_file = feed_block["components_file"].as_str().unwrap_or_else(|| {
+        panic!(
+            "{}: inst_power_feed.components_file missing — rerun \
+             tests/designs/generate_irdrop_ref.sh {name}",
+            ref_path.display()
+        )
+    });
+    let components = read_inst_power_components(&require(dir.join(components_file)))
+        .unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    assert_eq!(
+        components.len(),
+        n_cells,
+        "{name}: {components_file} holds {} rows for {n_cells} design cells",
+        components.len()
+    );
+    let components_total: f64 = components.values().map(|c| c.3).sum();
+    assert!(
+        (components_total - expected_feed).abs() <= 1e-12,
+        "{name}: components total {components_total} != inst_feed_total_w {expected_feed}"
+    );
+
     LoadedDesign {
         name: name.to_string(),
         dir,
         tech_db,
         design,
         ref_json,
+        report,
         cell_power_n7_w,
         n7_total_w,
         cell_power_ref_w,
         feed_total_w,
+        components,
         current_scale_v,
     }
 }
@@ -306,11 +323,51 @@ fn read_inst_power_tcl(path: &Path) -> Result<BTreeMap<String, f64>> {
 }
 
 // ---------------------------------------------------------------------------
+// inst_power.components.tsv — the step-B per-instance component split
+// (`name<TAB>internal<TAB>switching<TAB>leakage<TAB>total`), published by
+// `generate_irdrop_ref.sh` step D for the N7 gap decomposition.
+// ---------------------------------------------------------------------------
+
+fn read_inst_power_components(
+    path: &Path,
+) -> Result<BTreeMap<String, (f64, f64, f64, f64)>> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("read {}", path.display()))?;
+    let mut components = BTreeMap::new();
+    for (ln, raw) in text.lines().enumerate() {
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let ctx = || format!("{}:{}", path.display(), ln + 1);
+        let fields: Vec<&str> = raw.split('\t').collect();
+        ensure!(
+            fields.len() == 5,
+            "{}: {} TSV fields != 5",
+            ctx(),
+            fields.len()
+        );
+        let mut vals = [0.0f64; 4];
+        for (i, f) in fields[1..].iter().enumerate() {
+            vals[i] = f.parse().with_context(ctx)?;
+            ensure!(vals[i].is_finite(), "{}: non-finite component", ctx());
+        }
+        ensure!(
+            components
+                .insert(fields[0].to_string(), (vals[0], vals[1], vals[2], vals[3]))
+                .is_none(),
+            "{}: duplicate instance {:?}",
+            ctx(),
+            fields[0]
+        );
+    }
+    Ok(components)
+}
+
+// ---------------------------------------------------------------------------
 // Per-net solve + voltage map
 // ---------------------------------------------------------------------------
 
 struct NetSolve {
-    use_kind: PdnUse,
     rows: Vec<VoltageRow>,
     solve: PdnSolve,
 }
@@ -337,11 +394,7 @@ fn solve_net(
     .unwrap_or_else(|e| panic!("{} {name}: solve_pdn_net: {e:#}", ld.name));
     let rows = voltage_rows(&ld.design, &ld.tech_db, mesh, &solve)
         .unwrap_or_else(|e| panic!("{} {name}: voltage_rows: {e:#}", ld.name));
-    NetSolve {
-        use_kind: net.use_kind.unwrap(),
-        rows,
-        solve,
-    }
+    NetSolve { rows, solve }
 }
 
 // ---------------------------------------------------------------------------
@@ -542,18 +595,9 @@ struct MapStats {
     top5: Vec<Deviation>,
 }
 
-/// Per-pin bound: `max(5% of |V_ref|, floor)`. `floor` is the strict
-/// 1 mV rule everywhere except the named picorv32 VGND residual.
-fn pin_floor_v(design: &str, use_kind: PdnUse) -> f64 {
-    match (design, use_kind) {
-        ("picorv32", PdnUse::Ground) => PICORV32_VGND_PIN_FLOOR_V,
-        _ => 0.001,
-    }
-}
-
 /// Joined deviations: `delta_v = left − right`, tolerance and coordinates
 /// taken from the right (reference) side. Call after `check_row_sets`.
-fn deviations(left: &RowMap, right: &RowMap, pin_floor_v: f64) -> Vec<Deviation> {
+fn deviations(left: &RowMap, right: &RowMap) -> Vec<Deviation> {
     right
         .iter()
         .map(|(key, r)| {
@@ -568,7 +612,7 @@ fn deviations(left: &RowMap, right: &RowMap, pin_floor_v: f64) -> Vec<Deviation>
                 ours_v: o.voltage_v,
                 reference_v: r.voltage_v,
                 delta_v,
-                tolerance_v: (0.05 * r.voltage_v.abs()).max(pin_floor_v),
+                tolerance_v: (0.05 * r.voltage_v.abs()).max(0.001),
                 coord_note: (o.x_um - r.x_um).abs() > 1e-9 || (o.y_um - r.y_um).abs() > 1e-9,
             }
         })
@@ -722,8 +766,7 @@ fn test_irdrop_matches_reference() {
             }
             println!("{ctx}: row set identical ({} keys)", ref_rows.len());
 
-            let floor = pin_floor_v(design_name, ns.use_kind);
-            let devs = deviations(&our_rows, &ref_rows, floor);
+            let devs = deviations(&our_rows, &ref_rows);
             let stats = map_stats(&devs);
             print_stats(&ctx, &semantics, "ours", "ref", &stats);
             let worst_tol = (0.05 * ref_worst.abs()).max(0.005);
@@ -732,7 +775,7 @@ fn test_irdrop_matches_reference() {
             if stats.over_tolerance > 0 {
                 failures.push(format!(
                     "{ctx}: {} of {} pins over per-pin bound \
-                     (floor {floor:.3e} V; max |dV| {:.3e})",
+                     (max |dV| {:.3e})",
                     stats.over_tolerance, stats.rows, stats.max_abs_v
                 ));
             }
@@ -791,10 +834,10 @@ fn test_irdrop_reference_power_axis() {
             }
 
             // Three maps, three pairwise axes (right side is the
-            // "reference" of each comparison; strict floor for reporting).
-            let est = map_stats(&deviations(&rp_rows, &n7_rows, 0.001));
-            let mesh_ax = map_stats(&deviations(&rp_rows, &ref_rows, 0.001));
-            let tot = map_stats(&deviations(&n7_rows, &ref_rows, 0.001));
+            // "reference" of each comparison).
+            let est = map_stats(&deviations(&rp_rows, &n7_rows));
+            let mesh_ax = map_stats(&deviations(&rp_rows, &ref_rows));
+            let tot = map_stats(&deviations(&n7_rows, &ref_rows));
 
             print_stats(
                 &format!("{ctx} axis=estimator (refpwr − n7)"),
@@ -840,6 +883,114 @@ fn test_irdrop_reference_power_axis() {
                 s_rp.injected_power_w - s_n7.injected_power_w,
                 s_rp.injected_power_w - ref_power,
                 s_n7.injected_power_w - ref_power
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// N7 power-estimator gap decomposition (diagnostic)
+// ---------------------------------------------------------------------------
+
+/// Prints the ours-vs-OpenSTA `report_power` decomposition the N7
+/// power-gap ticket gates on: the group table (Sequential /
+/// Combinational / Clock × internal/switching/leakage/total), the
+/// `inst_feed_total_w` delta, and the top-10 per-instance divergences
+/// joined against the committed `inst_power.components.tsv`. Structural
+/// asserts only — this is a measurement instrument, not a gate; the
+/// group/component numbers land in docs/results.md verbatim.
+#[test]
+fn test_n7_power_decomposition() {
+    for design_name in ["gcd", "picorv32"] {
+        let ld = load_design(design_name);
+        let r = &ld.report;
+        let groups_json = &ld.ref_json["power_groups"];
+        assert!(
+            !groups_json.is_null(),
+            "{design_name}: reference JSON misses power_groups — rerun \
+             tests/designs/generate_irdrop_ref.sh {design_name}"
+        );
+
+        println!("== {design_name} N7 power decomposition ==");
+        println!(
+            "inst_feed_total_w: ours {:.6e} W vs OpenSTA {:.6e} W \
+             (delta {:+.3e}, {:+.1}%)",
+            ld.n7_total_w,
+            ld.feed_total_w,
+            ld.feed_total_w - ld.n7_total_w,
+            100.0 * (ld.feed_total_w - ld.n7_total_w) / ld.feed_total_w
+        );
+        println!(
+            "{:<14} | {:>11} {:>11} {:>11} {:>11} | {:>11} {:>11} {:>11} {:>11} | {:>11}",
+            "group", "o_int", "o_sw", "o_leak", "o_tot", "s_int", "s_sw", "s_leak", "s_tot", "d_tot"
+        );
+        let ours_row = |name: &str| -> (f64, f64, f64, f64) {
+            match name {
+                "Total" => (r.internal_w, r.switching_w, r.leakage_w, r.total_w),
+                // Our report groups only Sequential/Combinational/Clock —
+                // Macro/Pad rows print as zero (the designs carry no
+                // macro/pad cells; OpenSTA's rows are ~0 too).
+                "Macro" | "Pad" => (0.0, 0.0, 0.0, 0.0),
+                _ => {
+                    let g = r
+                        .groups
+                        .iter()
+                        .find(|g| g.name == name)
+                        .unwrap_or_else(|| panic!("{design_name}: group {name} missing"));
+                    (g.internal_w, g.switching_w, g.leakage_w, g.internal_w + g.switching_w + g.leakage_w)
+                }
+            }
+        };
+        for name in ["Sequential", "Combinational", "Clock", "Macro", "Pad", "Total"] {
+            let gj = &groups_json[name];
+            if gj.is_null() {
+                continue;
+            }
+            let (oi, os, ol, ot) = ours_row(name);
+            let (si, ss, sl, st) = (
+                gj["internal_w"].as_f64().unwrap_or(0.0),
+                gj["switching_w"].as_f64().unwrap_or(0.0),
+                gj["leakage_w"].as_f64().unwrap_or(0.0),
+                gj["total_w"].as_f64().unwrap_or(0.0),
+            );
+            println!(
+                "{:<14} | {:>11.4e} {:>11.4e} {:>11.4e} {:>11.4e} | {:>11.4e} {:>11.4e} {:>11.4e} {:>11.4e} | {:>+11.3e}",
+                name, oi, os, ol, ot, si, ss, sl, st, st - ot
+            );
+        }
+        println!(
+            "activity_origin_counts: {:?} | diagnostics: driven_nets_without_activity={} cyclic_unconverged={}",
+            r.diagnostics.activity_origin_counts,
+            r.diagnostics.driven_nets_without_activity,
+            r.diagnostics.cyclic_unconverged
+        );
+
+        // Top-10 per-instance |Δtotal| divergences, ours `instances`
+        // joined to the components TSV by DEF cell name.
+        let mut divs: Vec<(&str, f64, f64, f64, f64, f64)> = Vec::new();
+        for ip in &r.instances {
+            let Some(&(ci, cs, cl, ct)) = ld.components.get(&ip.instance) else {
+                panic!("{design_name}: instance {} missing from components TSV", ip.instance);
+            };
+            divs.push((
+                ip.instance.as_str(),
+                ip.total_w,
+                ct,
+                ip.internal_w - ci,
+                ip.switching_w - cs,
+                ip.leakage_w - cl,
+            ));
+        }
+        divs.sort_by(|a, b| (b.2 - b.1).abs().total_cmp(&(a.2 - a.1).abs()));
+        println!("top-10 per-instance |d_total| (ours vs OpenSTA components):");
+        println!(
+            "{:<28} | {:>11} {:>11} {:>11} | {:>10} {:>10} {:>10}",
+            "instance", "ours_tot", "sta_tot", "d_tot", "d_int", "d_sw", "d_leak"
+        );
+        for (name, ot, st, di, ds, dl) in divs.iter().take(10) {
+            println!(
+                "{:<28} | {:>11.4e} {:>11.4e} {:>+11.3e} | {:>+10.2e} {:>+10.2e} {:>+10.2e}",
+                name, ot, st, st - ot, di, ds, dl
             );
         }
     }

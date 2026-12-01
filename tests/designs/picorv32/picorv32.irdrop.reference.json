@@ -8,6 +8,44 @@
     "embedded",
     "sta_per_instance"
   ],
+  "power_groups": {
+    "Sequential": {
+      "internal_w": 0.008555623,
+      "switching_w": 0.001585804,
+      "leakage_w": 1.366839e-08,
+      "total_w": 0.01014144
+    },
+    "Combinational": {
+      "internal_w": 0.00312224,
+      "switching_w": 0.001132057,
+      "leakage_w": 2.453364e-08,
+      "total_w": 0.004254322
+    },
+    "Clock": {
+      "internal_w": 0.0,
+      "switching_w": 0.0,
+      "leakage_w": 1.121053e-09,
+      "total_w": 1.121053e-09
+    },
+    "Macro": {
+      "internal_w": 0.0,
+      "switching_w": 0.0,
+      "leakage_w": 0.0,
+      "total_w": 0.0
+    },
+    "Pad": {
+      "internal_w": 0.0,
+      "switching_w": 0.0,
+      "leakage_w": 0.0,
+      "total_w": 0.0
+    },
+    "Total": {
+      "internal_w": 0.01167774,
+      "switching_w": 0.002717861,
+      "leakage_w": 3.932431e-08,
+      "total_w": 0.01439564
+    }
+  },
   "inst_power_feed": {
     "source": "report_power -instances [get_cells *] -digits 12",
     "def_components": 10205,
@@ -18,7 +56,10 @@
     "inst_feed_total_w": 0.014395822580204685,
     "feed_file": "picorv32.irdrop.inst_power.tcl",
     "feed_size_bytes": 661749,
-    "feed_sha256_16": "c0d51b42032583b9"
+    "feed_sha256_16": "c0d51b42032583b9",
+    "components_file": "picorv32.irdrop.inst_power.components.tsv",
+    "components_size_bytes": 914214,
+    "components_sha256_16": "451d7140d7f822f0"
   },
   "nets": {
     "VGND": {
