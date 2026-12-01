@@ -18,7 +18,7 @@
 use grus_eda_core::drc::geom::assemble;
 use grus_eda_core::drc::report::{
     DECK_STATEMENTS, DECK_UNIQUE_NAMES, IMPLEMENTED_RULES, IMPLEMENTED_STATEMENTS,
-    MAGIC_ONLY_STATEMENTS, magic_deltas, run_all,
+    MAGIC_ONLY_STATEMENTS, magic_deltas, regions, run_all,
 };
 use grus_eda_core::drc::spacing::{SPACING_RULES, check_spacing, check_spacing_report};
 use grus_eda_core::drc::width::{Violation, WIDTH_RULES, check_width};
@@ -401,6 +401,58 @@ fn test_spacing_rules_join_golden() {
     }
 }
 
+fn drc_golden(name: &str) -> serde_json::Value {
+    serde_json::from_str(
+        &std::fs::read_to_string(require(
+            design_dir(name).join(format!("{name}.drc.reference.json")),
+        ))
+        .expect("read golden"),
+    )
+    .expect("golden JSON parses")
+}
+
+fn regions_artifact(name: &str) -> serde_json::Value {
+    serde_json::from_str(
+        &std::fs::read_to_string(require(
+            design_dir(name).join(format!("{name}.drc.regions.json")),
+        ))
+        .expect("read regions artifact"),
+    )
+    .expect("regions artifact JSON parses")
+}
+
+/// The design's routed DEF text with the golden's
+/// `sanity_control.mutation` probe wire inserted before `net_b`'s
+/// record terminator — the same construction `generate_drc_ref.sh`
+/// step D applies, replayed from committed data only.
+fn sanity_control_def_text(name: &str) -> String {
+    let def = require(design_dir(name).join(format!("{name}.routed.def")));
+    let golden = drc_golden(name);
+    let m = &golden["sanity_control"]["mutation"];
+    let net_b = m["net_b"].as_str().unwrap();
+    let layer = m["layer"].as_str().unwrap();
+    let seg: Vec<i32> = m["segment_dbu"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_i64().unwrap() as i32)
+        .collect();
+
+    let text = std::fs::read_to_string(&def).unwrap();
+    let anchor = format!("- {net_b} ");
+    let net_at = text
+        .find(&anchor)
+        .unwrap_or_else(|| panic!("{anchor} must anchor a NETS record"));
+    let end_at = text[net_at..]
+        .find(';')
+        .map(|i| net_at + i)
+        .expect("net record terminates with `;`");
+    let stmt = format!("      NEW {layer} ( {} {} ) ( {} {} )\n", seg[0], seg[1], seg[2], seg[3]);
+    let mutated = format!("{}{}{}", &text[..end_at], stmt, &text[end_at..]);
+    assert_ne!(text, mutated, "mutation must change the DEF text");
+    mutated
+}
+
 /// Mutation gate, golden-driven: replay `sanity_control.mutation` —
 /// the committed control appended `NEW met2 ( 10520 48450 ) ( 10520
 /// 48950 )` to net `_001_` at a 0.03 µm gap from `_000_`'s wire and
@@ -413,19 +465,13 @@ fn test_spacing_mutation_met2_probe() {
     let tlef = require(lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"));
     let lef = require(lib_dir.join("lef/sky130_fd_sc_hd.lef"));
     let def = require(design_dir("gcd").join("gcd.routed.def"));
-    let golden: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(require(design_dir("gcd").join("gcd.drc.reference.json")))
-            .expect("read golden"),
-    )
-    .expect("golden JSON parses");
+    let golden = drc_golden("gcd");
     let mut interner = StringInterner::new();
     let tech = load_tech_db(&tlef, &lef, &mut interner)
         .expect("load_tech_db")
         .0;
 
     let m = &golden["sanity_control"]["mutation"];
-    let net_b = m["net_b"].as_str().unwrap();
-    let layer = m["layer"].as_str().unwrap();
     let seg: Vec<i32> = m["segment_dbu"]
         .as_array()
         .unwrap()
@@ -456,17 +502,7 @@ fn test_spacing_mutation_met2_probe() {
             .contains("(met2.2)")
     );
 
-    let anchor = format!("- {net_b} ");
-    let net_at = text
-        .find(&anchor)
-        .unwrap_or_else(|| panic!("{anchor} must anchor a NETS record"));
-    let end_at = text[net_at..]
-        .find(';')
-        .map(|i| net_at + i)
-        .expect("net record terminates with `;`");
-    let stmt = format!("      NEW {layer} ( {} {} ) ( {} {} )\n", seg[0], seg[1], seg[2], seg[3]);
-    let mutated = format!("{}{}{}", &text[..end_at], stmt, &text[end_at..]);
-    assert_ne!(text, mutated, "mutation must change the DEF text");
+    let mutated = sanity_control_def_text("gcd");
 
     let db = parse_def_bytes(mutated.as_bytes(), &tech, None).unwrap();
     let drc = assemble(&db, &tech).unwrap();
@@ -1013,5 +1049,182 @@ fn test_subset_gate_matches_golden() {
             delta.magic_total,
             delta.unclaimed.len()
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Error-region join vs Magic `drc listall` artifact
+// ---------------------------------------------------------------------------
+
+/// Print one rule's `RegionDelta` row — the per-rule table
+/// `docs/results.md` copies verbatim.
+fn print_region_delta(name: &str, run: &str, d: &grus_eda_core::drc::report::regions::RegionDelta) {
+    println!(
+        "{name} {run} {:8} ours_reg={:3} magic_frag={:5} magic_reg={:3} matched={:3} iou_min={:?} iou_mean={:?} iou_max={:?} ours_only={} magic_only={}",
+        d.rule,
+        d.ours_regions,
+        d.magic_fragments,
+        d.magic_regions,
+        d.matched,
+        d.iou_min,
+        d.iou_mean,
+        d.iou_max,
+        d.ours_only.len(),
+        d.magic_only.len(),
+    );
+    for b in &d.ours_only {
+        println!("    ours_only   {b:?}");
+    }
+    for b in &d.magic_only {
+        println!("    magic_only  {b:?}");
+    }
+}
+
+/// Region-level accounting identities every `RegionDelta` must
+/// satisfy, plus the all-zero shape.
+fn assert_region_accounting(d: &grus_eda_core::drc::report::regions::RegionDelta) {
+    assert_eq!(
+        d.ours_regions,
+        d.matched + d.ours_only.len(),
+        "{}: ours_regions != matched + ours_only",
+        d.rule
+    );
+    assert_eq!(
+        d.magic_regions,
+        d.matched + d.magic_only.len(),
+        "{}: magic_regions != matched + magic_only",
+        d.rule
+    );
+}
+
+/// Clean-run join on both designs: `merge` produces zero regions for
+/// every rule and the artifact's `clean` section is the explicit
+/// empty object — both sides agree at zero through the full pipeline.
+#[test]
+fn test_regions_clean_zero() {
+    for name in ["gcd", "picorv32"] {
+        let l = load(name);
+        let artifact = regions_artifact(name);
+        let report = run_all(&l.drc, &l.tech, &l.design.strings);
+        let cmp = regions::compare(&report, &artifact, "clean").unwrap();
+        assert_eq!(cmp.deltas.len(), IMPLEMENTED_RULES);
+        for d in &cmp.deltas {
+            assert_eq!(d.ours_regions, 0, "{name}: {}", d.rule);
+            assert_eq!(d.magic_fragments, 0, "{name}: {}", d.rule);
+            assert_eq!(d.magic_regions, 0, "{name}: {}", d.rule);
+            assert_eq!(d.matched, 0, "{name}: {}", d.rule);
+            assert!(d.ours_only.is_empty() && d.magic_only.is_empty());
+            assert_eq!(d.iou_min, None);
+            assert_region_accounting(d);
+        }
+        assert!(
+            cmp.unclaimed_whys.is_empty(),
+            "{name}: unclaimed whys {:?}",
+            cmp.unclaimed_whys
+        );
+    }
+}
+
+/// Region-level join on the replayed `sanity_control` mutation — the
+/// only nonzero comparison surface. `met2.2` is the single firing
+/// rule; measured values are pinned with the residual class named per
+/// `docs/e7-drc.md` §21 (offending-geometry bbox vs Magic's
+/// violation-space bbox — partial overlap is structural).
+#[test]
+fn test_regions_sanity_control_met2() {
+    for name in ["gcd", "picorv32"] {
+        let l = load(name);
+        let artifact = regions_artifact(name);
+        let golden = drc_golden(name);
+        let text = sanity_control_def_text(name);
+        let db = parse_def_bytes(text.as_bytes(), &l.tech, None).unwrap();
+        let drc = assemble(&db, &l.tech).unwrap();
+        let report = run_all(&drc, &l.tech, &db.strings);
+        let merged = regions::merge(&report);
+        let cmp = regions::compare(&report, &artifact, "sanity_control").unwrap();
+
+        println!("== {name} sanity_control region deltas ==");
+        for d in &cmp.deltas {
+            if d.ours_regions + d.magic_regions + d.magic_fragments > 0 {
+                print_region_delta(name, "sanity_control", d);
+            }
+        }
+        for rr in &merged {
+            if rr.rule == "met2.2" {
+                for reg in &rr.regions {
+                    println!(
+                        "    {name} met2.2 our region bbox={:?} findings={:?}",
+                        reg.bbox, reg.findings
+                    );
+                }
+            }
+        }
+
+        let d = cmp
+            .deltas
+            .iter()
+            .find(|d| d.rule == "met2.2")
+            .expect("met2.2 row present");
+        // Artifact fragment count ties to the golden's
+        // sanity_control.magic_per_rule for the same why.
+        let why = "Metal2 spacing < 0.14um (met2.2)";
+        let golden_n = golden["sanity_control"]["magic_per_rule"][why]
+            .as_u64()
+            .expect("golden sanity_control met2.2 count") as usize;
+        assert_eq!(d.magic_fragments, golden_n, "{name}: fragment count");
+        assert_eq!(d.magic_fragments, 3, "{name}: met2.2 fragments");
+        // 3 fragments -> 2 touch-components, reproducing Magic's
+        // `drc count total` +2 delta on both designs (merge.md
+        // evidence).
+        assert_eq!(d.magic_regions, 2, "{name}: met2.2 magic regions");
+        assert!(
+            d.matched > 0,
+            "{name}: met2.2 join must overlap ours and Magic"
+        );
+        // ours_regions/matched pinned from the measured run
+        // (2026-11-30, both designs): one spacing finding -> one
+        // region; greedy max-IoU matches the larger Magic region, the
+        // second is magic_only. Residual class: split_vs_merge +
+        // partial_overlap — our single offending-geometry union vs
+        // Magic's two disjoint violation-space regions for the same
+        // physical violation; named in docs/results.md.
+        assert_eq!(d.ours_regions, 1, "{name}: ours regions");
+        assert_eq!(d.matched, 1, "{name}: matched");
+        assert!(d.ours_only.is_empty(), "{name}: ours_only");
+        assert_eq!(d.magic_only.len(), 1, "{name}: magic_only");
+
+        // Every other implemented rule stays zero on both sides.
+        for d in &cmp.deltas {
+            if d.rule != "met2.2" {
+                assert_eq!(d.ours_regions, 0, "{name}: {}", d.rule);
+                assert_eq!(d.magic_fragments, 0, "{name}: {}", d.rule);
+                assert_eq!(d.magic_regions, 0, "{name}: {}", d.rule);
+                assert_eq!(d.matched, 0, "{name}: {}", d.rule);
+            }
+            assert_region_accounting(d);
+        }
+        assert!(
+            cmp.unclaimed_whys.is_empty(),
+            "{name}: unclaimed whys {:?}",
+            cmp.unclaimed_whys
+        );
+    }
+}
+
+/// `merge` and `compare` are pure and deterministic: identical
+/// inputs give identical reports on the mutation surface.
+#[test]
+fn test_regions_determinism() {
+    for name in ["gcd", "picorv32"] {
+        let l = load(name);
+        let artifact = regions_artifact(name);
+        let text = sanity_control_def_text(name);
+        let db = parse_def_bytes(text.as_bytes(), &l.tech, None).unwrap();
+        let drc = assemble(&db, &l.tech).unwrap();
+        let report = run_all(&drc, &l.tech, &db.strings);
+        assert_eq!(regions::merge(&report), regions::merge(&report));
+        let c1 = regions::compare(&report, &artifact, "sanity_control").unwrap();
+        let c2 = regions::compare(&report, &artifact, "sanity_control").unwrap();
+        assert_eq!(c1, c2, "{name}: compare is nondeterministic");
     }
 }
