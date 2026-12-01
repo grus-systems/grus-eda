@@ -1,127 +1,73 @@
-# n7-power-gap — Gap decomposition
+# n7-power-gap — Gap decomposition (landed + remaining measurement)
 
-The acceptance requires the attribution table in `docs/results.md`
-*before* fixes, split by power group and attributed to the named
-residuals with measured contributions. This file specifies the
-instrument; the BEFORE numbers are already measured (overview.md table)
-and are re-recorded through the committed path in step 1 so every figure
-is reproducible (AGENTS.md §7 rule 1).
+The decomposition instrument landed with the estimator change and the
+BEFORE/AFTER tables are recorded in `docs/results.md` 2026-12-01. This
+file is kept as the record of what the instrument measures; the only
+remaining measurement work in this revision is the **annotated-path**
+re-check (review feedback item 2) and the post-tightening E8 gate re-run.
 
-## What the decomposition must show
+## What the decomposition showed (already recorded)
 
-For `gcd` and `picorv32`, ours vs OpenSTA `report_power`:
+For `gcd` and `picorv32`, ours vs OpenSTA `report_power` / the committed
+`inst_power.components.tsv` feed:
 
 1. **Group split** — Sequential / Combinational / Clock ×
-   internal / switching / leakage / total. Answers "which group carries
-   the −43~72 %".
-2. **Component attribution to the named residuals** — the measured
-   answer: the gap is carried almost entirely by the *unknown-net
-   semantics* residual, specifically that our `propagate` is a single
-   Kahn pass leaving every sequential-feedback cone `Unknown {0,0}`
-   (zero switching, zero combinational internal downstream). The other
-   named residuals contribute measurably smaller terms, quantified after
-   the fix lands (decomposition.md §After).
-3. **Top instance divergences** — per-instance component join, printed
-   by the diagnostic test, to catch a residual the group split hides
-   (e.g., one cell type misattributed).
+   internal / switching / leakage / total. BEFORE the fix the gap was
+   carried by unresolved cyclic cones (`unknown=232` gcd / `6602`
+   picorv32 → switching ≈ 0 and combinational internal ≈ 0). AFTER the
+   fix gcd is `+0.5 %` and picorv32 is `−17.4 %` on
+   `inst_feed_total_w` (delta = OpenSTA feed − ours).
+2. **Component attribution** — the named residual that carried the gap
+   was *unknown-net semantics / sequential-feedback propagation*, now
+   narrowed to the picorv32 cyclic fixed-point overshoot
+   (`cyclic_unconverged=5922` at the 512-sweep cap; iterates rise with
+   sweep count, so the remainder is a fixed-point property, not cap
+   truncation).
+3. **Top instance divergences** — `test_n7_power_decomposition` joins
+   ours `report.instances` to the components TSV by DEF cell name and
+   prints the top-10 `|Δtotal|` rows. AFTER, picorv32's top divergences
+   are overshoots from the unconverged iterates (e.g. `_05231_` ours
+   `3.67e-5` vs OpenSTA `2.10e-6`).
 
-## Instrument changes — `tests/designs/generate_irdrop_ref.sh`
+## Instrument (landed, unchanged by this revision)
 
-Step A already runs `report_power -digits 6` (group table lands in
-`irdrop_a.log`) and step B already parses every `inst_power.rpt` row's
-four floats (`internal switching leakage total name`) — it currently
-keeps only `total`. Both extensions are parse-only; **no new OpenROAD
-process is needed** and the embedded/STA/zeroed solve legs are
-untouched.
+- `tests/designs/generate_irdrop_ref.sh` step B parses the
+  `report_power -digits 6` group table into `power_groups` and emits
+  `inst_power.components.tsv` (`name⇥int⇥sw⇥leak⇥total`, <1 MB assert);
+  step D publishes both into `<design>.irdrop.reference.json`.
+- `crates/grus-eda-core/tests/irdrop.rs::test_n7_power_decomposition`
+  prints the markdown-ready group table and top-10 divergences. It is a
+  diagnostic (structural asserts only), not a gate.
 
-**Step B additions:**
+## Remaining measurement — annotated path
 
-- Parse the `report_power -digits 6` group table out of `irdrop_a.log`
-  (rows `Sequential|Combinational|Clock|Macro|Pad` plus the `Total`
-  row, fields `internal switching leakage total pct`). Emit
-  `power_groups` into `step_a.json`:
-  ```json
-  "power_groups": {
-    "Sequential":    {"internal_w": …, "switching_w": …, "leakage_w": …, "total_w": …},
-    "Combinational": {…}, "Clock": {…}, "Macro": {…}, "Pad": {…},
-    "Total":         {…}
-  }
-  ```
-  Parser asserts the exact row set — an unrecognized group or a missing
-  `Total` row fails the script (same no-default-fill rule as the rest of
-  step B).
-- Emit `runs/irdrop/inst_power.components.tsv` beside `inst_power.tcl`:
-  one line per report row, `name<TAB>internal<TAB>switching<TAB>leakage
-  <TAB>total` reusing the already-parsed floats (names may contain `[`/`]`
-  escapes — TSV fields are literal, no Tcl bracing needed). Size check:
-  picorv32 ≈ 10 205 rows × ~70 B ≈ 0.7 MB — under the 1 MB golden rule;
-  the script asserts `< 1_000_000` bytes and fails loudly otherwise
-  (fallback would be per-cell-type aggregation, decided only if the
-  assert fires).
+The no-annotation regime is fully decomposed above. The VCD-annotated
+gcd path is a different regime: dump seeds claim nets before the
+`Default` fill, so the cyclic phase should early-out. That claim is
+**not** assumed — review feedback requires an actual run. Protocol and
+evidence requirements are in `docs.md` §VCD re-measurement; the short
+version is:
 
-**Step D additions:**
+- Run `grus-eda power --vcd tests/designs/gcd/power/gcd.vcd` (zero-wire,
+  same inputs as `power_vcd_check.tcl`) and the committed OpenROAD Tcl
+  in `librelane:3.0.16`.
+- Record the group table, the `activity:`/`power:` diagnostic lines, and
+  the JSON `activity_origin_counts` / `cyclic_unconverged`.
+- Expect `annotated=268 clock=1` and **no** `propagated`/`unknown`/
+  `default` origins: every net is non-`Default` before `propagate`, so
+  `is_candidate` is empty and `cyclic_fixed_point` returns at the
+  `!leftover.any` early-out. `cyclic_unconverged=0` corroborates but is
+  not by itself proof of the early-out — the origin split is the
+  evidence.
+- Compare watt columns to the recorded AP4/VCD table (~2 % claim). If
+  they are bit-identical to that record, state it; if they move, record
+  the actual deltas and investigate before claiming parity.
 
-- Copy the TSV to `<design>.irdrop.inst_power.components.tsv` and record
-  `components_file`, `components_size_bytes`, `components_sha256_16`
-  inside `inst_power_feed` (mirroring the existing `feed_*` triple).
-- Copy `power_groups` verbatim into the reference JSON top level.
+## Post-tightening gate re-run
 
-Regenerate both designs with the committed script (container legs, same
-as the E8 reference flow); `git diff` must show only the new keys/files —
-the voltage CSVs and `inst_feed_total_w` are invariant under this change
-(the feed itself is untouched). If any golden scalar moves, the run is
-invalid and the cause is investigated before proceeding (E0 rule 1).
-
-## Diagnostic test — `crates/grus-eda-core/tests/irdrop.rs`
-
-New `#[test] fn test_n7_power_decomposition()` (diagnostic, prints —
-same role as `test_irdrop_reference_power_axis`, which stays
-untouched):
-
-- Reuse `load_design(name)` — it already returns `report.groups`,
-  `report.instances` (per-instance `internal_w/switching_w/leakage_w`),
-  `n7_total_w`, `feed_total_w`, and the parsed reference JSON. Extend
-  `LoadedDesign` with `power_groups` (from the new JSON key) and
-  `components` (parsed TSV → `BTreeMap<name, (f64,f64,f64,f64)>`), with
-  the same fail-loud missing-input discipline.
-- Print, per design, a markdown-ready table: rows = power group,
-  columns = ours int/sw/leak/total vs OpenSTA int/sw/leak/total vs delta
-  — the exact shape of the results.md entry.
-- Per-instance join: ours `instances[i]` ↔ TSV row by DEF cell name;
-  print the top-10 |Δtotal| divergences with component splits. Assert
-  only structural facts (row counts match `num_cells`, TSV total column
-  sums to `inst_feed_total_w` within 1e-12 — the same check the feed
-  already performs), never value tolerances — this is a measurement
-  instrument, not a gate.
-
-## The BEFORE record
-
-`docs/results.md` gains a dated entry containing:
-
-- The group table above (ours vs OpenSTA, both designs) — already
-  measured; re-emitted through the committed test so the recorded
-  numbers are tool output, not transcription.
-- The attribution paragraph: measured origin counts
-  (`unknown=232` gcd / `6602` picorv32 vs OpenSTA `unannotated 931` gcd
-  resolving to `propagated`), the per-pin probe result, and the named
-  residual assignment — **unknown-net semantics / sequential-feedback
-  propagation** carries the gap; zero-wire switching, state-weighted
-  `when` leakage, per-pin annotation, override precedence, and
-  user-input accounting are quantified *after* the fix as the residual
-  table (they cannot be isolated before it, because the unknown cones
-  mask them).
-- `inst_feed_total_w` before-deltas: gcd `2.849576e-4` vs
-  `1.036152e-3` (−72.5 %), picorv32 `8.127580e-3` vs `1.439582e-2`
-  (−43.5 %) — recomputed by the test from the committed artifacts.
-
-## After the fix — residual re-decomposition
-
-The same test re-run post-fix produces the AFTER table. Expected shape
-(prediction, not a claim): switching and combinational internal move
-from ~0 to OpenSTA's magnitudes; remaining deltas get attributed to the
-still-named residuals with measured contributions — e.g., the
-~2–4 % sequential-internal driver-pin-cap delta already recorded on
-`mb`, any `when`-leakage state-weighting gap now visible on real cells,
-and whatever the cyclic iteration leaves unconverged (autonomous cones
-OpenSTA also marks unknown should now agree). Whatever cannot be
-closed is named in `docs/status.md` N7 + `docs/results.md` with numbers.
+Removing `PICORV32_VGND_PIN_FLOOR_V` does not change any solve input, so
+the four ours CSVs stay byte-identical. The gate re-run exists to prove
+the strict bound now passes: expect `over_strict=0` on all four maps
+(it already printed 0 while the floor was in place) and `over_tol=0`.
+Record the printed stats lines in the results entry; do not regenerate
+the CSVs unless the byte-check says they are stale.

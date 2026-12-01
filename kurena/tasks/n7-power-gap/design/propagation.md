@@ -1,148 +1,122 @@
-# n7-power-gap — Cyclic-cone activity propagation
+# n7-power-gap — Cyclic-cone activity propagation (as landed)
 
-All changes are inside `crates/grus-eda-core/src/activity.rs`;
+This file now documents the algorithm that actually landed in
+`crates/grus-eda-core/src/activity.rs` (the earlier draft described a
+worklist + per-candidate eval budget; the implementation uses bounded
+Gauss-Seidel sweeps and a `cyclic_unconverged` diagnostic instead). The
+review follow-up does **not** change this code; it only tightens the E8
+gate and re-measures the annotated path.
+
 `resolve_activity`'s signature, seed order, and `ActivityOverrides`
-contract are unchanged (VCD/SAIF/annotation CLI contract untouched).
+contract are unchanged — the VCD/SAIF/annotation CLI contract is intact.
 
 ## Measured model (fixture.md pins every clause)
 
 For a `Default`-origin net with a resolved producer:
 
-- **Combinational** (unchanged): `P_out = bool_expr::prob(expr, P_in)`,
-  `d_out = Σ_i d_i · sensitivity_i` — verified bit-exact against
-  OpenSTA on the probe (`u_xg/X = 5.5e7`, `u_xh/X = 2.75e7`).
-- **Sequential `ff` output** (changed): `P_Q = P_D` verbatim
-  (`1−P_D` on `state_var_n` outputs), but
-  `d_Q = min(d_D, f_clk)` with `f_clk = 1e9 / period_ns` —
-  `sdc.period_ns()`, the same first-clock-row source the existing seeds
-  use. Applies in both the Kahn pass and the iteration (mba's
-  `d_D = 5e6 < f_clk` makes it inert on every existing golden).
-- **Sequential `latch`-only cells**: verbatim `{P, d}` copy kept —
-  unmeasured either way, named residual (a transparent latch's output
-  can legitimately toggle faster than a clock).
-- **Iteration**: cyclic leftovers iterate `{P, d}` to a fixed point.
-  Converged → `Propagated` (including `{0,0}` — measured on `u_f1`).
-  Ungrounded (cone reaches no resolved seed) → `Unknown {0,0}`
-  (measured on toggle/mutual/buf loops). Budget-exhausted
-  (non-convergent) → `Unknown {0,0}`.
+- **Combinational**: `P_out = bool_expr::prob(expr, P_in)`,
+  `d_out = Σ_i d_i · sensitivity_i` — bit-exact vs OpenSTA on feedforward
+  cones (`mba`, `mbs` comb values).
+- **Sequential `ff` output**: `P_Q = P_D` verbatim (`1−P_D` on
+  `state_var_n`), `d_Q = min(d_D, f_clk)` with `f_clk = 1e9 /
+  period_ns` (`Sdc::period_ns`, the same first-clock-row source the seeds
+  use). Applies in both phases; inert wherever `d_D ≤ f_clk` (all `mba`
+  values).
+- **Sequential `latch`-only cells**: verbatim `{P, d}` copy — unmeasured
+  either way, named residual.
+- **`Unknown` inputs supply `{0,0}`**, they do not taint the gate —
+  measured on picorv32 (`_08242_/X` reports `propagated` while its
+  `cpuregs[0]`-sourced `A0` is `unknown`). Only `prob_one: None` and
+  non-viable `Default` inputs block.
 
-## Algorithm — `propagate` becomes two phases
+## Algorithm — `propagate` = two phases
 
-```
-phase 1 (unchanged): Kahn pass over candidates — resolves every
-  acyclic Default candidate exactly as today, seq copies now with the
-  ff clip. Leftover Default candidates = members of / downstream of
-  sequential cycles (comb graphs are DAGs post-levelization).
+**Phase 1 (Kahn, unchanged order/rules + clip).** Candidates are
+`Default` nets with a resolved producer (`comb_funcs` or `seq_funcs`).
+`indeg` counts candidate→candidate deps only; the `BTreeSet` queue pops in
+`NetId` order. `eval_producer` uses the strict input rule (`origin !=
+Default` supplies; `Unknown` supplies its stored `{0,0}`). Success writes
+`Propagated`; `Unresolvable` counts once per candidate in
+`unresolvable_functions`; `Blocked` stays `Default`.
 
-phase 2 (new): cyclic_fixed_point(leftover candidates)
-  a. grounded[n] for each leftover candidate n: true iff some
-     dependency path from n reaches a net whose origin is NOT
-     `Default` — i.e. a seed, a Kahn-`Propagated` net, `Constant`,
-     `Annotated`, etc. Deps that are `Default` but *not* candidates
-     (unresolvable/`function: None`/seq-expression-driven nets —
-     doomed to `Unknown`) are neither exits nor continuations.
-     Computed by monotone propagation over the same dep edges Kahn
-     used (comb → input_nets; seq → data_net), continuing only
-     through leftover candidates. Iterated to fixpoint — the graph
-     is small (≤ ~7k on picorv32) and the pass is cheap.
-  b. Every ungrounded leftover → ResolvedActivity{Some(0.0), 0.0,
-     Unknown} immediately: they taint dependents through the normal
-     eval-blocking rule, matching OpenSTA's unknown-cone semantics.
-  c. Remaining (grounded) leftovers: init {prob_one: Some(0.0),
-     eff_toggles: 0.0, origin: Default} — "state starts unknown".
-     Converged fixed points are init-independent for the contracting
-     maps involved (f0/f1/f3 verified by hand-simulation); {0,0} is
-     the conservative choice that cannot fabricate activity.
-  d. Worklist iteration (replaces per-sweep full scans). Every
-     iterating candidate keeps `origin: Default` — origin flips to
-     `Propagated` only in the final sweep, so a cone touched by a
-     late `Unknown` can never keep a stale `Propagated` label:
-     - queue seeded with all grounded leftovers;
-     - pop m, evaluate its producer against CURRENT input values.
-       The input rule is relaxed vs Kahn but not fully open: an input
-       supplies a value iff `prob_one.is_some()` AND `origin !=
-       Unknown` AND (`origin != Default` OR the input is itself a
-       leftover candidate — `Default`-in-iteration entries carry live
-       iterates; this is the whole point: `u_f0`'s XOR reads `Q`'s
-       current `{P,d}`). `Unknown`, `prob_one: None`, `Default`-
-       non-candidate (doomed), and unresolvable/eval-`None` functions
-       all block;
-     - eval failure is *permanent* (Unknown is monotone, prob_none and
-       function resolvability are static) → leave value, do not
-       re-enqueue; m stays `Default` → `Unknown` via the post-pass;
-     - eval success → compare `{P, d}` against the stored iterate;
-       on change beyond eps, write and enqueue `dependents[m]`;
-     - per-candidate eval budget (below): on exhaustion set
-       `{Some(0.0), 0.0, Unknown}` — permanent taint for downstream.
-  e. Final sweep: after the queue drains, evaluate every remaining
-     `Default` candidate once more. Success → write the value with
-     `origin: Propagated`; failure → stays `Default` → the existing
-     post-pass converts it to `Unknown {0,0}`. This is where the
-     origin label is assigned — never earlier — and it gives cones
-     whose inputs settled late (or were budget-exhausted) one last
-     consistent read.
-```
+**Phase 2 (`cyclic_fixed_point`).** Leftover `Default` candidates after
+Kahn are members of/downstream of sequential feedback loops (comb graphs
+are DAGs post-levelization).
 
-Per-candidate eval budget: a candidate exceeding it is set
-`{Some(0.0), 0.0, Unknown}` mid-iteration — tainting downstream through
-the normal eval-blocking rule — and counted in
-`cyclic_budget_exceeded`.
+1. **Groundedness fixpoint** — `grounded[n]` iff some dep path reaches a
+   non-`Default` origin, continuing only through leftover candidates.
+   `Default` deps that are not candidates (doomed to `Unknown`) are
+   neither exits nor continuations.
+2. **Ungrounded → `Unknown {0,0}`** immediately (autonomous toggle /
+   `Q→D` / buf loops), matching OpenSTA's unknown-cone semantics.
+3. **Grounded → reset to `{0,0}`** ("state starts unknown"); converged
+   fixed points of the contracting maps are init-independent (measured on
+   `mbs`).
+4. **Gauss-Seidel sweeps** in comb→comb dependency-topological order
+   first, then `NetId` order — comb logic is a DAG, so each sweep solves
+   comb logic exactly given current sequential iterates (the flop-cut
+   fixed point). `NetId`-only order diffused ~1 hop/sweep on picorv32.
+   Per sweep: one `eval_producer` per live candidate with the relaxed
+   input rule (`Default` supplies iff it is a non-failed candidate —
+   live iterates). Change test in density units: `|ΔP| > 1e-12 ||
+   |Δd| > 1e-9·max(1, d_new)` (`window_s` kept out of the eps). Stop on a
+   no-change sweep or at `CYCLIC_MAX_SWEEPS = 512`.
+5. **Cap behavior** — candidates still moving at the cap keep their last
+   iterate and are counted in `cyclic_unconverged` (not zeroed, not
+   `Unknown`: OpenSTA resolves these cones; zeroing would fabricate a
+   result). gcd converges in 34 sweeps (`unconverged=0`); picorv32 hits
+   the cap with `unconverged=5922`.
+6. **Final labeling fixpoint** — `doomed` = sweep-loop permanent
+   failures ∪ candidates whose producer can never supply a value
+   (broken function, `prob_none`, or doomed `Default` input), propagated
+   along `dependents` to a fixed point. Doomed candidates keep `Default`
+   for the post-pass `Unknown` fill; every survivor evaluates once more
+   and takes `Propagated`. No `Propagated` label survives on a cone that
+   lands `Unknown`.
 
-## Convergence eps and budget
+Post-pass: every remaining `Default` → `Unknown {0,0}`
+(`prob_one: Some(0.0)` — matches the golden's printed `0.000` and keeps
+`when` literals expressible at weight 0).
 
-- Change test: `|ΔP| > 1e-12 || |Δd_per_s| > 1e-9·max(1, d_per_s)` —
-  densities are ~1e6–1e8, probs in [0,1]; geometric convergence
-  crosses this quickly. Values are stored as `eff_toggles` (= d·window);
-  compare in density units to keep `window_s` out of the eps.
-- Budget: per-candidate eval count cap. Convergent cones need
-  O(cone_size × loop_laps); measure the max on gcd/picorv32 during
-  implementation and set the cap ~10× above it (starting guess 4096 —
-  a 32-bit pipeline ring needs far less). Budget hits are counted in a
-  new `ActivityResolution` diagnostic (`cyclic_budget_exceeded`) and
-  must be zero on the committed designs — a hit means the cap was set
-  too low, not that the design is exotic.
-- Worklist (not Jacobi sweeps) so feedforward tails of cyclic cones
-  don't re-evaluate every iteration; total evals ≈ O(edges ×
-lap-count), expected ≪ 1 % of runtime vs the 28 ms picorv32 baseline.
-  Runtime is measured and recorded in results.md either way.
+## Diagnostics (landed)
 
-## Taint semantics (unchanged rule, new reach)
+- `ActivityResolution.cyclic_unconverged` → `PowerDiagnostics.
+  cyclic_unconverged` → CLI `power:` stderr line (`... {} cyclic
+  activity candidates unconverged at the sweep cap`) and `--json`.
+- `origin_counts` shifts `unknown → propagated` on grounded cones; gcd
+  AFTER `propagated=233 unknown=0`, picorv32 `propagated=6539
+  unknown=64` (the 64 genuinely ungrounded `cpuregs[0]`/`_00098_`–
+  `_00129_` autonomous hold loops — parity with OpenSTA, not a gap).
+- `driven_nets_without_activity` drops correspondingly (picorv32 = 64).
 
-Iteration blocks on `Unknown`, `prob_one: None`, and `Default`-
-non-candidate inputs — the same taint rule as Kahn, extended only to
-let live iterates through. Because ungrounded cones are pre-marked
-`Unknown` before iteration, autonomous logic taints its fanout exactly
-like OpenSTA (the OR-gate-through-`{0,0}` divergence is impossible:
-`{0,0}`-propagated only occurs for *converged grounded* cones, where
-OpenSTA also reports `propagated`).
+## Measured residual (named, not fixed here)
 
-## Diagnostics
+picorv32's cyclic cones converge geometrically but too slowly for the
+512-sweep cap, and their iterates **rise** with sweep count: a
+20,000-sweep experiment totalled `1.9727e-2 W` vs the 512-sweep
+`1.6898e-2 W` and OpenSTA `1.4396e-2 W`. The overshoot is a property of
+the iterated map's fixed point (the `min(d_D, f_clk)` clip ratchet), not
+cap truncation; the cap keeps the smaller (closer) iterate. This is the
+remaining `−17.4 %` `inst_feed_total_w` term. Closing it needs a
+different iteration/model, sequenced as a follow-up — not this ticket.
 
-- `origin_counts` shifts `unknown → propagated` — the visible result.
-- `unresolvable_functions`: count each candidate's eval failure **once**
-  (first failure), not per iteration — keeps the counter meaningful.
-- New `ActivityResolution.cyclic_budget_exceeded: usize` (mirrored into
-  `PowerDiagnostics` only if the CLI/JSON surface wants it — decide at
-  implementation; a zero on committed designs is the assertion either
-  way).
-- `driven_nets_without_activity` in `PowerDiagnostics` drops
-  correspondingly — recorded in results.md.
+## Performance note (accepted residual)
 
-## Edge cases pinned by fixture.md
-
-- `f1`-type contraction → `propagated {0,0}` (not unknown).
-- `f0`/`f4`/`f5` → converged values incl. the `f_clk` clip.
-- `f2`/`fw`/`fc`/`fb` → `unknown` (ungrounded and/or non-convergent).
-- `f3` → one-way dependent of a resolved loop resolves normally.
-- `s_p40` → clip and seed both scale with `period_ns`.
+The picorv32 cyclic phase costs seconds-scale time: ~512 sweeps × ~6.6k
+candidates, ~23 s standalone debug `grus-eda power` (the
+`test_n7_power_decomposition` diagnostic measured 41.5 s for both
+designs). This is acceptable for the ticket because correctness gates
+are green and microbenchmarks are unaffected, **provided** the number is
+documented in `docs/results.md`. Follow-up named: worklist/early-exit
+iteration (evaluate only candidates whose inputs changed, with a
+per-candidate budget) under N8/performance — see `steps.md`/`docs.md`.
 
 ## Explicitly out of scope (named residuals)
 
-- Multi-clock `f_clk` per cell (v1 uses the SDC first period — same
-  single-domain assumption the existing seeds already make).
+- Multi-clock `f_clk` per cell (v1 uses the SDC first period).
 - `QN`/`latch` clip semantics (unmeasured; latch keeps verbatim).
-- `P ≠ 0.5` clipped-case formula (unconstructed; `min(d_D, f_clk)` is
-  the measured rule).
+- `P ≠ 0.5` clipped-case formula (unconstructed; `min(d_D, f_clk)` is the
+  measured rule).
 - Comb cycles (impossible post-levelization).
-- OpenSTA's mixed `input`/`propagated` labels on degenerate comb rings
-  (unreachable for us).
+- The picorv32 cyclic fixed-point overshoot and the sweep-cap runtime —
+  both named above, both follow-ups.

@@ -1,43 +1,74 @@
-# n7-power-gap — Tests
+# n7-power-gap — Test & verification plan (revision 2)
 
-## New
+This revision adds no new Rust tests and changes no estimator code. The
+verification surface is: one tightened IR-drop gate, the existing
+diagnostics/microbench guards, one manual VCD measurement, and the
+workspace gates.
 
-- `power.rs::tests::test_seqcone_activity_mbs_matches_opensta` —
-  per-pin `{density, prob, source}` + `origin_counts` + `report_power`
-  group totals vs `mbs.activity.reference.json` (fixture.md). Red before
-  the fix, green after; lands with step 3.
-- `irdrop.rs::test_n7_power_decomposition` — diagnostic print of the
-  ours-vs-OpenSTA group/component table + top-10 per-instance
-  divergences (decomposition.md). Structural asserts only.
+## Changed gate — `test_irdrop_matches_reference`
 
-## Must-not-regress (guards, no edits)
+`crates/grus-eda-core/tests/irdrop.rs` drops the named
+`PICORV32_VGND_PIN_FLOOR_V` special case; every per-pin bound is
+`max(5% |V_ref|, 1 mV)`.
 
-- `power.rs` mba golden (`test_activity_defaults_mba_matches_opensta`,
-  all 12 sessions, `EXPECTED_DIVERGENT` empty), `mb`/`mbw` VCD+SAIF
-  goldens, `cp.def` constant-marking pins.
-- `irdrop.rs::test_irdrop_matches_reference` — after step 3 the ours
-  CSVs are stale by construction; step 4 regenerates them via
-  `grus-eda irdrop` and the gate re-measures. `PICORV32_VGND_PIN_FLOOR_V`
-  is re-justified or tightened, never widened.
-- `cargo test --workspace --profile verify`, `cargo clippy
-  --workspace --all-targets -- -D warnings` — the spec's verify pair.
+- Run: `cargo test -p grus-eda-core --test irdrop -- --nocapture`
+- Expected: PASS. The printed stats lines must show `over_strict=0` and
+  `over_tol=0` on all four maps (gcd VDD/VGND, picorv32 VDD/VGND). The
+  row-set byte check still enforces that ours CSVs match the committed
+  goldens exactly — the solve did not move.
+- Red-proof: the strict path is already proven — the same rule counted
+  146/10,205 over-bound rows on 2026-11-23 before the floor was earned.
+  `over_strict` stays in `map_stats` so the diagnostic remains visible;
+  no new mutation test is needed for a bound removal.
+- If it fails: do not widen or regenerate CSVs. Record the failing rows
+  as the residual and re-open the floor question (see `steps.md`
+  Failure handling).
 
-## Prove-it-red (AGENTS.md §7 rule 7)
+## Diagnostics (unchanged, still required)
 
-- Disable the phase-2 call → `mbs` golden red (whole cone `unknown`).
-- Drop the `min(d_D, f_clk)` clip → `u_f0`/`u_f4`/`u_f5` density pins red
-  (`5.5e7` vs `5.0e7`).
-- Mark ungrounded cones `Propagated` instead of `Unknown` →
-  `u_f2`/`u_fw`/`u_fc`/`u_fb` source pins red.
+- `test_irdrop_reference_power_axis` — keeps the strict `0.001` literal
+  on all three axes; confirms the estimator axis carries the named
+  residual while the mesh axis stays inside bound on the OpenSTA feed.
+  No edit expected beyond the `deviations` signature cleanup.
+- `test_n7_power_decomposition` — diagnostic only (structural asserts).
+  Run it once with `--nocapture` if the results entry needs the AFTER
+  group table or the picorv32 runtime figure; it is not a gate.
 
-## Regression surface to watch
+## Microbenchmark guards (must not regress)
 
-- `estimate_power` callers: `grus-eda power`, `grus-eda irdrop`,
-  `pdn/solve.rs` — all flow through `resolve_activity`; no signature
-  changes.
-- Annotated (VCD/SAIF) paths on real designs shift where cones are
-  cyclic — expected and correct (same model OpenSTA applies under
-  annotation); the gcd VCD-annotated ~2 % claim is re-measured in
-  step 4 and the results entry updated honestly.
-- `timing.rs` STA path does not consume `resolve_activity` for delays —
-  no timing impact.
+Existing goldens are the strict fixtures; they must pass unchanged:
+
+- `mb`, `mbw`, `mba` — combinational/activity goldens (~0.4 % total,
+  ~2 % group tolerances).
+- `mbs` — `test_seqcone_activity_mbs_matches_opensta` pins the cyclic
+  rules and asserts `cyclic_unconverged == 0`.
+
+Because the only code edit is inside `tests/irdrop.rs`, these outputs are
+bit-identical by construction; any movement means an unintended edit —
+investigate, do not retune tolerances.
+
+## VCD-annotated gcd measurement (manual, not a cargo test)
+
+Commands are in `docs.md` §2. Treat it as a measurement task with an
+explicit evidence checklist:
+
+- ours `power --vcd` group table vs OpenSTA `report_power` (re-verify or
+  correct ~2 %);
+- ours vs the recorded ours VCD table (expect bit-identical `%.6e`
+  values);
+- `activity_origin_counts` only `annotated`/`clock` (expected
+  `annotated=268 clock=1`), no `propagated`/`unknown`/`default`,
+  `cyclic_unconverged=0` — the empirical proof of the phase-2 early-out.
+
+Record commands + verbatim outputs in `docs/results.md`; a missing run is
+a blocker, not a pass.
+
+## Workspace gates
+
+```sh
+cargo test --workspace --profile verify
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+Both must pass before the follow-up commit. The version bump
+(`0.17.2 → 0.17.3`) rides with the `irdrop.rs` gate change.
