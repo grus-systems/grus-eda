@@ -1,5 +1,10 @@
 # profile — instrumentation and measurement protocol
 
+> **Status @ `fd108d0`:** executed — legs A/B/C ran, the split
+> is recorded in `docs/results.md` (2026-12-01 entry), and the
+> post-fix legs are inventoried in `resume.md` §2. This file
+> remains the record of *how* the profile was taken.
+
 What to measure, with what mechanism, and how each observable feeds
 the `options.md` decision matrix. Nothing here changes routing
 output: counters are atomic adds on the `ScanStats` precedent

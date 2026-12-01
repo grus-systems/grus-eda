@@ -1,5 +1,12 @@
 # merge — integration notes
 
+> **Status @ `fd108d0`:** no mid-ticket dev merge happened; the
+> checkpoint is one commit on `kurena/drt-res-hist-read-cost`.
+> Still owed at merge: the `Cargo.toml` patch bump (standalone
+> `chore:` per `steps.md` R1) and the doc updates (`steps.md`
+> R3). Dev siblings (`drt-displacer-ripup` etc.) are still
+> in-flight — conflict surface unchanged.
+
 Branch `kurena/drt-res-hist-read-cost` is cut from dev@`9319326`
 (post-`drt-res-hist` v0.17.0, post-`drt-attach-probes` v0.16.2 —
 the res-hist mechanism and attach-probes are both already in the

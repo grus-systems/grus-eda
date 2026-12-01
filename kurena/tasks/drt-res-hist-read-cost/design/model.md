@@ -1,5 +1,11 @@
 # model — the read-side cost model
 
+> **Status @ `fd108d0`:** the profile validated the two-disease
+> framing — picorv32 showed per-call read cost (no expansion)
+> *plus* a `close_self_spacing` fixpoint the model did not
+> enumerate; both are named in results.md. The R2b+R1 fix
+> attacked exactly the per-call term described here.
+
 What one priced edge actually pays today, in enumerable units, so
 the `profile.md` counters and the `options.md` matrix have precise
 referents. The mechanism of record is `docs/e6-negotiation.md` §2

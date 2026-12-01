@@ -40,6 +40,12 @@ a leak (the `drt-res-hist` tests.md §4 triage applies verbatim).
 
 ## 3. Fix-dependent pins (add only for the mechanism that lands)
 
+> **Status @ `fd108d0`:** the landed fix is R2b + R1 only. The
+> R2b read/write-agreement pin exists
+> (`test_cells_nonzero_read_write_agreement`, green); R1 needs no
+> pin per below. Remaining work is the verify suite itself
+> (`steps.md` R2) — no new pins are expected.
+
 - **R1 memo**: correctness is purity — the existing divergence +
   determinism pins cover output identity. Add `cost_calls`/
   `cost_hits` counters; a unit pin is *not* required (the cache is

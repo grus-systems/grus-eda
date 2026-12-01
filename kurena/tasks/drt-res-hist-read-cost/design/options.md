@@ -1,5 +1,10 @@
 # options — fix candidates and the decision matrix
 
+> **Status @ `fd108d0`:** decided — the profile named per-call
+> read cost with no picorv32 search expansion, so R1 + R2b
+> landed (`resume.md` §1). R2a/R3a/R3c/R2c remain unimplemented
+> candidates; the "stop rule" below is the operative gate.
+
 Candidate fixes for the read-side cost, each with its
 semantics-preservation argument and the profile observable that
 selects it. Combinations are allowed; the profile

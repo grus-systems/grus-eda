@@ -8,7 +8,8 @@ them. Same rule as `drt-res-hist/design/docs.md`.
 
 ## `docs/results.md` — two dated entries (or one entry, two marked sections)
 
-**Entry 1 — profile (lands at steps.md §2, BEFORE any fix):**
+**Entry 1 — profile (landed inside `fd108d0`, BEFORE the fix was
+chosen — ordering preserved per commit-hygiene note below):**
 
 - Machine context + leg commands verbatim (measurement.md §3).
 - Counter tables per leg: Leg A (gcd step-4), Leg B (picorv32
@@ -20,7 +21,7 @@ them. Same rule as `drt-res-hist/design/docs.md`.
 - Explicit "not run" notes (e.g., legs not yet executed, host
   contention).
 
-**Entry 2 — fix + gate (lands at steps.md §5):**
+**Entry 2 — fix + gate (lands at steps.md R3):**
 
 - Fix chosen, why (profile evidence → matrix row), commit ref.
 - Before/after table: picorv32 step-4 vs step-0 — `route_ms`,
@@ -70,12 +71,20 @@ in cost-model terms, and the current ship posture line
 
 ## Commit hygiene
 
-- Entry 1 commits as `docs:` at steps.md §2 — it must exist in
-  git BEFORE the fix commit so the profile genuinely precedes the
-  choice (acceptance ordering, auditable in `git log`).
+- Entry 1 commits as `docs:` ahead of the fix commit so the
+  profile genuinely precedes the choice (acceptance ordering,
+  auditable in `git log`).
+  **Checkpoint reality:** `fd108d0` bundles entry 1 + the fix +
+  instrumentation in one wip commit — the ordering is preserved
+  inside the entry (split section precedes "Fix chosen") and by
+  `/tmp/rescost/` leg timestamps (profile legs 23:41–01:58, fix
+  binary 02:03). Do not rebase to split it; the audit trail is
+  intact (`resume.md` §1).
 - Entry 2 + e6 docs commit with/after the fix commits per
   logical unit; version bump rides the first functional commit
   (`Cargo.toml` patch — instrumentation counts as functional).
+  **Checkpoint reality:** `fd108d0` shipped without the bump —
+  owed as a standalone `chore:` commit (`steps.md` R1).
 - Explicit paths only; agent trailer on every commit.
 
 ## Files

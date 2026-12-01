@@ -1,10 +1,18 @@
 # decision — the honest gate and the default-flip card
 
+> **Status @ `fd108d0`:** gate inputs now exist (`resume.md` §2).
+> Step-0 identity is DEF-proven (gcd golden equality); the
+> picorv32 step-4 leg is still running at >3.8× the step-0 wall
+> with the bound already exceeded — expected outcome is the
+> honest negative below, with the `close_self_spacing` residual
+> named. The procedure is unchanged; only the data arrived.
+
 This file defines the gate, not the outcome. The spec's rule:
 flip `RES_HIST_STEP_DEFAULT` only on a defensible bound **and**
 good evidence, and even then as a presented decision — never a
 silent commit. Everything below is decided *procedure*; the data
-that feeds it does not exist yet (`measurement.md`).
+that feeds it is in `resume.md` §2 / the upcoming results.md
+entry 2 (`measurement.md`).
 
 ## 1. The gate — three conditions, all required
 

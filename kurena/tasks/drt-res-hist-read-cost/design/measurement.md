@@ -2,8 +2,10 @@
 
 Two classes of numbers: **frozen** (measured before this ticket,
 quoted as baselines of record — never rerun to "confirm") and
-**new** (the legs `profile.md` §3 + `steps.md` §4 run on this
-branch). Every number lands in `docs/results.md` with machine
+**new** (the legs `profile.md` §3 ran on this
+branch — pre-fix legs complete/killed per `resume.md` §2,
+post-fix legs harvested for entry 2). Every number lands in
+`docs/results.md` with machine
 context, command, and what was *not* run.
 
 Machine context for every leg: Mac mini M4 (Mac16,10), 10 cores,
@@ -51,6 +53,15 @@ control for the gate is **Leg B** (this branch, step 0).
 
 ## 2. New legs — this branch
 
+> **Status @ `fd108d0` + running processes** (see `resume.md` §2
+> for the full table): Leg A pre-fix complete; Leg B pre-fix
+> **killed mid-iter-2** (partial only); Leg C pre-fix killed per
+> criteria (the profile); post-fix legs `gcd.s0fix`/`gcd.s4fix`/
+> `pico.s0fix` **complete**, `pico.s4fix` **still running**
+> (PID 20575, detached — poll `/tmp/rescost/pico.s4fix.log`,
+> kill policy in `resume.md` §3). The post-fix step-0 leg
+> (`pico.s0fix`) is the same-binary comparator the gate uses.
+
 ### Leg A — gcd `--res-hist-step 4`, full (pre-fix, then post-fix)
 
 - Pre-fix run: validates counters on a finishing leg; first
@@ -59,7 +70,8 @@ control for the gate is **Leg B** (this branch, step 0).
   note base moved, so the honest comparison is vs a step-0 leg
   *if time permits*; otherwise vs frozen numbers labelled
   pre-attach-probes).
-- Post-fix run (steps.md §4): the gain-preservation check.
+- Post-fix run (ran — `resume.md` §2): the gain-preservation
+  check; gcd unrouted 80→57 preserved, DEFs byte-identical.
 
 ### Leg B — picorv32 step-0, full (~45–55 min, once)
 

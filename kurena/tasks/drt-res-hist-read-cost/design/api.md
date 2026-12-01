@@ -1,11 +1,16 @@
 # api — signatures and plumbing (target state)
 
+> **Status @ `fd108d0`:** §1–2 (ResStats/PhaseStats + emission)
+> and the R1 (`NetRun.cost_cache`) + R2b (`cells_nonzero`,
+> `BTreeMap` store) deltas are **implemented and committed** —
+> this file is now the record of what landed, not a plan. The
+> profile picked R2b+R1 (`resume.md` §1); R2a/R3a were not taken.
+
 Everything lives in `crates/grus-eda-core/src/drt/maze.rs` except
 emission context in `main.rs` (unchanged — counters print to stderr
 from `route_prepared`, not the census JSON). Line numbers are
 `maze.rs` @ `9319326`; names are stable, lines move. Sections mark
-which option each delta belongs to — nothing here is committed
-until `profile.md` picks.
+which option each delta belongs to (all committed @ `fd108d0`).
 
 ## 1. `ResStats` census — instrumentation commit (always lands)
 

@@ -1,5 +1,12 @@
 # drt-res-hist-read-cost — overview
 
+> **Status (post-review resume):** the first implement run
+> profiled, chose, and implemented the fix, then timed out
+> mid-verification. `fd108d0 kurena: wip checkpoint` contains the
+> instrumentation, the profile entry, and the R2b+R1 fix — all
+> verified compiling/test-green. `resume.md` is the authoritative
+> remaining-work plan; this file keeps the original rationale.
+
 Make `--res-hist-step 4` viable at picorv32 scale, or prove honestly
 that it is not. `drt-res-hist` (merged `c2862b6`, opt-in, shipped
 default `RES_HIST_STEP_DEFAULT = 0`) showed the mechanism works on
