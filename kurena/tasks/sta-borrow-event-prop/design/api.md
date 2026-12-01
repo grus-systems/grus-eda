@@ -1,8 +1,11 @@
 # sta-borrow-event-prop — api / code shape
 
 All changes are in `crates/grus-eda-core/src/sta/analysis.rs` unless
-noted. Line numbers are current-branch (15 126 lines). Public API is
-unchanged; everything below is `pub(crate)` or private.
+noted. §1–§8 below are the landed base design (originally written
+against 15 126 lines; the file is now ~16 891 lines — R1 references
+use post-implementation numbers). Public API is
+unchanged; everything below is `pub(crate)` or private. **R1** marks
+the review-revision corrections.
 
 ## 1. `ArrivalEvent` + helpers (near `PinTimingState`, ~L98)
 
@@ -38,12 +41,25 @@ Cap enforcement (`mechanism.md`): when the `(pin, pol)` count reaches
 `{arrival_max, arrival_min, dly_max, dly_min, slew_max, slew_min}`
 (dedup, ≤6) — then fill remaining slots by ranking `(arr_max desc,
 arr_min asc, slew_max desc, slew_min asc, origin asc)` with
-`f32::total_cmp`. The per-field keep-set preserves every extreme the
-scalar borrow merge can consume at that pin; capped-vs-uncapped scalar
-equality is still only *likely* (upstream pruning is lossy
-downstream) — it is enforced by the cap-retention test on
-`latch_parasitic`, where the census is expected to show no pruning at
-all. `cap = usize::MAX` disables pruning (census).
+`f32::total_cmp`.
+
+**R1 correction — `cap` is a hard bound for every value.** The
+landed code retained the ≤6-entry keep-set unconditionally, so
+`cap < 6` could keep up to 6 events per `pol`. Fix: after keep-set +
+fill, truncate `keep` to `cap` entries in construction order — the
+six field picks in the order listed above (arrival extremes before
+delay before slew), then ranked-fill entries. The unconditional
+all-six-extremes retention guarantee therefore holds only for
+`cap >= 6`; document that on `merge_event`'s doc comment and on
+`EVENT_CAP`. `EVENT_CAP = 8` is unaffected; the cap=4 census probe
+and the new `cap = 4` unit test (`tests.md`) verify the bound.
+
+The per-field keep-set preserves every extreme the scalar borrow
+merge can consume at that pin; capped-vs-uncapped scalar equality is
+still only *likely* (upstream pruning is lossy downstream) — it is
+enforced by the cap-retention test on `latch_parasitic`, where the
+census showed no pruning at all. `cap = usize::MAX` disables pruning
+(census).
 
 `EVENT_CAP: usize` constant beside `PinTimingState` — initial 8,
 final value from `census.md`, comment cites census date + observed max.
@@ -187,16 +203,35 @@ L3321–3335 so events and scalar agree per corner:
       `close = en.arrival_min[close_pol]` (+ `en_clk.period_ns` when
       `close <= open`), `pulse = close - open` — the enable's
       **min-corner** arrivals, not max.
-  - **Net stage** (top of `eval_pin`, L3391–3418 — confirmed: the
-    `pin_driver`/`sink_state_with_wire` block runs before the arc
-    loop): when `p` is in cone and `levelized.pin_driver[p]` resolves
-    with `!graph.clock_net[net_idx]`, shift each `events[drv]` event
-    per `sink_state_with_wire`'s formulas (port `LN_2*elmore` vs cell
+  - **Net stage** (top of `eval_pin` — the `pin_driver`/
+    `sink_state_with_wire` block runs before the arc loop): when `p`
+    is in cone and `levelized.pin_driver[p]` resolves with
+    `!graph.clock_net[net_idx]`, shift each `events[drv]` event per
+    `sink_state_with_wire`'s formulas (port `LN_2*elmore` vs cell
     `elmore`, `is_port` from `pin_cells[drv].is_none()`), pol
-    unchanged, `merge_event` into `next_events`. The slew-only
-    `slew_sink` branch needs no event work (no arrivals to carry).
-    Ordering is automatic: `eval_pin(p)` runs after the driver's level
-    finalized `events[drv]`.
+    unchanged, `merge_event` into `next_events`.
+
+    **R1 correction — the event shift is hoisted above the scalar
+    branch split** (~L3749–3776 post-implementation). The landed code
+    ran it only inside `driver_state.reached(RISE) || reached(FALL)`,
+    but `reached()` tests the max corner alone: a driver holding
+    min-only events (`arrival_max = -INF`, `arrival_min` finite —
+    seedable from `-min`-only port anchors, `mechanism.md` R1) fell
+    into the `slew_reached` slew-only branch and lost its events at
+    the net boundary, asymmetric with arc legs which propagate events
+    before their `!reached` scalar gate. The shift now runs whenever
+    the `pin_driver` + `!clock_net` guard holds and `p` is in cone —
+    i.e., for every driver event list, empty or not — *before* the
+    `reached`/`slew_reached` split; `is_port` is computed once and
+    shared with the scalar `sink_state_with_wire` call;
+    `events_changed` is set when `events[drv]` is non-empty so an
+    events-only update still writes back through
+    `(changed || events_changed)`. The scalar branches are
+    unchanged — `sink_state_with_wire` stays gated on `reached`,
+    `slew_sink` on `slew_reached`; the scalar min-corner drop at net
+    boundaries is pre-existing scalar behavior, not revised here.
+    Ordering is automatic: `eval_pin(p)` runs after the driver's
+    level finalized `events[drv]`.
 - Level<32 serial path assigns `events[p] = next_events` beside
   `state[p] = next`; `par_iter` path collects the triple and reduces
   identically. `state`/`events` are read-only inputs to `eval_pin`.

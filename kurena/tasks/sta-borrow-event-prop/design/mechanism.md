@@ -35,11 +35,13 @@ ArrivalEvent { origin: u32, pol: u8,
   borrow launch has no early-side arrival, matching the scalar merge
   that passes `INFINITY` for the min side.
 - `EVENT_CAP` bounds events per `(pin, pol)`; pruning keeps the
-  per-field numeric extremes unconditionally — for each of
+  per-field numeric extremes — for each of
   `{arrival, dly, slew}` × `{max, min}` the arg-extreme event (≤6,
   deduped) — then fills the rest by the deterministic ranking
   `(arr_max desc, arr_min asc, slew_max desc, slew_min asc, origin
-  asc)` (`f32::total_cmp`). Sized by `census.md`.
+  asc)` (`f32::total_cmp`). The unconditional six-extreme retention
+  requires `cap >= 6`; `cap` is a hard per-`pol` bound for every
+  value (Revision R1). Sized by `census.md`.
 
   Why per-field, not just arrival: after step 4 the scalar borrow merge
   consumes every surviving event launch and takes per-field extremes —
@@ -146,6 +148,77 @@ the survivor keeps its masks.
 9. **Version `0.17.3` → `0.17.4`.** `Cargo.toml` already reads
    `0.17.3` (the prior task's bump landed); this bug fix takes the next
    patch per AGENTS.md §5, in the same commit as the functional change.
+
+## Revision R1 — corner completeness at net boundaries (review MEDIUM 1)
+
+`PinTimingState::reached(pol)` tests only `arrival_max[pol] > -INF`
+(~L154). The landed net stage (~L3749–3764) nests the driver-event
+shift inside `driver_state.reached(RISE) || reached(FALL)`, so a
+driver whose events are **min-only** — `arrival_max = -INF`,
+`arrival_min` finite — takes the `slew_reached` slew-only branch and
+its events never cross the net.
+
+The case is reachable, not hypothetical: `prepare_sta`'s port seeds
+compute `arr_max`/`arr_min` from separate clock-row anchor sets
+(`anchors[1]`/`anchors[0]`, ~L3074–3091), so a `-min`-only
+`set_input_delay`/clock anchoring yields `arr_max = -INF` with
+`arr_min` finite, and `eval_seed_events` seeds that corner (its gate
+at ~L3638 admits any corner with a finite side). Arc propagation then
+carries it: both arrival corners advance unconditionally and
+sentinels survive (`-INF + d = -INF`), and the arc-leg event loop
+(~L3833) runs *before* the `borrow_disabled || !reached → merge_slew;
+continue` scalar gate (~L3882) — a min-only src passes the earlier
+`!reached && !slew_reached → continue` (~L3806) on `slew_reached`
+(seeds merge slew unconditionally) and its events propagate. The net
+stage was the only propagation point still gated on the scalar max
+corner — asymmetric with arc legs.
+
+Borrow arms need no change: the per-event launch gate
+`e.arrival_max <= open - unc_e → continue` (~L3952) already skips
+min-only events (`-INF <= finite`), which is correct — a borrow
+launch is max-half by construction (`arrival_min = +INF` on the dst
+event). Min-only events matter only as *through* arrivals feeding
+downstream cone logic and min-side endpoint scoring.
+
+**Fix (api.md §4):** hoist the driver-event shift above the
+`reached`/`slew_reached` split, still inside the `pin_driver`
+resolution + `!clock_net` guard, gated on `borrow_cone[p]` and a
+non-empty `events[drv]`; `is_port` is computed once and shared with
+the scalar branch. `events_changed` is set when the driver event
+list is non-empty so a pin whose only update is events still writes
+back. Scalar `sink_state_with_wire`/`slew_sink` are untouched — the
+scalar min-corner drop at net boundaries is pre-existing scalar
+behavior (the same `reached` gate), out of scope; the event table is
+the refinement layer and must not inherit the scalar's gate.
+
+**Evidence:** the census prints a `min_only` event count
+(`arrival_max == -INF && arrival_min < +INF`) per fixture. If it is
+nonzero on `latch_parasitic`/`latchscale`/`latch_borrow`, the fix is
+exercised and any endpoint deltas are recorded; if zero everywhere,
+the fix is named defensive-consistency-with-arc-legs, not a
+measured correction (`census.md`, `results.md`).
+
+## Revision R1 — `merge_event` cap bound for `cap < 6` (review LOW)
+
+The forced keep-set collects the arg-extreme event of each of six
+fields *before* the ranked fill, and the fill loop's
+`keep.len() >= cap → break` can only stop *adding* — it never
+shrinks. With `cap < 6` a `(pin, pol)` slot keeps up to 6 events,
+violating the cap contract and making the census's cap=4 demand
+probe over-report retention. Latent today (`EVENT_CAP = 8`, census
+`usize::MAX`) but the contract must hold for every `cap`.
+
+**Fix (api.md §1):** after the keep-set + ranked fill, truncate
+`keep` to `cap` entries in construction order — the six field picks
+in `{arrival_max, arrival_min, dly_max, dly_min, slew_max,
+slew_min}` order first, then ranked-fill entries. Field order is
+the priority: arrival extremes outrank delay extremes outrank slew
+extremes, matching what the scalar borrow merge and endpoint scoring
+consume most. Consequence, documented on the constant and in
+`merge_event`'s doc comment: the *unconditional* all-six-extremes
+retention guarantee holds only for `cap >= 6`; `EVENT_CAP = 8`
+satisfies it, and the cap-retention test (which runs at
+`EVENT_CAP`) is unaffected.
 
 ## Invariants the implementation must preserve
 

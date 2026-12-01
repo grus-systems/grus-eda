@@ -35,6 +35,11 @@ structural sanity and always run — no silent skips):
    committed Liberty/SDC per `measure.sh`), uncapped — this bounds the
    cone-size question the prior task left open (acyclic by
    construction, W×D latch array).
+3. **`latch_borrow`** (`tests/designs/sta_edge/latch_borrow/`,
+   `latch_borrow.def` + `latch.sdc` — the same wiring
+   `slew_parity_fixture`/`assert_sta_edge_reference` use) — **R1
+   addition**: a second borrow-cone fixture for the `min_only`
+   evidence; cheap and already wired for `prepare_sta` + `eval_sta`.
 
 Per `(pin, pol)` on cone pins, record:
 
@@ -45,10 +50,24 @@ Per `(pin, pol)` on cone pins, record:
   keep the column as a sanity check).
 - Distribution: max / mean / p50 / p99 of `n_events`, plus a histogram
   over buckets `[1, 2, 4, 8, 16, 32, 64, >64]`.
-- Split by pin class: latch-`D` check pins (`graph.checks`),
-  `latch_borrow` source pins, all other cone pins.
+- Split by pin class: latch-`D` check pins (`graph.checks` entries
+  with `check.latch`), `borrow-Q` pins (`latch_borrow` **destination**
+  pins — where per-launch fan-in materializes), all other cone pins.
+  **R1 correction:** the landed code classified on
+  `latch_borrow.keys().map(|&(_, q)| q)` labeled "borrow-src" — that
+  yields the Q (dst) pin, and latch-D check pins already cover every
+  D pin, so the printed class was mislabeled *and* redundant. Drop
+  the D-source class; keep `borrow-Q`. Print `borrow_d`/`latch_d`
+  counts as a sanity line (`borrow_d ⊆ latch_d` expected — every
+  `latch_borrow` key's first element is a latch-D check pin).
+- **`min_only` event count** (R1 evidence for `mechanism.md`'s
+  net-stage fix): events with `arrival_max == f32::NEG_INFINITY &&
+  arrival_min < f32::INFINITY`, total and per class — nonzero means
+  the hoisted net-stage shift is exercised on that fixture.
 - **Cap demand**: for caps `{4, 8, 16, 32}` count `(pin,pol)` slots
-  exceeding each — the direct input to `EVENT_CAP`.
+  exceeding each — the direct input to `EVENT_CAP`. (R1: the
+  `merge_event` replay below now enforces `cap` as a hard bound, so
+  cap=4 demand is reported honestly.)
 - **Pruning impact at candidate caps**: for `cap ∈ {8, 16}` report how
   many events would be dropped and whether any dropped event holds a
   per-field extreme (`arrival`/`dly`/`slew` × `max`/`min`) — it cannot,
@@ -58,7 +77,10 @@ Per `(pin, pol)` on cone pins, record:
 Also record, per fixture: `borrow_cone` pin count vs `num_pins`,
 `eval_sta` wall time uncapped vs `EVENT_CAP` (informational —
 `std::time::Instant` around the call; the verify-profile gate is the
-real number), and total events allocated.
+real number), and total events allocated. **R1:** the landed census
+times only the uncapped run — add a second timed `eval_sta` at
+`EVENT_CAP` and print both `eval_ms` figures so `results.md` can
+record uncapped-vs-capped wall time per fixture.
 
 If uncapped `latchscale` s1 event counts explode beyond a few hundred
 per `(pin,pol)` (cone fan-in compounds per stage), cap the census at a
@@ -90,6 +112,12 @@ the cap, not the demand.
 - `docs/results.md`: dated entry — fixture, mode, cone pins, event
   distribution table, cap-demand counts, chosen `EVENT_CAP` +
   justification, uncapped-vs-capped eval wall time.
+  **R1:** paste the *complete* printed census output (max/mean/p50/
+  p99, histogram, class split, cap-demand `{4,8,16,32}`, prune
+  impact, `eval_ms` uncapped vs capped) — the v0.17.5 entry recorded
+  only max/total and review rejected the condensation. Re-run after
+  the R1 class-split + `min_only` counter changes; the table
+  supersedes the condensed one.
 - `docs/e3-sta.md` / `docs/status.md`: one-line pointer to the census
   result in the borrow/latch paragraph (`docs.md`).
 - The census tests themselves stay in `analysis.rs` `#[cfg(test)]` —

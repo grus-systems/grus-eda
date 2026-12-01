@@ -101,3 +101,57 @@ report the trend.
 - `tests/designs/latchscale/` (cap-sensitivity run inputs, read-only)
 - `docs/results.md` (residual lineage + numbers)
 - `kurena/tasks/sta-borrow-event-prop/design/`
+
+---
+
+## Revision tests (R1 — post-review)
+
+### `merge_event` hard-cap unit test
+
+`merge_event_cap_below_six` — pure unit test, no fixtures: build a
+synthetic event list of >6 distinct `(origin, pol)` events on one
+`pol` (plus a few on the other `pol` to prove per-`pol` accounting),
+replay through `merge_event` at `cap = 4`:
+
+- per-`pol` survivor count ≤ 4 (the review's exact complaint: the
+  landed code keeps up to 6);
+- the arg-extreme events for `arrival_max`/`arrival_min` (first two
+  field picks) survive — field-order truncation keeps arrival
+  extremes before dly before slew; `dly_max`/`dly_min` (picks 3–4)
+  also survive at `cap = 4`, while the slew picks (5–6) may be
+  truncated — the documented `cap < 6` trade-off;
+- deterministic: replaying the same insertions in a different order
+  that preserves the ranking yields the same survivor set (the
+  ranking's `origin asc` tiebreak makes this checkable);
+- `cap = usize::MAX` and `cap = 8` behavior unchanged (existing
+  cap-retention test covers the fixture path).
+
+### Census re-run (R1.2 instrumentation)
+
+- `borrow_cone_census_*` tests re-run with the corrected class split
+  and `min_only` counter; `latch_borrow` added as a fixture
+  (`census.md` §Measurements 3). Assert only structural sanity as
+  before; the printed tables are harvested into `docs/results.md`
+  complete — not summarized.
+- **`min_only` verdict**: record per fixture whether any event has
+  `arrival_max == -INF && arrival_min < +INF`. Nonzero → R1.3's
+  hoist is exercised; zero everywhere → record "latent on current
+  fixtures; defensive consistency with arc legs" in `results.md`.
+  Either way the fix lands — the reviewer allowed fix-or-proof and
+  the fix is the smaller correct increment.
+
+### Regression matrix (re-run, unchanged expectations)
+
+- `cargo test --workspace --profile verify` + clippy `-D warnings`
+  after every R1 step.
+- All `sta_edge/*` fixtures bit-identical through R1.1/R1.2
+  (test-only + latent cap path). From R1.3, fixtures with
+  `min_only = 0` stay bit-identical; any mover on a `min_only > 0`
+  fixture must be explainable as min-corner propagation reaching a
+  previously-dropped endpoint — record the delta, do not re-pin
+  silently.
+- The `*_pinned` strict tests stay green-or-honestly-failing: if R1.3
+  moves `latch_parasitic` endpoints, regenerate
+  `reference.pinned.json` via `generate_pinned.sh` **with lineage**
+  (update `PINNED.md` residual counts) — never touch
+  `reference.json`.

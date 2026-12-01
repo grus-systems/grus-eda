@@ -146,3 +146,91 @@ updated; no `#[ignore]` left without a named residual.
 - `tests/designs/sta_edge/latch_parasitic/` (possible pinned-reference
   addition per `tests.md` — `reference.json` itself never edited)
 - `kurena/tasks/sta-borrow-event-prop/design/`
+
+---
+
+## Revision steps (R1 — post-review)
+
+Steps 0–8 landed (commits `d23c086`, `ff583c1`, `ce2a6d2`; v0.17.4–
+v0.17.5). The review rejected the card on two mediums plus lows —
+`overview.md` "Review memo → revision items" maps each to a fix.
+These steps are the remaining work, in commit order. Version bump
+`0.17.5` → `0.17.6` rides R1.1 — the first functional (non-test)
+code change; R1.2 is test-only and needs no bump of its own
+(AGENTS.md §5).
+
+### R1.1 — `merge_event` hard cap for `cap < 6`
+
+- Truncate `keep` to `cap` entries in construction order after the
+  keep-set + ranked fill (`api.md` §1 R1): the six field picks in
+  `{arrival_max, arrival_min, dly_max, dly_min, slew_max,
+  slew_min}` order, then ranked-fill entries.
+- Update `merge_event`'s doc comment and the `EVENT_CAP` comment:
+  unconditional six-extreme retention requires `cap >= 6`.
+- Unit test `merge_event_cap_below_six` (`tests.md`): synthetic
+  >6-event `(pin, pol)` set at `cap = 4` → exactly ≤4 survive per
+  `pol`, the arrival-field extremes are retained, result is
+  deterministic across insertion orders that share the ranking.
+
+**Gate:** `cargo test --workspace --profile verify` + clippy green;
+no fixture output moves (`EVENT_CAP = 8` path is unchanged — prove
+it via the existing cap-retention test staying green).
+
+### R1.2 — census instrumentation (class fix + `min_only` + capped timing)
+
+Test-only changes; no STA output moves.
+
+- `borrow_cone_census`: classify `latch-D` / `borrow-Q` / `other`
+  (`borrow-Q` = `latch_borrow` dst pins); drop the mislabeled
+  "borrow-src" class; print `borrow_d`/`latch_d` sanity counts
+  (`census.md`).
+- Add the `min_only` event counter (total + per class) — the
+  reachability evidence for R1.3 (`census.md`, `mechanism.md` R1).
+- Add `latch_borrow` (`latch_borrow.def` + `latch.sdc`) as a third
+  census fixture (`census.md` §Measurements 3).
+- Time a second `eval_sta` at `EVENT_CAP` and print `eval_ms`
+  uncapped vs capped per fixture.
+- Harvest `cargo test borrow_cone_census -- --nocapture`; paste the
+  **complete** output into `docs/results.md` — every printed field,
+  not a summary (review LOW: the v0.17.5 entry was condensed).
+
+**Gate:** census tests green; `results.md` census block complete;
+`min_only` verdict recorded (exercised vs defensive) — this verdict
+gates R1.3.
+
+### R1.3 — net-stage event shift ungated from `reached()`
+
+- Hoist the driver-event shift above the `reached`/`slew_reached`
+  split inside the `pin_driver` + `!clock_net` guard (~L3749–3776),
+  gated on `borrow_cone[p]`; compute `is_port` once, share with the
+  scalar branch; `events_changed` set when `events[drv]` is
+  non-empty (`api.md` §4 R1, `mechanism.md` R1).
+- Scalar `sink_state_with_wire`/`slew_sink` branches byte-identical.
+- Borrow arm unchanged — the `arrival_max <= open - unc_e` gate
+  already skips min-only events (`mechanism.md` R1).
+
+**Gate:** workspace tests + clippy green; every report bit-identical
+on fixtures whose census `min_only` count is zero. If R1.2 measured
+`min_only > 0` on a fixture, that fixture's endpoint deltas are
+expected — record them in `docs/results.md` and investigate movers
+before proceeding; a mover that isn't explainable by the min-corner
+propagation is a bug, not a residual.
+
+### R1.4 — docs: `status.md` E3 row + follow-up naming
+
+- `docs/status.md`: E3 row gains the `sta-borrow-event-prop` clause —
+  per-launch `ArrivalEvent` state on the borrow cone (v0.17.4–
+  v0.17.6), `u_la3/D` symptom fixed, strict tests are `*_pinned`
+  twins with the residual named; Last-updated chain head becomes the
+  v0.17.6 entry, current head demoted to `Previous:` (`docs.md`).
+- `docs/results.md` revision block: itemized R1 resolutions with
+  numbers; the remaining strict-field residual explicitly named as
+  **follow-up, not this ticket's scope** — min/hold-side launch
+  pairing (`par_min`/`dom_min` fallback picks a different launch
+  than OpenSTA per-path scoring) and the pre-existing SPEF
+  gated-clock slew divergence (review ruling).
+- `docs/e3-sta.md`: touch only if R1 changed recorded behavior.
+
+**Gate:** `cargo test --workspace --profile verify`, clippy
+`-D warnings`, all `sta_edge/*` fixtures green or named-pinned;
+docs committed.
