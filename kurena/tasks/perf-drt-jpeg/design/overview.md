@@ -1,104 +1,103 @@
 # perf-drt-jpeg — make the jpeg-scale route tractable: overview
 
-The jpeg baseline (`61,569` cells / `46,568` guided signal nets, placed
-DEF + committed `jpeg.guide` on sky130) routes in `route_ms =
-109,729,497` (~30.5 h, single rep, M1 Pro — `docs/results.md`
-2026-11-29 "jpeg DRT scale baseline"). `iter_progress` freezes at
-~41.3 K bad nets from iteration 3 and `iter_prov` plateaus at
-968,786 — the same negotiation fixed-point as aes/ibex/picorv32, but
-at a scale where the **serial hard arm** (iteration 8: one thread,
-live occupancy, ~41 K re-route attempts) is the wall. The recorded
-run already shows the cost is not uniform: the high-fanout cluster at
-bad position ~37,000 (`clk` 4,376 pins, `ena` 3,357, `_41211_` 2,149,
-nine `fdct_zigzag.ddin[*]` nets of 487–804 pins) consumed ~8,400 s
-alone.
+**Status: second design pass.** The first implement attempt timed out
+mid-run; the wip checkpoint `d8c34dd` on `kurena/perf-drt-jpeg` is the
+resume point and is *not* restarted. That checkpoint already contains
+the full instrumentation diff (`RoutePhases`, `GRUS_DRT_HARD_PROBE`,
+`docs/e6-drt.md` knob docs, version 0.17.2) and the verify suite was
+green on it. Since then **all measurement legs have completed and been
+harvested** — this revision records the profile as fact and narrows
+the plan to the one bounded fix it selects plus verification.
 
-This ticket is measure-first, fix-second, verdict-honest — the same
-shape as `perf-dmp-hotloop` / `drt-scale-memory`:
+## What the profile now says (evidence in [`measurement.md`](measurement.md))
 
-1. **Instrument** the route loop deeply enough to name the phase
-   split and the top sink(s) with numbers, not guesses
-   ([`instrumentation.md`](instrumentation.md)).
-2. **Run the legs that are feasible** — a parallel hard-mode probe on
-   jpeg plus picorv32 real-vs-probe calibration
-   ([`measurement.md`](measurement.md)). A second 30 h serial run is
-   *not* the default plan; the probe leg measures the same searches
-   at ~1/threads wall and the picorv32 pair bounds the
-   serial-interleave residual.
-3. **Ship the best bounded fix the profile selects** — every
-   candidate must produce byte-identical routes; speed comes from
-   doing the same work cheaper
-   ([`candidates.md`](candidates.md)). If the profile says the serial
-   hard arm is irreducible without a semantics change, that verdict
-   *is* the deliverable and redirects effort to negotiation quality.
+Machine: Apple M4 Mac mini (10 cores, 16 GB), heavily contended —
+absolute walls are inflated, phase *shares* and per-net costs carry.
 
-## What the code already tells us (hypotheses to confirm, not assume)
+jpeg L3′ probe leg (`--max-iters 3`, `GRUS_DRT_HARD_PROBE=1`):
+`route_ms = 33,125,481` (~9.2 h wall on this host). Phase split:
 
-- The hard arm is serial **by contract**: foreign hits are live
-  occupancy *blocks during* search (`maze.rs:5274-5334`), so the
-  searches cannot be parallelized or snapshot without changing the
-  route. What *can* overlap is everything that never reads `occ`:
-  `build_net_graph` (`graph.rs:1278`) and `NetAdj::new`
-  (`maze.rs:2612`) are pure functions of `(net, boxes, topo, tech,
-  tracks, vias, hull)` — rebuilt identically every attempt purely to
-  bound resident memory (drt-scale-memory).
-- Per-attempt cost inside `route_one_net` (`maze.rs:3078`) splits
-  into: seed → per-pin `extend_once` rounds (each = a full-graph
-  `hop` BFS *plus* a weighted wave whose every arc pays
-  `edge_cost` → `occ.scan_wire`/`scan_rect`) → on wave-death a
-  reachability BFS + blocker attribution → extraction → per-pin
-  `try_pin_paint` + `close_self_spacing`/`close_voids` fixpoint →
-  geometry assembly. `close_self_spacing` (`maze.rs:4153`) builds a
-  per-layer piece list and scans candidate pairs inside a fixpoint —
-  plausibly quadratic on die-spanning nets like `clk`.
-- The soft arm already has the snapshot-search / ordered-commit
-  shape the probe needs; the hard arm differs only in `hard=true`
-  pricing, live-occupancy commits, and no `probe_collisions`
-  (`maze.rs:5387-5415` vs `5290-5310`).
-- `hist`/`res_hist` cannot affect hard-mode results: `hit_verdict`
-  returns `None` on any foreign hit before the cost term
-  (`maze.rs:1242-1245`), and `res_active` is gated `!hard`
-  (`maze.rs:1277`). A truncated `--max-iters N` run's hard arm is
-  therefore per-net identical in kind to the real iter-8 arm — only
-  the occupancy contents and bad-set membership differ slightly.
+- premark + topos + graphs: ~477 s (1.4 %)
+- soft iter 1: search wall 21,488 s — `wave` alone 42,067 CPU-s
+- soft iter 2: search wall 5,766 s — `wave` 15,227 CPU-s
+- probe iter 3 (hard arm, parallel snapshot): wall 5,348 s —
+  `wave` 14,522 CPU-s (70 % of attempt CPU), `closure` 4,372 (21 %)
+- patch + census + emit + residual: ~36 s
 
-## Invariants
+The wall is **not** the serial hard arm — soft iterations 1–2 are
+~82 % of `route_ms`, and inside every leg the dominant phase is the
+same: `extend_once`'s weighted wave, whose every arc relaxation pays
+`edge_cost` → `Occupancy::scan_wire`/`scan_rect`
+(`maze.rs:1327`, call site `maze.rs:3091`). Occupancy interval visits
+reach 1.5 T (iter 1) and 3.5 T (iter 2) — the same edge is re-priced
+on every `extend_once` round and every PQ re-pop because nothing
+memoizes it, even though `edge_cost` is a pure function of inputs
+that are fixed for the whole attempt (`occ` is `&Occupancy` —
+immutable until the post-search commit; `hist`/`hard`/`mode`/
+`res_hist` are per-attempt constants).
 
-- **Byte-identical output** on every design the fix touches: route
-  digests, committed goldens, unrouted census, emitted DEF sha. Speed
-  comes from doing the same work cheaper — never different work.
-- **Determinism preserved**: fixed thread count ⇒ identical output
-  (cross-count identity is a named non-goal, `tests/drt.rs:3130`).
-- **Honest measurement** (`AGENTS.md` §2): name the leg used for
-  every number; record machine context; keep failed/divergent runs
-  in `docs/results.md`.
-- **No semantics change to buy speed.** If none exists, say so with
-  the profile.
-- Version bump per repo rule (`[workspace.package]` patch —
-  internal perf/instrumentation, no API break unless the probe env
-  forces one; it does not).
+Second sink, also measured: `closure` (`close_self_spacing` /
+`close_voids` fixpoint, `maze.rs:4247`/`4452`) — 19,359 CPU-s in soft
+iter 1, and at probe scale a handful of small nets (`_35540_` 3 pins,
+`_29851_`, `_07559_`, `coef[24]`, …) each burn 140–2,500 s inside the
+fixpoint while their `wave` is ~1 ms. Deferred — see
+[`candidates.md`](candidates.md).
+
+## The plan from here
+
+1. **Profile: done.** All legs ran; numbers and leg justification are
+   recorded in [`measurement.md`](measurement.md) and will be
+   transcribed into `docs/results.md` by the implement stage.
+2. **One bounded fix: per-attempt `edge_cost` memoization** — cache
+   the `Option<u32>` result per `eidx` inside `NetRun` (one per
+   `route_one_net` attempt, shared across its `extend_once` rounds).
+   Byte-identical by purity; the win is measured by the existing
+   occ-scan counters plus new memo hit/miss counters. Full argument
+   and memory bound in [`candidates.md`](candidates.md).
+3. **Verify to completion** — identity battery, determinism pins,
+   prove-it-red, clippy + `cargo test --workspace --profile verify`,
+   after-fix measurement legs ([`verification.md`](verification.md),
+   [`steps.md`](steps.md)).
+4. **Honest negative result stays valid** — if the memo's measured
+   delta is noise, the deliverable is the profile + irreducible
+   verdict redirecting effort to negotiation quality (fewer bad nets),
+   per the spec's honesty clause.
+
+## Invariants (unchanged from spec)
+
+- **Byte-identical output** on every touched design: route digests,
+  goldens, unrouted census, emitted DEF sha. Speed comes from doing
+  the same work cheaper — never different work.
+- **Determinism preserved**: fixed thread count ⇒ identical output.
+- **Honest measurement**: every number names its leg; probe legs are
+  marked as artifacts; failed/divergent runs stay in the log.
+- **No semantics change to buy speed.**
+- Version bump per repo rule (`[workspace.package]` patch — internal
+  perf change, no API break; `GRUS_DRT_HARD_PROBE` already shipped in
+  the checkpoint).
 
 ## Documents
 
-- [`instrumentation.md`](instrumentation.md) — `RoutePhases`
-  counters, reporting lines, the `GRUS_DRT_HARD_PROBE` snapshot-hard
-  mode, and why each is output-inert.
-- [`measurement.md`](measurement.md) — leg protocol, commands,
-  machine context, leg justification, `docs/results.md` skeleton.
-- [`candidates.md`](candidates.md) — fix menu keyed to profile rows,
-  determinism argument per candidate, rejected options, pick rule.
+- [`instrumentation.md`](instrumentation.md) — what the `d8c34dd`
+  checkpoint built (as-built record, not a plan).
+- [`measurement.md`](measurement.md) — completed legs, commands,
+  harvested numbers, calibration, and the `docs/results.md` skeleton.
+- [`candidates.md`](candidates.md) — profile → decision: the selected
+  memo fix with its determinism/memory argument, deferred and
+  rejected options.
 - [`verification.md`](verification.md) — identity battery,
-  determinism pins, prove-it-red, timing-off proof.
-- [`steps.md`](steps.md) — commit sequence and gates.
+  determinism pins, prove-it-red, gates.
+- [`steps.md`](steps.md) — remaining commit sequence and gates,
+  including incremental-commit discipline so a later timeout loses
+  nothing.
 
 ## Files
 
-- `crates/grus-eda-core/src/drt/maze.rs`
-- `crates/grus-eda-core/src/drt/graph.rs` (as profiled)
-- `crates/grus-eda-core/src/drt/access.rs` (as profiled)
-- `crates/grus-eda-core/src/drt/probe.rs` (`route_one_net` callsite)
-- `crates/grus-eda-core/tests/drt.rs`
-- `docs/e6-drt.md` (new env knob documentation)
+- `crates/grus-eda-core/src/drt/maze.rs` (the memo + counters)
+- `crates/grus-eda-core/tests/drt.rs` (only if a focused memo test is
+  warranted — the digest battery already covers identity)
+- `docs/e6-drt.md` (memo counter documentation beside the timing
+  knobs, if added to the `drt: phases` line)
 - `docs/results.md`
 - `docs/benchmarks.md`
 - `Cargo.toml`

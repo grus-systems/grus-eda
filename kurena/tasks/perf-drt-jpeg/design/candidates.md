@@ -1,183 +1,165 @@
-# candidates — fix menu keyed to profile rows
+# candidates — profile → decision
 
-Selection rule: the L3 phase split + L1/L2 calibration name which
-row dominates; ship the cheapest candidate that attacks it. Every
-candidate below is argued byte-identical **before** implementation;
-if the argument has a hole, the candidate is rejected regardless of
-expected gain. One fix per commit; the profile, not enthusiasm,
-decides which ships. If no candidate survives, the deliverable is
-the profile + an honest irreducible verdict (F8).
+The profile is complete ([`measurement.md`](measurement.md)); the
+menu below is evaluated against *measured* shares, not hypotheses.
+One fix ships: the cheapest candidate that attacks the dominant row
+with a complete byte-identity argument. If its measured delta is
+noise, the honest-verdict path (F8) stands.
 
-## F1 — hard-arm (graph, adj) prefetch pipeline
+## Measured shares (CPU-s; wave/closure/hop as % of `route_one_net`
+route time, graph+adj as % of attempt total = route+graph+adj+commit)
 
-**Profile trigger:** `graph + adj` share of the hard/probe arm is
-material (> ~15 % of arm wall) — i.e. `build_net_graph` +
-`NetAdj::new` rebuild per attempt is a real fraction, as the
-drt-scale-memory trade predicts.
+| phase | iter 1 soft | iter 2 soft | iter 3 probe | picorv32 L1 hard |
+|---|---|---|---|---|
+| wave | 42,067 (60 %) | 15,227 (69 %) | 14,522 (70 %) | 1,629 (80 %) |
+| closure | 19,359 (28 %) | 4,637 (21 %) | 4,372 (21 %) | 263 (13 %) |
+| hop | 8,864 (13 %) | 2,147 (10 %) | 1,788 (9 %) | 138 (7 %) |
+| graph+adj (caller-side) | 3,098 (~4 %) | 1,277 (~5 %) | 1,077 (~5 %) | 134 (~6 %) |
+| death+extract+attach+geom | ~9 (~0 %) | ~3 (~0 %) | ~2 (~0 %) | ~1 (~0 %) |
 
-**Idea:** both rebuilds are pure functions of `(net, boxes, topo,
-tech, tracks, vias, hull)` — they never read `occ`
-(`graph.rs:1278`, `maze.rs:2612-2710`). In the serial hard arm,
-overlap them with the serial search+commit of the *previous* net:
-a bounded lookahead window `W` of `(NetGraph, NetAdj)` pairs built
-on `drt_pool` while the main thread runs `route_one_net` +
-`commit_route` for `bad[bi]`; consume in `bad` order. Applies
-identically to the min-area patch pass (`5539-5554`) if its
-`mk_graph` share is material (same pure function, same serial
-consumer).
+`wave` is the top row in every leg at both scales; `closure` is the
+clear second. Soft iterations 1–2 are ~82 % of jpeg `route_ms` — the
+fix must help the *soft* arm, not only the hard arm.
 
-**Determinism:** graphs/adjs are pure values; consumption order is
-`bad` order; `route_one_net` sees bit-identical inputs ⇒ identical
-routes. Thread count changes only *when* builds run, never their
-content.
+## Selected — F9: per-attempt `edge_cost` memoization
 
-**Memory bound — the constraint that decides W:** each in-flight
-attempt costs `attempt_hi` (GRUS_DRT_MEM already tracks the max).
-`W = threads` can mean `10 × attempt_hi`; picorv32's `attempt_hi`
-was ~217 MB ⇒ ~2 GB extra. Rule: measure `attempt_hi` on the L3
-probe leg first; pick `W = min(threads, byte_cap /
-attempt_hi_estimate)` with `byte_cap ≈ 1.5 GB`, floor 1 (W=1 ⇒
-prefetch still overlaps build with the previous net's tail —
-partial win). Record peak RSS before/after; a regression beyond the
-cap is a reject.
+**Target row:** `wave` — specifically the `edge_cost` →
+`Occupancy::scan_wire`/`scan_rect` work inside the `extend_once` PQ
+loop (`maze.rs:3091`).
 
-**Expected shape of win:** arm wall ≈ max(serial route+commit,
-parallel build feed rate). With `route+commit` ≈ build CPU and a
-10-thread pool, builds keep up ⇒ arm wall ≈ route+commit only —
-the build share is hidden almost entirely.
+**Evidence it is the mechanism, not a guess:**
 
-## F2 — `hop` stamp instead of per-round fill
+- `edge_cost` (`maze.rs:1327`) is a pure function of
+  `(g, tracks, tech, vias, occ, relax, cover, eidx, own, hist, hard,
+  mode, res_hist)`. Inside one `route_one_net` attempt every input is
+  constant: `occ` is `&Occupancy` and cannot be mutated until the
+  post-search `commit_route`; `hist`/`hard`/`mode`/`res_hist` are
+  per-attempt constants (`res_hist.apply` runs in the commit loop
+  after all searches). The only outputs are the returned
+  `Option<u32>` plus scratch `hits`/`keys`, which the wave loop never
+  reads after the call (`maze.rs:3107-3123` uses only `ec`).
+- The same `eidx` is re-priced on every `extend_once` round (the tree
+  grows pin-by-pin — `clk` has 4,376 pins ⇒ up to ~4 K rounds over the
+  same frontier) and on every PQ re-pop of a node. occ-scan totals
+  (5.05 T `ivs_visited` in iters 1–2 alone) vs the unique edge space
+  (~10⁸ entries across all nets) imply ~10²× repeated evaluation.
+- It hits *both* arms for free: `NetRun`/`extend_once` are shared by
+  soft iterations and the hard/probe arm, so the fix attacks the
+  82 % soft wall and the 16 % hard wall with one mechanism.
 
-**Profile trigger:** `hop_bfs` is a material share of `route_one_net`
-(the BFS runs once per pin per extend round — high-pin nets like
-`clk` pay it ~4,376 × rounds times).
+**Design:**
 
-**Idea:** `hop` (`maze.rs:2957-2983`) is `fill(u32::MAX)` + BFS per
-round over `g.nodes`. Replace with `(stamp: u32, value: u32)`
-entries: a cell is "this round" iff `stamp == round_id`; value read
-only then. Same BFS order, same distances, ~half the per-round
-memory traffic (no full-array fill; stamps write only on visit).
-`round_id` wraps — guard with a `u64`/reset path (or u32 rounds
-count is ≪ 2^32; a wrap resets the array once, still identical).
+- `NetRun` gains `ecost: Vec<u64>` sized
+  `edge_space = g.edges.len() + g.via_edges.len() + adj.relax.len()`
+  — the same index space `adj_eidx` uses (`e < E` in-plane,
+  `E ≤ e < E+V` via, else relax; `maze.rs:1347-1393`). Allocated once
+  per attempt in `NetRun::new` (new param), shared across all
+  `extend_once` rounds of that attempt, dropped with it. Both
+  `NetRun::new` callsites updated: `route_one_net` (`maze.rs:3233`)
+  and the `fx_paint` test fixture (`maze.rs:7931` — it never reaches
+  `extend_once`, but size the vec the same way for uniformity).
+- Encoding: `u64::MAX` = unevaluated, `u64::MAX - 1` = blocked
+  (`None`), otherwise the `u32` cost (`≤ u32::MAX`, no sentinel
+  collision). ~8 B per edge-space entry per attempt.
+- In the wave loop only: look up `ecost[eidx]`; on miss call
+  `edge_cost` exactly as today and store the result; on hit use the
+  stored `Option<u32>`. The death-attribution call site
+  (`maze.rs:3399`) stays direct — it needs `hits` for the blocker
+  census and runs once per wave-death, not per arc.
+- Optional evidence counters on `RoutePhases`: `ec_memo_hit`,
+  `ec_memo_miss` (u64 each, printed on the `drt: phases` line) —
+  proves engagement and quantifies the hit rate for results.md.
+  Additive fields only; still write-only observational state.
 
-**Determinism:** BFS visitation and `hop` values bit-identical ⇒
-PQ keys identical ⇒ identical routes. Counter `rounds` already
-exists for the wrap guard.
+**Determinism / byte-identity:** a cache hit returns bit-identical
+`Option<u32>` because the function is pure over the attempt's fixed
+inputs — same value the recomputation would produce. PQ keys,
+`dist`/`parent` updates, `used_edges`, commit order, occupancy
+mutation: all unchanged. The only observable deltas are *fewer*
+occ-scan counter increments (`ScanStats` atomics are diagnostics,
+never read by routing) and less wall time. No ordering, tie-break,
+or floating-point path is touched.
 
-## F3 — `exempt_obs` / `edge_cost` allocation removal
+**Memory bound:** per-attempt `8 B × edge_space`, transient (freed
+with `NetRun`). Largest measured attempt: `clk` edge_space ≈
+6.33 M in-plane + via + relax (order ~10–20 M ⇒ ~80–160 MB); ×10
+concurrent probe/soft attempts ≈ +0.8–1.6 GB worst case on top of
+the measured ~3.8 GB post-route RSS — inside the 16 GB host but
+record `GRUS_DRT_MEM` `attempt_hi`/peak RSS before/after and treat a
+breach as a reject signal (fallback: packed 5 B/entry — u32 cost +
+u8 state — or u32 cost + bitmap validity; same semantics). Cache
+allocation is `vec![u64::MAX; n]` — memset cost is trivial vs the
+ms–ks attempt times it replaces.
 
-**Profile trigger:** `wave` share material **and** allocator/
-`hits_pushed`/`rect_lines_visited` census suggests per-call Vec
-churn — `exempt_obs` (`maze.rs:1382-1394`) allocates a `kept` Vec
-per `edge_cost` call, i.e. per arc relaxation.
+**Expected shape of win:** `wave` CPU-s should drop roughly in
+proportion to the memo hit rate (unique-edge evaluations / total
+calls). Even a conservative 5–10× hit rate on the cluster nets
+removes most of the 14.5 K CPU-s probe wave and a comparable share
+of the 42 K/15 K soft-iter waves — plausibly hours off the jpeg
+route. Measured honestly: same-leg before/after `drt: phases`
+`wave=`, occ-scan totals, memo counters, wall.
 
-**Idea:** compact in place (retain + write index) or reuse a
-scratch buffer passed down from `extend_once`'s per-round Vecs
-(`hits`/`keys` already persist per round). Bit-identical hit list —
-the filter predicate is unchanged, only the container moves.
+**Risks / edge cases:**
 
-**Determinism:** identical hits ⇒ identical cost ⇒ identical PQ
-order. Cheap, low-risk; ship if the profile row exists even at
-modest share — it is the smallest diff on the menu.
+- `res_active` pricing reads `res_hist` — constant during search,
+  mutated only in commit; per-attempt cache cannot leak a stale
+  price across iterations because `NetRun` is rebuilt per attempt.
+- Cache must NOT be shared across attempts or iterations —
+  `occ`/`res_hist` change between them. `NetRun` scope guarantees
+  this; do not hoist it.
+- `edge_cost` early-returns `None` for gated via pairs
+  (`maze.rs:1411-1413`) — cache stores that `None` identically.
+- Saturating cost `u32::MAX` encodes fine (< both sentinels as u64).
 
-## F4 — `absorb_taps` incremental update
+## Deferred — F5: `close_self_spacing` fixpoint indexing (second sink)
 
-**Profile trigger:** `attach`+round overhead material on
-high-pin nets — `absorb_taps` (`maze.rs:2916-2925`) is O(pins ×
-attach) per round, re-scanning all member pins every round.
+Measured: `closure` = 19,359 CPU-s in soft iter 1 and ~10 jpeg nets
+burn 138–2,501 s each inside the fixpoint while `wave` ≈ 1 ms
+(`_35540_` alone: 2,501.5 s). Mechanism: `'fix` re-sorts `ps` and
+re-enumerates all `(i,j)` pairs after *every* admitted fill
+(`maze.rs:4335-4389`); `seen`/`seen_holes` dedup adjudication but not
+the O(pieces²) enumeration, and `notch_axis`+`BTreeSet::insert` run
+for every pair every pass.
 
-**Idea:** maintain the connected set incrementally via a member-pin
-CSR: a tap is absorbable iff its pin's attach is already routed —
-newly-connected taps only appear when a pin attaches, so per-round
-work drops to the delta. **Proof obligation before coding:** the
-fixpoint must yield the identical `connected[]` set — absorb only
-ever *adds* connectivity, and the loop runs to fixpoint every
-round, so the final set is order-independent; an incremental version
-must reproduce that fixpoint exactly (test: pin the connected set
-on a synthetic multi-pin fixture).
+Why deferred, not rejected: the fix must reproduce the *first-found*
+notch in `(i,j)` sorted order exactly — fills, residuals, and `Reject`
+outcomes all depend on it. A spatial index or incremental candidate
+set is provable only with the ordering argument written down first;
+that proof burden does not fit "one bounded fix" alongside F9. If F9
+lands and `closure` remains the top row on the after-fix profile,
+this becomes its own ticket (start with F5(a) `BTreeSet`→`HashSet`
+for `seen` — order-unobserved, cheap — then the ordered candidate
+index with the proof).
 
-**Determinism:** same fixpoint ⇒ same seed for `extend_once` ⇒
-identical. Moderate diff; only if measured.
+## Evaluated and rejected by the profile
 
-## F5 — `close_self_spacing` candidate indexing
-
-**Profile trigger:** `closure` share material — concentrated on
-die-spanning nets (`clk` 4,376 pins ⇒ pieces lists are large; the
-`'fp`/`'fix` pair loop at `maze.rs:4153-4323` is the suspect).
-
-**Idea options, in increasing risk:**
-(a) `seen: BTreeSet<(RectDbu, RectDbu)>` → the set is only a dedup
-    filter, iteration order unobserved ⇒ `HashSet` is safe and
-    cheap.
-(b) Pre-filter candidate pairs by a cheap necessary condition
-    before `notch_axis` — **only** with a proof that the first
-    `(i,j)`-ordered notch found is unchanged; the fixpoint's
-    first-found semantics make this the dangerous part.
-(c) Per-layer spatial index returning `(i,j)` candidates in order —
-    largest win, largest proof burden.
-
-Start at (a); escalate only with the ordering proof written down.
-
-## F6 — soft-arm commit / patch / census rows
-
-If L3 shows `commit_probe`/`commit_route` (soft iters), `patch_net`
-(min-area), or `overlap_census`/`pin_overlap_census` dominating
-instead of the hard arm:
-
-- `commit_route` rasterize (`4617-4643`): interval-level batching —
-  same cells painted, fewer per-wire calls. Verify against
-  `wire_calls`/`rect_calls`/`ivs_visited` counters.
-- `probe_collisions` replay: spatial pre-filter before per-net
-  replay — must produce identical collision lists (order matters:
-  `prov` order feeds `res_demand` ⇒ negotiation ⇒ routes).
-- `patch_net_min_area`: same F1 prefetch shape applies to its
-  `mk_graph`.
-- Census sweeps: index or fuse the two passes — pure read-only
-  diagnostics, output-inert by construction (only printed).
-
-Each is independent; ship per measured row.
-
-## F7 — emit / residual
-
-`apply_routes` + `write_routed_def` + self-DRC are wall residual,
-not `route_ms`. Only if the residual dominates wall (unlikely at
-jpeg scale — route_ms ≈ 30 h vs emit minutes) — out of scope
-otherwise; record the number and move on.
-
-## F8 — the honest irreducible verdict
-
-If the profile shows the hard arm's wall inside `route_one_net`
-(`wave`/`edge_cost`/`hop_bfs`) — work that is already minimal per
-attempt and serial by contract — and every F1–F6 candidate is
-either immaterial or unprovable, the deliverable is:
-
-- the full phase split + top-sink table in `docs/results.md`,
-- the probe-vs-real calibration quantifying what parallelism could
-  *never* buy (the serial interleave is semantics, not accident),
-- a named redirect: the jpeg route wall is a **negotiation-quality**
-  problem (13,493 unrouted ⇒ more rip-up rounds or a displacer
-  pass — both are separate tickets that change routes by design,
-  not perf), not a micro-optimization target.
-
-This is a success outcome per the ticket's honesty clause, not a
-failure.
+- **F1 hard-arm (graph, adj) prefetch** — `graph`+`adj` ≈ 4–6 % of
+  attempt CPU everywhere; even perfect hiding buys ≤6 %. Rejected.
+- **F2 `hop` stamp instead of fill** — `hop_bfs` ≈ 7–13 %; real but
+  second-order behind `wave`. Not this ticket; revisit if wave
+  collapses and hop becomes the top row.
+- **F3 `exempt_obs`/`edge_cost` alloc removal** — unmeasured
+  allocator share; F9 subsumes the hot path's repeat work anyway.
+- **F4 `absorb_taps` incremental** — `attach` ≈ 0–1 %; immaterial.
+- **F6 soft-arm commit/patch/census rows** — `commit_probe`+
+  `commit_route` ≈ 4–9 CPU-s per jpeg iter; patch 27.5 s wall;
+  census 3.8 s. Immaterial at this scale.
+- **F7 emit/residual** — emit ≈ 0.1 s; out of scope as before.
+- **F8 honest irreducible verdict** — not triggered: a clear,
+  bounded, provably-identical fix exists for the dominant row. It
+  remains the fallback if F9's measured delta is noise.
 
 ## Rejected options (recorded so they stay rejected)
 
 - **Parallelize the hard arm / speculative commit** — violates the
-  live-occupancy-blocks-during-search contract; produces different
-  routes. The probe mode exists precisely to *measure* this gap,
-  not to ship it.
-- **Resident (graph, adj) cache across attempts** — the
-  drt-scale-memory regression; LRU thrashes on a ~41 K bad set
-  anyway (working set ≫ any feasible window).
-- **Cross-iteration memoization of (graph, adj)** — same memory
-  wall; rebuild-per-attempt was the deliberate trade.
-- **Skip "proven unroutable" nets** — only topo-static early-gate
-  failures are occupancy-free; wave-death/attach outcomes depend
-  on live occupancy. If the profile shows early-gate failures are
-  material, caching *that bit* per net is legitimate (pure function
-  of topo) — a narrow exception, not a general skip.
+  live-occupancy contract; probe mode exists to *measure* that gap.
+- **Resident (graph, adj) cache across attempts** —
+  drt-scale-memory regression; working set ≫ any feasible window.
+- **Cross-attempt/cross-iteration `edge_cost` cache** — `occ` and
+  `res_hist` change between attempts; only the per-attempt scope is
+  sound. This is the one place a "bigger cache" would be wrong.
+- **Skip "proven unroutable" nets** — wave-death/attach outcomes
+  depend on live occupancy; only topo-static early-gate failures are
+  occupancy-free.
 - **Reorder `bad` / chunked commit** — commit order is the output.
-- **Approximate/quantized structures anywhere** — determinism
-  contract (`AGENTS.md` §2).
+- **Approximate/quantized structures** — determinism contract.
