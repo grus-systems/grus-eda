@@ -24,7 +24,10 @@ concurrency:
 # runs on pushes and dispatches, never on pull requests. Generated
 # outputs were verified bit-identical between the two machines, so the
 # golden files do not care which one produced the inputs. The sky130A
-# PDK is under ~/.ciel and Rust is mise-installed. build's macOS leg
+# PDK is under ~/.ciel and Rust is mise-installed. The runner's
+# systemd unit wraps run.sh in `sg docker` so job steps get the
+# docker group (the user manager cached its groups before the docker
+# membership existed). build's macOS leg
 # stays on the M4 ('ci' label for branches, 'release' for tags); its
 # Linux leg and the release job already run on the Intel runner.
 # Generated inputs cross between the jobs as a workflow artifact.
@@ -54,9 +57,10 @@ jobs:
 
       - name: Check Docker
         if: runner.os == 'Linux'
-        run: |
-          which -a docker || true
-          docker info 2>&1 | head -40
+        # The runner service wraps run.sh in `sg docker` so steps inherit
+        # the docker group: the user manager's cached groups predate the
+        # docker membership and a reboot-free fix is not possible otherwise.
+        run: docker info --format 'ServerVersion={{.ServerVersion}}'
 
       # Gate on the LAST file the script writes (step 9c's STA golden), not an
       # early one: a run that dies before 9c still leaves rcx.spef behind, and
