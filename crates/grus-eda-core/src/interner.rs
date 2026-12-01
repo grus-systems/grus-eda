@@ -279,6 +279,8 @@ mod tests {
             spacing_table: Vec::new(),
             area_dbu2: 0,
             min_enclosed_area_dbu2: 0,
+            thickness_dbu: 0,
+            antenna: None,
         });
 
         let macro_name = interner.intern("sky130_fd_sc_hd__buf_1");
@@ -295,6 +297,7 @@ mod tests {
             offset_y_frac: false,
             layer: Some(LayerId(0)),
         rects: Vec::new(),
+        antenna: Default::default(),
         });
         tech.macro_pins.push(MacroPin {
             name: pin_x_name,
@@ -306,6 +309,7 @@ mod tests {
             offset_y_frac: false,
             layer: Some(LayerId(0)),
         rects: Vec::new(),
+        antenna: Default::default(),
         });
 
         tech.macros.push(MacroDef {

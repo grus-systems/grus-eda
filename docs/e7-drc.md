@@ -642,3 +642,126 @@ and the finding-level gate remains the sole authoritative surface —
 the region comparison stays reporting-only until the residual is
 resolved or explicitly accepted. The measured outcome is recorded in
 `docs/results.md`.
+
+# E7 ticket 6 (`e7-antenna`): PAR/PSR/CAR/CSR antenna checking
+
+A sibling check beside the 50-rule subset — not a `Family`, not a
+`magic_per_rule` claim. Semantics source: pinned OpenROAD
+`check_antennas` (`openroad-2026-02-17`, commit `3193955f`,
+`AntennaChecker.cc`; BSD-3, studied-not-copied — the design docs
+under `kurena/tasks/e7-antenna/design/` hold the line-level notes).
+Master/pinned divergences that matter: `avoidPinIntersection`
+subtracts the net's own pin PORT rects before node extraction;
+`gate_info` accumulates per iterm→layer with a first-node-only
+`iterm_gate_area`/`iterm_diff_area`/`CAR` quirk (`operator+=` sums
+only PAR/PSR/diff_*/area/side_area); CAR/CSR accumulate over two
+independent chains (routing vs cut).
+
+## 19. Pipeline (`drc::antenna`)
+
+Per routed non-special net (`net_geoms` wire rects + `expand_via`
+rects; special nets live in `pdn_nets` and are never iterated):
+
+1. LEF stack bottom→top derived from `RoutingLayer` order +
+   `CutLayer.above`; elements below the first routing layer
+   (`licon`) are absent — the reference walk starts at
+   `findRoutingLayer(1)` and never visits them (their nodes could
+   only act as union bridges; unreachable on sky130 signal DEFs).
+2. Pin PORT rects (macro coords → `orient_rect` + cell origin)
+   subtract from routing-layer rect sets via `rect_minus`.
+3. Closed-touch connected components per element = graph nodes.
+4. Each pin box probes its own layer + full-stack neighbors for
+   node ids (`pin_nbrs`); each cut element's nodes probe lower/upper
+   neighbors into `low_adj`.
+5. Literal `saveGates` walk: `pin_polys` sorted descending by
+   routing level, popped when the lower neighbor is a routing layer
+   whose level covers them; chain-union of `pin_nbrs`; `low_adj`
+   unions; per-node gate attachment by DSU-set membership.
+6. `calculateAreas` → `gate_info[iterm][elem]` (valid gates only:
+   `dir == Input && gateArea > 0`; every attached iterm still
+   contributes `iterm_gate_area`/`iterm_diff_area` to the node —
+   outputs inflate the diff branch).
+7. `calculatePAR`/`ViaPar` + two-chain `calculateCAR`, then
+   `checkPAR/PSR/CAR/CSR` vs the layer's `AntennaRule`
+   (`has_rule` gates checking; rule-less layers still appear in the
+   report).
+
+LEF coverage: the classic `ANTENNA*` keyword set is retained on
+routing/cut layers (`AntennaRule`) and pins (`PinAntenna` — only
+`GATEAREA`/`DIFFAREA` max-values are read, matching
+`Impl::gateArea`/`diffArea`); `THICKNESS` feeds PSR side area.
+Unmodeled `ANTENNA*` keywords are counted through the LEF skip
+report **and** recorded on `TechDb.antenna_unmodeled` at all three
+scopes (layer rule, pin, macro) — `antenna::check` refuses loudly
+when the set is non-empty rather than approximating (lef.md
+policy). The refusal is `Err` for library callers but **non-fatal
+at the `grus-eda drc` boundary**: the command prints
+`antenna <design>: unavailable — <reason>` plus a stderr
+`warning: antenna check unavailable: <reason>`, the JSON report
+carries `"antenna": null` and an additive `"antenna_error"` string
+(absent on success), and the 50-rule report, `--reference` deltas,
+`--json`, and exit code are produced exactly as without the check
+(`cli_drc_antenna_refusal_still_reports` pins this; the run record
+is in `docs/results.md`). `AREAFACTOR`/`SIDEAREAFACTOR` `DIFFUSEONLY`,
+`AREAMINUSDIFF`, `GATEPLUSDIFF`, `AREADIFFREDUCEPWL` and the
+`DIFF*` PWL ratios are implemented; `ANTENNADIFFUSEONLY`-style
+partial/MAX terms are stored but unused, as in the reference.
+
+Stack edge cases: a cut layer sitting above the top routing layer
+keeps its lower-neighbor adjacency (upper hits are empty) instead
+of being skipped; `check` also refuses a stack with no routing
+layers or a cut layer outside the derived order.
+
+## 20. Gate posture and residuals
+
+`picorv32.routed.def` joins the committed OpenROAD golden
+**exactly**: 19 net / 19 pin violations, and the per-net join
+(net name, every `gate_info` pin label, violated layer set)
+matches `antenna_per_net` in `picorv32.drc.reference.json`;
+`gcd.routed.def` and `gcd.drt.ours.routed.def` are 0/0. The check
+is a correctness gate on those surfaces. Named residuals: node
+order is our component order (observable only through the
+first-node `gate_info` quirk — censused below, did not diverge);
+rect-union perimeter/area replaces gtl polygon semantics
+(hole/point-touch surfaces censused below — both empty on the
+committed DEFs); `picorv32.drt.ours`
+antenna surface untested — its routed DEF is gitignored and was
+not regenerated (the committed reference JSON records OpenROAD
+115/184; spec text quoting 106/152 is stale). `grus-eda drc` prints
+an `antenna` section and an additive `"antenna"` JSON object;
+`IMPLEMENTED_RULES`/`magic_per_rule`/claim boundary are unchanged.
+
+## 21. Residual census (tests.md §21–23)
+
+`check_census` runs the same pipeline plus three counters; results
+on the committed routed DEFs (pinned as a regression test):
+
+| design | corner-touch pairs | edge-touch pairs | interior pin boxes | multi-node (iterm, layer) merges |
+|---|---|---|---|---|
+| gcd | 0 | 2 | 0 | 2,560 |
+| picorv32 | 0 | 46 | 0 | 622,397 |
+
+- **Point/edge touch (§21)**: zero corner-only contacts on either
+  DEF — the gtl polygon-merge divergence surface is empty.
+  Edge-only contacts exist (2 / 46 pairs) but merge identically
+  under rect-piece and polygon semantics, so they carry no
+  residual.
+- **Interior pin holes (§22)**: zero pin boxes strictly interior
+  to the pre-subtraction union — no polygon-hole perimeter
+  divergence on these inputs.
+- **First-node quirk (§23)**: **observable** — 622,397
+  (iterm, layer) merges on picorv32 means the pinned
+  `NodeInfo::operator+=` first-node `iterm_gate_area` behavior
+  fires constantly; the exact per-net golden join (and the
+  mutation check below) is what validates it.
+
+## 22. Mutation checks run (tests.md §20, AGENTS lesson 7)
+
+| mutation | result |
+|---|---|
+| pin-rect subtraction disabled | 6 synthetic tests red (counts moved on every pin-bearing fixture) |
+| first-node quirk dropped (`iterm_gate_area`/`iterm_diff_area` accumulate in `AddAssign`) | 5 tests red incl. picorv32 golden join (16 vs 19 violating nets) |
+| closed-touch → strict overlap (`for_each_pair_within(1)` → `(0)`) | 3 synthetic tests red; committed-DEF joins stayed green — edge-touch merging does not affect these inputs' antenna numbers |
+
+All mutations reverted; `cargo clippy --workspace --all-targets --
+-D warnings` clean.

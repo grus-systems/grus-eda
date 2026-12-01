@@ -934,3 +934,16 @@ surface, from the first large-design run's feedback
   `magic_per_rule` (50/50 rules, `ours == magic` at 0 on both
   designs), honest claim-boundary output on every run; E7 stage gate
   passed — the `magic_only` deck remainder stays out of scope.
+- **`e7-antenna` landed 2026-12-01** (`v0.17.2`): `drc::antenna` —
+  a studied-not-copied port of pinned OpenROAD `check_antennas`
+  (PAR/PSR/CAR/CSR over LEF-retained antenna rules and pin
+  GATEAREA/DIFFAREA). Exact join on `picorv32.routed.def` (19 net /
+  19 pin, per-net/per-pin/per-layer vs `antenna_per_net`) and 0/0 on
+  both gcd surfaces; additive `antenna` section + JSON on
+  `grus-eda drc`. Sibling surface — the 50-rule claim boundary is
+  unchanged; `picorv32.drt.ours` antenna surface deferred (gitignored
+  DEF, ~46 min regen). Review fix (`v0.17.3`): an `antenna::check`
+  refusal now degrades the CLI section to `unavailable` +
+  `"antenna": null`/`"antenna_error"` (stderr `warning:`) instead of
+  aborting the 50-rule report; the `results.md` violated-layer
+  histogram corrected to met1 ×11 / met2 ×4 / met3 ×4.

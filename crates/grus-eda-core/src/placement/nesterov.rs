@@ -675,6 +675,7 @@ mod tests {
             offset_y_frac: false,
             layer: None,
         rects: Vec::new(),
+        antenna: Default::default(),
         });
         tech_db.macros.push(MacroDef {
             name: m_name,

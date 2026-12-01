@@ -7041,6 +7041,8 @@ mod tests {
             spacing_table: vec![],
             area_dbu2,
             min_enclosed_area_dbu2: 0,
+            thickness_dbu: 0,
+            antenna: None,
         });
         tech
     }
@@ -8006,6 +8008,8 @@ mod tests {
                 spacing_table: vec![],
                 area_dbu2: 0,
                 min_enclosed_area_dbu2: 600_000,
+                thickness_dbu: 0,
+                antenna: None,
             });
             tech
         };
@@ -8259,6 +8263,8 @@ mod tests {
                 spacing_table: vec![],
                 area_dbu2: 0,
                 min_enclosed_area_dbu2: 0,
+                thickness_dbu: 0,
+                antenna: None,
             });
         }
         let tracks = vec![toy_tracks()[0].clone(), toy_tracks()[0].clone()];
@@ -9068,6 +9074,8 @@ mod tests {
                 spacing_table: vec![],
                 area_dbu2: 0,
                 min_enclosed_area_dbu2: 0,
+                thickness_dbu: 0,
+                antenna: None,
             });
         }
         let tracks = vec![toy_tracks()[0].clone(), toy_tracks()[0].clone()];
@@ -10417,6 +10425,8 @@ mod tests {
                 spacing_table: vec![],
                 area_dbu2: 0,
                 min_enclosed_area_dbu2: 0,
+                thickness_dbu: 0,
+                antenna: None,
             });
         }
         tech

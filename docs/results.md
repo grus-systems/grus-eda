@@ -13798,3 +13798,161 @@ iters 1–3 complete, iter-4 killed**.
   (the memo only removes work), so the ~4.2× bound-exceeded
   conclusion is conservative.
 - **picorv32 step-4 completion**: not reached — see gate outcome.
+### 2026-12-01 — e7-antenna: PAR/PSR/CAR/CSR check vs OpenROAD `check_antennas` (correctness gate)
+
+E7 ticket 6 (`kurena/tasks/e7-antenna/`). New `drc::antenna` module —
+a studied-not-copied port of pinned OpenROAD `check_antennas`
+(`openroad-2026-02-17` @ `3193955f`): LEF antenna retention (17 layer
+rules + pin GATEAREA/DIFFAREA), stack derivation, pin-subtracted
+per-layer components, literal DSU gate walk, PAR/PSR + two-chain
+CAR/CSR. Sibling surface only — the 50-rule subset, `Family`,
+`IMPLEMENTED_RULES`, and the claim boundary are untouched.
+
+**Measured** (release binary `grus-eda drc`, sky130 `nom.tlef` +
+`sky130_fd_sc_hd.lef`; antenna runtime is the `drc.antenna` phase,
+no cache involved):
+
+| design / DEF | reference (net / pin) | ours (net / pin) | antenna ms |
+|---|---|---|---|
+| `gcd.routed.def` | 0 / 0 | 0 / 0 | (unit-test path; CLI not timed) |
+| `picorv32.routed.def` | 19 / 19 | **19 / 19** | 1399.7 |
+| `gcd.drt.ours.routed.def` | 0 / 0 | 0 / 0 | (unit-test path) |
+| `picorv32.drt.ours.routed.def` | 115 / 184 (committed `picorv32.drt.ours.reference.json`; spec text's 106/152 is stale) | not run — DEF is gitignored; ~46 min regen is the optional stretch, deferred | — |
+
+Per-net join on picorv32 is exact, not just the counts:
+`antenna_per_net` in `picorv32.drc.reference.json` (net name, all
+`gate_info` pin labels, violated layer set) matches our report
+entry-for-entry — enforced by `drc::antenna::tests::
+picorv32_per_net_matches_reference`, which deserializes the
+committed golden directly. Violated layers observed: met1 ×11,
+met2 ×4, met3 ×4 (top-layer met5 self-marking path exercised by the
+suite's fixtures, not by this design's violations).
+
+Verification actually run: `cargo test -p grus-eda-core
+drc::antenna` — 4 tests green (counts ×3 + golden join);
+`grus-eda drc --tlef … --lef … --def picorv32.routed.def --json`
+end-to-end on the release binary — prints `antenna picorv32: 19
+net violations, 19 pin violations` and writes the additive
+`"antenna"` object. `cargo clippy --workspace --all-targets --
+-D warnings` clean. `cargo test --workspace --profile verify`
+green end to end: grus-eda bin 8/8, grus-eda-core lib 587/587
+(2 ignored), `tests/drc.rs` 18/18, `tests/drt.rs` 43/43
+(4 ignored, 92 min wall under heavy multi-worktree load),
+`tests/irdrop.rs` 2/2. The verify binaries predate only
+clippy-cosmetic edits to `drc/antenna.rs`/`lef.rs` tests
+(semantics identical — `windows(2)`/`sort_by_key`/let-chain/
+`iter_mut`/`keys()` rewrites); the antenna tests were re-run
+green on the final code via `cargo test -p grus-eda-core
+drc::antenna`.
+
+### 2026-12-01 — e7-antenna review fixes: unmodeled refusal, stack edge, censuses, mutations
+
+Follow-up round on the same ticket after review. Changes:
+
+- **Unmodeled `ANTENNA*` now refuses loudly** (lef.md policy):
+  `TechDb.antenna_unmodeled` records skip-report symbols at all
+  three LEF scopes (layer rule, pin, macro); `antenna::check`
+  bails with the deduplicated keyword list when non-empty instead
+  of approximating. Covered by `antenna_refuses_unmodeled_keywords`
+  (one fixture per scope).
+- **Stack edge fix**: a cut layer above the top routing layer kept
+  only its upper adjacency slot and was effectively skipped when
+  the upper neighbor was absent; lower hits are now always
+  collected (`antenna_top_cut_keeps_lower_adjacency` fixture).
+  `check` also validates the derived stack up front (non-empty
+  routing span, in-order cut layers) — `antenna_rejects_cut_above_out_of_range`.
+- **Synthetic algorithm suite** (tests.md items 6–15): 9 fixtures
+  on a hand-built LEF+DEF — single wire/gate, via chain with
+  two-chain CAR, pin-subtraction node split + first-node quirk,
+  walk-order attachment, top-layer pin, diff-area branch, PWL
+  edges, counting/unrouted skip. All values hand-computed.
+- **Residual census** (`check_census`, tests.md §21–23) — pinned
+  in `antenna_census_on_reference_defs` and reported in
+  `docs/e7-drc.md` §21: corner-touch pairs 0/0, edge-touch 2/46,
+  interior pin boxes 0/0, multi-node (iterm, layer) merges
+  2,560 / 622,397 — the first-node quirk is heavily exercised on
+  picorv32, so the exact per-net join is load-bearing.
+- **Mutation checks actually run** (tests.md §20; full table in
+  `docs/e7-drc.md` §22): pin subtraction off → 6 tests red;
+  first-node quirk accumulation → 5 tests red incl. the picorv32
+  golden join (16 vs 19 violating nets); closed-touch→strict
+  overlap → 3 synthetic tests red, committed-DEF joins stayed
+  green (edge-touch merging does not move these inputs' numbers).
+  All reverted.
+
+Verification: `cargo test -p grus-eda-core --lib drc::` 59/59
+green (incl. all golden joins unchanged after the stack fix);
+`cargo clippy --workspace --all-targets -- -D warnings` clean.
+`cargo test --workspace --profile verify` green end to end on the
+final code: grus-eda bin 8/8, grus-eda-core lib 599/599 (2
+ignored), `tests/drc.rs` 18/18, `tests/drt.rs` 43/43 (4 ignored,
+1,654 s wall), `tests/irdrop.rs` 2/2.
+
+### 2026-12-01 — e7-antenna review fixes 2: non-fatal CLI boundary + histogram correction (`v0.17.3`)
+
+Second review round on the same ticket (`steps.md` Revision 2). Two
+changes, one commit:
+
+- **`docs/results.md` histogram corrected in place**: the entry
+  above's "met1 ×10, met2 ×5" was a transcription error — joining
+  `antenna_per_net` in the committed
+  `picorv32.drc.reference.json` gives **met1 ×11, met2 ×4, met3 ×4**
+  (19 layer entries over 19 nets, exactly one violated layer per
+  net). The committed JSON is authoritative; the spec text's
+  106/152 ours-surface counts remain stale vs the committed
+  115/184 (`picorv32.drt.ours.reference.json`).
+- **Antenna refusal is non-fatal at the `grus-eda drc` boundary**:
+  `antenna::check(...)?` used to abort the whole command on any
+  refusal (unmodeled LEF `ANTENNA*` data, invalid derived stack),
+  so the established 50-rule report/JSON could not be produced on
+  such inputs. The boundary now maps `Err` to a degraded section —
+  stdout `antenna <design>: unavailable — <reason>`, stderr
+  `warning: antenna check unavailable: <reason>`, JSON
+  `"antenna": null` + additive `"antenna_error"` (absent on
+  success) — while `antenna::check` keeps its `Result` contract
+  for library callers. `DrcRuntime.antenna` still records the
+  measured ms (≈0 on entry-point refusals). Exit code is still
+  driven by the 50 rules alone.
+
+**Non-fatal run actually executed** (dev-profile binary; antenna
+has no cache — the `drc.antenna` phase time is the whole cost):
+
+```
+./target/debug/grus-eda drc \
+  --tlef ~/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef \
+  --lef /tmp/grus_antennarefuse.lef \
+  --def tests/designs/gcd/gcd.routed.def \
+  --json /tmp/grus_drc_antennarefuse.json
+```
+
+`/tmp/grus_antennarefuse.lef` is the cell LEF with
+`ANTENNACUMROUTINGPLUSCUT 1.0 ;` injected immediately after the
+first `MACRO <name>` line (macro scope → `count_unmodeled_antenna`
+→ `antenna::check` refusal). Result: **exit 0**; stderr
+`warning: antenna check unavailable: antenna check refused:
+unmodeled LEF antenna data present: ANTENNACUMROUTINGPLUSCUT`;
+stdout section `antenna gcd: unavailable — <same reason>`; JSON
+`"antenna": null`, `"antenna_error": "antenna check refused:
+unmodeled LEF antenna data present: ANTENNACUMROUTINGPLUSCUT"`,
+`"rules"` = 50 entries, `runtime_ms.antenna` = 0.07 (refusal
+bails before the net loop). Clean-path re-run on the unmodified
+LEF: `antenna gcd: 0 net violations, 0 pin violations`,
+`"antenna"` object present, `"antenna_error"` absent — the success
+schema is unchanged.
+
+In-process pin: `cli_drc_antenna_refusal_still_reports`
+(`crates/grus-eda/src/main.rs`) runs the same injected-LEF argv
+through `run(...)` and asserts `Ok` + the JSON contract above;
+the stderr `warning:` line itself is verified by the manual run
+recorded here (stderr is not captured in-process). The core-level
+`Err` contract stays asserted by `antenna_refuses_unmodeled_keywords`
+and `antenna_rejects_cut_above_out_of_range`.
+
+Verification: `cargo test -p grus-eda
+cli_drc_antenna_refusal_still_reports` green;
+`cargo clippy --workspace --all-targets -- -D warnings` clean;
+`cargo test --workspace --profile verify` green end to end on the
+final code: grus-eda bin 9/9 (incl. the new refusal test),
+grus-eda-core lib 599/599 (2 ignored), `tests/drc.rs` 18/18,
+`tests/drt.rs` 43/43 (4 ignored, 2,053 s wall), `tests/irdrop.rs`
+2/2.
