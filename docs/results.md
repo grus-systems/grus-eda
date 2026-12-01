@@ -16006,3 +16006,73 @@ default-on bound pending the same-session BO denominator. RSS
 +13.8 % vs recorded OFF (1,051 MB vs 923 MB) — recorded, not
 explained; the offer table and larger settled frontiers are the
 named suspects.
+
+### 2026-12-02 — drt-wave-steer-bounded: Leg BD (gcd determinism pin)
+
+`kurena/tasks/drt-wave-steer-bounded` — `test_wave_steer_determinism`
+(ignored; threads 1 vs 8 full steered `route_nets` calls, both
+`RelativeMin`). `GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1 cargo test
+--release -p grus-eda-core --test drt -- --exact
+test_wave_steer_determinism --ignored --nocapture`. Wall 205.8 s.
+Committed extract: `tests/designs/gcd/gcd.drt.wave-steer-bounded.bd.log`;
+raw log `tests/designs/gcd/runs/leg-bd-determinism.log` (gitignored).
+
+| check | result |
+|---|---|
+| t1 vs t8 digests | **identical** (assert green — `route_digest` equal across thread counts) |
+| iter series | 8 iters, `bad=250 failed=4 prov=7165` each; hard-iter `route=433.9 ms wave=352.7 ms closure=11.5 ms` |
+| hard-iter `steer_paid`/`steer_blocked` | 4,915,200 / 75 (bounded) |
+| `post_route rss` | 121,749,504 B |
+
+Determinism evidence for decision.md §1's "determinism … pins
+hold" row: the `attach_w` build reads only attempt-constant state
+and the per-round offer table is computed once in pin order, so the
+parallel-snapshot arm reproduces the serial arm bit-for-bit.
+
+### 2026-12-02 — drt-wave-steer-bounded: Leg BO (picorv32 OFF same-session control)
+
+`kurena/tasks/drt-wave-steer-bounded` step 4.3 — the same-session
+denominator for BP. `GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1 cargo test
+--release -p grus-eda-core --test drt -- --exact
+test_unrouted_probe_picorv32 test_maze_census_picorv32 --ignored
+--nocapture`, one process ⇒ `PICORV32_LEG` shared. Sibling
+`drt-displacer-ripup` legs still running (load ~3). Wall 898.1 s —
+much faster than the recorded OFF session's 3,700 s: per-iter
+`search=` times (~80 s vs ~300 s recorded) show the earlier baseline
+ran under ~4× heavier host contention; soft-iter search times are
+**identical between BO and BP** (~81 s), so BP/BO is the valid
+same-session pair. Committed extract:
+`tests/designs/picorv32/picorv32.drt.wave-steer-bounded.bo.log`;
+raw log `tests/designs/picorv32/runs/leg-bo-off.log` (gitignored).
+
+| metric | BO (same-session OFF) | recorded OFF (2026-10, contended) | BP (bounded steer) |
+|---|---|---|---|
+| guided / routed / unrouted | 6,744 / 4,607 / 2,137 | identical | 6,744 / 4,930 / 1,814 |
+| unrouted pins / unguided | 3,489 / 67 | identical | 3,188 / 67 |
+| `route_ms` | **819,537** | 3,392,226 | **4,180,557** |
+| digest | `0x1fd7693db8b786c4` — parity with recorded | `0x1fd7693db8b786c4` | `0x8d2f2d7cd8944174` |
+| `iter_progress` / `iter_prov` | 6744,6261×7 / 378248×7,0 | identical | identical |
+| peak RSS (`post_route rss=`) | 1,067,401,216 B | 923,402,240 B | 1,051,312,128 B |
+| probe | 2,137 nets / 3,489 pins; `probe_ms`=78,464 | — | 1,814 nets / 3,188 pins; `probe_ms`=79,665 |
+
+**BP/BO `route_ms` ratio = 5.10× — over the ≤1.5× default-on gate.**
+The entire delta is the hard iteration: BO iter-8 `route=`179.4 s
+(`closure=`79.7 s, `pq_pops`=271,768,909) vs BP iter-8
+`route=`3,536.2 s (`closure=`3,420.7 s, `pq_pops`=345,281,154).
+Soft iters 1–7 are cost-identical between the legs (steering is
+inert until attach offers exist), so the steered premium is
+concentrated in closure — `try_pin_paint` on redirected attaches —
+not in the (now-bounded) wave frontier. Recorded-vs-same-session
+OFF drift (3,392,226 → 819,537) is host contention, confirmed by
+matching per-iter search times; deterministic counts and digests
+are unaffected.
+
+**Decision outcome (decision.md §1): opt-in bounded.** Digest
+parity, census benefit (−323 unrouted nets, −301 pins), iter-tail
+identity, determinism, and Disabled/`wave_steer=false` inertness
+all hold — but `route_ms` 5.10× > 1.5× same-session OFF, so
+`wave_steer` stays `false` by default. The shipped steered mode is
+`RelativeMin` (bounded): `--wave-steer` no longer selects the
+unbounded flood variant (recorded 2.89×; bounded removes ~57 % of
+that overhead — absolute `route_ms` 9,795,082 → 4,180,557 across
+sessions, i.e. the wave flood is gone and closure is the residual).

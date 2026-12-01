@@ -21,8 +21,12 @@ opt-in `RipupMode`, default `BothParties`; the step-4
 `iter_prov` tail stays non-monotone on both designs, so the
 default does not flip). The named follow-up — a bounded-cost
 steering variant (`drt-wave-steer-bounded`, v0.17.8:
-`SteerSurcharge::RelativeMin`, shipped steered mode) — is
-implemented; its measurement record lives in `docs/results.md`.
+`SteerSurcharge::RelativeMin`) — landed and measured: route-identity
+with the unbounded steered route proven bit-for-bit on gcd and
+picorv32, wave flood gone, but same-session `route_ms` is 5.10× OFF
+(iter-8 closure residual) so `--wave-steer` stays opt-in, now
+selecting the bounded variant; the record lives in
+`docs/results.md`.
 
 The current mechanism is documented in `docs/e6-drt.md` §7; this
 document only describes the delta.
@@ -530,8 +534,8 @@ default `false`); a bounded-surcharge or windowed-steering variant
 remains the named follow-up — the flood is structural, not
 price-proportional.
 
-**Bounded variant landed (`drt-wave-steer-bounded`, v0.17.8) —
-measurement in progress.** `SteerSurcharge::RelativeMin` (the
+**Bounded variant landed and measured (`drt-wave-steer-bounded`,
+v0.17.8) — opt-in confirmed.** `SteerSurcharge::RelativeMin` (the
 shipped steered mode, `--steer-surcharge relative-min`) subtracts
 the round's minimum attach offer from every target's surcharge
 before charging (`attach_surcharge_table`), so a uniform-offer
@@ -547,8 +551,22 @@ frontier to `min_t(path_t + offer_t − min_offer)` — read off
 price level. `steer_paid`/`steer_blocked` recover the raw charge
 (`w[v] + base`) so the census stays comparable across modes.
 `steer_surcharge` is dead config unless `wave_steer` builds the
-offer table. Measured outcome pending — see `docs/results.md` and
-`kurena/tasks/drt-wave-steer-bounded/design/decision.md`.
+offer table.
+
+Measured (2026-12-02, `docs/results.md`): route-identity holds
+bit-for-bit — gcd `0x9e55ce1b47630d34` and picorv32
+`0x8d2f2d7cd8944174` reproduce the unbounded steered digests,
+census benefit retained (picorv32 4,930/1,814 vs OFF 4,607/2,137),
+the wave flood is gone (picorv32 iter-8 `wave` 64.6 s at
+OFF-scale; `route_ms` 9,795,082 → 4,180,557 vs unbounded). But the
+same-session BO denominator puts bounded `route_ms` at **5.10×**
+OFF (819,537 ms) — the residual is iter-8 `closure` 3,420.7 s
+(`try_pin_paint` on steered attaches), not the frontier. Per the
+pre-registered gate (`decision.md` §1, ≤1.5×) the default does
+**not** flip: `wave_steer` stays `false`, and `--wave-steer` now
+selects the bounded variant instead of the 2.89× unbounded one.
+Iteration-scoped steering (soft iters only) is the named
+contingency if a future card wants the census win cheaper.
 
 ## 4. Interaction and sequencing
 
