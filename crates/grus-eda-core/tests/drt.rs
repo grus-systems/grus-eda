@@ -2779,7 +2779,7 @@ fn test_unrouted_probe_gcd() {
         &leg.vias,
         &leg.route,
     );
-    let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0);
+    let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0, false);
     probe_report_lines("gcd", &rep, db);
     assert_probe_coverage(&rep, db, r);
     let xt = attach_crosstab_lines("gcd", &rep, &leg.attach);
@@ -2833,6 +2833,43 @@ fn test_unrouted_probe_gcd() {
     assert_eq!(route_digest(&leg.route), GCD_ROUTE_DIGEST);
 }
 
+/// Ignored (measurement): the root-cause probe on the *steered* gcd
+/// route — `probe_unrouted` mirrors the route leg's `wave_steer`
+/// flag. Prints the class decomposition for the
+/// `neg_wave`/`neg_attach_stub` share delta the measurement card
+/// reads; the steered route itself costs ~15× unsteered (see
+/// `test_wave_steer_divergence`), so this is a release leg.
+#[test]
+#[ignore]
+fn test_unrouted_probe_gcd_steer() {
+    let leg = gcd_leg();
+    let steered = route_nets(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        &MazeConfig {
+            wave_steer: true,
+            ..leg.cfg
+        },
+    );
+    let rep = probe_unrouted(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        &steered,
+        0,
+        true,
+    );
+    probe_report_lines("gcd-steer", &rep, &leg.db);
+    assert_probe_coverage(&rep, &leg.db, &steered);
+}
+
 /// The probe is a pure function of the same inputs — two runs on the
 /// shared leg must land every pin in the same class.
 #[test]
@@ -2848,6 +2885,7 @@ fn test_unrouted_probe_deterministic_gcd() {
             &leg.vias,
             &leg.route,
             0,
+            false,
         )
     };
     let (a, b) = (run(), run());
@@ -2877,7 +2915,7 @@ fn test_unrouted_probe_pin_collision() {
     );
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 1, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0);
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false);
     probe_report_lines("pin_collision", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n1", "u0/A");
@@ -2907,7 +2945,7 @@ fn test_unrouted_probe_geom_disjoint() {
     );
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 2, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0);
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false);
     probe_report_lines("geom_disjoint", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n1", "u0/A");
@@ -2952,7 +2990,7 @@ fn test_unrouted_probe_geom_obs_sealed() {
     let join = maze_guide(&db, &tech, guide);
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 1, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0);
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false);
     probe_report_lines("geom_obs_sealed", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n3", "u2/C");
@@ -2994,6 +3032,7 @@ fn test_unrouted_probe_picorv32() {
         &leg.vias,
         &leg.route,
         0,
+        false,
     );
     probe_report_lines("picorv32", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
@@ -3141,6 +3180,165 @@ fn test_res_hist_step_divergence() {
         route_digest(&off),
         route_digest(&leg.route),
         "explicit res_hist_step = 0 drifted from the shipped default route"
+    );
+}
+
+/// Attach-cost-aware wave steering (`drt-wave-steer`,
+/// `docs/e6-negotiation.md` §3.4): `wave_steer` prices each attach
+/// node's cheapest §3.2 offer inside `extend_once`. The shipped
+/// default is `false`; the gate that keeps `OccMode::Disabled`
+/// byte-identical is `wave_steer && mode == Enabled` — under
+/// `Disabled` the offer table is never built and every relaxation
+/// prices identically to the pre-change wave, so the Disabled leg's
+/// pinned digest is the fail-proof.
+#[test]
+fn test_wave_steer_disabled_inert() {
+    let leg = gcd_leg();
+    let r = route_nets(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        &MazeConfig {
+            occ: OccMode::Disabled,
+            wave_steer: true,
+            ..leg.cfg
+        },
+    );
+    assert_eq!(
+        route_digest(&r),
+        GCD_OCC_OFF_DIGEST,
+        "wave_steer under OccMode::Disabled drifted — the offer-table gate leaked"
+    );
+}
+
+/// Mechanism prove-it-red at route level: identical inputs, only
+/// `wave_steer` differs. gcd measured (release, 2026-12-01): the
+/// steered route diverges — routed 199 / unrouted 70 vs the
+/// unsteered 189 / 80 — because the surcharge reprices contested
+/// attach corridors the unsteered wave never reconsidered. The leg
+/// is `#[ignore]`d: the same run costs ~15× the unsteered route
+/// (hard-iteration waves flood further when every remaining attach
+/// offer is `ATTACH_BLOCK_PRICE`), so it is a measurement leg, not
+/// a suite pin — the fixture-level pins in `drt::maze::tests`
+/// carry the red/green evidence in-suite.
+#[test]
+#[ignore]
+fn test_wave_steer_divergence() {
+    let leg = gcd_leg();
+    let steered = route_nets(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        &MazeConfig {
+            wave_steer: true,
+            ..leg.cfg
+        },
+    );
+    let (a, b) = (route_digest(&leg.route), route_digest(&steered));
+    println!(
+        "wave_steer divergence: unsteered={a:#x} steered={b:#x} unrouted {}/{}",
+        leg.route.unrouted.len(),
+        steered.unrouted.len(),
+    );
+    assert_ne!(
+        a, b,
+        "wave_steer left the gcd route bit-identical — steering is inert at route level"
+    );
+}
+
+/// Determinism with steering on (§7.7): two full steered
+/// `route_nets` calls at threads 1 vs 8 produce identical digests —
+/// the `attach_w` build reads only attempt-constant state and the
+/// offer table is computed once per attempt in pin order. Ignored
+/// for the same runtime bound as `test_wave_steer_divergence`.
+#[test]
+#[ignore]
+fn test_wave_steer_determinism() {
+    let leg = gcd_leg();
+    let route_steered = |threads: usize| {
+        route_nets(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &MazeConfig {
+                wave_steer: true,
+                threads,
+                ..leg.cfg
+            },
+        )
+    };
+    let (t1, t8) = (route_steered(1), route_steered(8));
+    assert_eq!(t1, t8, "steered routes differ across thread counts");
+    assert_eq!(route_digest(&t1), route_digest(&t8));
+}
+
+/// Ignored (measurement): the wave-steered gcd leg — same inputs as
+/// `test_maze_census`, `wave_steer: true`. Prints the census plus
+/// the `steer_paid`/`steer_blocked` attach counters (stderr
+/// `drt: attach` lines); the digest is recorded in
+/// `docs/results.md`, not pinned here.
+#[test]
+#[ignore]
+fn test_maze_census_steer_gcd() {
+    maze_census_steer("gcd");
+}
+
+/// Ignored (runtime): the wave-steered picorv32 leg — same bound as
+/// `test_maze_census_picorv32` plus the per-attempt offer-table
+/// build. Run under `--release`; the measurement card reads the
+/// census and steer counters from this output.
+#[test]
+#[ignore]
+fn test_maze_census_steer_picorv32() {
+    maze_census_steer("picorv32");
+}
+
+/// A fresh steered `route_nets` on `name`'s inputs — no shared leg,
+/// so the measurement legs never pay for an unsteered route first.
+fn maze_census_steer(name: &str) {
+    let (tech, db, tracks, _) = load(name);
+    let (_, join) = load_guide(&db, &tech, name);
+    let vias = via_table(&tech, &db).expect("via_table");
+    let cfg = MazeConfig {
+        wave_steer: true,
+        ..MazeConfig::default()
+    };
+    let t0 = std::time::Instant::now();
+    let r = route_nets(&db, &tech, &tracks, &join, LOADED_OPTS, &vias, &cfg);
+    let ms = t0.elapsed().as_millis();
+    let pins_connected: usize = r.nets.iter().map(|n| n.connected.len()).sum();
+    let projected: usize = r.nets.iter().map(|n| n.projected.len()).sum();
+    println!("== {name} maze census (wave_steer) ==");
+    println!(
+        "{name}: guided={} routed={} pins_connected={pins_connected} projected={projected} unrouted={} collisions={} iterations={} ms={ms} digest={:#x}",
+        join.nets.len(),
+        r.nets.len(),
+        r.unrouted.len(),
+        r.collisions.len(),
+        r.iterations,
+        route_digest(&r),
+    );
+    println!(
+        "{name}: iter_progress={} iter_prov={}",
+        r.iter_stats
+            .iter()
+            .map(|s| s.attempted.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+        r.iter_stats
+            .iter()
+            .map(|s| s.prov_collisions.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
     );
 }
 

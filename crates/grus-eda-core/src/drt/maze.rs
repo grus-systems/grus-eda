@@ -50,6 +50,10 @@ pub const RES_HIST_STEP: u32 = 4;
 pub const RES_HIST_STEP_DEFAULT: u32 = 0;
 /// Stored-value cap per `ResKey` — saturating, never wraps.
 pub const RES_HIST_CAP: u32 = 1 << 20;
+/// Attach-entry surcharge for a node offering no admissible
+/// candidate — last-resort, never unreachable
+/// (`docs/e6-negotiation.md` §3.4 wave steering).
+pub const ATTACH_BLOCK_PRICE: u32 = 1 << 16;
 
 /// Whether committed foreign-net intervals price/block candidate
 /// edges. `Disabled` is the fail-proof knob (`docs/e6-drt.md` §7):
@@ -77,6 +81,11 @@ pub struct MazeConfig {
     /// (`RES_HIST_STEP_DEFAULT`); `RES_HIST_STEP` is the opt-in K2
     /// sweep pick.
     pub res_hist_step: u32,
+    /// Attach-cost-aware wave steering (`docs/e6-negotiation.md`
+    /// §3.4): price each attach node's entry by its cheapest
+    /// §3.2 attach offer inside `extend_once`. `false` is the
+    /// shipped default — opt-in pending the measurement card.
+    pub wave_steer: bool,
 }
 
 impl Default for MazeConfig {
@@ -86,6 +95,7 @@ impl Default for MazeConfig {
             max_iters: MAX_ITERS,
             threads: 0,
             res_hist_step: RES_HIST_STEP_DEFAULT,
+            wave_steer: false,
         }
     }
 }
@@ -274,6 +284,13 @@ pub(crate) struct AttachStats {
     /// (`iter_prov` moving is the cross-check; `prov_committed > 0`
     /// with flat `iter_prov` is an invariant violation, not noise).
     pub prov_committed: u64,
+    /// Σ `attach_w` of each successful `extend_once` round's winning
+    /// node — how much attach price the steered wave actually paid
+    /// (`wave_steer` on only; 0 otherwise).
+    pub steer_paid: u64,
+    /// Rounds whose winning node carried `ATTACH_BLOCK_PRICE` —
+    /// the wave settled for a no-admissible-candidate attach.
+    pub steer_blocked: u64,
 }
 
 impl std::ops::AddAssign for AttachStats {
@@ -282,6 +299,8 @@ impl std::ops::AddAssign for AttachStats {
         self.prov_painted += o.prov_painted;
         self.prov_rejected += o.prov_rejected;
         self.prov_committed += o.prov_committed;
+        self.steer_paid += o.steer_paid;
+        self.steer_blocked += o.steer_blocked;
     }
 }
 
@@ -3153,6 +3172,8 @@ impl<'t> NetRun<'t> {
         hard: bool,
         mode: OccMode,
         res_hist: &ResHist,
+        attach_offers: Option<&[Vec<u32>]>,
+        stats: &mut AttachStats,
     ) -> Option<usize> {
         let topo = self.topo;
         let adj = self.adj;
@@ -3183,6 +3204,30 @@ impl<'t> NetRun<'t> {
                 }
             }
         }
+
+        // Attach-entry surcharge (`docs/e6-negotiation.md` §3.4):
+        // per target node, the cheapest attach offer over this
+        // round's unconnected attachable member pins — `0` on
+        // non-targets. `None` offers (steering off) allocates
+        // nothing and prices every relaxation identically to the
+        // unsteered wave.
+        let attach_w = attach_offers.map(|offers| {
+            let mut w = vec![u32::MAX; g.nodes.len()];
+            for (pi, ids) in topo.attach.iter().enumerate() {
+                if self.connected[pi] || !topo.attachable[pi] {
+                    continue;
+                }
+                for (k, &v) in ids.iter().enumerate() {
+                    w[v as usize] = w[v as usize].min(offers[pi][k]);
+                }
+            }
+            for x in &mut w {
+                if *x == u32::MAX {
+                    *x = 0;
+                }
+            }
+            w
+        });
 
         self.stamp += 1;
         let stamp = self.stamp;
@@ -3234,7 +3279,8 @@ impl<'t> NetRun<'t> {
                 ) else {
                     continue;
                 };
-                let nd = d.saturating_add(ec);
+                let surcharge = attach_w.as_ref().map_or(0, |w| w[to as usize]);
+                let nd = d.saturating_add(ec).saturating_add(surcharge);
                 let ti = to as usize;
                 let cur = if self.dstamp[ti] == stamp {
                     self.dist[ti]
@@ -3251,6 +3297,14 @@ impl<'t> NetRun<'t> {
             }
         }
         let (mut v, pi) = found?;
+        if let Some(w) = &attach_w {
+            // `attach_w[v]` is exactly the charge `dist[v]` carried —
+            // the wave's actual attach spend this round.
+            stats.steer_paid += w[v as usize] as u64;
+            if w[v as usize] == ATTACH_BLOCK_PRICE {
+                stats.steer_blocked += 1;
+            }
+        }
         // Backtracked path is simple: parents record the arriving edge
         // of a strictly decreasing `dist` chain and terminate on the
         // tree; the tree only grows (nodes are added, never removed).
@@ -3293,6 +3347,7 @@ pub(crate) fn route_one_net(
     res_hist: &ResHist,
     stats: &mut AttachStats,
     census: &mut AttachAttemptCensus,
+    wave_steer: bool,
 ) -> NetOutcome {
     let m = g.pin_nodes.len();
     // Eager `NotAttempted` mark: every pre-extraction `fail` return
@@ -3400,6 +3455,49 @@ pub(crate) fn route_one_net(
     run.connected[seed] = true;
     run.absorb_taps();
 
+    // Attach-offer price table (`docs/e6-negotiation.md` §3.4):
+    // computed once per attempt — occupancy, `hist`, `hard`, `mode`,
+    // `res_hist`, and `mask` are all immutable for the attempt's
+    // duration, so prices cannot go stale across `extend_once`
+    // rounds; only `connected[]` varies, handled by the per-round
+    // `attach_w` rebuild. `attach_offers[pi][k]` is parallel to
+    // `topo.attach[pi][k]`; the `mode == Enabled` conjunct is the
+    // single gate keeping `OccMode::Disabled` byte-identical — under
+    // `Disabled` the table stays empty and `extend_once` sees `None`.
+    let attach_offers: Option<Vec<Vec<u32>>> =
+        (wave_steer && mode == OccMode::Enabled).then(|| {
+            let mut hits = Vec::new();
+            let mut keys = Vec::new();
+            topo.attach
+                .iter()
+                .enumerate()
+                .map(|(pi, ids)| {
+                    ids.iter()
+                        .map(|&v| {
+                            attach_offer(
+                                db,
+                                tech,
+                                tracks,
+                                g,
+                                topo,
+                                vias,
+                                occ,
+                                mask,
+                                pi,
+                                v,
+                                hist,
+                                hard,
+                                mode,
+                                res_hist,
+                                &mut hits,
+                                &mut keys,
+                            )
+                        })
+                        .collect()
+                })
+                .collect()
+        });
+
     while run
         .connected
         .iter()
@@ -3407,7 +3505,20 @@ pub(crate) fn route_one_net(
         .any(|(pi, &c)| !c && topo.attachable[pi])
     {
         if run
-            .extend_once(g, tracks, tech, vias, occ, g.net.0, hist, hard, mode, res_hist)
+            .extend_once(
+                g,
+                tracks,
+                tech,
+                vias,
+                occ,
+                g.net.0,
+                hist,
+                hard,
+                mode,
+                res_hist,
+                attach_offers.as_deref(),
+                stats,
+            )
             .is_none()
         {
             // Graph-only reachability from the tree — separates a
@@ -4036,6 +4147,176 @@ enum ClosureResult {
         pin: usize,
         src: PaintSrc,
     },
+}
+
+/// Cheapest §3.2 attach score `v` alone could commit for pin `pi`,
+/// or `ATTACH_BLOCK_PRICE` when `v` offers no admissible candidate
+/// (`docs/e6-negotiation.md` §3.4 wave steering). Pure/read-only:
+/// no paint, no tried-set mutation, no stats — the wave-side
+/// projection of `try_pin_paint`'s candidate evaluation restricted
+/// to one node, with `v` treated as the in-tree node. `hits`/`keys`
+/// are caller-supplied scratch (the `edge_cost` discipline) so the
+/// per-attempt table build allocates them once.
+#[allow(clippy::too_many_arguments)]
+fn attach_offer(
+    db: &DesignDb,
+    tech: &TechDb,
+    tracks: &[LayerTracks],
+    g: &NetGraph,
+    topo: &NetTopo,
+    vias: &ViaTable,
+    occ: &Occupancy,
+    mask: &HullMask,
+    pi: usize,
+    v: u32,
+    hist: u32,
+    hard: bool,
+    mode: OccMode,
+    res_hist: &ResHist,
+    hits: &mut Vec<Hit>,
+    keys: &mut Vec<ResKey>,
+) -> u32 {
+    let (pin, ref strict) = g.pin_nodes[pi];
+    if strict.contains(&v) {
+        // A strict node in the tree means committed metal inside
+        // the pin rect already — `try_pin_paint`'s early return.
+        return 0;
+    }
+    // The provisional gate, identical to `try_pin_paint`: `Disabled`
+    // runs soft iterations but skips `probe_collisions` at commit,
+    // and the hard iteration blocks outright.
+    let prov_enabled = !hard && mode == OccMode::Enabled;
+    let res_active = prov_enabled && res_hist.pricing();
+    let mut best = u32::MAX;
+    let mut admissible = false;
+    // Projected-pin access stubs — the `try_pin_paint` Proj arm
+    // restricted to `v`: every `(shape, node)` pair on `v`'s layer.
+    if topo.projected[pi] {
+        for &(lid, r) in &pin_shapes(db, tech, pin) {
+            if g.nodes[v as usize].layer != lid {
+                continue;
+            }
+            let (x, y) = node_xy(g, tracks, v);
+            let (cx, cy) = (x.clamp(r.xl, r.xh), y.clamp(r.yl, r.yh));
+            // Adjacency first: `scan_stub` emits nothing for a
+            // non-adjacent node — same skip as `try_pin_paint`.
+            if x != cx && y != cy {
+                continue;
+            }
+            hits.clear();
+            scan_stub(g, tracks, occ, &topo.cover, v, lid.0, cx, cy, hits);
+            let foreign = match attach_verdict(hits, g.net.0) {
+                AttachVerdict::Immovable => continue,
+                AttachVerdict::Foreign(k) => {
+                    if !prov_enabled {
+                        continue;
+                    }
+                    k
+                }
+                AttachVerdict::Clean => 0,
+            };
+            if (x != cx || y != cy) && !mask.seg_allowed(&topo.cover, lid.0, x, y, cx, cy) {
+                continue;
+            }
+            keys.clear();
+            if res_active
+                && let Some(r) = stub_committed_rect(g, tracks, occ, v, lid.0, cx, cy)
+            {
+                res_hist.cells(occ, lid.0, &r, keys);
+            }
+            if res_active {
+                keys.sort_unstable();
+                keys.dedup();
+                let sum = keys
+                    .iter()
+                    .fold(0u32, |a, k| a.saturating_add(res_hist.get(k)));
+                best = best.min(
+                    (OCC_PENALTY + hist * HIST_STEP)
+                        .saturating_mul(foreign)
+                        .saturating_add(res_hist.step.saturating_mul(sum)),
+                );
+            } else {
+                best = best.min((OCC_PENALTY + hist * HIST_STEP).saturating_mul(foreign));
+            }
+            admissible = true;
+        }
+    }
+    // Pin-anchored access arcs landing at `v` — the `try_pin_paint`
+    // Access arm restricted to `av.b == v`: default-pair via-rect
+    // scans plus the upper-layer stub, same verdict/res_term path.
+    for av in &topo.access[pi] {
+        if av.b != v {
+            continue;
+        }
+        let pair = &vias.pairs[av.lower as usize];
+        let Some(di) = pair.default else {
+            continue;
+        };
+        let vcand = &vias.candidates[pair.candidates[di as usize] as usize];
+        hits.clear();
+        for (dl, r) in &vcand.rects {
+            let DrcLayer::Routing(lid) = dl else {
+                continue;
+            };
+            let paint = RectDbu::new(av.x + r.xl, av.y + r.yl, av.x + r.xh, av.y + r.yh);
+            let from = hits.len();
+            occ.scan_rect(lid.0, &paint, hits);
+            exempt_obs(&topo.cover, &paint, hits, from);
+        }
+        scan_stub(
+            g,
+            tracks,
+            occ,
+            &topo.cover,
+            av.b,
+            av.lower + 1,
+            av.x,
+            av.y,
+            hits,
+        );
+        let foreign = match attach_verdict(hits, g.net.0) {
+            AttachVerdict::Immovable => continue,
+            AttachVerdict::Foreign(k) => {
+                if !prov_enabled {
+                    continue;
+                }
+                k
+            }
+            AttachVerdict::Clean => 0,
+        };
+        keys.clear();
+        if res_active {
+            for (dl, r) in &vcand.rects {
+                let DrcLayer::Routing(lid) = dl else {
+                    continue;
+                };
+                res_hist.cells(
+                    occ,
+                    lid.0,
+                    &RectDbu::new(av.x + r.xl, av.y + r.yl, av.x + r.xh, av.y + r.yh),
+                    keys,
+                );
+            }
+            if let Some(r) = stub_committed_rect(g, tracks, occ, av.b, av.lower + 1, av.x, av.y)
+            {
+                res_hist.cells(occ, av.lower + 1, &r, keys);
+            }
+            keys.sort_unstable();
+            keys.dedup();
+            let sum = keys
+                .iter()
+                .fold(0u32, |a, k| a.saturating_add(res_hist.get(k)));
+            best = best.min(
+                (OCC_PENALTY + hist * HIST_STEP)
+                    .saturating_mul(foreign)
+                    .saturating_add(res_hist.step.saturating_mul(sum)),
+            );
+        } else {
+            best = best.min((OCC_PENALTY + hist * HIST_STEP).saturating_mul(foreign));
+        }
+        admissible = true;
+    }
+    if admissible { best } else { ATTACH_BLOCK_PRICE }
 }
 
 /// Paints pin `pi`'s best legal attach element — the extraction-time
@@ -5590,7 +5871,7 @@ fn route_prepared(
                 let mut ac = AttachAttemptCensus::new();
                 match route_one_net(
                     db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true,
-                    cfg.occ, &res_hist, &mut attach_iter, &mut ac,
+                    cfg.occ, &res_hist, &mut attach_iter, &mut ac, cfg.wave_steer,
                 ) {
                     NetOutcome::Routed(route, _probes, res) => {
                         routed += 1;
@@ -5659,7 +5940,7 @@ fn route_prepared(
                             let mut ac = AttachAttemptCensus::new();
                             let out = route_one_net(
                                 db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i],
-                                false, cfg.occ, &res_hist, &mut st, &mut ac,
+                                false, cfg.occ, &res_hist, &mut st, &mut ac, cfg.wave_steer,
                             );
                             if timing {
                                 let el = tn.elapsed();
@@ -5772,6 +6053,22 @@ fn route_prepared(
         }
         if hard {
             unrouted = failed.into_iter().map(|(_, u)| u).collect();
+            if timing {
+                // The hard iteration breaks before the shared timing
+                // block — print its attach census here so the steer
+                // counters cover every iteration, not just soft ones.
+                eprintln!(
+                    "drt: attach iter={it} foreign_pooled={} prov_painted={} \
+                     prov_rejected={} prov_committed={} steer_paid={} \
+                     steer_blocked={}",
+                    attach_iter.foreign_pooled,
+                    attach_iter.prov_painted,
+                    attach_iter.prov_rejected,
+                    attach_iter.prov_committed,
+                    attach_iter.steer_paid,
+                    attach_iter.steer_blocked,
+                );
+            }
             break;
         }
         // Soft iterations only: the hard iteration neither reads nor
@@ -5829,11 +6126,14 @@ fn route_prepared(
             );
             eprintln!(
                 "drt: attach iter={it} foreign_pooled={} prov_painted={} \
-                 prov_rejected={} prov_committed={}",
+                 prov_rejected={} prov_committed={} steer_paid={} \
+                 steer_blocked={}",
                 attach_iter.foreign_pooled,
                 attach_iter.prov_painted,
                 attach_iter.prov_rejected,
                 attach_iter.prov_committed,
+                attach_iter.steer_paid,
+                attach_iter.steer_blocked,
             );
         }
     }
@@ -6518,6 +6818,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut AttachAttemptCensus::new(),
+            false,
         );
         let NetOutcome::Routed(route, _, _) = outcome else {
             panic!("square must route");
@@ -7743,6 +8044,7 @@ mod tests {
             &ResHist::default(),
             &mut AttachStats::default(),
             &mut census,
+            false,
         );
         let NetOutcome::Routed(route, probes, res) = outcome else {
             panic!("fixture must route");
@@ -8856,6 +9158,7 @@ mod tests {
             &ResHist::default(),
             &mut astats,
             &mut acensus,
+            false,
         );
         let NetOutcome::Routed(route, probes, _res) = outcome else {
             panic!("provisional attach must route");
@@ -8923,6 +9226,7 @@ mod tests {
                 &ResHist::default(),
                 &mut st,
                 &mut ac,
+                false,
             );
             assert!(
                 matches!(out, NetOutcome::Failed { .. }),
@@ -8934,6 +9238,431 @@ mod tests {
                 "the closed gate keeps foreign verdicts out of the pool"
             );
         }
+    }
+
+    // --- Attach-cost-aware wave steering (`drt-wave-steer`, e6 §3.4) --
+
+    /// One `attach_offer` evaluation over the `attach_fx` fixture.
+    fn fx_offer(fx: &AttachFx, v: u32, hist: u32, hard: bool, mode: OccMode) -> u32 {
+        let mut hits = Vec::new();
+        let mut keys = Vec::new();
+        attach_offer(
+            &fx.db,
+            &fx.tech,
+            &fx.tracks,
+            &fx.g,
+            &fx.topo,
+            &fx.vias,
+            &fx.occ,
+            &fx.mask,
+            0,
+            v,
+            hist,
+            hard,
+            mode,
+            &ResHist::default(),
+            &mut hits,
+            &mut keys,
+        )
+    }
+
+    /// The §3.2 score mirror: strict → 0, clean → 0, foreign →
+    /// `(OCC_PENALTY + hist·HIST_STEP)·k_foreign`, immovable-only or
+    /// gate-closed foreign → `ATTACH_BLOCK_PRICE`.
+    #[test]
+    fn test_attach_offer_scoring() {
+        // Strict node: committed metal inside the pin rect already —
+        // offer 0 regardless of marks.
+        let mut fx = attach_fx(false);
+        fx.g.pin_nodes[0].1 = vec![0];
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        assert_eq!(fx_offer(&fx, 0, 0, false, OccMode::Enabled), 0);
+
+        // Clean Proj stub → 0; one foreign net → OCC_PENALTY; two
+        // distinct foreign nets → 2×; hist scales the multiplier.
+        let mut fx = attach_fx(false);
+        assert_eq!(fx_offer(&fx, 0, 0, false, OccMode::Enabled), 0);
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        assert_eq!(fx_offer(&fx, 0, 0, false, OccMode::Enabled), OCC_PENALTY);
+        assert_eq!(
+            fx_offer(&fx, 0, 2, false, OccMode::Enabled),
+            OCC_PENALTY + 2 * HIST_STEP,
+            "hist feeds the foreign term like try_pin_paint"
+        );
+        fx.occ
+            .rasterize(0, &RectDbu::new(960, 710, 1040, 780), Occupant::Net(8), None);
+        assert_eq!(
+            fx_offer(&fx, 0, 0, false, OccMode::Enabled),
+            2 * OCC_PENALTY,
+            "k_foreign dedups per net"
+        );
+        // Own-net marks are free.
+        let mut fx = attach_fx(false);
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(0), None);
+        assert_eq!(fx_offer(&fx, 0, 0, false, OccMode::Enabled), 0);
+
+        // Immovable refusals and the closed gate → ATTACH_BLOCK_PRICE:
+        // Obs always; foreign Net under hard or Disabled never
+        // reaches the provisional pool.
+        let mut fx = attach_fx(false);
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Obs(3), None);
+        assert_eq!(
+            fx_offer(&fx, 0, 0, false, OccMode::Enabled),
+            ATTACH_BLOCK_PRICE
+        );
+        let mut fx = attach_fx(false);
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        assert_eq!(
+            fx_offer(&fx, 0, 0, true, OccMode::Enabled),
+            ATTACH_BLOCK_PRICE,
+            "the hard iteration has no provisional attach"
+        );
+        assert_eq!(
+            fx_offer(&fx, 0, 0, false, OccMode::Disabled),
+            ATTACH_BLOCK_PRICE,
+            "Disabled keeps the unconditional foreign-mark block"
+        );
+    }
+
+    /// The Access arm prices `av.b == v` through the same
+    /// verdict/score path — a foreign mark on the via plate alone
+    /// moves only the access node's offer, and an arc landing
+    /// elsewhere contributes nothing.
+    #[test]
+    fn test_attach_offer_access_arm() {
+        let mut fx = attach_fx(true);
+        // Foreign Net(7) inside the layer-1 via plate only: the Proj
+        // stub on layer 0 stays clean, the Access candidate at
+        // node1 (av.b == 1) sees k_foreign = 1.
+        fx.occ.rasterize(
+            1,
+            &RectDbu::new(1950, 1950, 2050, 2050),
+            Occupant::Net(7),
+            None,
+        );
+        assert_eq!(fx_offer(&fx, 0, 0, false, OccMode::Enabled), 0);
+        assert_eq!(
+            fx_offer(&fx, 1, 0, false, OccMode::Enabled),
+            OCC_PENALTY,
+            "the access arc anchored at v prices its via+stub hits"
+        );
+        assert_eq!(
+            fx_offer(&fx, 1, 0, true, OccMode::Enabled),
+            ATTACH_BLOCK_PRICE,
+            "foreign-only refusal is inadmissible under the closed gate"
+        );
+        // `topo.projected == false` closes the Proj arm entirely —
+        // with no access arcs the node offers nothing.
+        let mut fx = attach_fx(false);
+        fx.topo.projected[0] = false;
+        fx.occ
+            .rasterize(0, &RectDbu::new(950, 700, 1050, 790), Occupant::Net(7), None);
+        assert_eq!(
+            fx_offer(&fx, 0, 0, false, OccMode::Enabled),
+            ATTACH_BLOCK_PRICE,
+            "projected=false skips the Proj arm; no arcs → no candidate"
+        );
+    }
+
+    /// Wave-steering fixture: node0 = (0,1000) strict driver attach;
+    /// nodes 1/2 = (1000,1000)/(2000,1000) are the two projected
+    /// attach nodes of the sink pins. pin1's stub at node1 crosses a
+    /// foreign Net(7) sliver (offer 8); every other attach stub is
+    /// clean (offer 0). `attach` is the per-pin attach set under
+    /// test.
+    struct SteerFx {
+        tech: TechDb,
+        tracks: Vec<LayerTracks>,
+        db: DesignDb,
+        g: NetGraph,
+        topo: NetTopo,
+        vias: ViaTable,
+        occ: Occupancy,
+        mask: HullMask,
+        adj: NetAdj,
+    }
+
+    fn steer_fx(attach: Vec<Vec<u32>>) -> SteerFx {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let g = NetGraph {
+            net: NetId(0),
+            nodes: (0..3)
+                .map(|ix| RouteNode {
+                    layer: LayerId(0),
+                    ix,
+                    iy: 1,
+                })
+                .collect(),
+            edges: vec![
+                crate::drt::graph::RouteEdge {
+                    a: 0,
+                    b: 1,
+                    axis: Axis::X,
+                },
+                crate::drt::graph::RouteEdge {
+                    a: 0,
+                    b: 2,
+                    axis: Axis::X,
+                },
+            ],
+            via_edges: vec![],
+            pin_nodes: vec![
+                (PinId(0), vec![0]),
+                (PinId(1), vec![]),
+                (PinId(2), vec![]),
+            ],
+        };
+        let mut db = DesignDb::new();
+        for (name, driver) in [("drv", true), ("p1", false), ("p2", false)] {
+            db.pin_names.push(db.strings.intern(name));
+            db.pin_dirs.push(crate::interner::PinDir::Input);
+            db.pin_cells.push(None);
+            db.pin_macro_pins.push(None);
+            db.pin_lib_pins.push(None);
+            db.pin_nets.push(Some(NetId(0)));
+            db.pin_offset_x_dbu.push(0);
+            db.pin_offset_y_dbu.push(0);
+            db.pin_io_layer.push(None);
+            db.pin_is_driver.push(driver);
+        }
+        // p1's rect sits above the nodes (stubs run up to y=900);
+        // p2's below (stubs run down to y=1100) — the foreign sliver
+        // hits only p1's node1 stub.
+        db.pin_io_rects.push(vec![]);
+        db.pin_io_rects
+            .push(vec![(LayerId(0), RectDbu::new(500, 500, 2500, 900))]);
+        db.pin_io_rects
+            .push(vec![(LayerId(0), RectDbu::new(500, 1100, 2500, 1500))]);
+        db.net_names.push(db.strings.intern("n1"));
+        db.net_pin_offsets = vec![0, 3];
+        db.net_pin_ids = vec![PinId(0), PinId(1), PinId(2)];
+        let mut occ = toy_occ(&tech);
+        occ.rasterize(0, &RectDbu::new(950, 600, 1050, 700), Occupant::Net(7), None);
+        let mask = HullMask::new(&db, &tech);
+        let vias = ViaTable::default();
+        let topo = NetTopo {
+            attach,
+            projected: vec![false, true, true],
+            attachable: vec![true, true, true],
+            access: vec![vec![], vec![], vec![]],
+            cover: PinCover::new(),
+        };
+        let adj = NetAdj::new(&g, &topo, &tech, &tracks, &vias, &mask);
+        SteerFx {
+            tech,
+            tracks,
+            db,
+            g,
+            topo,
+            vias,
+            occ,
+            mask,
+            adj,
+        }
+    }
+
+    /// The attempt-constant offer table `route_one_net` builds —
+    /// recomputed here so the wave tests exercise `attach_offer`,
+    /// not hand-written prices.
+    fn steer_offers(fx: &SteerFx) -> Vec<Vec<u32>> {
+        let mut hits = Vec::new();
+        let mut keys = Vec::new();
+        fx.topo
+            .attach
+            .iter()
+            .enumerate()
+            .map(|(pi, ids)| {
+                ids.iter()
+                    .map(|&v| {
+                        attach_offer(
+                            &fx.db,
+                            &fx.tech,
+                            &fx.tracks,
+                            &fx.g,
+                            &fx.topo,
+                            &fx.vias,
+                            &fx.occ,
+                            &fx.mask,
+                            pi,
+                            v,
+                            0,
+                            false,
+                            OccMode::Enabled,
+                            &ResHist::default(),
+                            &mut hits,
+                            &mut keys,
+                        )
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// A `NetRun` seeded at the driver attach node, ready for one
+    /// `extend_once` round.
+    fn steer_run<'t>(fx: &'t SteerFx) -> NetRun<'t> {
+        let mut run = NetRun::new(&fx.topo, &fx.adj, fx.g.nodes.len(), fx.g.pin_nodes.len());
+        run.in_tree[0] = true;
+        run.tree_nodes.push(0);
+        run.connected[0] = true;
+        run
+    }
+
+    /// The prove-it-red core: pin1's nearest attach node (1) carries
+    /// a foreign-contested stub (offer 8), the farther node (2) is
+    /// clean (offer 0). Unsteered, the `(dist, node)` tie at cost 1
+    /// pops node1; steered, `attach_w` prices node1 at +8 and the
+    /// wave reaches the clean corridor instead.
+    #[test]
+    fn test_extend_once_steer_prefers_clean_attach() {
+        let fx = steer_fx(vec![vec![0], vec![1, 2], vec![2]]);
+        let offers = steer_offers(&fx);
+        assert_eq!(offers[1], vec![OCC_PENALTY, 0], "{offers:?}");
+
+        let mut stats = AttachStats::default();
+        let mut run = steer_run(&fx);
+        let pi = run
+            .extend_once(
+                &fx.g,
+                &fx.tracks,
+                &fx.tech,
+                &fx.vias,
+                &fx.occ,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &ResHist::default(),
+                None,
+                &mut stats,
+            )
+            .expect("unsteered wave must connect");
+        assert_eq!(pi, 1);
+        assert!(run.in_tree[1] && !run.in_tree[2], "unsteered picks node1");
+        assert_eq!(stats.steer_paid, 0);
+
+        let mut stats = AttachStats::default();
+        let mut run = steer_run(&fx);
+        let pi = run
+            .extend_once(
+                &fx.g,
+                &fx.tracks,
+                &fx.tech,
+                &fx.vias,
+                &fx.occ,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &ResHist::default(),
+                Some(&offers),
+                &mut stats,
+            )
+            .expect("steered wave must connect");
+        assert_eq!(pi, 1, "the same pin connects — via the clean node");
+        assert!(
+            !run.in_tree[1] && run.in_tree[2],
+            "steered wave must reach node2, not the contested node1"
+        );
+        assert_eq!(stats.steer_paid, 0, "the winning offer was clean");
+        assert_eq!(stats.steer_blocked, 0);
+    }
+
+    /// `attach_w` aggregates `min` over unconnected attachable member
+    /// pins: pin2's clean offer at the shared node1 zeroes pin1's
+    /// contested one, so the surcharge stays uniform and the wave
+    /// keeps today's cheapest-path choice (prove-it-red: `max` or
+    /// first-pin aggregation prices node1 at +8 and diverts to
+    /// node2).
+    #[test]
+    fn test_extend_once_steer_min_aggregation() {
+        let fx = steer_fx(vec![vec![0], vec![1], vec![1, 2]]);
+        let offers = steer_offers(&fx);
+        assert_eq!(offers[1], vec![OCC_PENALTY], "{offers:?}");
+        assert_eq!(offers[2], vec![0, 0], "{offers:?}");
+
+        let mut stats = AttachStats::default();
+        let mut run = steer_run(&fx);
+        let pi = run
+            .extend_once(
+                &fx.g,
+                &fx.tracks,
+                &fx.tech,
+                &fx.vias,
+                &fx.occ,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &ResHist::default(),
+                Some(&offers),
+                &mut stats,
+            )
+            .expect("steered wave must connect");
+        assert_eq!(pi, 1);
+        assert!(
+            run.in_tree[1] && !run.in_tree[2],
+            "min aggregation: node1 stays free for pin2 — node1 wins"
+        );
+    }
+
+    /// Steering can change *which* pin the wave serves first: with
+    /// pin1 reachable only through the contested node1 and pin2 only
+    /// through the clean node2, the steered wave connects pin2 —
+    /// the contested corridor is left for a later round.
+    #[test]
+    fn test_extend_once_steer_redirects_pin() {
+        let fx = steer_fx(vec![vec![0], vec![1], vec![2]]);
+        let offers = steer_offers(&fx);
+
+        let mut stats = AttachStats::default();
+        let mut run = steer_run(&fx);
+        let pi = run
+            .extend_once(
+                &fx.g,
+                &fx.tracks,
+                &fx.tech,
+                &fx.vias,
+                &fx.occ,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &ResHist::default(),
+                None,
+                &mut stats,
+            )
+            .expect("unsteered wave must connect");
+        assert_eq!(pi, 1, "unsteered: the contested node1 wins the tie");
+        assert!(run.in_tree[1] && !run.in_tree[2]);
+
+        let mut stats = AttachStats::default();
+        let mut run = steer_run(&fx);
+        let pi = run
+            .extend_once(
+                &fx.g,
+                &fx.tracks,
+                &fx.tech,
+                &fx.vias,
+                &fx.occ,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &ResHist::default(),
+                Some(&offers),
+                &mut stats,
+            )
+            .expect("steered wave must connect");
+        assert_eq!(pi, 2, "steered: the clean node2 serves pin2 first");
+        assert!(!run.in_tree[1] && run.in_tree[2]);
+        assert!(run.connected[2] && !run.connected[1]);
     }
 
     // --- Occupancy differential oracle ---------------------------------

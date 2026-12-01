@@ -840,6 +840,13 @@ struct DrtArgs {
                 RES_HIST_STEP = 4, docs/results.md)"
     )]
     res_hist_step: u32,
+
+    #[arg(
+        long,
+        help = "Attach-cost-aware wave steering — price attach-node \
+                entry inside the maze wave (docs/e6-negotiation.md §3.4)"
+    )]
+    wave_steer: bool,
 }
 
 /// Shared load path of the `congestion` and `route` arms: tech + placed DEF
@@ -2629,6 +2636,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     max_iters: args.max_iters,
                     threads,
                     res_hist_step: args.res_hist_step,
+                    wave_steer: args.wave_steer,
                 },
                 Some(&mut sink),
             );

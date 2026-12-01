@@ -339,6 +339,7 @@ pub fn probe_unrouted(
     vias: &ViaTable,
     route_db: &RouteDb,
     threads: usize,
+    wave_steer: bool,
 ) -> ProbeReport {
     let t0 = Instant::now();
     let hull = HullMask::new(db, tech);
@@ -384,6 +385,7 @@ pub fn probe_unrouted(
                     &stub_outside,
                     u,
                     scratch,
+                    wave_steer,
                 )
             })
             .collect()
@@ -413,6 +415,7 @@ fn probe_net(
     stub_outside: &BTreeSet<(NetId, PinId)>,
     u: &UnroutedNet,
     scratch: &mut Vec<u32>,
+    wave_steer: bool,
 ) -> ProbeNet {
     let i = *net_idx.get(&u.net.0).expect("unrouted net must be guided");
     let (net, boxes) = &join.nets[i];
@@ -444,9 +447,14 @@ fn probe_net(
         // attach-pool counter stays structurally 0 — the throwaway
         // documents that. The census map is likewise throwaway: the
         // probe's occupancy differs from the real run's, so its
-        // per-pin outcomes are not the census of record.
+        // per-pin outcomes are not the census of record. `wave_steer`
+        // mirrors the route leg's flag — steering is part of the
+        // algorithm the probe re-runs; offers degenerate to
+        // `0`/`ATTACH_BLOCK` here (no foreign marks), so
+        // clean-vs-immovable steering still applies.
         &mut AttachStats::default(),
         &mut AttachAttemptCensus::default(),
+        wave_steer,
     );
 
     let pin_index: BTreeMap<PinId, usize> = g

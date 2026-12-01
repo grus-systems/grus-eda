@@ -10,9 +10,14 @@ Every finding was verified against the code and this revision
 incorporates them. Landed so far: the §3.1 probe prerequisite
 (`drt-attach-probes`, v0.16.2), §2 Mechanism A opt-in
 (`drt-res-hist`, v0.17.0 — shipped `RES_HIST_STEP_DEFAULT = 0`),
-and §3 Mechanism B (`drt-provisional-attach`, v0.17.1). The named
-follow-ups are the §2.4 displacer rip-up and §3.4 attach-cost-aware
-wave steering; the measurement record lives in `docs/results.md`.
+and §3 Mechanism B (`drt-provisional-attach`, v0.17.1). §3.4
+attach-cost-aware wave steering also landed (`drt-wave-steer`,
+v0.17.2) — implemented and measured, shipped **opt-in**
+(`--wave-steer`): it rescued 10 gcd nets at ≥16× `route_ms`, so the
+default stays off (`docs/results.md` 2026-12-01). The named
+follow-up is the §2.4 displacer rip-up plus a bounded-cost
+steering variant; the measurement record lives in
+`docs/results.md`.
 
 The current mechanism is documented in `docs/e6-drt.md` §7; this
 document only describes the delta.
@@ -452,21 +457,38 @@ report. This invariant is also what makes §3.1 mandatory, not
 optional — and what makes the `OccMode::Enabled` gate in §3.2
 mandatory.
 
-### 3.4 Explicitly descoped: attach-cost-aware wave steering
+### 3.4 Attach-cost-aware wave steering — implemented, opt-in
 
 Rev-1 review (S1) showed a deeper limit: the wave
 (`extend_once`) connects a pin as soon as *any* attach node enters
 the tree, and `try_pin_paint` only sees candidates landing on
 in-tree nodes — so when the first-reached attach corridor is
 contested, alternative attach nodes behind it are never explored,
-and no attach-side score can steer the wave toward them. Fixing
-this means pricing attach geometry *inside* the wave search
-(terminal-edge or per-attach-node entrance penalties) — a
-substantial change to `NetAdj`/`extend_once` that belongs to the
-`neg_wave` side of the problem, not the attach stage. **v1 of
-mechanism B therefore only re-orders/permits candidates the wave
-already reached**; wave-side attach steering is recorded as
-follow-up work, not silently assumed.
+and no attach-side score can steer the wave toward them.
+
+**Landed as `drt-wave-steer` (v0.17.2, opt-in).** `extend_once`'s
+relaxation now charges `attach_w[to]` — the cheapest §3.2 attach
+offer (`attach_offer`, a `try_pin_paint` mirror restricted to one
+node) over the round's unconnected attachable member pins — so the
+wave's first-target-pop means cheapest *path+attach*. Nodes with
+no admissible candidate pay `ATTACH_BLOCK_PRICE` (last-resort,
+never unreachable); gates mirror `try_pin_paint` exactly
+(`!hard && OccMode::Enabled`, `res_active` for the res-hist term).
+`OccMode::Disabled` never builds the offer table — byte-identical.
+Details: `kurena/tasks/drt-wave-steer/design/{model,api}.md`;
+measurement: `docs/results.md` 2026-12-01.
+
+**Measured outcome (gcd, release): the mechanism works and the
+cost model does not scale.** The steered route rescued 10 nets
+(199 routed / 70 unrouted vs 189 / 80) with identical
+`iter_progress`/`iter_prov`, but `route_ms` grew ≥16× — soft
+iterations were untouched (`steer_paid=0` everywhere offers were
+uniform-clean) while the hard iteration's all-`ATTACH_BLOCK_PRICE`
+frontier forced full-graph settles per wave round (one 3,765-node
+net took ~1,166 s of ~1,211 s). picorv32 was not run — infeasible
+by extrapolation. Shipped **opt-in** (`--wave-steer`, default
+`false`); a bounded-surcharge or windowed-steering variant is the
+named follow-up.
 
 ## 4. Interaction and sequencing
 
