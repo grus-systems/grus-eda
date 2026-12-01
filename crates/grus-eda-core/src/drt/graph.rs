@@ -1765,6 +1765,8 @@ mod tests {
             spacing_table: Vec::new(),
             area_dbu2: 0,
             min_enclosed_area_dbu2: 0,
+            thickness_dbu: 0,
+            antenna: None,
         });
         let mac_sym = tech.strings.intern("cell");
         tech.macros.push(MacroDef {
@@ -1789,6 +1791,7 @@ mod tests {
                 offset_y_frac: false,
                 layer: Some(LayerId(0)),
                 rects: Vec::new(),
+                antenna: Default::default(),
             });
         }
         tech.rebuild_maps();

@@ -69,3 +69,18 @@ tests/designs/ibex/ibex.routed.spef
 tests/designs/ibex/ibex.sta.reference.json
 tests/designs/*/pins_*.txt
 .kurena/
+
+# latchscale generated artifacts (regenerate with
+# tests/designs/latchscale/generate.sh). Only latchscale_s1.placed.def is
+# committed (< 1 MB); s2+ DEFs and all synth intermediates stay local.
+tests/designs/latchscale/latchscale_s*.synth.v
+tests/designs/latchscale/latchscale_s*.synth.json
+tests/designs/latchscale/latchscale_s*.floorplan.def
+tests/designs/latchscale/latchscale_s2.placed.def
+tests/designs/latchscale/latchscale_s3.placed.def
+tests/designs/latchscale/latchscale_s4.placed.def
+tests/designs/latchscale/runs/
+
+# sta-scale-bench raw measurement logs default to the fixture dir; this
+# guards against a stray log written at the repo root instead.
+/sta-scale-*.log

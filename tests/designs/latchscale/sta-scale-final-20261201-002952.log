@@ -1,0 +1,874 @@
+# sta-scale-bench measurement log
+# date: 2026-11-30T15:29:52Z
+# machine: Apple M4 / 17179869184 bytes / 27.2.1
+# binary: target/release/grus-eda (grus-eda 0.17.2)
+# git: e8a3f8d54697af53ef458433d771eac83b6374fc dirty=9
+# lib: /Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib
+# tlef: /Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef
+# lef: /Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef
+# mode: zero-wire (no --parasitics/--spef), GRUS_PHASE_TIMING=1, /usr/bin/time -l, warm Liberty cache
+# reps: s1-s3=5 s4=3 sizes=s1 s2 s3 s4
+### cell=sta.zerowire.s1 rep=1
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=576, setup wns=-1.462993 tns=-151.663177 viol=277, hold wns=1.136428 tns=0.000000 viol=0, elapsed=336.61ms
+pulse-width checks: 512 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk           576  -1.462993 -151.663177  +1.136428  +0.000000      277       0
+slack histogram (share of capture period): <0: 277   0-20%: 235   20-50%: 64   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.14 ms   x1
+phase sta.load.lef                       3.65 ms   x1
+phase sta.load.def                       1.82 ms   x1
+phase sta.load.sdc                       0.14 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.01 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  0.39 ms   x1
+phase sta.prepare.levels                 0.10 ms   x1
+phase sta.prepare.ports                  0.01 ms   x1
+phase sta.prepare.clock.parity           0.02 ms   x1
+phase sta.prepare.clock.slew           223.26 ms   x1
+phase sta.prepare.clock.walk             0.10 ms   x1
+phase sta.prepare.clock.seed             0.02 ms   x2
+phase sta.prepare.launch                 0.34 ms   x1
+phase sta.eval.seeds                     0.01 ms   x1
+phase sta.eval.walk                    111.73 ms   x1
+phase sta.eval.endpoints.pulse           0.05 ms   x1
+phase sta.eval.endpoints                 0.15 ms   x1
+phase sta.assemble                       0.07 ms   x1
+        0.38 real         0.01 user         0.00 sys
+            23330816  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                2130  page reclaims
+                  92  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   2  voluntary context switches
+                 519  involuntary context switches
+           221054410  instructions retired
+            83282923  cycles elapsed
+            13910496  peak memory footprint
+### end cell=sta.zerowire.s1 rep=1 status=0
+### cell=sta.zerowire.s1 rep=2
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=576, setup wns=-1.462993 tns=-151.663177 viol=277, hold wns=1.136428 tns=0.000000 viol=0, elapsed=254.28ms
+pulse-width checks: 512 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk           576  -1.462993 -151.663177  +1.136428  +0.000000      277       0
+slack histogram (share of capture period): <0: 277   0-20%: 235   20-50%: 64   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   3.28 ms   x1
+phase sta.load.lef                       3.34 ms   x1
+phase sta.load.def                       1.39 ms   x1
+phase sta.load.sdc                       0.04 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.00 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  6.43 ms   x1
+phase sta.prepare.levels                 0.21 ms   x1
+phase sta.prepare.ports                  0.02 ms   x1
+phase sta.prepare.clock.parity           0.07 ms   x1
+phase sta.prepare.clock.slew           120.65 ms   x1
+phase sta.prepare.clock.walk             0.21 ms   x1
+phase sta.prepare.clock.seed             0.05 ms   x2
+phase sta.prepare.launch                 0.10 ms   x1
+phase sta.eval.seeds                     0.03 ms   x1
+phase sta.eval.walk                    125.83 ms   x1
+phase sta.eval.endpoints.pulse           0.14 ms   x1
+phase sta.eval.endpoints                 0.48 ms   x1
+phase sta.assemble                       0.06 ms   x1
+        0.27 real         0.01 user         0.00 sys
+            23298048  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                2251  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 321  involuntary context switches
+           206820464  instructions retired
+            78211285  cycles elapsed
+            14385632  peak memory footprint
+### end cell=sta.zerowire.s1 rep=2 status=0
+### cell=sta.zerowire.s1 rep=3
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=576, setup wns=-1.462993 tns=-151.663177 viol=277, hold wns=1.136428 tns=0.000000 viol=0, elapsed=175.68ms
+pulse-width checks: 512 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk           576  -1.462993 -151.663177  +1.136428  +0.000000      277       0
+slack histogram (share of capture period): <0: 277   0-20%: 235   20-50%: 64   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.33 ms   x1
+phase sta.load.lef                       7.62 ms   x1
+phase sta.load.def                       1.38 ms   x1
+phase sta.load.sdc                       0.04 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.00 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  0.13 ms   x1
+phase sta.prepare.levels                 0.09 ms   x1
+phase sta.prepare.ports                  0.01 ms   x1
+phase sta.prepare.clock.parity           0.02 ms   x1
+phase sta.prepare.clock.slew            29.79 ms   x1
+phase sta.prepare.clock.walk             0.12 ms   x1
+phase sta.prepare.clock.seed             0.02 ms   x2
+phase sta.prepare.launch                 0.03 ms   x1
+phase sta.eval.seeds                     0.01 ms   x1
+phase sta.eval.walk                    144.88 ms   x1
+phase sta.eval.endpoints.pulse           0.13 ms   x1
+phase sta.eval.endpoints                 0.42 ms   x1
+phase sta.assemble                       0.06 ms   x1
+        0.21 real         0.01 user         0.01 sys
+            23166976  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                2240  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 296  involuntary context switches
+           210698649  instructions retired
+            78151283  cycles elapsed
+            14221768  peak memory footprint
+### end cell=sta.zerowire.s1 rep=3 status=0
+### cell=sta.zerowire.s1 rep=4
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=576, setup wns=-1.462993 tns=-151.663177 viol=277, hold wns=1.136428 tns=0.000000 viol=0, elapsed=319.48ms
+pulse-width checks: 512 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk           576  -1.462993 -151.663177  +1.136428  +0.000000      277       0
+slack histogram (share of capture period): <0: 277   0-20%: 235   20-50%: 64   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.32 ms   x1
+phase sta.load.lef                       5.25 ms   x1
+phase sta.load.def                       1.41 ms   x1
+phase sta.load.sdc                       0.05 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.00 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  0.13 ms   x1
+phase sta.prepare.levels                 0.09 ms   x1
+phase sta.prepare.ports                  0.01 ms   x1
+phase sta.prepare.clock.parity           0.02 ms   x1
+phase sta.prepare.clock.slew           176.63 ms   x1
+phase sta.prepare.clock.walk             0.23 ms   x1
+phase sta.prepare.clock.seed             0.05 ms   x2
+phase sta.prepare.launch                 0.12 ms   x1
+phase sta.eval.seeds                     0.12 ms   x1
+phase sta.eval.walk                    141.49 ms   x1
+phase sta.eval.endpoints.pulse           0.13 ms   x1
+phase sta.eval.endpoints                 0.40 ms   x1
+phase sta.assemble                       0.06 ms   x1
+        0.36 real         0.01 user         0.00 sys
+            23216128  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                2267  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 350  involuntary context switches
+           211273896  instructions retired
+            83681436  cycles elapsed
+            14664136  peak memory footprint
+### end cell=sta.zerowire.s1 rep=4 status=0
+### cell=sta.zerowire.s1 rep=5
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=576, setup wns=-1.462993 tns=-151.663177 viol=277, hold wns=1.136428 tns=0.000000 viol=0, elapsed=397.96ms
+pulse-width checks: 512 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk           576  -1.462993 -151.663177  +1.136428  +0.000000      277       0
+slack histogram (share of capture period): <0: 277   0-20%: 235   20-50%: 64   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.42 ms   x1
+phase sta.load.lef                       5.63 ms   x1
+phase sta.load.def                       1.49 ms   x1
+phase sta.load.sdc                       0.04 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.00 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  0.14 ms   x1
+phase sta.prepare.levels                 0.10 ms   x1
+phase sta.prepare.ports                  0.01 ms   x1
+phase sta.prepare.clock.parity           0.02 ms   x1
+phase sta.prepare.clock.slew           164.65 ms   x1
+phase sta.prepare.clock.walk             0.32 ms   x1
+phase sta.prepare.clock.seed             0.05 ms   x2
+phase sta.prepare.launch                 0.13 ms   x1
+phase sta.eval.seeds                     0.08 ms   x1
+phase sta.eval.walk                    232.16 ms   x1
+phase sta.eval.endpoints.pulse           0.05 ms   x1
+phase sta.eval.endpoints                 0.17 ms   x1
+phase sta.assemble                       0.03 ms   x1
+        0.42 real         0.01 user         0.00 sys
+            23232512  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                2252  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 523  involuntary context switches
+           211507511  instructions retired
+            81666653  cycles elapsed
+            14385608  peak memory footprint
+### end cell=sta.zerowire.s1 rep=5 status=0
+### cell=sta.zerowire.s2 rep=1
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=2176, setup wns=-1.462993 tns=-870.614624 viol=1582, hold wns=1.136428 tns=0.000000 viol=0, elapsed=469.55ms
+pulse-width checks: 2048 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          2176  -1.462993 -870.614624  +1.136428  +0.000000     1582       0
+slack histogram (share of capture period): <0: 1582   0-20%: 466   20-50%: 128   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   3.18 ms   x1
+phase sta.load.lef                       3.32 ms   x1
+phase sta.load.def                       5.87 ms   x1
+phase sta.load.sdc                       0.08 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.02 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  0.50 ms   x1
+phase sta.prepare.levels                 0.45 ms   x1
+phase sta.prepare.ports                  0.02 ms   x1
+phase sta.prepare.clock.parity           0.12 ms   x1
+phase sta.prepare.clock.slew           245.00 ms   x1
+phase sta.prepare.clock.walk             1.39 ms   x1
+phase sta.prepare.clock.seed             0.29 ms   x2
+phase sta.prepare.launch                 0.39 ms   x1
+phase sta.eval.seeds                     0.40 ms   x1
+phase sta.eval.walk                    218.90 ms   x1
+phase sta.eval.endpoints.pulse           0.54 ms   x1
+phase sta.eval.endpoints                 1.52 ms   x1
+phase sta.assemble                       0.23 ms   x1
+        0.49 real         0.03 user         0.01 sys
+            34766848  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3343  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+                 933  involuntary context switches
+           377782370  instructions retired
+           142150642  cycles elapsed
+            31998432  peak memory footprint
+### end cell=sta.zerowire.s2 rep=1 status=0
+### cell=sta.zerowire.s2 rep=2
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=2176, setup wns=-1.462993 tns=-870.614624 viol=1582, hold wns=1.136428 tns=0.000000 viol=0, elapsed=580.60ms
+pulse-width checks: 2048 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          2176  -1.462993 -870.614624  +1.136428  +0.000000     1582       0
+slack histogram (share of capture period): <0: 1582   0-20%: 466   20-50%: 128   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   3.20 ms   x1
+phase sta.load.lef                       3.35 ms   x1
+phase sta.load.def                      12.09 ms   x1
+phase sta.load.sdc                       0.13 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.02 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  0.89 ms   x1
+phase sta.prepare.levels                 0.98 ms   x1
+phase sta.prepare.ports                  5.32 ms   x1
+phase sta.prepare.clock.parity           0.35 ms   x1
+phase sta.prepare.clock.slew           304.86 ms   x1
+phase sta.prepare.clock.walk             1.59 ms   x1
+phase sta.prepare.clock.seed             0.33 ms   x2
+phase sta.prepare.launch                 0.44 ms   x1
+phase sta.eval.seeds                     0.29 ms   x1
+phase sta.eval.walk                    263.34 ms   x1
+phase sta.eval.endpoints.pulse           0.54 ms   x1
+phase sta.eval.endpoints                 1.52 ms   x1
+phase sta.assemble                       0.17 ms   x1
+        0.61 real         0.04 user         0.01 sys
+            33275904  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3243  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 790  involuntary context switches
+           367900553  instructions retired
+           158875374  cycles elapsed
+            30491080  peak memory footprint
+### end cell=sta.zerowire.s2 rep=2 status=0
+### cell=sta.zerowire.s2 rep=3
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=2176, setup wns=-1.462993 tns=-870.614624 viol=1582, hold wns=1.136428 tns=0.000000 viol=0, elapsed=571.42ms
+pulse-width checks: 2048 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          2176  -1.462993 -870.614624  +1.136428  +0.000000     1582       0
+slack histogram (share of capture period): <0: 1582   0-20%: 466   20-50%: 128   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.19 ms   x1
+phase sta.load.lef                       5.55 ms   x1
+phase sta.load.def                       5.03 ms   x1
+phase sta.load.sdc                       0.06 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.01 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  0.50 ms   x1
+phase sta.prepare.levels                 0.46 ms   x1
+phase sta.prepare.ports                  0.01 ms   x1
+phase sta.prepare.clock.parity           0.09 ms   x1
+phase sta.prepare.clock.slew           136.90 ms   x1
+phase sta.prepare.clock.walk             1.28 ms   x1
+phase sta.prepare.clock.seed             0.21 ms   x2
+phase sta.prepare.launch                 0.39 ms   x1
+phase sta.eval.seeds                     0.36 ms   x1
+phase sta.eval.walk                    430.22 ms   x1
+phase sta.eval.endpoints.pulse           0.25 ms   x1
+phase sta.eval.endpoints                 0.62 ms   x1
+phase sta.assemble                       0.08 ms   x1
+        0.60 real         0.03 user         0.01 sys
+            33292288  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3234  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 948  involuntary context switches
+           374972358  instructions retired
+           142117813  cycles elapsed
+            30523872  peak memory footprint
+### end cell=sta.zerowire.s2 rep=3 status=0
+### cell=sta.zerowire.s2 rep=4
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=2176, setup wns=-1.462993 tns=-870.614624 viol=1582, hold wns=1.136428 tns=0.000000 viol=0, elapsed=686.83ms
+pulse-width checks: 2048 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          2176  -1.462993 -870.614624  +1.136428  +0.000000     1582       0
+slack histogram (share of capture period): <0: 1582   0-20%: 466   20-50%: 128   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.60 ms   x1
+phase sta.load.lef                       4.80 ms   x1
+phase sta.load.def                       5.16 ms   x1
+phase sta.load.sdc                       0.08 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.01 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  0.50 ms   x1
+phase sta.prepare.levels                 0.47 ms   x1
+phase sta.prepare.ports                  0.01 ms   x1
+phase sta.prepare.clock.parity           0.10 ms   x1
+phase sta.prepare.clock.slew           317.63 ms   x1
+phase sta.prepare.clock.walk             0.95 ms   x1
+phase sta.prepare.clock.seed             0.21 ms   x2
+phase sta.prepare.launch                 0.35 ms   x1
+phase sta.eval.seeds                     0.42 ms   x1
+phase sta.eval.walk                    364.03 ms   x1
+phase sta.eval.endpoints.pulse           0.60 ms   x1
+phase sta.eval.endpoints                 1.65 ms   x1
+phase sta.assemble                       0.22 ms   x1
+        0.72 real         0.03 user         0.01 sys
+            34553856  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3316  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                1097  involuntary context switches
+           382111300  instructions retired
+           163964420  cycles elapsed
+            31785440  peak memory footprint
+### end cell=sta.zerowire.s2 rep=4 status=0
+### cell=sta.zerowire.s2 rep=5
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=2176, setup wns=-1.462993 tns=-870.614624 viol=1582, hold wns=1.136428 tns=0.000000 viol=0, elapsed=734.04ms
+pulse-width checks: 2048 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          2176  -1.462993 -870.614624  +1.136428  +0.000000     1582       0
+slack histogram (share of capture period): <0: 1582   0-20%: 466   20-50%: 128   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.34 ms   x1
+phase sta.load.lef                      10.61 ms   x1
+phase sta.load.def                       5.40 ms   x1
+phase sta.load.sdc                       0.08 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.01 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  0.50 ms   x1
+phase sta.prepare.levels                 0.49 ms   x1
+phase sta.prepare.ports                  0.02 ms   x1
+phase sta.prepare.clock.parity           0.14 ms   x1
+phase sta.prepare.clock.slew           348.09 ms   x1
+phase sta.prepare.clock.walk             0.38 ms   x1
+phase sta.prepare.clock.seed             0.09 ms   x2
+phase sta.prepare.launch                 0.13 ms   x1
+phase sta.eval.seeds                     0.11 ms   x1
+phase sta.eval.walk                    382.10 ms   x1
+phase sta.eval.endpoints.pulse           0.51 ms   x1
+phase sta.eval.endpoints                 1.45 ms   x1
+phase sta.assemble                       0.20 ms   x1
+        0.77 real         0.03 user         0.01 sys
+            32145408  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3166  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                1214  involuntary context switches
+           375255399  instructions retired
+           164384567  cycles elapsed
+            29376992  peak memory footprint
+### end cell=sta.zerowire.s2 rep=5 status=0
+### cell=sta.zerowire.s3 rep=1
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=8448, setup wns=-1.462993 tns=-3979.602051 viol=7253, hold wns=1.136428 tns=0.000000 viol=0, elapsed=1563.64ms
+pulse-width checks: 8192 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          8448  -1.462993 -3979.602051  +1.136428  +0.000000     7253       0
+slack histogram (share of capture period): <0: 7253   0-20%: 939   20-50%: 256   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.48 ms   x1
+phase sta.load.lef                       5.31 ms   x1
+phase sta.load.def                      31.26 ms   x1
+phase sta.load.sdc                       0.08 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.01 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  2.02 ms   x1
+phase sta.prepare.levels                 6.51 ms   x1
+phase sta.prepare.ports                  0.07 ms   x1
+phase sta.prepare.clock.parity           2.23 ms   x1
+phase sta.prepare.clock.slew           958.35 ms   x1
+phase sta.prepare.clock.walk             6.28 ms   x1
+phase sta.prepare.clock.seed             1.17 ms   x2
+phase sta.prepare.launch                 1.42 ms   x1
+phase sta.eval.seeds                     2.23 ms   x1
+phase sta.eval.walk                    574.82 ms   x1
+phase sta.eval.endpoints.pulse           2.29 ms   x1
+phase sta.eval.endpoints                 5.82 ms   x1
+phase sta.assemble                       0.72 ms   x1
+        1.62 real         0.12 user         0.02 sys
+            96878592  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7127  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+                3055  involuntary context switches
+          1028996307  instructions retired
+           467960898  cycles elapsed
+            94142992  peak memory footprint
+### end cell=sta.zerowire.s3 rep=1 status=0
+### cell=sta.zerowire.s3 rep=2
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=8448, setup wns=-1.462993 tns=-3979.602051 viol=7253, hold wns=1.136428 tns=0.000000 viol=0, elapsed=1407.97ms
+pulse-width checks: 8192 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          8448  -1.462993 -3979.602051  +1.136428  +0.000000     7253       0
+slack histogram (share of capture period): <0: 7253   0-20%: 939   20-50%: 256   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.27 ms   x1
+phase sta.load.lef                       7.28 ms   x1
+phase sta.load.def                      74.44 ms   x1
+phase sta.load.sdc                       0.08 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.02 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  1.99 ms   x1
+phase sta.prepare.levels                 2.00 ms   x1
+phase sta.prepare.ports                  0.03 ms   x1
+phase sta.prepare.clock.parity           0.58 ms   x1
+phase sta.prepare.clock.slew           685.45 ms   x1
+phase sta.prepare.clock.walk             5.38 ms   x1
+phase sta.prepare.clock.seed             0.84 ms   x2
+phase sta.prepare.launch                 1.42 ms   x1
+phase sta.eval.seeds                     0.94 ms   x1
+phase sta.eval.walk                    705.35 ms   x1
+phase sta.eval.endpoints.pulse           1.08 ms   x1
+phase sta.eval.endpoints                 2.50 ms   x1
+phase sta.assemble                       0.34 ms   x1
+        1.50 real         0.10 user         0.02 sys
+            98156544  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7202  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                6013  involuntary context switches
+          1081123908  instructions retired
+           431718509  cycles elapsed
+            95420944  peak memory footprint
+### end cell=sta.zerowire.s3 rep=2 status=0
+### cell=sta.zerowire.s3 rep=3
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=8448, setup wns=-1.462993 tns=-3979.602051 viol=7253, hold wns=1.136428 tns=0.000000 viol=0, elapsed=1969.30ms
+pulse-width checks: 8192 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          8448  -1.462993 -3979.602051  +1.136428  +0.000000     7253       0
+slack histogram (share of capture period): <0: 7253   0-20%: 939   20-50%: 256   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.21 ms   x1
+phase sta.load.lef                       5.69 ms   x1
+phase sta.load.def                      39.96 ms   x1
+phase sta.load.sdc                       0.08 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.01 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  2.05 ms   x1
+phase sta.prepare.levels                 1.89 ms   x1
+phase sta.prepare.ports                  0.04 ms   x1
+phase sta.prepare.clock.parity           0.56 ms   x1
+phase sta.prepare.clock.slew          1000.89 ms   x1
+phase sta.prepare.clock.walk             6.23 ms   x1
+phase sta.prepare.clock.seed             1.29 ms   x2
+phase sta.prepare.launch                 1.67 ms   x1
+phase sta.eval.seeds                     1.74 ms   x1
+phase sta.eval.walk                    944.79 ms   x1
+phase sta.eval.endpoints.pulse           2.40 ms   x1
+phase sta.eval.endpoints                 6.14 ms   x1
+phase sta.assemble                       0.87 ms   x1
+        2.03 real         0.13 user         0.03 sys
+            98648064  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7231  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                3508  involuntary context switches
+          1037995705  instructions retired
+           498040085  cycles elapsed
+            95912464  peak memory footprint
+### end cell=sta.zerowire.s3 rep=3 status=0
+### cell=sta.zerowire.s3 rep=4
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=8448, setup wns=-1.462993 tns=-3979.602051 viol=7253, hold wns=1.136428 tns=0.000000 viol=0, elapsed=1973.96ms
+pulse-width checks: 8192 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          8448  -1.462993 -3979.602051  +1.136428  +0.000000     7253       0
+slack histogram (share of capture period): <0: 7253   0-20%: 939   20-50%: 256   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   3.20 ms   x1
+phase sta.load.lef                       3.25 ms   x1
+phase sta.load.def                      39.11 ms   x1
+phase sta.load.sdc                       0.08 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.02 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  2.07 ms   x1
+phase sta.prepare.levels                 1.94 ms   x1
+phase sta.prepare.ports                  0.03 ms   x1
+phase sta.prepare.clock.parity           0.52 ms   x1
+phase sta.prepare.clock.slew          1069.52 ms   x1
+phase sta.prepare.clock.walk             6.24 ms   x1
+phase sta.prepare.clock.seed             1.19 ms   x2
+phase sta.prepare.launch                 1.37 ms   x1
+phase sta.eval.seeds                     0.94 ms   x1
+phase sta.eval.walk                    882.40 ms   x1
+phase sta.eval.endpoints.pulse           2.20 ms   x1
+phase sta.eval.endpoints                 5.98 ms   x1
+phase sta.assemble                       0.67 ms   x1
+        2.05 real         0.13 user         0.02 sys
+            99926016  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7305  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                2361  involuntary context switches
+          1020471457  instructions retired
+           479027732  cycles elapsed
+            97206824  peak memory footprint
+### end cell=sta.zerowire.s3 rep=4 status=0
+### cell=sta.zerowire.s3 rep=5
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=8448, setup wns=-1.462993 tns=-3979.602051 viol=7253, hold wns=1.136428 tns=0.000000 viol=0, elapsed=1771.00ms
+pulse-width checks: 8192 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk          8448  -1.462993 -3979.602051  +1.136428  +0.000000     7253       0
+slack histogram (share of capture period): <0: 7253   0-20%: 939   20-50%: 256   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.26 ms   x1
+phase sta.load.lef                       8.61 ms   x1
+phase sta.load.def                      36.51 ms   x1
+phase sta.load.sdc                       0.13 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.08 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                  3.83 ms   x1
+phase sta.prepare.levels                13.28 ms   x1
+phase sta.prepare.ports                  0.03 ms   x1
+phase sta.prepare.clock.parity           0.55 ms   x1
+phase sta.prepare.clock.slew           780.74 ms   x1
+phase sta.prepare.clock.walk             6.30 ms   x1
+phase sta.prepare.clock.seed             1.19 ms   x2
+phase sta.prepare.launch                 1.39 ms   x1
+phase sta.eval.seeds                     1.89 ms   x1
+phase sta.eval.walk                    953.52 ms   x1
+phase sta.eval.endpoints.pulse           2.29 ms   x1
+phase sta.eval.endpoints                 6.17 ms   x1
+phase sta.assemble                       0.88 ms   x1
+        1.83 real         0.12 user         0.02 sys
+           101138432  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7375  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                3475  involuntary context switches
+          1029505726  instructions retired
+           476367865  cycles elapsed
+            98419240  peak memory footprint
+### end cell=sta.zerowire.s3 rep=5 status=0
+### cell=sta.zerowire.s4 rep=1
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=33280, setup wns=-1.457853 tns=-17000.369141 viol=30976, hold wns=1.136428 tns=0.000000 viol=0, elapsed=5859.10ms
+pulse-width checks: 32768 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk         33280  -1.457853 -17000.369141  +1.136428  +0.000000    30976       0
+slack histogram (share of capture period): <0: 30976   0-20%: 1792   20-50%: 512   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   3.22 ms   x1
+phase sta.load.lef                       3.28 ms   x1
+phase sta.load.def                     159.53 ms   x1
+phase sta.load.sdc                       0.08 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.05 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                 22.59 ms   x1
+phase sta.prepare.levels                15.48 ms   x1
+phase sta.prepare.ports                  0.05 ms   x1
+phase sta.prepare.clock.parity           2.71 ms   x1
+phase sta.prepare.clock.slew          3120.74 ms   x1
+phase sta.prepare.clock.walk            20.85 ms   x1
+phase sta.prepare.clock.seed             2.36 ms   x2
+phase sta.prepare.launch                 4.91 ms   x1
+phase sta.eval.seeds                    10.57 ms   x1
+phase sta.eval.walk                   2627.68 ms   x1
+phase sta.eval.endpoints.pulse           8.22 ms   x1
+phase sta.eval.endpoints                24.95 ms   x1
+phase sta.assemble                       1.30 ms   x1
+        6.06 real         0.51 user         0.08 sys
+           322961408  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               24127  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                8685  involuntary context switches
+          3655352162  instructions retired
+          1850536864  cycles elapsed
+           320406272  peak memory footprint
+### end cell=sta.zerowire.s4 rep=1 status=0
+### cell=sta.zerowire.s4 rep=2
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=33280, setup wns=-1.457853 tns=-17000.369141 viol=30976, hold wns=1.136428 tns=0.000000 viol=0, elapsed=4674.03ms
+pulse-width checks: 32768 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk         33280  -1.457853 -17000.369141  +1.136428  +0.000000    30976       0
+slack histogram (share of capture period): <0: 30976   0-20%: 1792   20-50%: 512   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   3.12 ms   x1
+phase sta.load.lef                       3.20 ms   x1
+phase sta.load.def                     184.39 ms   x1
+phase sta.load.sdc                       0.09 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.07 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                 12.60 ms   x1
+phase sta.prepare.levels                11.46 ms   x1
+phase sta.prepare.ports                  0.12 ms   x1
+phase sta.prepare.clock.parity          11.70 ms   x1
+phase sta.prepare.clock.slew          2180.85 ms   x1
+phase sta.prepare.clock.walk            21.05 ms   x1
+phase sta.prepare.clock.seed             7.25 ms   x2
+phase sta.prepare.launch                10.49 ms   x1
+phase sta.eval.seeds                     2.17 ms   x1
+phase sta.eval.walk                   2389.46 ms   x1
+phase sta.eval.endpoints.pulse           4.26 ms   x1
+phase sta.eval.endpoints                18.36 ms   x1
+phase sta.assemble                       1.42 ms   x1
+        4.89 real         0.48 user         0.06 sys
+           325271552  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               24250  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                6585  involuntary context switches
+          3621008769  instructions retired
+          1758274751  cycles elapsed
+           322716416  peak memory footprint
+### end cell=sta.zerowire.s4 rep=2 status=0
+### cell=sta.zerowire.s4 rep=3
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+STA (zero wire): endpoints=33280, setup wns=-1.457853 tns=-17000.369141 viol=30976, hold wns=1.136428 tns=0.000000 viol=0, elapsed=4942.93ms
+pulse-width checks: 32768 (0 violating)
+domains:
+  clock        endpoints    wns_max    tns_max    wns_min    tns_min  v_setup  v_hold
+  core_clk         33280  -1.457853 -17000.369141  +1.136428  +0.000000    30976       0
+slack histogram (share of capture period): <0: 30976   0-20%: 1792   20-50%: 512   >50%: 0   no_period: 0
+skipped: none
+phase sta.load.liberty                   5.38 ms   x1
+phase sta.load.lef                       3.63 ms   x1
+phase sta.load.def                     368.61 ms   x1
+phase sta.load.sdc                       0.09 ms   x1
+phase sta.prepare.loads                  0.00 ms   x1
+phase sta.prepare.pi_models              0.07 ms   x1
+phase sta.prepare.wire_delays            0.00 ms   x1
+phase sta.prepare.graph                 66.14 ms   x1
+phase sta.prepare.levels               102.23 ms   x1
+phase sta.prepare.ports                  0.06 ms   x1
+phase sta.prepare.clock.parity          15.67 ms   x1
+phase sta.prepare.clock.slew          2684.40 ms   x1
+phase sta.prepare.clock.walk            15.77 ms   x1
+phase sta.prepare.clock.seed             1.83 ms   x2
+phase sta.prepare.launch                 2.03 ms   x1
+phase sta.eval.seeds                     2.43 ms   x1
+phase sta.eval.walk                   2026.38 ms   x1
+phase sta.eval.endpoints.pulse           4.28 ms   x1
+phase sta.eval.endpoints                20.33 ms   x1
+phase sta.assemble                       1.15 ms   x1
+        5.35 real         0.51 user         0.07 sys
+           325042176  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               24230  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               10355  involuntary context switches
+          3648706544  instructions retired
+          1843725494  cycles elapsed
+           322487040  peak memory footprint
+### end cell=sta.zerowire.s4 rep=3 status=0

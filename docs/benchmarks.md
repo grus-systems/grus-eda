@@ -89,6 +89,30 @@ unchanged within tolerance.
 End-to-end STA on the router's own guide parasitics (v0.3.11, release):
 gcd 14.41 ms whole-run elapsed; picorv32 167.62 ms (parasitics phase 30.88 ms).
 
+### STA scale — latch-heavy (v0.17.2, 2026-12-01; release, contended)
+
+Zero-wire `sta` on the synthesized `tests/designs/latchscale/` family
+(~44% `dlxtp_1`/`dlxtn_1` latches, feed-forward, single ideal clock).
+Median of 5 reps (3 for s4) on the loaded M4 mini — see the results.md
+entry for the contention caveat and min–max spread; RSS is
+contention-insensitive:
+
+| cells | latches | endpoints | wall (s) | peak RSS (MB) |
+|---|---|---|---|---|
+| 1,109 | 512 | 576 | 0.36 | 23.2 |
+| 4,608 | 2,048 | 2,176 | 0.61 | 33.3 |
+| 18,773 | 8,192 | 8,448 | 1.83 | 98.6 |
+| 76,032 | 32,768 | 33,280 | 5.35 | 325.0 |
+
+Wall is ~linear in graph size (log-log exponent 0.66–0.81 vs
+cells/endpoints depending on statistic) — dominated by two
+full-graph passes, `sta.prepare.clock.slew` (pulse-width-check slew
+propagation) and `sta.eval.walk`. Latch borrowing adds **no**
+iteration: every eval phase runs `x1`, borrow arcs replay inline.
+*Extrapolation (not measured):* ~100k cells ≈ 5.5–7 s wall,
+~350–450 MB RSS — in range for the ~100k-cell target. Full phase
+table, fixture provenance and method: `docs/results.md` 2026-12-01.
+
 ## IR drop (E8, v0.7.3, 2026-11-23; release)
 
 Sparse DC solve on the PDN mesh:

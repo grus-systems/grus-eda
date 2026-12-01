@@ -10,9 +10,14 @@ Every finding was verified against the code and this revision
 incorporates them. Landed so far: the §3.1 probe prerequisite
 (`drt-attach-probes`, v0.16.2), §2 Mechanism A opt-in
 (`drt-res-hist`, v0.17.0 — shipped `RES_HIST_STEP_DEFAULT = 0`),
-and §3 Mechanism B (`drt-provisional-attach`, v0.17.1). The named
-follow-ups are the §2.4 displacer rip-up and §3.4 attach-cost-aware
-wave steering; the measurement record lives in `docs/results.md`.
+and §3 Mechanism B (`drt-provisional-attach`, v0.17.1). §3.4
+attach-cost-aware wave steering also landed (`drt-wave-steer`,
+v0.17.2) — implemented and measured, shipped **opt-in**
+(`--wave-steer`): it rescued 10 gcd nets at ≥16× `route_ms`, so the
+default stays off (`docs/results.md` 2026-12-01). The named
+follow-up is the §2.4 displacer rip-up plus a bounded-cost
+steering variant; the measurement record lives in
+`docs/results.md`.
 
 The current mechanism is documented in `docs/e6-drt.md` §7; this
 document only describes the delta.
@@ -158,7 +163,11 @@ ResKey { layer: u8, x_axis: bool, line_idx: u32, seg: i32 }
 struct ResHist {
     // read-only & shared during parallel search, like &Occupancy;
     // mutated only in the serial commit/update phase
-    map: HashMap<ResKey, u32>,   // dense Vec alternative noted §2.5
+    // as implemented: BTreeMap<ResKey, u32> — the read path
+    // range-scans nonzero cells (`cells_nonzero`) instead of
+    // hashing every enumerated cell; see docs/results.md
+    // 2026-12-01 drt-res-hist-read-cost entry 2 (K3 resolved)
+    map: BTreeMap<ResKey, u32>,
 }
 ```
 
@@ -237,8 +246,13 @@ zero foreign hits in the snapshot; a hit-conditional read would
 never price the very population causing the plateau (rev-1 S1).
 Dedup is per distinct key per edge — never per raw `Hit`. Via
 footprints enumerate their band lines × buckets (bounded ~10–30
-cells); in-plane edges cover ~1–3 buckets typically, so the
-enumeration cost is proportional to edge length.
+cells); in-plane edges cover ~1–3 buckets typically. As
+implemented the read enumerates only *stored* (nonzero) cells in
+that window — `cells_nonzero` range-scans the `BTreeMap` — so the
+cost is proportional to contested cells near the edge, not the
+full band×bucket grid; the write side keeps full-grid
+`shape_cells` enumeration because demand discovery needs empty
+cells (`docs/results.md` 2026-12-01 entry 2).
 
 `Occupancy`-`Disabled` mode returns `Some(0)` before foreign scans
 today and **stays that way** — the resource term lives behind the
@@ -314,14 +328,15 @@ Mitigations, in order of preference:
 - Demand keys are collected in the serial commit phase from sorted
   `BTreeSet`s — deterministic increments; searches read the map
   frozen after the previous iteration (same snapshot discipline as
-  `occ`). `&HashMap` is `Sync`; output stays thread-count-
+  `occ`). `&BTreeMap` is `Sync`; output stays thread-count-
   independent.
 - Memory O(distinct contested cells) ≈ O(|prov|) — jpeg-scale
-  worst case ~1 M keys × ~40 B ≈ 40 MB. A dense
-  `Vec<u32>`-per-`(layer, axis, line)` × `segs-per-line` layout is
-  the alternative if hashing shows up in profiles; sized from
-  `LayerTracks` at `route_nets` start — recorded as K3, measure
-  before choosing.
+  worst case ~1 M keys × ~40 B ≈ 40 MB. K3 resolved as
+  `BTreeMap<ResKey,u32>` + `cells_nonzero` range-scan reads (the
+  `ResKey` field order is the range order; stored values are all
+  ≥1 so presence == nonzero) — the picorv32 profile showed
+  per-call enumeration/hash volume, not write-side cost;
+  `docs/results.md` 2026-12-01 entry 2 has the numbers.
 - **Iteration budget**: `MAX_ITERS = 8` gives 7 soft iterations,
   but history written after soft iteration *k* is first readable
   in iteration *k+1* — so at most **6 units** are ever read during
@@ -452,21 +467,38 @@ report. This invariant is also what makes §3.1 mandatory, not
 optional — and what makes the `OccMode::Enabled` gate in §3.2
 mandatory.
 
-### 3.4 Explicitly descoped: attach-cost-aware wave steering
+### 3.4 Attach-cost-aware wave steering — implemented, opt-in
 
 Rev-1 review (S1) showed a deeper limit: the wave
 (`extend_once`) connects a pin as soon as *any* attach node enters
 the tree, and `try_pin_paint` only sees candidates landing on
 in-tree nodes — so when the first-reached attach corridor is
 contested, alternative attach nodes behind it are never explored,
-and no attach-side score can steer the wave toward them. Fixing
-this means pricing attach geometry *inside* the wave search
-(terminal-edge or per-attach-node entrance penalties) — a
-substantial change to `NetAdj`/`extend_once` that belongs to the
-`neg_wave` side of the problem, not the attach stage. **v1 of
-mechanism B therefore only re-orders/permits candidates the wave
-already reached**; wave-side attach steering is recorded as
-follow-up work, not silently assumed.
+and no attach-side score can steer the wave toward them.
+
+**Landed as `drt-wave-steer` (v0.17.2, opt-in).** `extend_once`'s
+relaxation now charges `attach_w[to]` — the cheapest §3.2 attach
+offer (`attach_offer`, a `try_pin_paint` mirror restricted to one
+node) over the round's unconnected attachable member pins — so the
+wave's first-target-pop means cheapest *path+attach*. Nodes with
+no admissible candidate pay `ATTACH_BLOCK_PRICE` (last-resort,
+never unreachable); gates mirror `try_pin_paint` exactly
+(`!hard && OccMode::Enabled`, `res_active` for the res-hist term).
+`OccMode::Disabled` never builds the offer table — byte-identical.
+Details: `kurena/tasks/drt-wave-steer/design/{model,api}.md`;
+measurement: `docs/results.md` 2026-12-01.
+
+**Measured outcome (gcd, release): the mechanism works and the
+cost model does not scale.** The steered route rescued 10 nets
+(199 routed / 70 unrouted vs 189 / 80) with identical
+`iter_progress`/`iter_prov`, but `route_ms` grew ≥16× — soft
+iterations were untouched (`steer_paid=0` everywhere offers were
+uniform-clean) while the hard iteration's all-`ATTACH_BLOCK_PRICE`
+frontier forced full-graph settles per wave round (one 3,765-node
+net took ~1,166 s of ~1,211 s). picorv32 was not run — infeasible
+by extrapolation. Shipped **opt-in** (`--wave-steer`, default
+`false`); a bounded-surcharge or windowed-steering variant is the
+named follow-up.
 
 ## 4. Interaction and sequencing
 
@@ -518,7 +550,7 @@ Per AGENTS.md §2 — reference comparison and honest measurement:
 | `RES_HIST_CAP` | 1<<20 | saturation bound on stored history |
 | K1 `RES_HIST_QUANTUM` | layer min track pitch | along-line bucket width (`i32`, `div_euclid`) |
 | K2 step sweep | {4, 8, 16, 32} | pick on gcd + picorv32 unrouted/route_ms |
-| K3 store layout | `HashMap` | dense `Vec` per line×seg if hashing profiles hot |
+| K3 store layout | `BTreeMap` + `cells_nonzero` | landed — nonzero range-scan reads; dense `Vec` per line×seg remains the fallback if profiling ever shows it hot |
 | K4 `MAX_ITERS` | 8 | raise only if K2 shows ≤6 readable units insufficient |
 
 ## 7. Open questions
