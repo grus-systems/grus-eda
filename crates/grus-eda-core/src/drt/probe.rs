@@ -23,7 +23,7 @@ use super::graph::{
 };
 use super::maze::{
     AttachAttemptCensus, AttachCensus, AttachPinOutcome, AttachRefusal, AttachStats, FailKind,
-    NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb, UnroutedNet,
+    NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb, RoutePhases, UnroutedNet,
     covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
 };
 use super::pool::drt_pool;
@@ -457,11 +457,13 @@ fn probe_net(
         // clean-vs-immovable steering still applies, and
         // `attach_block_price` must match the route leg's or the
         // probe's wave reach diverges for reasons unrelated to
-        // negotiation.
+        // negotiation. The probe is not a phase-attribution target:
+        // `RoutePhases` is likewise discarded.
         &mut AttachStats::default(),
         &mut AttachAttemptCensus::default(),
         wave_steer,
         attach_block_price,
+        &mut RoutePhases::default(),
     );
 
     let pin_index: BTreeMap<PinId, usize> = g

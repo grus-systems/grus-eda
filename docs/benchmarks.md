@@ -171,6 +171,8 @@ of their entries; `route_ms` median-of-5 on gcd unless noted):
 | v0.14.2 | dense track-indexed occupancy vectors | 12,656 → 11,960 ms (−5.5%) | — |
 | v0.14.3 | rayon snapshot-search / ordered-commit | 11,953 → **3,490 ms** at 8 threads (−70.8%); threads=1 7,122 | — |
 | v0.15.1 | streamed per-attempt graph rebuild (memory) | peak RSS 153.1 → 95.2 MB; `route_ms` median 3,823 ms | peak RSS 2.37 GB → **958 MB** (−59.6%); `route_ms` 7,229,267 → 4,130,770 ms (−42.9%) |
+| v0.17.3 | per-attempt `edge_cost` memo in the wave (`cost_cache: HashMap` on dev; mechanism numbers below measured pre-merge) | — | `route_ms` 12,081,958 → **1,605,869 ms** (−86.7%, ~7.5×) on the L1 real leg; DEF sha256 + unrouted census byte-identical; peak RSS 921 → 1,055 MB (+14.5%) |
+| v0.17.4 | dense `ecost: Vec<u64>` memo replacing the HashMap + `RoutePhases`/`GRUS_DRT_HARD_PROBE` instrumentation | — | picorv32 L1 real on dev `d577aae`: `route_ms` 1,513,888 → **1,312,605 ms** (−13.3 %), wave CPU −19.6 %; DEF sha256 + every work counter bit-identical; `post_route` RSS −37 MB |
 
 The v0.15.1 `route_ms` rows compare different machine states across the
 ticket's measurement series — the entry's own reconciliation applies; treat
@@ -190,8 +192,24 @@ different machines — scale markers only, not regression rows; full census in
 same negotiation fixed-point (`iter_prov` plateau) that picorv32 escapes —
 the dominant residual class is negotiation, not geometry.
 
+The per-attempt `edge_cost` memo (2026-12-01, M4 Mac mini, measured on
+base `9319326` before either memo implementation existed — the numbers
+below are the *mechanism's* delta, not a specific build's): picorv32
+real route `route_ms` 12,081,958 → 1,605,869 ms (−86.7 %); jpeg
+truncated probe leg (`--max-iters 3`, `GRUS_DRT_HARD_PROBE`
+measurement artifact) `route_ms` 33,125,481 → 6,122,973 ms (−81.5 %,
+~9.2 h → ~1.7 h wall). DEF sha256 byte-identical to the pre-fix
+anchors on every leg. The full 8-iteration jpeg route was not re-run —
+see the 2026-12-01 `docs/results.md` entry for the honest residual.
+
+The memo then shipped twice independently: dev as v0.17.3
+`cost_cache: HashMap` (`drt-res-hist-read-cost`), this branch as the
+dense `ecost: Vec<u64>` upgrade (v0.17.4). The merged-base
+Vec-vs-HashMap delta is the Epoch-B measurement in the same
+`docs/results.md` entry.
+
 ## Source
 
-`docs/results.md` — entries current through 2026-11-27. Discrepancies or
+`docs/results.md` — entries current through 2026-12-01. Discrepancies or
 updated numbers should be fixed there first; this document is a digest, not
 a record of its own.
