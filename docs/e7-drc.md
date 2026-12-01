@@ -558,7 +558,15 @@ Unmodeled `ANTENNA*` keywords are counted through the LEF skip
 report **and** recorded on `TechDb.antenna_unmodeled` at all three
 scopes (layer rule, pin, macro) — `antenna::check` refuses loudly
 when the set is non-empty rather than approximating (lef.md
-policy). `AREAFACTOR`/`SIDEAREAFACTOR` `DIFFUSEONLY`,
+policy). The refusal is `Err` for library callers but **non-fatal
+at the `grus-eda drc` boundary**: the command prints
+`antenna <design>: unavailable — <reason>` plus a stderr
+`warning: antenna check unavailable: <reason>`, the JSON report
+carries `"antenna": null` and an additive `"antenna_error"` string
+(absent on success), and the 50-rule report, `--reference` deltas,
+`--json`, and exit code are produced exactly as without the check
+(`cli_drc_antenna_refusal_still_reports` pins this; the run record
+is in `docs/results.md`). `AREAFACTOR`/`SIDEAREAFACTOR` `DIFFUSEONLY`,
 `AREAMINUSDIFF`, `GATEPLUSDIFF`, `AREADIFFREDUCEPWL` and the
 `DIFF*` PWL ratios are implemented; `ANTENNADIFFUSEONLY`-style
 partial/MAX terms are stored but unused, as in the reference.

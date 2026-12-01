@@ -12188,8 +12188,8 @@ Per-net join on picorv32 is exact, not just the counts:
 `gate_info` pin labels, violated layer set) matches our report
 entry-for-entry — enforced by `drc::antenna::tests::
 picorv32_per_net_matches_reference`, which deserializes the
-committed golden directly. Violated layers observed: met1 ×10,
-met2 ×5, met3 ×4 (top-layer met5 self-marking path exercised by the
+committed golden directly. Violated layers observed: met1 ×11,
+met2 ×4, met3 ×4 (top-layer met5 self-marking path exercised by the
 suite's fixtures, not by this design's violations).
 
 Verification actually run: `cargo test -p grus-eda-core
@@ -12251,3 +12251,72 @@ green (incl. all golden joins unchanged after the stack fix);
 final code: grus-eda bin 8/8, grus-eda-core lib 599/599 (2
 ignored), `tests/drc.rs` 18/18, `tests/drt.rs` 43/43 (4 ignored,
 1,654 s wall), `tests/irdrop.rs` 2/2.
+
+### 2026-12-01 — e7-antenna review fixes 2: non-fatal CLI boundary + histogram correction (`v0.17.3`)
+
+Second review round on the same ticket (`steps.md` Revision 2). Two
+changes, one commit:
+
+- **`docs/results.md` histogram corrected in place**: the entry
+  above's "met1 ×10, met2 ×5" was a transcription error — joining
+  `antenna_per_net` in the committed
+  `picorv32.drc.reference.json` gives **met1 ×11, met2 ×4, met3 ×4**
+  (19 layer entries over 19 nets, exactly one violated layer per
+  net). The committed JSON is authoritative; the spec text's
+  106/152 ours-surface counts remain stale vs the committed
+  115/184 (`picorv32.drt.ours.reference.json`).
+- **Antenna refusal is non-fatal at the `grus-eda drc` boundary**:
+  `antenna::check(...)?` used to abort the whole command on any
+  refusal (unmodeled LEF `ANTENNA*` data, invalid derived stack),
+  so the established 50-rule report/JSON could not be produced on
+  such inputs. The boundary now maps `Err` to a degraded section —
+  stdout `antenna <design>: unavailable — <reason>`, stderr
+  `warning: antenna check unavailable: <reason>`, JSON
+  `"antenna": null` + additive `"antenna_error"` (absent on
+  success) — while `antenna::check` keeps its `Result` contract
+  for library callers. `DrcRuntime.antenna` still records the
+  measured ms (≈0 on entry-point refusals). Exit code is still
+  driven by the 50 rules alone.
+
+**Non-fatal run actually executed** (dev-profile binary; antenna
+has no cache — the `drc.antenna` phase time is the whole cost):
+
+```
+./target/debug/grus-eda drc \
+  --tlef ~/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef \
+  --lef /tmp/grus_antennarefuse.lef \
+  --def tests/designs/gcd/gcd.routed.def \
+  --json /tmp/grus_drc_antennarefuse.json
+```
+
+`/tmp/grus_antennarefuse.lef` is the cell LEF with
+`ANTENNACUMROUTINGPLUSCUT 1.0 ;` injected immediately after the
+first `MACRO <name>` line (macro scope → `count_unmodeled_antenna`
+→ `antenna::check` refusal). Result: **exit 0**; stderr
+`warning: antenna check unavailable: antenna check refused:
+unmodeled LEF antenna data present: ANTENNACUMROUTINGPLUSCUT`;
+stdout section `antenna gcd: unavailable — <same reason>`; JSON
+`"antenna": null`, `"antenna_error": "antenna check refused:
+unmodeled LEF antenna data present: ANTENNACUMROUTINGPLUSCUT"`,
+`"rules"` = 50 entries, `runtime_ms.antenna` = 0.07 (refusal
+bails before the net loop). Clean-path re-run on the unmodified
+LEF: `antenna gcd: 0 net violations, 0 pin violations`,
+`"antenna"` object present, `"antenna_error"` absent — the success
+schema is unchanged.
+
+In-process pin: `cli_drc_antenna_refusal_still_reports`
+(`crates/grus-eda/src/main.rs`) runs the same injected-LEF argv
+through `run(...)` and asserts `Ok` + the JSON contract above;
+the stderr `warning:` line itself is verified by the manual run
+recorded here (stderr is not captured in-process). The core-level
+`Err` contract stays asserted by `antenna_refuses_unmodeled_keywords`
+and `antenna_rejects_cut_above_out_of_range`.
+
+Verification: `cargo test -p grus-eda
+cli_drc_antenna_refusal_still_reports` green;
+`cargo clippy --workspace --all-targets -- -D warnings` clean;
+`cargo test --workspace --profile verify` green end to end on the
+final code: grus-eda bin 9/9 (incl. the new refusal test),
+grus-eda-core lib 599/599 (2 ignored), `tests/drc.rs` 18/18,
+`tests/drt.rs` 43/43 (4 ignored, 2,053 s wall), `tests/irdrop.rs`
+2/2.

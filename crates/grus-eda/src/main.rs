@@ -555,6 +555,10 @@ struct DrcJsonReport<'a> {
     /// Additive sibling surface: the `check_antennas`-equivalent
     /// PAR/PSR/CAR/CSR report. `None` only if the check could not run.
     antenna: Option<AntennaJsonReport>,
+    /// Refusal reason when `antenna` is `None`; absent on success so
+    /// the success schema is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    antenna_error: Option<String>,
     runtime_ms: DrcRuntime,
 }
 
@@ -737,11 +741,22 @@ fn antenna_json(
 
 /// Compact text form: one line per violating pin with its violated
 /// layers — the actionable subset of the reference `-verbose` dump.
+/// A refusal degrades the section to `unavailable` and never aborts
+/// the 50-rule report.
 fn print_antenna(
-    report: &grus_eda_core::drc::antenna::AntennaReport,
+    antenna: Option<&grus_eda_core::drc::antenna::AntennaReport>,
+    antenna_error: Option<&str>,
     db: &grus_eda_core::design_db::DesignDb,
     tech: &grus_eda_core::tech_db::TechDb,
 ) {
+    let Some(report) = antenna else {
+        println!(
+            "antenna {}: unavailable — {}",
+            db.design_name,
+            antenna_error.unwrap_or("unknown")
+        );
+        return;
+    };
     println!(
         "antenna {}: {} net violations, {} pin violations",
         db.design_name, report.violating_nets, report.violating_pins
@@ -2134,9 +2149,19 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             };
             let elapsed_check_ms = t_check.elapsed().as_secs_f64() * 1000.0;
             let t_ant = std::time::Instant::now();
-            let antenna = {
+            // A refusal (unmodeled LEF antenna data, invalid derived
+            // stack) degrades this section only — the 50-rule report,
+            // JSON, and exit code are produced exactly as without it.
+            let (antenna, antenna_error) = {
                 let _p = grus_eda_core::timing::phase("drc.antenna");
-                grus_eda_core::drc::antenna::check(&design_db, &tech_db)?
+                match grus_eda_core::drc::antenna::check(&design_db, &tech_db) {
+                    Ok(report) => (Some(report), None),
+                    Err(e) => {
+                        let reason = format!("{e:#}");
+                        eprintln!("warning: antenna check unavailable: {reason}");
+                        (None, Some(reason))
+                    }
+                }
             };
             let elapsed_antenna_ms = t_ant.elapsed().as_secs_f64() * 1000.0;
 
@@ -2196,7 +2221,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 "claim boundary: {} — {} findings is not a full-deck clean result",
                 boundary, findings_total
             );
-            print_antenna(&antenna, &design_db, &tech_db);
+            print_antenna(
+                antenna.as_ref(),
+                antenna_error.as_deref(),
+                &design_db,
+                &tech_db,
+            );
             if let (Some(path), Some(d)) = (&args.reference, &delta) {
                 println!("deltas vs {:?}:", path);
                 println!("  {:8} {:>5} {:>5}", "rule", "ours", "magic");
@@ -2234,7 +2264,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                             .map(|(key, magic)| DrcUnclaimed { key, magic })
                             .collect(),
                     }),
-                    antenna: Some(antenna_json(&antenna, &design_db, &tech_db)),
+                    antenna: antenna
+                        .as_ref()
+                        .map(|r| antenna_json(r, &design_db, &tech_db)),
+                    antenna_error,
                     runtime_ms: DrcRuntime {
                         load: elapsed_load_ms,
                         assemble: elapsed_assemble_ms,
@@ -3283,6 +3316,79 @@ mod tests {
         );
 
         let _ = std::fs::remove_file(&out_def);
+    }
+
+    /// E7 antenna boundary: an `antenna::check` refusal (here an
+    /// injected macro-scope `ANTENNACUMROUTINGPLUSCUT`, counted as
+    /// unmodeled LEF antenna data) must degrade the antenna section
+    /// to "unavailable" — the 50-rule report, the JSON artifact, and
+    /// the Ok exit are produced exactly as without it. The stderr
+    /// `warning:` line is verified manually once (stderr is not
+    /// captured in-process).
+    #[test]
+    fn cli_drc_antenna_refusal_still_reports() {
+        let hd = sky130_hd();
+        let tlef = require(hd.join("techlef/sky130_fd_sc_hd__nom.tlef"));
+        let lef = require(hd.join("lef/sky130_fd_sc_hd.lef"));
+        let gcd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/designs/gcd");
+        let routed = require(gcd.join("gcd.routed.def"));
+
+        // Inject `ANTENNACUMROUTINGPLUSCUT 1.0 ;` immediately after the
+        // first `MACRO <name>` line: macro scope routes it to
+        // `count_unmodeled_antenna`, which `antenna::check` refuses on.
+        let lef_text = std::fs::read_to_string(&lef).expect("cell LEF reads");
+        let mut injected = String::with_capacity(lef_text.len() + 64);
+        let mut done = false;
+        for line in lef_text.lines() {
+            injected.push_str(line);
+            injected.push('\n');
+            if !done && line.starts_with("MACRO ") {
+                injected.push_str("  ANTENNACUMROUTINGPLUSCUT 1.0 ;\n");
+                done = true;
+            }
+        }
+        assert!(done, "fixture LEF carries a MACRO line");
+        let lef_path = std::env::temp_dir().join("grus_cli_test_drc_antennarefuse.lef");
+        std::fs::write(&lef_path, injected).expect("temp LEF writes");
+        let json_path = std::env::temp_dir().join("grus_cli_test_drc_antennarefuse.json");
+
+        run(Cli::try_parse_from([
+            "grus-eda",
+            "drc",
+            "--tlef",
+            tlef.to_str().unwrap(),
+            "--lef",
+            lef_path.to_str().unwrap(),
+            "--def",
+            routed.to_str().unwrap(),
+            "--json",
+            json_path.to_str().unwrap(),
+        ])
+        .unwrap())
+        .expect("antenna refusal must not fail the drc command");
+
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&json_path).expect("report JSON"))
+                .expect("report JSON parses");
+        assert!(
+            report.get("antenna").is_some_and(|v| v.is_null()),
+            "refused antenna reports null: {report}"
+        );
+        let reason = report["antenna_error"]
+            .as_str()
+            .expect("antenna_error names the refusal");
+        assert!(
+            reason.contains("ANTENNACUMROUTINGPLUSCUT"),
+            "antenna_error names the keyword: {reason}"
+        );
+        assert_eq!(
+            report["rules"].as_array().expect("rules array").len(),
+            grus_eda_core::drc::report::IMPLEMENTED_RULES,
+            "the 50-rule report is produced in full"
+        );
+
+        let _ = std::fs::remove_file(&lef_path);
+        let _ = std::fs::remove_file(&json_path);
     }
 
     #[test]

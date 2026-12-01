@@ -943,4 +943,8 @@ surface, from the first large-design run's feedback
   both gcd surfaces; additive `antenna` section + JSON on
   `grus-eda drc`. Sibling surface — the 50-rule claim boundary is
   unchanged; `picorv32.drt.ours` antenna surface deferred (gitignored
-  DEF, ~46 min regen).
+  DEF, ~46 min regen). Review fix (`v0.17.3`): an `antenna::check`
+  refusal now degrades the CLI section to `unavailable` +
+  `"antenna": null`/`"antenna_error"` (stderr `warning:`) instead of
+  aborting the 50-rule report; the `results.md` violated-layer
+  histogram corrected to met1 ×11 / met2 ×4 / met3 ×4.
