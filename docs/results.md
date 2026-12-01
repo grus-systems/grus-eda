@@ -14366,3 +14366,212 @@ arrivals that are neither `arrival_max` nor `arrival_min` per polarity
 so mask-keyed or two-extreme collapse cannot represent them. Named
 residual: all borrow-cone latch-D endpoint rows above; strict tests stay
 `#[ignore]`d pending the event-state ticket.
+
+
+### 2026-12-01 — drt-wave-steer-picorv32: Leg G (gcd steer smoke, shared-leg proof)
+
+`kurena/tasks/drt-wave-steer-picorv32` step 3 — one release process
+(`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`, `cargo test --release -p
+grus-eda-core --test drt -- test_maze_census_steer_gcd
+test_unrouted_probe_gcd_steer --ignored --nocapture`) proving the
+`GCD_STEER_LEG` shared leg, the `probe_unrouted` `attach_block_price`
+mirror, and the `--attach-block-price` plumbing end-to-end before the
+picorv32 hours. Contended host (verify suite + sibling kurena legs
+running); deterministic counts unaffected. Committed extract:
+`tests/designs/gcd/gcd.drt.wave-steer.smoke.log`; raw log
+`tests/designs/gcd/runs/leg-g-steer-smoke.log` (gitignored).
+
+| metric | this leg | recorded steered gcd (2026-12-01 `drt-wave-steer` entry) |
+|---|---|---|
+| guided / routed / unrouted | 269 / **199** / **70** | 269 / 199 / 70 — reproduced |
+| `iter_progress` | 269,250×7 | identical |
+| `iter_prov` | 7165×7,0 | identical |
+| `route_ms` | 207,850 | 587,761 / 1,212,688 (two contended runs) |
+| peak RSS (`post_route rss=`) | 102,383,616 B (~97.6 MiB) | 77.4 MB (`time -l`, different measure) |
+| soft-iter `steer_paid`/`steer_blocked` | **0 / 0 iters 1–7** | 0 / 0 every soft iter |
+| hard-iter (8) `steer_paid`/`steer_blocked` | 4,915,200 / 75 | hard-iter flood (same shape) |
+| probe | 70 nets / 84 pins; `neg_attach_stub`=40, `neg_wave`=40, `geom_pocket`=4, all others 0; `probe_ms`=411 | identical class decomposition |
+| crosstab | `census_missing`=0; `neg_attach_stub × empty`=40, `neg_wave × not_attempted_pre_attach`=40, `geom_pocket × not_attempted_pre_attach`=4; refusal-skip `foreign_gate_off`=76 + `not_in_tree`=244 | (new this leg — crosstab added to the steer probe test) |
+| `bridged_union_nets` / `rescued_pins` | 2 / 2 | identical |
+
+No divergence from the recorded steered shape: same census, same
+iter series, same probe decomposition, same soft-iter steer
+inertness (`steer_paid=steer_blocked=0` — offers uniform where the
+wave chooses; the entire mechanism cost/effect sits in the hard
+iteration's all-`ATTACH_BLOCK_PRICE` frontier). `route_ms` is ~3–6×
+below the recorded contended runs — host-contention variance on the
+serial hard iter, not a mechanism change (the code path is
+bit-identical at shipped `attach_block_price`; inertness is pinned
+by `test_attach_block_price_inert_without_steer` +
+`GCD_ROUTE_DIGEST`). Leg G reproduced ⇒ treated as the gcd control
+for the sweep step; no separate gcd subsection per leg.
+
+### 2026-12-01 — drt-wave-steer-picorv32: Leg ON (picorv32 steered census)
+
+`kurena/tasks/drt-wave-steer-picorv32` step 4 — the gating leg.
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1 cargo test --release -p
+grus-eda-core --test drt -- test_maze_census_steer_picorv32
+test_unrouted_probe_picorv32_steer --ignored --nocapture`, one
+process ⇒ `PICORV32_STEER_LEG` shared (ONE steered route serves
+census + probe + crosstab). Launched 11:20 JST, route leg
+`ms=9,795,082` (~163 min wall inside the test; contended host —
+verify suite + sibling kurena legs for the first ~90 min, then
+mostly alone). Committed extract:
+`tests/designs/picorv32/picorv32.drt.wave-steer.on.log` (full log,
+<0.5 MB — `net[…]` flood lines kept); raw log
+`tests/designs/picorv32/runs/leg-on-steer.log` (gitignored).
+
+| metric | steered (this leg) | unsteered baseline (`measurement.md` §1, same-session OFF leg follows) |
+|---|---|---|
+| guided / routed / unrouted | 6,744 / **4,930** / **1,814** | 6,744 / 4,607 / 2,137 |
+| unrouted pins (`unrouted_kinds`) | 3,188 = NoPath 2,111 + Unattachable 1,077 | 3,489 = NoPath 1,950 + Unattachable 1,539 |
+| `route_ms` | 9,795,082 | 3,392,226 same-session (Leg OFF; recorded ~3.27M ms) |
+| `iter_progress` (attempted) | 6744,6261×7 | 6744,6261×7 same-session (recorded series stale — see Leg OFF) |
+| `iter_prov` | 378248×7,0 | 378248×7,0 same-session (identical) |
+| peak RSS (`post_route rss=`) | 938,803,200 B (~895 MiB) | 923,402,240 B same-session (+1.7 %) |
+| hard-iter steer sums | `steer_paid`=92,536,832 `steer_blocked`=1,412 | — |
+| soft-iter steer sums | `steer_paid` 0,16,24,32,40,48,56 / `steer_blocked`=0 (iters 1–7) | — |
+| digest | `0x8d2f2d7cd8944174` | (recorded, not pinned) |
+
+**Census signal: real and large** — 323 fewer unrouted nets
+(−15.1 %) and 301 fewer unrouted pins (−8.6 %); `Unattachable`
+halved-ish (1,539→1,077) while `NoPath` rose (1,950→2,111) — the
+attach↔wave frontier shift `drt-attach-probes` documented, at
+scale. `route_ms` = **2.89×** the same-session OFF leg
+(9,795,082 vs 3,392,226 ms) — fails the §5 ≤1.5× bound but is
+~5× better than the gcd ratio (≥16×): picorv32's unsteered route
+was already hard-iter-dominated, so the steered flood's marginal
+cost is smaller here.
+
+**Mechanism shape on picorv32.** Soft iterations hit a *perfect
+fixed point* from iter 2 (`bad=6261 failed=62 prov=378248`
+identical iters 2–7) — and the same-session OFF leg shows the
+*identical* fixed point, so this plateau is the current build's
+unsteered behavior too (the recorded decaying series in
+`measurement.md` §1 is stale, named in the Leg OFF entry).
+`steer_paid`/`steer_blocked` stayed ~0 on every
+soft iter (offers uniform-clean where waves choose — same inertness
+as gcd), then the hard iteration's all-`ATTACH_BLOCK_PRICE`
+frontier engaged at scale: `steer_paid`=92.5M, `steer_blocked`=1,412.
+The cost concentrates in exactly two giant hard-iter nets —
+`net[4593]` 1,192,719 nodes / 1,598 pins took **1,157.5 s** and
+`net[4958]` 1,853 nodes / 4 pins took **4,318.9 s** (~72 min —
+frontier flooding, not graph size) — ~91 min of the ~163 min route
+leg. All other 6,259 hard-iter nets ran at ms–s scale.
+
+Probe leg: in flight at entry-write time (shared leg; see the
+follow-up subsection for the negotiation-share delta).
+
+**Leg ON probe (same process, shared leg).** `probe_ms`=372,329;
+`unrouted_nets`=1,814 / `unrouted_pins`=3,188 /
+`unguided_io_only`=67. Class decomposition (pins): `neg_attach_stub`
+**1,077**, `neg_wave` **1,477**, `geom_met3_bridge` 466,
+`geom_pocket` 73, `neg_wave_obs_frontier` 51,
+`neg_wave_unattributed` 44, `neg_attach_port` 0 — every other class
+0; `census_missing`=0, all crosstab invariants green. Negotiation
+share = 2,649/3,188 = **83.1 %** vs the unsteered 2,950/3,489 =
+84.6 % — a 1.5-point share *reduction* on a 8.6 % smaller pin
+population. `neg_attach_stub` fell 1,539→1,077 (−30 %) while
+`neg_wave` rose 1,312→1,477 (+13 %) — the same attach↔wave
+frontier shift the gcd legs recorded, now at picorv32 scale; the
+rescued 323 nets took their pins with them rather than shrinking
+the per-pin residue class mix much further. `bridged_union_nets`=124,
+`geom_met3_bridge_pins`=466, `rescued_pins`=626; `region_escape`
+residuals named per class (54 `neg_wave`, 10 `geom_met3_bridge`,
+3 `neg_attach_stub`, 1 `geom_pocket`).
+
+### 2026-12-01 — drt-wave-steer-picorv32: Legs S (gcd `ATTACH_BLOCK_PRICE` sweep)
+
+Conditional step — Leg ON showed census signal, so the sweep ran.
+Four sequential CLI legs (`target/release/grus-eda drt --wave-steer
+--attach-block-price <B> --no-self-drc`, gcd placed DEF + guide,
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`, ~2 min each, contended by the
+picorv32 probe tail + sibling sessions — `route_ms` carries the
+usual caveat). Committed extracts:
+`tests/designs/gcd/gcd.drt.wave-steer.b{4096,16384,65536,1048576}.log`;
+raw logs `tests/designs/gcd/runs/leg-s-b<B>.log` (gitignored).
+
+| `B` | guided/routed/unrouted | `route_ms` | hard-iter `steer_paid`/`steer_blocked` | `iter_progress` / `iter_prov` | post_route rss |
+|---|---|---|---|---|---|
+| 4,096 | 269 / 199 / 70 | 123,472 | 307,200 / 75 | identical | 100,433,920 |
+| 16,384 | 269 / 199 / 70 | 125,357 | 1,228,800 / 75 | identical | 99,041,280 |
+| 65,536 (control) | 269 / 199 / 70 | 122,602 | 4,915,200 / 75 | identical | 98,467,840 |
+| 1,048,576 | 269 / 199 / 70 | 114,721 | 78,643,200 / 75 | identical | (see log) |
+
+**Sweep verdict: flat — `B* = 65,536` (status quo).** Every price
+reproduces the identical steered census (199/70), identical
+`iter_progress`/`iter_prov`, and `route_ms` within −6.4 % to
++2.2 % of the 65,536 control (114,721–125,357 ms vs 122,602) —
+no point beats the control by the §7 >20 % bar, and none is
+census-worse either. The cost model's flood is *structural*, not
+price-proportional: `steer_paid` scales ~linearly with `B`
+(0.3M→78.6M) while `route_ms` does not move — what costs time is
+the all-inadmissible frontier shape (`steer_blocked`=75 at every
+price), not the surcharge magnitude. Lowering `B` does not shrink
+the flood radius on gcd because the blocked set itself is
+price-invariant (admissibility, not score, decides `block_price`
+vs offer). Leg C (picorv32 confirm at `B*≠65536`) is **skipped per
+plan** — Leg ON already IS the shipped-price confirm.
+
+### 2026-12-01 — drt-wave-steer-picorv32: Leg OFF (picorv32 control) + posture
+
+`kurena/tasks/drt-wave-steer-picorv32` step 5 — the same-session
+unsteered control, one process ⇒ `PICORV32_LEG` shared
+(`test_unrouted_probe_picorv32` + `test_maze_census_picorv32`,
+`--exact` filters — a substring filter would also match
+`test_unrouted_probe_picorv32_steer` and double-route; an aborted
+first attempt is kept at `runs/leg-off-control-aborted.log`).
+Launched 14:27 JST, `ms=3,392,226` route leg; contended host
+(sibling kurena legs throughout; our verify suite had finished).
+Committed extracts:
+`tests/designs/picorv32/picorv32.drt.wave-steer.off.log` and the
+aborted first attempt `…off-aborted.log` (substring-filter
+accident — it also ran a duplicate steered route; killed at ~7 min,
+kept as the honest record); raw log
+`tests/designs/picorv32/runs/leg-off-control.log` (gitignored).
+
+| metric | OFF (this leg) | ON (Leg ON above) |
+|---|---|---|
+| guided / routed / unrouted | 6,744 / 4,607 / **2,137** | 6,744 / 4,930 / **1,814** |
+| unrouted pins | 3,489 | 3,188 |
+| `route_ms` | 3,392,226 | 9,795,082 (**2.89×**) |
+| `iter_progress` | 6744,6261×7 | identical |
+| `iter_prov` | 378248×7,0 | identical |
+| peak RSS (`post_route rss=`) | 923,402,240 B (~880 MiB) | 938,803,200 B (~895 MiB, +1.7 %) |
+| digest | `0x1fd7693db8b786c4` — **matches the recorded pinned digest** | `0x8d2f2d7cd8944174` |
+| probe | 2,137 nets / 3,489 pins; `neg_attach_stub` 1,539, `neg_wave` 1,312, `geom_met3_bridge` 466, `geom_pocket` 73, `neg_wave_obs_frontier` 51, `neg_wave_unattributed` 48; `probe_ms`=307,861; `census_missing`=0 | (Leg ON probe above) |
+
+**Literal-match statement**: every pinned picorv32 literal
+reproduced exactly on this build — census 4,607/2,137, digest
+`0x1fd7693db8b786c4`, probe classes 1,539/1,312/466/73/51/48,
+`unguided_io_only`=67. The `attach_block_price` plumbing is
+byte-inert at shipped values at picorv32 scale, not just on the
+gcd digest pins.
+
+**Same-session correction to the recorded baseline**: the
+`measurement.md` §1 `iter_progress`/`iter_prov` series
+(6744,6261,5656,5575,5569×4 / 349821,…) is stale — post
+`drt-attach-probes` the unsteered route also sits in the
+6261/378,248 fixed point from iter 2 (`bad`/`prov` identical to
+the steered leg on every soft iteration; only scan-volume
+counters diverge slightly). All A/B iter claims in this entry
+pair are same-session; the stale recorded series is named, not
+silently reused.
+
+**A/B summary (the card's answer)**: steering buys **−323
+unrouted nets / −301 pins** on picorv32 (−15.1 % / −8.6 %) and
+shifts the probe residue attach→wave (`neg_attach_stub`
+1,539→1,077, `neg_wave` 1,312→1,477; negotiation share
+84.6 %→83.1 %) for **2.89× `route_ms`** and +1.7 % peak RSS,
+with identical iter series and a flat-high `iter_prov` tail on
+BOTH arms. gcd sweep was flat (`B*`=65,536, Leg C skipped).
+
+**Posture: opt-in confirmed.** `decision.md` §1 default-on
+fails on `route_ms` (2.89× ≫ ~1.5× bound); every other §5
+criterion passes or ties (census benefit real, gcd reproduced,
+`iter_prov` tail equal not above, inertness green). Default
+stays `false`; `ATTACH_BLOCK_PRICE` stays `1<<16`. The
+bounded-surcharge/windowed-steering variant remains the named
+follow-up — the flood is the hard iteration's structural
+all-blocked frontier (two giant nets ≈ 91 min of the 163 min
+leg), not the price level (sweep-flat).
