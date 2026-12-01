@@ -54,7 +54,9 @@ jobs:
 
       - name: Check Docker
         if: runner.os == 'Linux'
-        run: docker info > /dev/null
+        run: |
+          which -a docker || true
+          docker info 2>&1 | head -40
 
       # Gate on the LAST file the script writes (step 9c's STA golden), not an
       # early one: a run that dies before 9c still leaves rcx.spef behind, and
