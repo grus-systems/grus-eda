@@ -1,119 +1,135 @@
-# steps — commit sequence and gates
+# steps — commit sequence and gates (rev 2: record/close-out pass)
 
-Rev 1. Commit discipline: each completed unit lands as its own
-commit *before* starting the next long leg, so a driver timeout
-loses nothing. Long legs commit artifacts incrementally — a
-leg's extract + `docs/results.md` entry lands before the next
-leg starts (the IB-leg lesson: legs must not outrun their own
-merge; detached-leg ownership recorded explicitly). Build once
-per stage-build; running legs keep their loaded binary — later
-commits do not disturb in-flight legs.
+Rev 1's sequence already ran: design `8a84e82`, implement
+`1f11c8c` (v0.18.1 — instrumentation + S1 + S2 + S5b + S6a),
+legs R1/R2/R3/B1 all completed. Review rejected for the unlanded
+measurement record + three lows. This rev sequences the finish.
 
-## Commit 1 — `kurena: design for perf-drt-jpeg-2`
+Commit discipline unchanged: each completed unit lands as its own
+commit; nothing here may change what the default route produces
+(test/comment/docs only — no functional diff permitted).
 
-This file set (pipeline-committed).
+## Commit 1 — `kurena: design for perf-drt-jpeg-2` (rev 2)
 
-## Commit 2 — re-baseline legs R1+R2 (B0 = HEAD)
+This file set — pipeline-committed by the planning stage.
 
-No code change — legs only. Build B0 once (release profile, same
-as JS/JO legs — record the exact binary path/profile in the
-results entry). Run R1 steered and R2 `--no-wave-steer`,
-`--max-iters 2`, same-session parallel where the host allows
-(JS/JO precedent: 2 legs in parallel, wall inflated, ratios and
-counters meaningful).
+## Commit 2 — lows: shared-sink BFS fixture + res-lag note
 
-Per leg, commit immediately on completion:
+`test:`/`chore:`-class commit, maze.rs only:
 
-- extract `tests/designs/jpeg/jpeg.drt.perf-jpeg-2.r1-steer.log`
-  / `.r2-off.log` (the `drt:` lines + census + blockers, per
-  measurement.md's extract contract)
-- `docs/results.md` dated entry: build commit, command, wall
-  `route_ms`, per-iter phase split, `cl_*`/`steer_*`/`pq_pops`,
-  `hard done` + `hard top`, RSS, DEF sha256 — and the explicit
-  **stall verdict** (expected: resolved by `LayerPieces`; any
-  recurrence names its `hard top` row)
+- **Diamond/shared-sink fixture** for the parallel hop BFS pin
+  (`maze.rs mod tests`, next to
+  `test_compute_hop_serial_parallel_identical`): today's fixture
+  is a tree — every node has exactly one BFS parent, so the CAS
+  never contends. New fixture requirements:
+  - level-1 frontier ≥ `PAR_BFS_LEVEL_MIN` (512) so `par_iter`
+    engages;
+  - ≥2 frontier nodes sharing ≥1 unclaimed out-neighbor (a
+    diamond/shared sink) so same-level claimants race the CAS;
+  - assert serial `hop[]` == parallel `hop[]` and spot-check
+    minimal distances on shared sinks.
+  - Honest scope (invariants.md §prove-it-red): `hop[]` values
+    are CAS-independent — the pin guards fold/reduce frontier
+    collection + level correctness under the contended shape,
+    not CAS dedup itself.
+- **`res_hist` mid-iter lag note**: extend the S2 comment at the
+  `extend_once` fold site — `res_hist.stats.totals()` may
+  under-report `pops`/`cost_calls`/`cost_hits` by up to one
+  in-flight wave per worker; iteration-end `drt: res` lines are
+  exact; observational only (invariants.md C4 addendum has the
+  wording).
 
-**Gate:** both legs done, extracts committed, stall verdict
-written — this satisfies acceptance items 1–2's baseline half.
+Gate: `cargo test -p grus-eda-core drt` green (the new fixture
+runs in ms); clippy clean. No DEF/leg re-run needed — test +
+comment only.
 
-## Commit 3 — R3 tail leg (detached; may overlap later commits)
+## Commit 3 — the record: extracts + results.md entries
 
-`--max-iters 3` steered on B0, detached with a watcher; commit
-its extract + results entry (bad/failed/prov series, iter-3
-hard-arm outcome, tail verdict per tail.md §Step 1) the moment
-it finishes — before or alongside whichever optimization commit
-is in flight. Mechanism-isolation legs (`--ripup-mode displacer`,
-`--res-hist-step 4`, `--max-iters 3 --no-wave-steer`) only as
-budget allows, each its own extract commit. P-leg probe only if
-tail.md §Step 1 leaves the mechanism ambiguous.
+`docs:`-class commit (may split per leg if preferred — all legs
+are already complete, so one commit is acceptable; the
+incremental rule was for in-flight legs):
 
-## Commit 4 — instrumentation (no behavior change)
+- Four extracts per measurement.md §extract contract:
+  `tests/designs/jpeg/jpeg.drt.perf-jpeg-2.{r1-steer,r2-off,
+  r3-steer-i3,b1-steer}.log` — filtered verbatim `drt:`/census
+  lines; spot-check against the pinned numbers in
+  measurement.md §per-leg data.
+- `docs/results.md`: one dated entry per leg (R1, R2, R3, B1)
+  with the metrics tables (route_ms, phase sums, `cl_*`,
+  `steer_paid`, `pq_pops`, RSS/`cache=`, DEF sha256) + closing
+  summary entry carrying the B0-vs-B1 delta table, the
+  contention caveat verbatim-level, stall verdict (resolved by
+  closure fix), tail verdict (plateau/fixed-point), and named
+  residuals. Follow the JS/JO entry style.
+- Record explicitly: skipped mechanism-isolation legs
+  (`--ripup-mode`, `--res-hist-step`) and skipped R4/P-leg with
+  reasons (tail.md §knobs, measurement.md §optional legs).
 
-`RoutePhases` += `offers`, `surcharge`, `seeds` (+ `seeds_max`
-counter); `SlowNet` += `graph`/`adj` columns; `drt:` fields
-appended; unit pins for counter sanity. Verify: `cargo test -p
-grus-eda-core drt` + clippy green; gcd smoke DEF unchanged.
-B1 legs inherit these timers — they are the attribution surface
-for S3/S4/S5/S6 gates.
+This commit is the review-memo fix — nothing merges without it.
 
-## Commit 5 — S2 `ResStats` batching
+## Commit 4 — docs close-out
 
-Per-attempt stats locals + single fold; `drt: res` totals must
-print bit-identical values (prove-it-red: totals-equality unit
-test). Gate: full battery (invariants.md §battery).
+`docs:`-class commit:
 
-## Commit 6 — S1 parallel `hop` BFS
+- `docs/e6-drt.md`: extend the §7 phase-instrumentation
+  paragraph (or add a short perf-drt-jpeg-2 subsection) with:
+  new `RoutePhases` fields (`offers`/`surcharge`/`seeds`/
+  `seeds_max`), `SlowNet`/`hard top` `graph`/`adj` columns,
+  `mem iter=` `cache=` column, the parallel hop BFS + its three
+  gates, the ResStats fold + the mid-iter lag note (C4
+  addendum), the `AttemptCache` gates/cap, seed heapify, and
+  the jpeg measured outcome pointer to results.md.
+- `docs/e6-negotiation.md`: tail attribution subsection —
+  plateau/fixed-point verdict, `BothParties` re-queue volume
+  mechanism, foreign-metal reach floor, steer-on-soft-arm
+  negligibility (`steer_paid`=3,296 vs 533.5 M).
+- `docs/status.md`: "Last updated" header + E6 row — v0.18.1
+  perf-drt-jpeg-2 outcome (−40 % `route_ms` w/ caveat,
+  DEF-identical, stall resolved, tail attributed) + residuals
+  (sequential `wave`, `_40362_`-class closure, cap-overflow
+  rebuilds).
 
-`hop: Vec<AtomicU32>` + level-synchronous par BFS, size-gated,
-serial fallback; `pool.install` around the hard-arm attempt if
-nested parallelism needs the configured pool. Gate: full battery
-+ BFS-equivalence pins.
+## Optional legs (budget-gated — each its own extract+entry commit)
 
-## Commit 7 — S5b graph+adj cache **or** S5a parallel build
+Slot anywhere after commit 3; skip is the default. Raw logs under
+`tests/designs/jpeg/runs/perf-jpeg-2/` (gitignored).
 
-Decided by commit-4's `SlowNet.graph/adj` columns and
-`GRUS_DRT_MEM` RSS: S5b if the byte cap holds the giants
-(preferred — simpler, bigger, helps every iteration); S5a
-otherwise. Gate: full battery + cache-identity / build-identity
-pins.
+- **Adjacent B0+B1 steered pair** — same-session `--max-iters 2`
+  legs for a clean wall ratio (measurement.md §optional legs
+  decision rule). Only if budget allows AND the wall claim needs
+  it; the counter+sha identity may already suffice.
+- **`b1.off`** — B1 `--no-wave-steer --max-iters 2`; DEF sha256
+  must equal R2's `fc191d61…`. Direct jpeg-scale OFF proof.
 
-## Commit 8 — S3/S4/S6 (only where timers justify)
+If an optional leg runs, its extract + results.md entry land in
+the same commit before any further leg starts (the IB-leg rule —
+legs must not outrun their own merge).
 
-Each its own commit, same gate. Skipping a sub-threshold
-candidate IS the design working — record the timer evidence in
-results.md.
+## Gates (pipeline verify — must be green at merge)
 
-## Commit 9 — B1 jpeg A/B + close-out
+- `cargo test --workspace --profile verify`
+- `cargo clippy --workspace --all-targets -- -D warnings`
 
-B1 steered `--max-iters 2` (+ `--no-wave-steer` B1 leg if wall
-claims need the OFF pairing; same-session vs a fresh B0 leg if
-R1 is too stale for a fair wall claim — JS/JO precedent: report
-phase shares + counters as primary, wall ratio with the
-contention caveat). Optional second B1 leg per shipped candidate
-batch only if a claim needs isolation.
-
-Then: `docs/results.md` entries per leg (incremental commits
-already landed per leg); `docs/e6-drt.md` instrumentation +
-parallelism notes; `docs/e6-negotiation.md` tail attribution;
-`docs/status.md` residual updates; `Cargo.toml`/`Cargo.lock`
-patch bump (0.18.0 → 0.18.1) in the last functional commit.
-Named residuals for whatever didn't ship, with per-net
-`hard top` evidence.
+No `Cargo.toml` bump needed — v0.18.1 already shipped in
+`1f11c8c`; this pass is test/comment/docs only.
 
 ## Fallbacks
 
-- **Leg budget short:** R1+R2 required; R3 required unless
-  explicitly descoped — if it can't run, the tail verdict is
-  tail.md's named residual, recorded as pending, never
-  silently dropped.
-- **Candidate fails invariance or shows no win:** revert its
-  code hunks (keep instrumentation), record the failed
-  mechanism + evidence in results.md; the residual stands.
-- **Host contention:** never compare walls across sessions —
-  same-session pairs or phase-share/counter evidence only.
+- **Budget short:** commits 2–4 are all required for merge —
+  they are the review memo. Optional legs are the only
+  descopable items; record skips explicitly.
+- **Extract mismatch:** if a filtered extract doesn't reproduce
+  a pinned number, stop — the raw log is authoritative; fix the
+  filter, never the number.
+- **Worktree loss:** the raw logs/DEFs are gitignored — commit 3
+  must land before anything else long-running; do not start
+  optional legs before commit 3 is committed.
 
 ## Files
 
-- `kurena/tasks/perf-drt-jpeg-2/design/` — this file set
-- implementation stage touches the set declared in
-  `overview.md` §Files
+- `kurena/tasks/perf-drt-jpeg-2/design/` — this file set (rev 2)
+- `crates/grus-eda-core/src/drt/maze.rs` — lows only (fixture +
+  comment)
+- `tests/designs/jpeg/` — extracts
+- `docs/results.md`, `docs/e6-drt.md`, `docs/e6-negotiation.md`,
+  `docs/status.md` — records

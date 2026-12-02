@@ -1,136 +1,111 @@
 # tail — negotiation-tail attribution (`bad`/`failed` on the steered baseline)
 
-Rev 1. Spec clause: "`bad`/`failed` series on steered baseline —
-attributed to a mechanism or named residual. If the tail is
-rip-up/oscillation rather than reach, name which mechanism owns it."
+Rev 2. R3 (`--max-iters 3`, steered, B0) **completed** — the tail
+is attributed: a **plateau/fixed-point**, not iteration-starved
+convergence and not growing oscillation. Spec clause satisfied:
+the mechanism owning `bad` volume and the blocker class owning
+the residual are both named below with R3 evidence.
 
-## What the JS/JO legs already show (`--max-iters 2`)
+## What the legs show
 
-Iter-1 (soft) is **bit-identical JS vs JO** — `bad=43142`,
-`failed=1707`, `prov=1326557`, `rounds=116515`,
-`pq_pops=2,039,091,198`, `deaths=1707`, `cl_fills=322903`,
-`steer_paid=0`, `steer_blocked=0` on both. Iter-2 (hard) diverges
-only through steering: JS `route=2426.6`/`pq_pops=5.03 G`/
-`steer_paid=533.5 M`/`steer_blocked=8,141` → unrouted **12,647**;
-JO `route=2050.3`/`pq_pops=3.55 G` → unrouted **13,707**.
+### Iter-1 is steer-inert (all legs, bit-identical)
 
-### Mechanism 1 — steer is empirically inert on iter-1
+`attach iter=1 … steer_paid=0 steer_blocked=0` on steered and OFF
+alike; every iter-1 counter (`rounds=116515`,
+`pq_pops=2,039,091,198`, `deaths=1707`, `cl_*`, `ec_memo_*`, res
+totals) is bit-identical across R1/R2/R3/B1. Structural reasons
+(verified in code, rev 1): iter-1's snapshot is premarks —
+`attach_verdict` counts `Foreign` only for `Occupant::Net|Pin`
+marks that cannot exist before any commit, and `res_hist_step=0`
+(shipped default) leaves offers all-zero where a clean candidate
+exists. Steer's entire measured benefit is an iter≥2-hard-arm
+effect.
 
-`attach_offers` is `Some` on iter-1 (steer on, `OccMode::Enabled`),
-but `steer_paid=0`/`steer_blocked=0` and every work counter is
-JO-identical ⇒ the surcharge never changed a pop decision. Two
-structural reasons, both verified in code:
+### R3 series — the plateau
 
-- `attach_verdict` counts `Foreign` only for `Occupant::Net|Pin`
-  marks; iter-1's snapshot is premarks (`Obs`/`ObsPin`/io-port
-  `Pin`) — foreign `Net` marks cannot exist before any commit.
-  Offers are therefore `0` (clean admissible) or
-  `ATTACH_BLOCK_PRICE` (inadmissible) — and `RelativeMin` with
-  `raw_min=0` leaves the table all-zero wherever any clean
-  candidate exists.
-- With `res_hist_step=0` (shipped default) `res_active=false`, so
-  no res-term differentiates offers either.
+| iter | arm | `bad` | `failed` | `prov` | `pq_pops` | `steer_paid` | `foreign_pooled` |
+|---|---|---|---|---|---|---|---|
+| 1 | soft | 43,142 | 1,707 | 1,326,557 | 2,039,091,198 | 0 | 0 |
+| 2 | soft | **43,142** | **1,707** | **1,326,557** | 2,791,229,127 | **3,296** | **80** |
+| 3 | hard | 43,142 | — | — | 5,034,403,215 | 533,528,576 | 0 |
 
-**Consequence:** steering's entire measured benefit (−1,060
-unrouted) is an iter-2+-hard/soft-arm effect — it cannot help
-iter-1's collision generation, which is snapshot-blind by design.
+- iter-2 soft reproduced iter-1's `bad`/`failed`/`prov` census
+  **exactly** while doing different work (`pq_pops` +37 %,
+  `marks+=` 23.86 M vs 18.66 M, `marks-=` 10.40 M vs 5.20 M,
+  `rounds` 112,705 vs 116,515) — the collision census is a
+  structural fixed point, not a random draw.
+- iter-3 hard reproduced R1's iter-2 hard **counter-for-counter**
+  (`rounds`/`pq_pops`/`deaths`/`cl_*`/`steer_paid` all identical)
+  and the DEF **byte-identical** (sha256 `43f146a1…13e64`, the
+  same digest as `r1.steer.def` and `b1.steer.def`). Mechanism: at
+  iter-3 start the same
+  43,142-net bad set is ripped and re-attempted serially; the
+  ~3,426 non-bad nets kept iter-1 routes (never re-attempted), so
+  the hard arm saw identical foreign occupancy → identical
+  deterministic serial routes. Iter-2's soft commits were fully
+  transient.
+- Final census identical across `--max-iters 2` and `3`:
+  `routed=33921 unrouted=12647`, same `unrouted_kinds`
+  (`NoPath=16613 Unattachable=6106`) and `unrouted_blockers`
+  (`l1Net=8361 l2Net=1474` dominant).
 
-### Mechanism 2 — `bad=43,142` is displacer re-queue, not oscillation
+## Attribution (the named mechanisms)
 
-`prov=1,326,557` provisional collisions on iter-1 (snapshot
-searches cannot see same-iteration commits; `probe_collisions`
-catches them at commit). Under `RipupMode::BothParties` (shipped
-default) **both parties of every collision re-queue** → 43,142 of
-46,568 nets (92.6 %) enter `bad`. `failed=1,707` are iter-1
-wave-deaths (snapshot-priced `NoPath`). There is only ONE soft
-iteration under `--max-iters 2`, so "oscillation" is not yet
-observable — the series needs R3.
+1. **`bad` volume owner: `RipupMode::BothParties` re-queue.**
+   Iter-1's snapshot searches cannot see same-iteration commits;
+   `probe_collisions` catches them at commit → `prov`=1,326,557
+   provisional collisions → both parties of every collision
+   re-queue → 43,142 of 46,568 guided nets (92.6 %) enter `bad`
+   **every** iteration. The identical census iter-1→iter-2 shows
+   the re-queue regenerates the same set — `BothParties` is the
+   volume mechanism, and on jpeg it is also the plateau mechanism
+   (no decay: the same structural collisions recur under snapshot
+   occupancy).
+2. **Residual owner: foreign-metal reach floor.** The 12,647-net
+   residual is predominantly nets whose wave died against
+   committed foreign `Net` marks on met1/met2
+   (`unrouted_blockers l1Net=8361 l2Net=1474` vs Obs/ObsPin
+   ≈2.6 K) — congestion negotiated as far as hard pricing + steer
+   allowed, i.e. a **reach floor under final occupancy**, not
+   geometric seal and not attach-window failure
+   (`Unattachable`=6,106 pins is the smaller class).
+3. **Steer on the soft arm is real but negligible.** Iter-2 soft
+   shows `foreign_pooled=80`, `steer_paid=3,296`,
+   `steer_blocked=0`, `cand_evals=215,534` — nonzero (foreign
+   marks exist) but ~5 orders below the hard arm's
+   `steer_paid`=533.5 M. Confirms rev-1 mechanism 1: offers
+   degenerate under snapshot occupancy — few attach candidates
+   see foreign `Net` marks, so steering cannot prevent the
+   provisional collisions that generate `bad`.
+4. **Verdict: iteration-starved? No. Plateau? Yes — at a
+   fixed point reached after iter-1.** A third soft iteration
+   would reproduce the same census (iter-2 already did); the
+   hard-arm finish is deterministic given the bad set. The tail
+   is "reach floor + `BothParties` mass re-queue", owned by the
+   mechanisms above — **not** rip-up oscillation (no growth, no
+   decay, byte-identical finish).
 
-### Mechanism 3 — the residual tail is foreign-metal reach, not geometric seal
+## What this means for knobs (no default changes — spec constraint)
 
-`unrouted_blockers` (first blocker per failed pin, hard arm):
-JS `l1Net=8361 l2Net=1474` foreign `Net` marks dominate;
-Obs/ObsPin ≈ 2.6 K; `l3Pin=1`. `unrouted_kinds`:
-`NoPath=16613 Unattachable=6106` (pin counts). JO shows the same
-shape (`l1Net=8050 l2Net=1354`). So the 12,647-net residual is
-predominantly **nets whose wave died against committed foreign
-metal on met1/met2** — congestion negotiated as far as hard
-pricing + steer allowed — not OBS-sealed pockets and not (mostly)
-attach-window failures. Whether further soft iterations keep
-shrinking `bad` (converging → reach-bound floor) or plateau
-(oscillation → rip-up mechanism owns it) is exactly what R3
-measures.
-
-## Attribution plan
-
-### Step 1 — R3 series (`--max-iters 3`, required)
-
-Record per-iter `bad`/`failed`/`prov`/`search`/`commit` plus
-iter-3 `hard done`/`hard top`/census. Decision table:
-
-| observation | verdict |
-|---|---|
-| iter-2 `bad` ≪ 43,142 and iter-3 final unrouted ≪ 12,647 | negotiation still converging — tail is **iteration-starved**, not oscillation; residual = reach floor, mechanism = `BothParties` re-queue volume + hard-priced foreign blocks |
-| iter-2 `bad` ≈ 43 K (or grows) and iter-3 final ≈ 12.6 K | **plateau/oscillation** — name the owning mechanism: `BothParties` (default) vs `prov` churn; check whether the same nets re-fail (per-net `fail` lines / `hard top` `bi` overlap iter-2↔iter-3) |
-| iter-2 `bad` shrinks but final ≈ 12.6 K | convergence stalled at a **reach floor** — foreign-Net blocker census names congestion; residual = "reach under final occupancy" |
-
-`prov`/`failed` deltas iter-1→iter-2 show whether collision volume
-decays with steering active (iter-2 soft searches see foreign
-marks → offers nonzero → `steer_paid>0` expected on iter-2 soft —
-verify; if `steer_paid=0` again on a soft iter with foreign marks
-present, that is itself a finding: offers degenerate under
-snapshot occupancy).
-
-### Step 2 — mechanism-isolation legs (budget-gated, opt-in configs — no default change)
-
-Each is a same-session A/B vs R3's iter series; route-affecting,
-so evidence is census/wall deltas, never byte-identity:
-
-- **`--max-iters 3 --ripup-mode displacer`** — §2.4: re-queue only
-  nets whose commits recorded a foreign hit. If `bad` shrinks
-  faster / final unrouted drops, `BothParties` over-queues and
-  owns part of the tail.
-- **`--max-iters 3 --res-hist-step 4`** — §2 per-resource pricing
-  (the K2 sweep pick, currently off). If the tail shrinks,
-  resource-price negotiation owns part of it.
-- **`--max-iters 3 --no-wave-steer`** — isolates steer's
-  iter≥2 contribution to the tail (JO already bounds the
-  `--max-iters 2` endpoint).
-
-Run at most the legs budget allows; each completed leg commits its
-extract + results.md entry before the next starts.
-
-### Step 3 — optional jpeg unrouted probe (P-leg)
-
-`probe_unrouted` gives `RootCause` classes (NegWave/NegAttach*/
-Geom*) per unrouted pin — the definitive reach-vs-negotiation
-split. Cost: new `#[ignore]`d test (~1.3 h route + probe over
-12,647 nets, par_iter; giant-net rebuilds dominate — est. tens of
-minutes). Run **only if** Step 1 leaves the mechanism ambiguous
-(e.g., plateau without per-net overlap evidence) — the blocker
-census + series may already name it.
-
-## Naming rules
-
-- The tail is "attributed" when `docs/results.md` names: (a) the
-  re-queue mechanism owning `bad` volume (`BothParties` default,
-  or the measured alternative), (b) the blocker class owning the
-  residual (`l1Net`/`l2Net` foreign metal vs Obs/ObsPin vs
-  Unattachable), and (c) whether it is iteration-starved,
-  plateaued, or reach-floored — with the R3 series as evidence.
-- A mechanism-isolation leg that improves the tail stays
-  **opt-in** — this ticket may not flip `ripup-mode` or
-  `res-hist-step` defaults (spec hard constraint).
-- If no leg fits budget, the named residual is: "tail =
-  `BothParties` displacer re-queue of 1.33 M iter-1 prov
-  collisions → hard-arm foreign-metal wave-deaths
-  (`l1Net`/`l2Net`-dominant blocker census); convergence beyond
-  iter-2 unmeasured — R3 leg pending" — acceptable only with the
-  R3 attempt recorded.
+- `--ripup-mode displacer` / `--res-hist-step 4` isolation legs
+  were budget-gated in rev 1 and **not run** — the plateau
+  verdict does not need them: the question "does the tail keep
+  shrinking" is answered (it does not — identical census), and
+  "which mechanism owns `bad`" is answered (`BothParties` +
+  snapshot-blind provisional collisions). Recorded as skipped
+  with reason in results.md.
+- The residual stands as: *jpeg's 12,647-net unrouted tail is a
+  foreign-metal reach floor; soft iterations past iter-1 are
+  census-inert on this design; further reduction needs either
+  more iterations of a different negotiation regime (opt-in
+  knobs, unmeasured here) or router-capability work, not more
+  of the same loop.*
 
 ## Files
 
-- `tests/designs/jpeg/` — R3/R4/mechanism-leg extracts
-- `crates/grus-eda-core/tests/drt.rs` — optional `test_unrouted_probe_jpeg`
-- `crates/grus-eda-core/src/drt/probe.rs` — only if probe leg ships
-- `docs/results.md`, `docs/e6-negotiation.md` — attribution entries
+- `tests/designs/jpeg/` — R3 extract
+  (`jpeg.drt.perf-jpeg-2.r3-steer-i3.log`)
+- `docs/results.md` — R3 entry + closing tail verdict
+- `docs/e6-negotiation.md` — attribution subsection (§4 area)
+- `crates/grus-eda-core/tests/drt.rs`, `src/drt/probe.rs` —
+  untouched (P-leg not needed; attribution complete without it)

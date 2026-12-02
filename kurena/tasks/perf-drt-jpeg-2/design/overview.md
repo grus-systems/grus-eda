@@ -1,136 +1,131 @@
 # perf-drt-jpeg-2 — jpeg route cost on the steered + closure-fixed baseline: overview
 
-**Status: first design pass.** `perf-drt-jpeg` (v0.17.7) profiled jpeg
-DRT and named the residual sinks — but its profile predates two
-merges that changed the terrain, and this ticket re-baselines and
-attacks what survives.
+**Status: rev 2 — record/close-out pass.** Rev 1's design shipped in
+`1f11c8c` (v0.18.1) and all four jpeg legs (R1 steered baseline,
+R2 OFF, R3 `--max-iters 3`, B1 optimized) completed with excellent
+results — but review rejected the merge because none of it was
+committed: no `docs/results.md` entries, no committed extracts, no
+sha256 evidence in the diff (the IB-leg loss pattern, kurena#39).
+Approve would have deleted the worktree and orphaned the gitignored
+raw logs/DEFs. This rev specifies the remaining work: **land the
+measurement record, fix three lows, close out docs**. No
+route-affecting changes are planned or permitted in this pass.
 
-## Terrain since `perf-drt-jpeg`
+## Terrain since `perf-drt-jpeg` (unchanged from rev 1)
 
 | merge | what changed for jpeg DRT |
 |---|---|
-| `drt-closure-cost` (v0.17.9, `956d558`) | `close_self_spacing` piece-pair rescan → `LayerPieces` candidate queue. jpeg iter-1 `cl_fills`=301,596 was exactly the blowup shape; the suspected serial-hard-arm stall cause is gone — JS leg iter-2 `hard done elapsed=2,918.4s` **completed** (old stall was killed before iter-2). |
-| `drt-wave-steer-default` (v0.18.0, `e51336f`) | steered `RelativeMin` is the shipped default; `--no-wave-steer` opt-out reproduces OFF byte-identically. JS/JO legs measured the resolved steered config: unrouted −7.7 % (12,647 vs 13,707), `route_ms` 1.103×. |
+| `drt-closure-cost` (v0.17.9, `956d558`) | `close_self_spacing` piece-pair rescan → `LayerPieces` candidate queue. jpeg iter-1 `cl_fills`=301,596 was exactly the blowup shape; the suspected serial-hard-arm stall cause is gone — iter-2 `hard done` completes on every leg. |
+| `drt-wave-steer-default` (v0.18.0, `e51336f`) | steered `RelativeMin` is the shipped default; `--no-wave-steer` opt-out reproduces OFF byte-identically. |
 
-Between the JS/JO build (`418003b`) and HEAD (`2556ae5`) the only
-code change is the default flip itself (`02d6ce4` — `MazeConfig`
-default + CLI plumbing; resolved steered config identical). **The
-JS leg numbers are the v0.18.0 steered `--max-iters 2` baseline** —
-this ticket verifies that on HEAD rather than assuming it.
+## What shipped (rev 1 → `1f11c8c`, v0.18.1)
 
-## Evidence already in hand (JS leg, `tests/designs/jpeg/runs/drt-wave-steer/leg-js-steer.log`)
+All in `crates/grus-eda-core/src/drt/maze.rs`, output-invariant by
+construction:
 
-`--max-iters 2`, `GRUS_DRT_TIMING=1 GRUS_DRT_MEM=1`, steered:
+- **Instrumentation** — `RoutePhases` += `offers`/`surcharge`/
+  `seeds`/`seeds_max`; `SlowNet` and `drt: hard top` gain `graph`/
+  `adj` columns; `drt: mem iter=` gains `cache=` (attempt-pair
+  cache resident bytes).
+- **S1 parallel `hop` BFS** — level-synchronous `par_iter`
+  expansion behind size gates (`PAR_BFS_MIN_NODES`=300 K,
+  `PAR_BFS_MIN_ARCS`=1 M, `PAR_BFS_LEVEL_MIN`=512); `hop` is
+  `Vec<AtomicU32>`, CAS-claimed, serial fallback below the gates.
+- **S2 `ResStats` batching** — the wave's three hot census bumps
+  (`pops`/`cost_calls`/`cost_hits`, ~71 G locked RMWs/iter)
+  accumulate in plain locals and fold into `res_hist.stats` once
+  per `extend_once` round.
+- **S5b attempt-pair cache** — size-gated cross-iteration
+  `(NetGraph, NetAdj)` reuse (`AttemptCache`, first-come, byte
+  cap); a pure-function cache returning bit-identical structures.
+- **S6a seed heapify** — `BinaryHeap::from(seeds)` O(tree) instead
+  of O(tree·log tree) pushes; identical pop sequence.
+- **Correctly not shipped** — S3/S4 (parallel offers/surcharge):
+  measured `offers`+`surcharge` = 18.2 s of iter-1 `route=`=2,939.5 s
+  and 11.9 s of iter-2 `route=`=1,786.3 s on B1 (**≈0.6 %**, far
+  below the ≥5 % gate); S6b MAX-hop seed skip: rejected at
+  implementation (the wave-death drain feeds `res_hist.stats`
+  totals C4 requires bit-identical); S7 wave-PQ constant factor:
+  deferred (monotone-key precondition unproven).
 
-- iter-1 (soft, snapshot arm): `bad=43142 failed=1707
-  prov=1326557 search=1178.8s`; `route=2604.0` CPU-s
-  (`graph=664.0 adj=133.0 hop=1711.3 wave=823.3 death=0.9
-  extract=0.3 attach=1.4 closure=41.6 geom=0.2`);
-  `rounds=116515 pq_pops=2,039,091,198 deaths=1707
-  cl_fills=322903 cl_pairs=44.2M steer_paid=0`.
-- iter-2 (hard, serial arm): `hard done elapsed=2918.4s`;
-  `route=2426.6` CPU-s (`graph=445.6 adj=44.8 hop=1083.2
-  wave=1280.2 death=0.9 extract=0.05 attach=0.3 closure=47.3
-  geom=0.05`); `rounds=105990 pq_pops=5,034,403,215 deaths=7322
-  cl_fills=301596 cl_pairs=169.0M steer_paid=533,528,576
-  steer_blocked=8141`.
-- `hard top` (iter-2): `clk` elapsed **1,257.2s** (hop 577.7 /
-  wave 468.7 / pops 1.67 G / 4,376 pins / 3.40 M nodes),
-  `ena` **848.3s** (hop 325.4 / wave 393.9 / 1.73 G pops),
-  `_41211_` **414.7s** (hop 127.4 / wave 241.2 / 1.08 G pops) —
-  top-3 = **2,520 s of the 2,918 s arm wall (86 %)**. Then a cliff:
-  `_04443_` 44.0 s, `_40362_` 38.8 s (**all closure**: `cl_fills=30,612`,
-  `cl_pair_evals=140.3 M` on a 2,524-node net), `_04450_` 30.5 s,
-  `_41285_` 22.0 s, then a ≤16 s wave-bound cluster.
-- Final: `guided=46568 routed=33921 unrouted=12647
-  route_ms=4365711`, peak RSS 2,392,702,976 B;
-  `unrouted_kinds NoPath=16613 Unattachable=6106`;
-  `unrouted_blockers` dominated by foreign metal —
-  `l1Net=8361 l2Net=1474` vs Obs/ObsPin ≈ 2.6 K.
+## Measured outcome (legs complete — full tables in [`measurement.md`](measurement.md))
 
-**The straggler bound is confirmed on the new baseline, and it is
-not closure.** Top-3 cluster nets spend 83–89 % of attempt elapsed
-in `hop` (unweighted BFS, occupancy-blind) + `wave` (sequential
-Dijkstra/A*); `closure` is 1.3 % of arm wall (`_40362_` is the only
-closure straggler). The serial hard arm's wall ≈ its CPU — there is
-no cross-net parallelism to reclaim; the only lever is
-intra-attempt.
+| metric | R1 steered B0 | B1 steered | delta |
+|---|---|---|---|
+| `route_ms` (`--max-iters 2`) | 6,098,111 | 3,658,292 | **−40.0 %** (contention caveat below) |
+| iter-2 `hard done elapsed` | 4,283.08 s | 2,130.54 s | −50.3 % |
+| iter-2 `hop=` / `wave=` / `graph=` | 1,557.3 / 1,834.2 / 738.8 s | 509.5 / 1,195.5 / 274.4 s | −67 % / −35 % / −63 % |
+| out-def sha256 | `43f146a1…13e64` | `43f146a1…13e64` | **identical** |
+| work counters (`pq_pops`, `rounds`, `deaths`, `cl_*`, `ec_memo_*`, `steer_*`) | — | — | **bit-identical** |
+| `drt: res` totals (`cost_calls`/`cost_hits`/…) | 15.86 G / 15.63 G | 15.86 G / 15.63 G | **bit-identical** |
+| peak RSS (`post_route rss=`) | 1,943,879,680 B | 2,571,862,016 B | +32 % (`cache=`=1.54 GB) |
 
-## The plan
+- **Stall verdict (acceptance item 2): resolved by the closure
+  fix.** Every leg's iter-2+ `hard done` completes; `cl_pairs`=169.0 M
+  (not the pre-fix billions shape), arm-wide `closure=`≈47–81 s.
+- **Output invariance proven:** `r1.steer`/`r3.steer.i3`/`b1.steer`
+  DEFs are byte-identical (same sha256); `r2.off` differs
+  (`fc191d61…`) as expected — OFF routes differently by design.
+- **Contention caveat (honest):** R1/R2/R3 ran 3-way parallel;
+  B1 ran concurrent with R3's tail under 2-way load. Wall deltas
+  are bounds, not precise ratios — the DEF-sha + bit-identical
+  work-counter identity carries the correctness claim, and the
+  mechanism-level deltas (parallel BFS on identical `pops`, cache
+  hits visible as `graph=0` in `hard top`) carry the attribution.
+  An adjacent same-session B0+B1 pair is spec'd as budget-gated
+  optional in [`measurement.md`](measurement.md).
+- **Negotiation tail (acceptance item 3):** R3 shows a
+  **plateau/fixed-point** — iter-2 soft reproduced iter-1's
+  `bad`/`failed`/`prov` census exactly and iter-3 hard reproduced
+  iter-2-hard's counters and DEF byte-for-byte. Attribution in
+  [`tail.md`](tail.md).
 
-1. **Re-baseline on HEAD** ([`measurement.md`](measurement.md)):
-   steered `--max-iters 2` (acceptance baseline + A/B anchor) and
-   `--no-wave-steer` control, plus a detached `--max-iters 3` leg
-   for the negotiation-tail series. JS/JO numbers carry over as
-   prior evidence; HEAD legs confirm and supply the missing
-   `hard top`/`cl_*` extracts as committed artifacts.
-2. **Attack the straggler bound**
-   ([`stragglers.md`](stragglers.md)): intra-attempt,
-   output-invariant parallelism — parallel `hop` BFS, parallel
-   `attach_offers`, parallel graph/adj build sections, per-attempt
-   `ResStats` bump batching, and a size-gated graph+adj reuse
-   cache — sequenced by measured share, each behind the identity
-   battery. Net-splitting and per-attempt work bounds are
-   evaluated and rejected for this ticket (they change output).
-3. **Attribute the negotiation tail**
-   ([`tail.md`](tail.md)): `bad`/`failed`/`prov` series across soft
-   iterations, the steer-inert-on-iter-1 mechanism, the
-   foreign-Net-dominated blocker census, and mechanism-isolation
-   legs (`--max-iters 3`, optional `--ripup-mode`/`--res-hist-step`
-   probes, optional jpeg unrouted probe).
-4. **Hold the contracts** ([`invariants.md`](invariants.md)):
-   `--no-wave-steer` / `OccMode::Disabled` byte-identical;
-   determinism + rayon contracts; counters may only move where the
-   work itself moved.
+## Remaining work (this pass)
 
-## Honest expectations (not promises)
-
-- Iter-2 hard arm ≈ 2,918 s wall is ~86 % three attempts. Parallel
-  `hop` (~1,030 CPU-s on top-3) + `ResStats` batching (~10–20 % of
-  route CPU estimated from ~71 G atomic bumps/iter) + offers/graph
-  work plausibly lands a **15–30 % `route_ms` win** on
-  `--max-iters 2`; the sequential `wave` (~1,280 CPU-s iter-2) is
-  the named floor unless a constant-factor PQ win measures up.
-- Every shipped change must be **output-invariant** (DEF sha /
-  digest / census identical B0-vs-B1) or it does not ship — the
-  spec forbids silent default-route changes.
-- Whatever the portfolio does not fix becomes a **named residual**
-  with the per-net `hard top` evidence — that satisfies the
-  acceptance clause honestly.
+1. **Land the measurement record** ([`measurement.md`](measurement.md)
+   §record contract): four committed extracts under
+   `tests/designs/jpeg/`, dated `docs/results.md` entries per leg
+   with the metrics tables + sha256 evidence, closing summary
+   entry.
+2. **Three lows** (review memo §5): diamond/shared-sink fixture
+   for `test_compute_hop_serial_parallel_identical` (zero CAS
+   contention today); `invariants.md`/`stragglers.md` §Files drift
+   (pins landed in `maze.rs mod tests`, not `tests/drt.rs`);
+   `res_hist` mid-iter lag note (batched counters fold per wave).
+3. **Docs close-out**: `docs/e6-drt.md` instrumentation +
+   intra-attempt parallelism notes, `docs/e6-negotiation.md` tail
+   attribution, `docs/status.md` residual update.
+4. **Optional budget-gated legs**: adjacent B0+B1 steered pair
+   (clean wall claim), `b1.off` sha check — decision rules in
+   measurement.md; skip is the default.
 
 ## Documents
 
-- [`measurement.md`](measurement.md) — leg catalog, commands,
-  per-leg record contract, incremental-commit rule.
-- [`stragglers.md`](stragglers.md) — hard-top evidence, candidate
-  evaluation, chosen portfolio, gates, rejected alternatives.
-- [`tail.md`](tail.md) — negotiation-tail attribution plan and
-  mechanism-naming rules.
+- [`measurement.md`](measurement.md) — completed-leg record,
+  extract contract, optional legs, record contract.
+- [`stragglers.md`](stragglers.md) — straggler evidence, candidate
+  evaluation, as-built outcome, named residuals.
+- [`tail.md`](tail.md) — negotiation-tail attribution (R3
+  actuals).
 - [`invariants.md`](invariants.md) — identity/determinism/rayon
-  contracts and the verification battery.
-- [`steps.md`](steps.md) — commit sequence and gates.
+  contracts, counter semantics incl. the res-lag note, battery.
+- [`steps.md`](steps.md) — commit sequence and gates for this pass.
 
 ## Files
 
-Expected touch set (implementation stage; nothing outside
-`kurena/tasks/perf-drt-jpeg-2/design/` is written in this stage):
+Expected touch set for this pass (the design dir itself is written
+in the planning stage):
 
-- `crates/grus-eda-core/src/drt/maze.rs` — `RoutePhases`/`SlowNet`
-  fields, `NetRun` scratch (`hop` atomics, stats locals),
-  `extend_once` BFS/seed/wave paths, `attach_offer` /
-  `attach_surcharge_table` parallelization, `ResStats` batching,
-  hard-arm `pool.install`
-- `crates/grus-eda-core/src/drt/graph.rs` — `build_net_graph`
-  ordered-parallel sections (only if the graph timer justifies)
-- `crates/grus-eda-core/src/drt/probe.rs` — only if the optional
-  jpeg probe leg ships
-- `crates/grus-eda-core/tests/drt.rs` — unit pins + optional
-  `#[ignore]`d jpeg probe test
-- `crates/grus-eda/src/main.rs` — only if an opt-in knob ships
-  (none planned — all candidates are output-invariant)
-- `tests/designs/jpeg/` — committed leg-log extracts
-- `docs/results.md`, `docs/e6-drt.md`, `docs/e6-negotiation.md`,
-  `docs/status.md` — records
-- `Cargo.toml`, `Cargo.lock` — patch bump (0.18.0 → 0.18.1) in the
-  functional commit
-- `kurena/tasks/perf-drt-jpeg-2/design/` — this file set
+- `crates/grus-eda-core/src/drt/maze.rs` — diamond/shared-sink
+  fixture in `mod tests`; `res_hist` fold-site comment extension
+- `tests/designs/jpeg/` — committed leg extracts
+  (`jpeg.drt.perf-jpeg-2.{r1-steer,r2-off,r3-steer-i3,b1-steer}.log`)
+- `docs/results.md` — per-leg entries + closing summary
+- `docs/e6-drt.md` — instrumentation/parallelism/cache notes +
+  res-lag note
+- `docs/e6-negotiation.md` — tail attribution
+- `docs/status.md` — status/residual update
+- `crates/grus-eda-core/tests/drt.rs` — only if the optional
+  jpeg unrouted probe ships (not planned)
+- `tests/designs/jpeg/runs/` — raw logs + DEFs (gitignored;
+  already present, never committed)

@@ -1,228 +1,103 @@
 # stragglers — attacking the straggler-bound makespan
 
-Rev 1. The spec's framing: jpeg iter wall is set by a handful of
-giant single-threaded cluster attempts (`clk`-scale nets inside one
-rayon task), not aggregate CPU — the Vec memo's −28 % wave-CPU
-produced ~0 % wall for exactly this reason. On the steered +
-closure-fixed baseline the shape is confirmed and **closure is no
-longer the sink**.
+Rev 2. Rev 1's portfolio shipped in `1f11c8c` (v0.18.1); this rev
+records the as-built outcome against the B1 leg and updates the
+named residuals. The spec's framing stands: jpeg iter wall is set
+by a handful of giant single-threaded cluster attempts
+(`clk`-scale nets inside one rayon task), not aggregate CPU.
 
-## Evidence — iter-2 hard `drt: hard top` (JS leg)
+## Evidence — iter-2 hard `drt: hard top` (R1 leg, B0 steered)
 
 | bi | net | pins | nodes | edges | elapsed | hop | wave | death | attach | closure | pops |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 38786 | `clk` | 4,376 | 3,403,960 | 6,334,241 | **1,257.2 s** | 577.7 | 468.7 | 0.13 | 0 | 0 | 1.67 G |
-| 38815 | `ena` | 3,357 | 2,372,687 | 4,386,427 | **848.3 s** | 325.4 | 393.9 | 0.11 | 0 | 0 | 1.73 G |
-| 37880 | `_41211_` | 2,149 | 1,754,970 | 3,235,837 | **414.7 s** | 127.4 | 241.2 | 0.06 | 0 | 0 | 1.08 G |
-| 2621 | `_04443_` | 638 | 753,170 | 1,391,049 | 44.0 s | 13.4 | 23.3 | — | — | — | 121 M |
-| 37061 | `_40362_` | 4 | 2,524 | 4,655 | 38.8 s | ~0 | ~0 | — | — | **38.78** | 4,485 |
-| 2628 | `_04450_` | 508 | 685,819 | 1,272,391 | 30.5 s | 8.8 | 16.9 | — | — | — | 96 M |
-| 37952 | `_41285_` | 507 | 677,156 | 1,253,449 | 22.0 s | 5.7 | 11.7 | — | — | — | 66 M |
+| 38786 | `clk` | 4,376 | 3,403,960 | 6,334,241 | **2,002.7 s** | 855.7 | 659.0 | 0.16 | 0 | 0 | 1.67 G |
+| 38815 | `ena` | 3,357 | 2,372,687 | 4,386,427 | **1,048.4 s** | 407.7 | 528.5 | 0.11 | 0 | 0 | 1.73 G |
+| 37880 | `_41211_` | 2,149 | 1,754,970 | 3,235,837 | **652.6 s** | 213.4 | 380.4 | 0.15 | 0 | 0 | 1.08 G |
+| 2621 | `_04443_` | 638 | 753,170 | 1,391,049 | 60.9 s | 21.1 | 30.6 | — | — | — | 121 M |
+| 37061 | `_40362_` | 4 | 2,524 | 4,655 | 50.7 s | ~0 | ~0 | — | — | **50.71** | 4,485 |
+| 2628 | `_04450_` | 508 | 685,819 | 1,272,391 | 50.4 s | 13.0 | 32.2 | — | — | — | 96 M |
+| 37952 | `_41285_` | 507 | 677,156 | 1,253,449 | 37.2 s | 10.4 | 18.3 | — | — | — | 66 M |
 
-Top-3 = 2,520 s / `hard done elapsed` 2,918 s = **86 % of the
-serial arm's wall**. Within each: `hop`+`wave` = 83 % (`clk`),
-85 % (`ena`), 89 % (`_41211_`); the remainder is graph+adj
-(caller-side, inside `elapsed`) plus offers/surcharge/seeds
-(unattributed inside `route`). Iter-2 totals: `hop=1,083.2 s`,
-`wave=1,280.2 s`, `graph=445.6 s`, `adj=44.8 s`, `closure=47.3 s`,
-`route=2,426.6 s`, `pq_pops=5.03 G`, `ec_memo_hit=33.0 G`.
+Top-3 = 3,704 s / `hard done elapsed` 4,283.1 s = **86 % of the
+serial arm's wall** (R1 ran 3-way contended; JS leg's uncontended
+shape was 2,520 s / 2,918 s = same 86 %). Within each: `hop`+`wave`
+= 76 % (`clk`), 89 % (`ena`), 91 % (`_41211_`); the remainder is
+graph+adj (caller-side, inside `elapsed`) plus offers/surcharge/
+seeds (unattributed inside `route` on B0 — instrumented on B1).
+Iter-2 totals (R1): `hop=1,557.3 s`, `wave=1,834.2 s`,
+`graph=738.8 s`, `adj=63.1 s`, `closure=64.3 s`,
+`route=3,478.5 s`, `pq_pops=5.03 G`, `ec_memo_hit=33.0 G`.
 
-Soft arm (iter-1): `search=1,178.8 s` wall vs `route=2,604.0` +
-`graph+adj=797.0` CPU-s — ideal 10-thread wall ≈ 340 s; actual
-1,179 s ⇒ **the makespan is the `clk`-scale attempt itself**
-(same top-3 nets run concurrently early, then straggle). Same
-disease in both arms; the fix is intra-attempt.
-
-## Candidate evaluation
+## Candidate evaluation (rev-1 decisions, as built)
 
 ### Spec-listed candidates
 
 | candidate | verdict | why |
 |---|---|---|
-| Split giant cluster nets across rayon tasks | **rejected this ticket** | changes the tree → different route → output differs; needs opt-in flag + same-session A/B + quality story. Named follow-up if the invariant portfolio proves insufficient. |
-| Intra-net parallelism for attach/closure phases | **measured small** | iter-2 `attach=0.34 s`, `closure=47.3 s` arm-wide; `try_pin_paint`/`close_self_spacing` are not the sink post-`LayerPieces`. Exception: `_40362_` closure=38.8 s — 1.3 % of arm, named residual ([below](#named-residuals)). |
+| Split giant cluster nets across rayon tasks | **rejected** | changes the tree → different route → output differs; needs opt-in flag + same-session A/B + quality story. Named follow-up if the invariant portfolio proves insufficient — it proved sufficient (−40 % `route_ms`, DEF-identical). |
+| Intra-net parallelism for attach/closure phases | **measured small** | B1 timers: iter-2 `attach=0.65 s`, `closure=60.7 s` arm-wide; offers+surcharge ≈0.6 % of `route=` — not the sink post-`LayerPieces`. `_40362_` closure=50.0 s is the only closure straggler (2.3 % of B1 arm wall). |
 | Bounding per-attempt work (pop/round caps) | **rejected** | changes output (failed or different routes); the uncapped route is the quality reference. |
 
-### Measured candidates (this doc's pick)
+### Measured candidates — as-built outcome
 
-All are **output-invariant by construction** — they compute the
-same values, only faster or on more threads. Ranked by measured
-share of straggler elapsed:
+All shipped candidates are **output-invariant by construction** —
+same computed values, faster or on more threads. B1 leg evidence
+(`b1.steer.log`; wall deltas carry the measurement.md contention
+caveat — R-legs 3-way parallel, B1 concurrent with R3 under
+2-way load):
 
-#### S1 — parallel `hop` BFS — PRIMARY (~40 % of top-3 elapsed)
+| candidate | status | measured delta (B1 vs R1, iter-2 hard unless noted) |
+|---|---|---|
+| **S1 parallel `hop` BFS** | **shipped** | `hop=` 509.5 s vs 1,557.3 s (**−67 %**) on **bit-identical `pq_pops`=5,034,403,215**; `clk` attempt hop 246.5 s vs 855.7 s on identical pops=1,669,587,397. Level-synchronous `par_iter` behind `PAR_BFS_MIN_NODES`/`_ARCS`/`_LEVEL_MIN` gates; `hop: Vec<AtomicU32>` CAS-claimed; serial fallback below gates. |
+| **S2 `ResStats` batching** | **shipped** | `pops`/`cost_calls`/`cost_hits` fold once per `extend_once` round; `drt: res iter=1` totals **bit-identical** to B0 at 15.86 G `cost_calls` scale; iter-2 `wave=` 1,195.5 s vs 1,834.2 s (−35 %, shared with S6a + contention). |
+| **S5b attempt-pair cache** | **shipped** | `(NetGraph, NetAdj)` reuse across attempts+iterations, size/byte-gated first-come; iter-2 `graph=` 274.4 s vs 738.8 s (−63 %), `adj=` 66.7 s vs 63.1 s; `hard top` shows `graph=0 adj=0` cache hits (`ena`, `_41211_`) vs `clk` graph=217.5 s one-time miss; `cache=`=1,543,260,824 B resident, RSS +32 %. |
+| **S6a seed heapify** | **shipped** | `BinaryHeap::from(seeds)`; `seeds=`/`seeds_max=` attribution shipped (iter-2 seeds=3.16 s, seeds_max=72,282); pop sequence identical (counters bit-identical). |
+| **S3 parallel `attach_offers`** | **not shipped — sub-threshold** | `offers=` 6.10 s (iter-1) / 4.74 s (iter-2) of `route=` 2,939.5 / 1,786.3 s ≈ **0.2–0.3 %** — far below the ≥5 % gate. Timer evidence recorded; parallelization declined. |
+| **S4 `attach_surcharge_table` cost** | **not shipped — sub-threshold** | `surcharge=` 12.08 s / 7.11 s ≈ **0.4–0.7 %** of `route=` — below gate. |
+| **S6b MAX-hop seed skip** | **rejected at implementation** | the wave-death MAX-region drain is `res_hist.stats` semantics — its pops/`edge_cost` calls feed totals C4 requires bit-identical; only `phases.pq_pops` was sanctioned to drop. |
+| **S7 wave PQ constant-factor** | **deferred** | radix-heap monotone-key precondition (`edge_cost ≥ 1` on every arc) unproven; PQ-vs-relax share never measured dominant enough to justify. |
 
-`extend_once` recomputes `hop[]` — unweighted BFS distance to the
-nearest unconnected attachable pin's attach set over every arc —
-**every round**, serially (`maze.rs` `VecDeque` loop). `hop` is
-1,030 CPU-s across top-3 iter-2 (and 1,711 CPU-s iter-1). BFS
-distances are unique: any correct BFS yields the identical `hop[]`
-→ identical wave → identical route. Level-synchronous parallel
-BFS: frontier `par_iter` → per-node adjacency scan → atomic
-claim (`hop: Vec<AtomicU32>`, CAS `MAX→h+1`) → next frontier.
-Reads in the wave stay `Relaxed` loads (≈free uncontended).
+`route_ms` 3,658,292 vs 6,098,111 (**−40.0 %**) with the
+contention caveat; iter-1 `route=` −10.0 %, iter-2 hard
+`elapsed=` −50.3 %. DEF sha256 + every work counter
+(`pq_pops`/`rounds`/`deaths`/`cl_*`/`ec_memo_*`/`steer_*`/res
+totals) **bit-identical** B0-vs-B1.
 
-- **Gate:** size threshold (e.g., `adj` arcs > ~1 M or `n_nodes` >
-  ~300 K) — small/medium nets keep the serial BFS (per-level rayon
-  dispatch would be pure overhead); jpeg's giants are the only
-  nets that cross it, so soft-arm cross-net parallelism is
-  undisturbed.
-- **Determinism:** `hop[]` identical at any thread count;
-  `RAYON_NUM_THREADS=1` leg proves it.
-- **Expected:** clk hop 578 s → ~80–150 s wall on the hard arm;
-  top-3 hop ≈ 1,030 → ~200 CPU-equivalent wall-s. Soft arm helps
-  the makespan tail the same way.
+## Named residuals (updated with B1 evidence)
 
-#### S2 — `ResStats` bump batching — PRIMARY (~10–20 % of route CPU, est.)
-
-The wave bumps shared atomics per element: `pops` per PQ pop,
-`cost_calls` per arc visit, `cost_hits` per memo hit — iter-2
-`cost_calls`≈33.3 G + `cost_hits`≈33.0 G + `pops`=5.03 G ≈
-**~71 G locked RMWs/iter** on ~15 `AtomicU64` fields sharing 1–2
-cache lines — the exact pathology `ScanStats`' `STAT_TICKET`
-comment already names ("a shared AtomicU64 here serialized the
-inner scan loops"). On the serial hard arm uncontended ≈ 3–7 ns
-each (~210–500 CPU-s of 2,426 s route); on the soft arm 10 threads
-contend the same lines — plausibly worse.
-
-- **Design:** per-attempt `ResStatsLocal` (plain `u64`s) owned by
-  `NetRun`; wave/`edge_cost` bump the local; `route_one_net` folds
-  once into `res_hist.stats` at attempt end (commutative sum —
-  bit-identical totals). Commit-side bumps (`probe_collisions`,
-  `res_demand`) stay direct — serial, low volume.
-- **Safety:** stats are write-only observational — no routing
-  decision reads them mid-attempt (`res_hist.get`/`cells` read the
-  price map, not stats; `pricing()` reads config). `drt: res iter=`
-  prints post-fold → exact; per-net debug eprintlns may read
-  pre-fold values mid-iteration (observational, documented).
-- **Expected:** removes ~70 G locked ops/iter; biggest
-  *guaranteed* constant-factor win — helps every net, both arms.
-
-#### S3 — parallel `attach_offers` — CONDITIONAL (unmeasured)
-
-`attach_offers` (steer price table) is computed once per attempt
-over every `(pi, attach-node)` pair — `attach_offer` does
-`scan_stub`/`scan_rect`/`res_hist.cells` per candidate. For `clk`
-(4,376 pins) this is plausibly tens of CPU-s inside the
-unattributed `route` remainder — **currently invisible**. First
-add `phases.offers` (and `phases.surcharge`, `phases.seeds`)
-timers in the instrumentation commit; parallelize per `(pi,k)`
-with `par_iter` + ordered collect + per-task `hits`/`keys`
-scratch **only if the timer shows ≥ ~5 % of attempt elapsed**.
-`attach_offer` is a pure function of immutable inputs → identical
-table → identical surcharge → identical wave.
-
-#### S4 — `attach_surcharge_table` cost — CONDITIONAL (unmeasured)
-
-Per round it allocates `vec![u32::MAX; n_nodes]`, min-fills over
-attach ids, then two full `n_nodes` passes (`raw_min` scan +
-normalize). For `clk`: 3.4 M nodes × ~hundreds–thousands of rounds
-= multi-G-element traffic inside the unattributed remainder.
-Options if hot: reuse a scratch `w` across rounds resetting only
-touched indices (collect written `v`s during fill), compute
-`raw_min` during the fill (global min of final `w` = min over all
-unconnected-attachable offers — monotonicity argument in code),
-and/or parallelize the element-wise passes. Same `w` values →
-identical surcharge → invariant. Gate on the same timer.
-
-#### S5 — graph+adj build — CONDITIONAL (~15 % of straggler `elapsed`)
-
-`elapsed` = `graph`+`adj`+`route`+`commit`; for `clk` the
-non-route remainder is ~200 s of which `graph`/`adj` are the
-bulk (iter-2 `graph=445.6 s`, `adj=44.8 s` arm-wide; `clk`'s
-3.4 M-node build is the largest single share). Two independent
-attacks, pick by measurement/memory:
-
-- **S5a — ordered-parallel build sections** (`build_net_graph`,
-  `NetAdj::new`, `relaxed_vias`): per-layer node/edge generation,
-  per-layer-pair via edges, per-pin `strict_hits`, per-node-range
-  arc generation + CSR fill — all `par_iter` + order-preserving
-  concat/collect → byte-identical `NetGraph`/`NetAdj`. Moderate
-  complexity; helps both arms (soft arm's per-net parallelism
-  already covers cross-net, but the giant's own build is serial).
-- **S5b — size-gated attempt-pair cache**: `NetGraph`+`NetAdj`
-  are **pure functions of (net, topo, shared inputs)** — identical
-  across attempts *and* iterations (comment at `route_prepared`
-  already states this; rebuild is a memory trade, not a semantic
-  one). A bounded cache (nets whose attempt footprint > ~32–64 MB,
-  total cap ~1–2 GB, first-come or LRU) lets iter-2+ reuse iter-1's
-  pair — saves ~all of iter-2's `graph+adj` for the giants
-  (~300–400 CPU-s arm wall est.) **and every later iteration**
-  under longer `--max-iters`. Test graphs are KB-scale → never
-  cached → zero fixture impact; `mk_graph` determinism per `i`
-  must be verified for the test harness (implementation check).
-  Memory gate: `GRUS_DRT_MEM` RSS evidence; cap breach → disable.
-
-#### S6 — wave seed-loop trim — SMALL, nearly free
-
-Per round the wave pushes **every** `tree_nodes` entry into the
-PQ (`dist=0, dstamp=stamp, f=hop[v]`) — O(tree) heap pushes per
-round. Two candidate trims: (a) `BinaryHeap::from(vec)` heapify
-(O(n)) instead of n pushes (O(n log n)) — same (f,v) total order
-→ identical pop sequence; **implemented**. (b) skip seeds with
-`hop==u32::MAX` — **rejected at implementation**: the MAX-region
-drain on wave-death is not inert — its pops and `edge_cost` calls
-bump `res_hist.stats` (`pops`/`cost_calls`/`cost_hits`/`ecalls*`/
-`edges_priced`/`fhits`/`cells_*`), whose totals C4 requires
-bit-identical with the `drt: res iter=` lines printing identical
-values. Only `phases.pq_pops` was sanctioned to drop; the stats
-totals may not. The drain is semantics, not waste. Attribution
-(`phases.seeds`/`seeds_max`) shipped regardless.
-
-#### S7 — wave PQ constant-factor — DEFERRED
-
-5.03 G pops iter-2. A radix heap needs monotone extraction keys —
-`f = g + hop` monotonicity requires `hop` consistency
-(`hop[v] ≤ ec + hop[to]` for every arc), which holds iff every
-`edge_cost ≥ 1` — **unproven** (zero-cost arcs would break it).
-Measure PQ-vs-relax share first (a `phases.pq_ns` split or a
-quick experiment); revisit only if PQ is the majority of `wave`.
-
-## Chosen portfolio and order
-
-1. **Instrumentation commit** (before any optimization):
-   `phases.offers`, `phases.surcharge`, `phases.seeds` timers;
-   `SlowNet` gains `graph`/`adj` columns (currently lumped in
-   `elapsed`); `seeds`/`seeds_max` counters. No behavior change.
-2. **S2 `ResStats` batching** — cheapest certain win, smallest
-   diff, benefits every net.
-3. **S1 parallel `hop` BFS** — largest measured share.
-4. **S5b graph+adj cache** *or* **S5a parallel build** — decided
-   by the new `SlowNet.graph/adj` columns + `GRUS_DRT_MEM` RSS;
-   S5b preferred if memory fits (simpler, bigger, helps all iters).
-5. **S3/S4/S6** — only where their timers show ≥ threshold.
-
-Each candidate is its own commit behind the identity battery
-([`invariants.md`](invariants.md)); a candidate that fails
-invariance or shows no measured win becomes a named residual with
-the per-net evidence, not a forced ship.
-
-## Named residuals (pre-registered)
-
-- **Sequential `wave`** — the Dijkstra/A* itself. Parallel
-  label-correcting changes settlement order → different
-  parent/dist ties → different route (non-invariant). Constant-
-  factor work (S2/S7) is the only in-scope attack; beyond that the
-  residual is "single-search wall", evidenced by `wave=` shares
-  in `hard top`.
-- **`_40362_`-class closure stragglers** — `cl_pair_evals`=140 M
-  pops on a 2,524-node net (38.8 s, 1.3 % of arm). Post-
-  `LayerPieces` pops are cheap but volume remains; a cap or
-  parallel candidate discovery changes fill order/output →
-  residual unless the portfolio leaves arm wall > ~2,000 s and
-  this becomes ≥ ~5 %.
-- **Graph+adj rebuild volume** — if S5b's memory cap can't hold
-  the giants and S5a measures < ~10 %, the residual is "attempt
-  rebuild is a deliberate memory trade" (the `route_prepared`
-  comment already documents it).
+- **Sequential `wave`** — now the dominant straggler cost: B1
+  iter-2 `wave=`=1,195.5 s of `route=`=1,786.3 s (67 %);
+  `clk` attempt wave=344.6 s on 1.67 G pops. Parallel
+  label-correcting changes settlement order → different route
+  (non-invariant); constant-factor work (S2 shipped, S7
+  deferred) is the only in-scope attack. Residual =
+  "single-search wall", evidenced by `wave=` shares in `hard
+  top`.
+- **`_40362_`-class closure stragglers** — `cl_pair_evals`=140.3 M
+  on a 2,524-node net: 50.0 s of B1's 2,130.5 s arm (2.3 % —
+  smaller share post-fix, still the only closure-bound giant).
+  Residual unless a later portfolio leaves it ≥ ~5 %.
+- **Graph+adj rebuild volume** — largely retired by S5b: cache
+  hits show `graph=0` on repeat attempts; `clk`'s 217.5 s build
+  is the one-time miss — its pair didn't fit the remaining byte
+  cap (`ATTEMPT_CACHE_CAP_BYTES`=1.5 GiB, `cache=`=1.54 GB
+  resident; first-come, no eviction). Residual shrinks to
+  "first-attempt build + cap-overflow rebuilds".
+- **Net-splitting / per-attempt work bounds** — remain rejected
+  (output-changing); named follow-up only if a future ticket
+  needs more than the invariant portfolio delivers.
 
 ## Files
 
-- `crates/grus-eda-core/src/drt/maze.rs` — `RoutePhases` fields,
-  `NetRun` (`hop: Vec<AtomicU32>`, stats locals, seed scratch),
-  `extend_once` BFS/seed/surcharge paths, `attach_offer` /
-  `attach_surcharge_table`, `ResStats` plumbing, `route_one_net`
-  fold, hard-arm `pool.install`, `SlowNet` columns
-- `crates/grus-eda-core/src/drt/graph.rs` — `build_net_graph`
-  ordered-parallel sections (S5a only)
-- `crates/grus-eda-core/tests/drt.rs` — unit pins (BFS equivalence,
-  stats-fold identity, seed-skip invariance on fixtures)
+- `crates/grus-eda-core/src/drt/maze.rs` — shipped: `RoutePhases`
+  fields, `NetRun` (`hop: Vec<AtomicU32>`, stats locals, seed
+  scratch), `compute_hop`/`bfs_claim_node`, `extend_once`
+  seed/surcharge paths, `ResStats` fold, `route_one_net` fold,
+  hard-arm `pool.install`, `SlowNet` `graph`/`adj` columns,
+  `AttemptCache`; `mod tests` unit pins (BFS equivalence,
+  stats-fold identity, seed-drain, cache gates)
+- `crates/grus-eda-core/src/drt/graph.rs` — untouched (S5a not
+  needed; S5b shipped instead)
+- `crates/grus-eda-core/tests/drt.rs` — untouched this ticket
+  (pins are private-item unit tests in `maze.rs mod tests`;
+  rev-1 §Files drift corrected here and in invariants.md)
