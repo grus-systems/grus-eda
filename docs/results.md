@@ -16260,3 +16260,105 @@ already gives their `cl_fills` (15,850 / 5,367) and the fill
 sets are output-invariant, so the pre-fix eval volume is
 bounded by `cl_fills × pairs-per-round` on the same piece
 counts.
+
+### 2026-12-02 — drt-closure-cost: Leg IB outcome (orphaned at merge; estimate recorded)
+
+Leg IB never completed: run #104 merged while the leg was still
+in flight, and kurena's merge path removed the worktree
+(`git worktree remove --force`), deleting the gitignored raw log
+along with the pending committed extract. The loss is silent —
+reported upstream as grus-systems/kurena#39. No committed data
+was affected; every decision-relevant leg (IA/IC/CG/CS/CO) landed.
+
+The missing number — steered pre-fix iter-8 `cl_pair_evals` — is
+derivable as an estimate from committed, output-invariant
+counters (fill sets are digest-identical pre/post fix):
+
+- Pre-fix evals ≈ (`cl_fixr` + `cl_fpr`) × pairs-per-round.
+  OFF (leg IC): 82,097 rounds → 14,154,665,338 evals
+  ⇒ ~172k evals/round.
+- Steered (leg CS counters, invariant): 96,632 rounds
+  (1.177× OFF); piece/pair growth proxies `cl_fills` 60,912 vs
+  46,171 (1.32×) and `cl_solid` 161,760 vs 149,108 (1.08×).
+- **Estimate: ~19–22 G evals, central ~20 G ≈ 1.4× the OFF
+  pre-fix total** — consistent with leg IC's note that the
+  steered total is "larger still". Exact value is unrecoverable
+  without reconstructing the instrumented-pre-fix build (the
+  instrumentation and the `LayerPieces` fix shipped in the same
+  implement commit); the estimate is recorded here as the
+  closing entry for the IB gap.
+
+### 2026-12-02 — drt-wave-steer: jpeg A/B legs JS/JO (default-flip evidence)
+
+Manual detached legs on dev @ v0.17.9+`418003b` (post-merge code —
+same binary for both legs), `tests/designs/jpeg/runs/drt-wave-steer/`
+(gitignored). `--max-iters 2`, `GRUS_DRT_TIMING=1 GRUS_DRT_MEM=1`,
+ran in parallel same-session under ambient load (2 displacer s4
+legs + these 2 = 4 CPU-bound processes on 10 cores — absolute
+`route_ms` inflated; the JS/JO ratio is the meaningful quantity).
+CLI `grus-eda drt` legs, not the test-harness census legs.
+
+| metric | JS (`--wave-steer`, relative-min) | JO (OFF) |
+|---|---|---|
+| guided / routed / unrouted | 46,568 / **33,921** / **12,647** | 46,568 / 32,861 / 13,707 |
+| unrouted delta | **−1,060 nets (−7.7 %)** | — |
+| `route_ms` | 4,365,711 | 3,958,895 |
+| `route_ms` ratio | **1.103×** | — |
+| iter-2 `route=` / `wave=` / `closure=` | 2,426.6 s / 1,280.2 s / 47.3 s | 2,050.3 s / 918.2 s / 39.8 s |
+| iter-2 `pq_pops` | 5,034,403,215 | 3,547,276,561 |
+| iter-2 `cl_pairs` / `cl_fills` | 169.0 M / 301,596 | 142.7 M / 291,535 |
+| `steer_paid` / `steer_blocked` (iter-2) | 533,528,576 / 8,141 | 0 / 0 |
+| self_drc findings | **29** | 32 |
+| peak RSS (`post_route rss=`) | 2,392,702,976 B | — |
+
+Notes: steer is genuinely engaged on jpeg (`steer_paid`=533 M,
+`steer_blocked`=8,141) and the closure fix holds at jpeg scale
+(closure 47.3 s vs 39.8 s — no recurrence of the pre-fix
+piece-pair rescan blowup; `cl_pairs` 169 M pops). Both legs
+exited non-zero on `self_drc findings_total` > tolerance 0
+(29 vs 32 — jpeg's known self-DRC residuals, unrelated to
+steer; routed DEFs were still emitted). `--max-iters 2` bounds
+the leg to iters 1–2: this is the early-iteration picture, not
+jpeg's ~30 h convergence — steer's census benefit may
+grow or shrink over more iterations (named limitation).
+
+**Flip-decision evidence summary** (decision.md gates + this leg):
+picorv32 CS/CO `route_ms` 1.092× ≤ 1.5× with census delta −323
+unrouted nets retained; gcd digest/census parity; OFF byte-identical;
+jpeg 1.103× `route_ms` with −7.7 % unrouted. Steer reduces
+unrouted on all three public designs at ~1.1× cost.
+
+### 2026-12-02 — drt-wave-steer-default: flip landed (v0.18.0)
+
+`wave_steer` is now the shipped default: `MazeConfig::default()`
+carries `wave_steer: true` with `SteerSurcharge::RelativeMin`, and
+the bare `grus-eda drt` argv routes steered. `--wave-steer` /
+`--no-wave-steer` form a clap override pair mirroring
+`--self-drc` / `--no-self-drc`; `--no-wave-steer` reproduces the
+pre-flip OFF route **byte-identically**.
+
+Evidence legs (all on this branch, release profile unless noted):
+
+| leg | result |
+|---|---|
+| M1 gcd default-path (`test_maze_census` + `test_unrouted_probe_gcd`, one process) | `digest=0x9e55ce1b47630d34`, `routed=199 unrouted=70`, probe crosstab 40/40/4 — matches spec pin; extract `tests/designs/gcd/gcd.drt.wave-steer-default.smoke.log` |
+| M2 opt-out byte-identity (`grus-eda drt --no-wave-steer`, argv mirrors `generate_drt_ours.sh`) | output DEF `cmp`-identical to pre-flip golden `gcd.drt.ours.routed.def` (OFF census `routed=189 unrouted=80`); `--no-wave-steer --steer-surcharge absolute` also byte-identical; extract `tests/designs/gcd/gcd.drt.wave-steer-default.off.log` |
+| M3 gcd golden regen (`generate_drt_ours.sh gcd` + `check_drt_ours.sh gcd`, librelane:3.0.16) | steered emit `routed=199 unrouted=70`, `self_drc_verdict CLEAN` (`findings_total=0`), Magic join `lef_expressible_nonzero=0`, `count_total=305`, `magic_only_rows=3`, `antenna=0`; extract `tests/designs/gcd/gcd.drt.wave-steer-default.golden.log` |
+| Suite pass B (`cargo test --workspace --profile verify`) | all green against regenerated fixtures |
+
+Flip-decision evidence carried over (pre-registered `decision.md`
+gates, recorded above): picorv32 CS/CO same-session `route_ms`
+1.092× ≤ 1.5× with unrouted 1,814 vs 2,137 (−323, −15.1 %); gcd
+steered/OFF digest+census parity (199/70 vs 189/80); jpeg
+`--max-iters 2` `route_ms` 1.103× with unrouted −7.7 % (12,647 vs
+13,707, `steer_paid`=533 M) — **limitation**: jpeg legs bound to
+iters 1–2, so the census benefit over jpeg's full ~30 h
+convergence is unmeasured.
+
+M4/M5 (picorv32 steered/OFF re-route legs under the flipped
+default): **not run** — the CS/CO numbers above were measured on
+`drt-closure-cost` with identical router semantics; the flip
+changes only which config the default resolves to, and M2 proves
+the OFF reproduction path end-to-end. picorv32 goldens
+(`*.drt.ours.routed.def`, placed DEF) are git-ignored and were not
+regenerated.

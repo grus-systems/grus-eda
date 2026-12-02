@@ -1,0 +1,16 @@
+# drt-wave-steer-default M3 — gcd golden regen under the steered default
+# generate_drt_ours.sh gcd (release CLI, no steer flags -> steered RelativeMin route)
+# check_drt_ours.sh gcd (librelane:3.0.16 Magic drc(full) join)
+#
+guided=269 routed=199 unrouted=70 projected=8 collisions=0 area_patches=0 area_residuals=0 iterations=8 route_ms=2401 hull_masked=227182 notch_fills=417 notch_residuals=0 hole_residuals=0
+self_drc_verdict CLEAN
+self_drc findings_total=0
+self_drc scope: 50-rule lef_expressible subset on our emitted DEF — the full Magic deck check on our DEF belongs to e6-drt-e2e
+iter_progress=269,250,250,250,250,250,250,250
+unrouted_kinds NoPath=44 Unattachable=40
+unrouted_blockers l1Obs=4 l1Net=37 l2Net=1
+OURS-SHA ec48baaf68881b1fdcbdb601b5223b33209de9d2b66062c9d844a1b19b88714b
+#
+DRC-SUMMARY ours count_flat=0 count_total=305 lef_expressible_nonzero=0 magic_only_rows=3 unclassified=0 antenna=0 wirelength_um=4263.039 vias=1060
+Wrote /work/tests/designs/gcd/gcd.drt.ours.reference.json
+DRC-RUNTIME {"antenna": 1, "assembly": 0, "magic_broken": 1, "magic_ours": 0, "magic_placed": 0}
