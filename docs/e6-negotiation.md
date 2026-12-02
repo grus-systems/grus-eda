@@ -12,10 +12,11 @@ incorporates them. Landed so far: the §3.1 probe prerequisite
 (`drt-res-hist`, v0.17.0 — shipped `RES_HIST_STEP_DEFAULT = 0`),
 and §3 Mechanism B (`drt-provisional-attach`, v0.17.1), §3.4
 attach-cost-aware wave steering (`drt-wave-steer`, v0.17.2 —
-implemented and measured, shipped **opt-in** (`--wave-steer`):
-+10 gcd nets at ≥16× `route_ms`, and the picorv32 A/B
-(`drt-wave-steer-picorv32`) bought −15.1 % unrouted at 2.89×
-`route_ms` — opt-in confirmed, `docs/results.md` 2026-12-01/02),
+implemented and measured: +10 gcd nets at ≥16× `route_ms`, and the
+picorv32 A/B (`drt-wave-steer-picorv32`) bought −15.1 % unrouted at
+2.89× `route_ms`; shipped **default-on** since `drt-wave-steer-default`
+(v0.18.0) — bounded `RelativeMin` mode, `--no-wave-steer` is the
+byte-identical OFF opt-out; `docs/results.md` 2026-12-01–04),
 and the §2.4 displacer rip-up (`drt-displacer-ripup`, v0.17.2 —
 opt-in `RipupMode`, default `BothParties`; the step-4
 `iter_prov` tail stays non-monotone on both designs, so the
@@ -23,10 +24,11 @@ default does not flip). The named follow-up — a bounded-cost
 steering variant (`drt-wave-steer-bounded`, v0.17.8:
 `SteerSurcharge::RelativeMin`) — landed and measured: route-identity
 with the unbounded steered route proven bit-for-bit on gcd and
-picorv32, wave flood gone, but same-session `route_ms` is 5.10× OFF
-(iter-8 closure residual) so `--wave-steer` stays opt-in, now
-selecting the bounded variant; the record lives in
-`docs/results.md`.
+picorv32, wave flood gone; the 5.10× same-session `route_ms` residual
+was iter-8 `closure` (`drt-closure-cost`, v0.17.9 — output-invariant
+`LayerPieces` frontier, ratio now 1.09×), clearing the ≤1.5× gate, so
+`drt-wave-steer-default` (v0.18.0) flipped `wave_steer` to the shipped
+default; the record lives in `docs/results.md`.
 
 The current mechanism is documented in `docs/e6-drt.md` §7; this
 document only describes the delta.
@@ -487,7 +489,7 @@ report. This invariant is also what makes §3.1 mandatory, not
 optional — and what makes the `OccMode::Enabled` gate in §3.2
 mandatory.
 
-### 3.4 Attach-cost-aware wave steering — implemented, opt-in
+### 3.4 Attach-cost-aware wave steering — implemented, default-on
 
 Rev-1 review (S1) showed a deeper limit: the wave
 (`extend_once`) connects a pin as soon as *any* attach node enters
@@ -496,7 +498,8 @@ in-tree nodes — so when the first-reached attach corridor is
 contested, alternative attach nodes behind it are never explored,
 and no attach-side score can steer the wave toward them.
 
-**Landed as `drt-wave-steer` (v0.17.2, opt-in).** `extend_once`'s
+**Landed as `drt-wave-steer` (v0.17.2; default-on since
+`drt-wave-steer-default`, v0.18.0).** `extend_once`'s
 relaxation now charges `attach_w[to]` — the cheapest §3.2 attach
 offer (`attach_offer`, a `try_pin_paint` mirror restricted to one
 node) over the round's unconnected attachable member pins — so the
@@ -562,11 +565,18 @@ OFF-scale; `route_ms` 9,795,082 → 4,180,557 vs unbounded). But the
 same-session BO denominator puts bounded `route_ms` at **5.10×**
 OFF (819,537 ms) — the residual is iter-8 `closure` 3,420.7 s
 (`try_pin_paint` on steered attaches), not the frontier. Per the
-pre-registered gate (`decision.md` §1, ≤1.5×) the default does
-**not** flip: `wave_steer` stays `false`, and `--wave-steer` now
-selects the bounded variant instead of the 2.89× unbounded one.
-Iteration-scoped steering (soft iters only) is the named
-contingency if a future card wants the census win cheaper.
+pre-registered gate (`decision.md` §1, ≤1.5×) the default did
+**not** flip at that time: `wave_steer` stayed `false`, and
+`--wave-steer` selected the bounded variant instead of the 2.89×
+unbounded one. `drt-closure-cost` (v0.17.9) then removed the
+iter-8 `closure` residual output-invariantly — same-session
+steered/OFF `route_ms` ratio 5.10× → 1.09×, all gate rows green —
+and `drt-wave-steer-default` (v0.18.0) flipped the default:
+`MazeConfig::default()` and the bare CLI argv now route steered
+(`RelativeMin`), `--no-wave-steer` reproduces the pre-flip OFF
+route byte-identically. Iteration-scoped steering (soft iters
+only) remains the named contingency if a future card wants the
+census win cheaper.
 
 ## 4. Interaction and sequencing
 

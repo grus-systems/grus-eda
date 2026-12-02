@@ -1,0 +1,261 @@
+    Finished `release` profile [optimized] target(s) in 0.02s
+     Running tests/drt.rs (target/release/build/grus-eda-core/7b848449d5a4a1c4/out/drt-7b848449d5a4a1c4)
+
+running 6 tests
+test test_maze_census_picorv32 ... ignored
+test test_maze_census_steer_gcd ... ignored
+test test_maze_census_steer_picorv32 ... ignored
+test test_unrouted_probe_gcd_steer ... ignored
+== gcd maze census ==
+gcd: guided=269 routed=199 pins_connected=552 projected=8 unrouted=70 collisions=0 iterations=8 ms=2403 digest=0x9e55ce1b47630d34
+gcd: iter_progress=269,250,250,250,250,250,250,250 iter_prov=7165,7165,7165,7165,7165,7165,7165,0
+gcd: iter_progress_monotonic=true
+  unrouted _043_ pins=["_190_/B:NoPath"]
+  unrouted _047_ pins=["_195_/B:NoPath"]
+  unrouted _057_ pins=["_213_/A2:NoPath", "_208_/B:NoPath", "_207_/B:NoPath", "_230_/A1:NoPath"]
+  unrouted _064_ pins=["_218_/B1:Unattachable"]
+  unrouted _065_ pins=["_218_/A2:NoPath"]
+  unrouted _070_ pins=["_227_/C:NoPath"]
+  unrouted _087_ pins=["_243_/B:Unattachable"]
+  unrouted _093_ pins=["_254_/A2:Unattachable"]
+  unrouted _097_ pins=["_255_/B1:Unattachable"]
+  unrouted _103_ pins=["_267_/B:Unattachable"]
+  unrouted _106_ pins=["_266_/B:Unattachable"]
+  unrouted _108_ pins=["_294_/C:NoPath"]
+  unrouted _110_ pins=["_295_/B1:NoPath"]
+  unrouted _111_ pins=["_271_/B:NoPath", "_274_/A2:NoPath"]
+  unrouted _121_ pins=["_283_/B:Unattachable"]
+  unrouted _124_ pins=["_288_/A2:Unattachable"]
+  unrouted _127_ pins=["_294_/A_N:NoPath"]
+  unrouted _132_ pins=["_356_/A2:NoPath"]
+  unrouted _133_ pins=["_301_/A2:Unattachable"]
+  unrouted _144_ pins=["_316_/B1:NoPath"]
+  unrouted _146_ pins=["_319_/B1:Unattachable"]
+  unrouted _147_ pins=["_322_/A2:NoPath"]
+  unrouted _150_ pins=["_325_/B1:Unattachable"]
+  unrouted _153_ pins=["_331_/A2:Unattachable"]
+  unrouted _160_ pins=["_340_/B1:NoPath"]
+  unrouted _169_ pins=["_356_/C1:NoPath"]
+  unrouted clk pins=["_387_/CLK:Unattachable", "_385_/CLK:Unattachable"]
+  unrouted ctrl.state.out[1] pins=["_286_/B1_N:NoPath"]
+  unrouted ctrl.state.out[2] pins=["_295_/C1:NoPath", "_287_/A:NoPath"]
+  unrouted dpath.a_lt_b$in0[10] pins=["_252_/B1:Unattachable"]
+  unrouted dpath.a_lt_b$in0[11] pins=["_252_/A2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[2] pins=["_352_/A1:Unattachable", "_306_/B2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[4] pins=["_312_/B2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[5] pins=["_358_/A1:NoPath", "_211_/A_N:NoPath", "_210_/B:NoPath"]
+  unrouted dpath.a_lt_b$in0[6] pins=["_318_/B2:Unattachable", "_228_/A2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[7] pins=["_222_/B:NoPath"]
+  unrouted dpath.a_lt_b$in0[8] pins=["_324_/B2:Unattachable"]
+  unrouted dpath.a_lt_b$in0[9] pins=["_366_/A1:Unattachable"]
+  unrouted dpath.a_lt_b$in1[0] pins=["_299_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[10] pins=["_253_/A2_N:NoPath"]
+  unrouted dpath.a_lt_b$in1[11] pins=["_370_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[12] pins=["_372_/B2:Unattachable"]
+  unrouted dpath.a_lt_b$in1[14] pins=["_264_/B:NoPath"]
+  unrouted dpath.a_lt_b$in1[15] pins=["_295_/A1:NoPath"]
+  unrouted dpath.a_lt_b$in1[1] pins=["_188_/A:NoPath"]
+  unrouted dpath.a_lt_b$in1[2] pins=["_352_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[3] pins=["_198_/A_N:NoPath"]
+  unrouted dpath.a_lt_b$in1[4] pins=["_356_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[5] pins=["_358_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[6] pins=["_360_/B2:Unattachable", "_183_/A:Unattachable"]
+  unrouted dpath.a_lt_b$in1[7] pins=["_320_/B2:NoPath"]
+  unrouted dpath.a_lt_b$in1[8] pins=["_231_/A_N:NoPath"]
+  unrouted dpath.a_lt_b$in1[9] pins=["_366_/B2:NoPath"]
+  unrouted req_msg[12] pins=["_371_/B:Unattachable"]
+  unrouted req_msg[15] pins=["_377_/B:Unattachable"]
+  unrouted req_msg[16] pins=["_300_/A2:Unattachable"]
+  unrouted req_msg[17] pins=["_303_/A2:Unattachable"]
+  unrouted req_msg[25] pins=["_327_/A2:Unattachable"]
+  unrouted req_msg[28] pins=["_336_/A2:Unattachable"]
+  unrouted req_msg[30] pins=["_342_/A2:Unattachable"]
+  unrouted req_msg[31] pins=["_344_/A2:NoPath"]
+  unrouted req_rdy pins=["_344_/A1:NoPath", "_336_/A1:NoPath", "_315_/A1:NoPath", "_300_/A1:NoPath"]
+  unrouted req_val pins=["_181_/A:Unattachable"]
+  unrouted resp_msg[0] pins=["_299_/A1:Unattachable"]
+  unrouted resp_msg[1] pins=["_302_/A1:Unattachable"]
+  unrouted resp_msg[4] pins=["_311_/A1:Unattachable"]
+  unrouted resp_msg[5] pins=["_314_/A1:Unattachable"]
+  unrouted resp_msg[7] pins=["_320_/A1:Unattachable"]
+  unrouted resp_msg[9] pins=["_326_/A1:Unattachable"]
+  unrouted resp_rdy pins=["_286_/A1:NoPath"]
+  _043_ met3_bridge=false met2_connected=true
+  _047_ met3_bridge=false met2_connected=true
+  _057_ met3_bridge=false met2_connected=true
+  _064_ met3_bridge=false met2_connected=true
+  _065_ met3_bridge=false met2_connected=true
+  _070_ met3_bridge=false met2_connected=true
+  _087_ met3_bridge=false met2_connected=true
+  _093_ met3_bridge=false met2_connected=true
+  _097_ met3_bridge=false met2_connected=true
+  _103_ met3_bridge=false met2_connected=true
+  _106_ met3_bridge=false met2_connected=true
+  _108_ met3_bridge=false met2_connected=true
+  _110_ met3_bridge=false met2_connected=true
+  _111_ met3_bridge=false met2_connected=true
+  _121_ met3_bridge=false met2_connected=true
+  _124_ met3_bridge=false met2_connected=true
+  _127_ met3_bridge=false met2_connected=true
+  _132_ met3_bridge=true met2_connected=false
+  _133_ met3_bridge=false met2_connected=true
+  _144_ met3_bridge=false met2_connected=true
+  _146_ met3_bridge=false met2_connected=true
+  _147_ met3_bridge=false met2_connected=true
+  _150_ met3_bridge=false met2_connected=true
+  _153_ met3_bridge=false met2_connected=true
+  _160_ met3_bridge=false met2_connected=true
+  _169_ met3_bridge=false met2_connected=true
+  clk met3_bridge=false met2_connected=true
+  ctrl.state.out[1] met3_bridge=false met2_connected=true
+  ctrl.state.out[2] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in0[10] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in0[11] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in0[2] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in0[4] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in0[5] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in0[6] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in0[7] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in0[8] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in0[9] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[0] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[10] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[11] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[12] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[14] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[15] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[1] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[2] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[3] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[4] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[5] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[6] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[7] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[8] met3_bridge=false met2_connected=true
+  dpath.a_lt_b$in1[9] met3_bridge=false met2_connected=true
+  req_msg[12] met3_bridge=false met2_connected=true
+  req_msg[15] met3_bridge=false met2_connected=true
+  req_msg[16] met3_bridge=false met2_connected=true
+  req_msg[17] met3_bridge=false met2_connected=true
+  req_msg[25] met3_bridge=false met2_connected=true
+  req_msg[28] met3_bridge=false met2_connected=true
+  req_msg[30] met3_bridge=false met2_connected=true
+  req_msg[31] met3_bridge=false met2_connected=true
+  req_rdy met3_bridge=false met2_connected=true
+  req_val met3_bridge=false met2_connected=true
+  resp_msg[0] met3_bridge=false met2_connected=true
+  resp_msg[1] met3_bridge=false met2_connected=true
+  resp_msg[4] met3_bridge=false met2_connected=true
+  resp_msg[5] met3_bridge=true met2_connected=false
+  resp_msg[7] met3_bridge=false met2_connected=true
+  resp_msg[9] met3_bridge=false met2_connected=true
+  resp_rdy met3_bridge=false met2_connected=true
+gcd: unrouted class counts met3_bridge=2 met2_connected=68
+test test_maze_census ... ok
+== gcd unrouted probe ==
+gcd: unrouted_nets=70 unrouted_pins=84 unguided_io_only=0 probe_ms=88
+gcd: geom_disjoint=0 nets=0
+gcd: geom_met3_bridge=0 nets=0
+gcd: geom_no_in_region=0 nets=0
+gcd: geom_obs_sealed=0 nets=0
+gcd: geom_off_track=0 nets=0
+gcd: geom_pocket=4 nets=4
+gcd: neg_attach_port=0 nets=0
+gcd: neg_attach_stub=40 nets=36
+gcd: neg_wave=40 nets=31
+gcd: neg_wave_obs_frontier=0 nets=0
+gcd: neg_wave_unattributed=0 nets=0
+gcd: residual_attach_inconsistent=0 nets=0
+gcd: residual_missing_pin=0 nets=0
+  _043_ pins=["_190_/B:geom_pocket"]
+  _047_ pins=["_195_/B:geom_pocket"]
+  _057_ pins=["_213_/A2:neg_wave", "_208_/B:neg_wave", "_207_/B:neg_wave", "_230_/A1:neg_wave"]
+  _064_ pins=["_218_/B1:neg_attach_stub"]
+  _065_ pins=["_218_/A2:neg_wave"]
+  _070_ pins=["_227_/C:neg_wave"]
+  _087_ pins=["_243_/B:neg_attach_stub"]
+  _093_ pins=["_254_/A2:neg_attach_stub"]
+  _097_ pins=["_255_/B1:neg_attach_stub"]
+  _103_ pins=["_267_/B:neg_attach_stub"]
+  _106_ pins=["_266_/B:neg_attach_stub"]
+  _108_ pins=["_294_/C:neg_wave"]
+  _110_ pins=["_295_/B1:neg_wave"]
+  _111_ pins=["_271_/B:geom_pocket", "_274_/A2:neg_wave"]
+  _121_ pins=["_283_/B:neg_attach_stub"]
+  _124_ pins=["_288_/A2:neg_attach_stub"]
+  _127_ pins=["_294_/A_N:neg_wave"]
+  _132_ pins=["_356_/A2:neg_wave"]
+  _133_ pins=["_301_/A2:neg_attach_stub"]
+  _144_ pins=["_316_/B1:neg_wave"]
+  _146_ pins=["_319_/B1:neg_attach_stub"]
+  _147_ pins=["_322_/A2:neg_wave"]
+  _150_ pins=["_325_/B1:neg_attach_stub"]
+  _153_ pins=["_331_/A2:neg_attach_stub"]
+  _160_ pins=["_340_/B1:neg_wave"]
+  _169_ pins=["_356_/C1:neg_wave"]
+  clk pins=["_387_/CLK:neg_attach_stub", "_385_/CLK:neg_attach_stub"]
+  ctrl.state.out[1] pins=["_286_/B1_N:neg_wave"]
+  ctrl.state.out[2] pins=["_295_/C1:neg_wave", "_287_/A:neg_wave"]
+  dpath.a_lt_b$in0[10] pins=["_252_/B1:neg_attach_stub"]
+  dpath.a_lt_b$in0[11] pins=["_252_/A2:neg_attach_stub"]
+  dpath.a_lt_b$in0[2] pins=["_352_/A1:neg_attach_stub", "_306_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[4] pins=["_312_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[5] pins=["_358_/A1:neg_wave", "_211_/A_N:neg_wave", "_210_/B:neg_wave"]
+  dpath.a_lt_b$in0[6] pins=["_318_/B2:neg_attach_stub", "_228_/A2:neg_attach_stub"]
+  dpath.a_lt_b$in0[7] pins=["_222_/B:geom_pocket"]
+  dpath.a_lt_b$in0[8] pins=["_324_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[9] pins=["_366_/A1:neg_attach_stub"]
+  dpath.a_lt_b$in1[0] pins=["_299_/B2:neg_wave"]
+  dpath.a_lt_b$in1[10] pins=["_253_/A2_N:neg_wave"]
+  dpath.a_lt_b$in1[11] pins=["_370_/B2:neg_wave"]
+  dpath.a_lt_b$in1[12] pins=["_372_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in1[14] pins=["_264_/B:neg_wave"]
+  dpath.a_lt_b$in1[15] pins=["_295_/A1:neg_wave"]
+  dpath.a_lt_b$in1[1] pins=["_188_/A:neg_wave"]
+  dpath.a_lt_b$in1[2] pins=["_352_/B2:neg_wave"]
+  dpath.a_lt_b$in1[3] pins=["_198_/A_N:neg_wave"]
+  dpath.a_lt_b$in1[4] pins=["_356_/B2:neg_wave"]
+  dpath.a_lt_b$in1[5] pins=["_358_/B2:neg_wave"]
+  dpath.a_lt_b$in1[6] pins=["_360_/B2:neg_attach_stub", "_183_/A:neg_attach_stub"]
+  dpath.a_lt_b$in1[7] pins=["_320_/B2:neg_wave"]
+  dpath.a_lt_b$in1[8] pins=["_231_/A_N:neg_wave"]
+  dpath.a_lt_b$in1[9] pins=["_366_/B2:neg_wave"]
+  req_msg[12] pins=["_371_/B:neg_attach_stub"]
+  req_msg[15] pins=["_377_/B:neg_attach_stub"]
+  req_msg[16] pins=["_300_/A2:neg_attach_stub"]
+  req_msg[17] pins=["_303_/A2:neg_attach_stub"]
+  req_msg[25] pins=["_327_/A2:neg_attach_stub"]
+  req_msg[28] pins=["_336_/A2:neg_attach_stub"]
+  req_msg[30] pins=["_342_/A2:neg_attach_stub"]
+  req_msg[31] pins=["_344_/A2:neg_wave"]
+  req_rdy pins=["_344_/A1:neg_wave", "_336_/A1:neg_wave", "_315_/A1:neg_wave", "_300_/A1:neg_wave"]
+  req_val pins=["_181_/A:neg_attach_stub"]
+  resp_msg[0] pins=["_299_/A1:neg_attach_stub"]
+  resp_msg[1] pins=["_302_/A1:neg_attach_stub"]
+  resp_msg[4] pins=["_311_/A1:neg_attach_stub"]
+  resp_msg[5] pins=["_314_/A1:neg_attach_stub"]
+  resp_msg[7] pins=["_320_/A1:neg_attach_stub"]
+  resp_msg[9] pins=["_326_/A1:neg_attach_stub"]
+  resp_rdy pins=["_286_/A1:neg_wave"]
+gcd: bridged_union_nets=2 geom_met3_bridge_pins=0 rescued_pins=2
+== gcd attach crosstab ==
+gcd: census_missing=0
+gcd: geom_pocket × not_attempted_pre_attach = 4
+gcd: neg_attach_stub × empty = 40
+gcd: neg_wave × not_attempted_pre_attach = 40
+gcd: neg_attach_stub refusal-skip foreign_gate_off = 76
+gcd: neg_attach_stub refusal-skip immovable = 0
+gcd: neg_attach_stub refusal-skip layer_mismatch = 0
+gcd: neg_attach_stub refusal-skip mask_skip = 0
+gcd: neg_attach_stub refusal-skip no_access = 0
+gcd: neg_attach_stub refusal-skip no_arc = 0
+gcd: neg_attach_stub refusal-skip no_proj_window = 0
+gcd: neg_attach_stub refusal-skip nonadjacent = 0
+gcd: neg_attach_stub refusal-skip not_in_tree = 244
+gcd: neg_attach_stub refusal-skip tried = 0
+gcd: neg_attach_stub refusal-pin-skip foreign_gate_off = 40
+gcd: neg_attach_stub refusal-pin-skip not_in_tree = 40
+test test_unrouted_probe_gcd ... ok
+
+test result: ok. 2 passed; 0 failed; 4 ignored; 0 measured; 54 filtered out; finished in 2.50s
+

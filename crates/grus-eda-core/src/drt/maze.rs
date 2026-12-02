@@ -116,8 +116,12 @@ pub struct MazeConfig {
     pub res_hist_step: u32,
     /// Attach-cost-aware wave steering (`docs/e6-negotiation.md`
     /// §3.4): price each attach node's entry by its cheapest
-    /// §3.2 attach offer inside `extend_once`. `false` is the
-    /// shipped default — opt-in pending the measurement card.
+    /// §3.2 attach offer inside `extend_once`. `true` is the shipped
+    /// default — the bounded `RelativeMin` steered mode
+    /// (`drt-wave-steer-default`); `false` — reachable via
+    /// `--no-wave-steer` or explicit config — reproduces the pre-flip
+    /// OFF route byte-identically (`0xb5e6912dae8f0634` gcd /
+    /// `0x1fd7693db8b786c4` picorv32).
     pub wave_steer: bool,
     /// Last-resort attach-entry price inside the `wave_steer`
     /// offer table — the value `attach_offer` returns when a node
@@ -142,7 +146,7 @@ impl Default for MazeConfig {
             max_iters: MAX_ITERS,
             threads: 0,
             res_hist_step: RES_HIST_STEP_DEFAULT,
-            wave_steer: false,
+            wave_steer: true,
             attach_block_price: ATTACH_BLOCK_PRICE,
             steer_surcharge: SteerSurcharge::default(),
             ripup: RipupMode::BothParties,

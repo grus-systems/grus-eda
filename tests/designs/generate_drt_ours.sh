@@ -8,8 +8,9 @@
 # products are emitted on the host with the release binary, never
 # inside the container.
 #
-# No --occ/--max-iters flags — the CLI defaults (OccMode::Enabled,
-# MAX_ITERS = 8) are the contract the test legs use
+# No --occ/--max-iters/--wave-steer flags — the CLI defaults
+# (OccMode::Enabled, MAX_ITERS = 8, wave_steer on with the bounded
+# RelativeMin surcharge) are the contract the test legs use
 # (MazeConfig::default()). Self-DRC is default-on (re-parse ->
 # assemble -> run_all on the emitted DEF) and gates the exit code
 # above --self-drc-tolerance; the verdict line and findings flow into
