@@ -144,3 +144,49 @@ leg I3 shows whether `cpuregs[5][7]`'s 79 s is the same disease
 - `crates/grus-eda-core/src/drt/maze.rs` — all of §1–§4
 - `crates/grus-eda-core/tests/drt.rs` — leg config plumbing only if
   a new `MazeConfig` field lands (instrumentation needs none)
+
+## 7. Measured attribution
+
+Leg logs: `tests/designs/{gcd,picorv32}/runs/leg-{ia,ib,ic,cs,co,co2}-*.log`
+(gitignored raws; committed extracts per `results.md`). All legs
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1 cargo test --release -p
+grus-eda-core --test drt -- <filters> --ignored --nocapture`.
+
+### gcd steered — leg IA (instrumented, pre-fix)
+
+`test_maze_census_steer_gcd test_unrouted_probe_gcd_steer`,
+wall 159.9 s. Hard iter 8: `route=`157.42 s of which
+**`closure=`156.66 s** — `cl_build`=714.5 µs, `cl_fill`=13.36 ms,
+`cl_void`=55.99 ms, so the residual ~156.6 s is the `'fix` pair
+walk itself. Iter totals: `cl_pairs`=16,060,589,840 pair evals,
+`cl_fills`=6,081, `cl_rejects`=0, `cl_fixr`=6,794, `cl_fpr`=713,
+`cl_voids`=713, `cl_solid`=10,683.
+
+Concentration is total: `bi=187 dpath.a_lt_b$in1[12]` —
+`closure_calls=1`, `cl_fills=5,159`, `cl_rejects=0`,
+`cl_pair_evals=16,058,152,016` in ONE `close_self_spacing` call
+(~2,200 pieces on the hot layer ⇒ ~3.1 M pairs/round × ~5,200
+fill-cascade rounds). Every other net: `cl_fills` ≤ 320,
+`cl_pair_evals` ≤ 2.4 M, closure ≤ 7 ms. Identity check:
+`cl_fixr = cl_fills + cl_fpr` (6,794 = 6,081 + 713) — one `'fix`
+round per admitted fill plus the closing pass, as designed.
+
+Attach side refuted: `drt: attach iter=` shows
+`cand_evals = stub_scans = verdicts` (1,413–1,450/iter) — every
+enumerated candidate is scanned and verdicted once; `attach=`
+stays ~1 ms/iter. No `try_pin_paint` pruning applies (O6 dead).
+
+### gcd steered + fix — leg CG (same leg, fix build)
+
+Same filters, wall 3.4 s. Hard iter 8: `route=`1.336 s,
+`closure=`**672 ms** (156.66 s → 0.67 s, ~233×). `cl_pairs`
+(candidate pops) = 2,274,638 vs 16.06 G evals;
+`cl_fills`/`cl_fixr`/`cl_fpr`/`cl_voids`/`cl_solid`/
+`closure_calls` all **identical** to IA. Digest
+`0x9e55ce1b47630d34`, census 199 routed / 70 unrouted —
+bit-identical output, wall-only change ⇒ **O1 confirmed and the
+order-preserving frontier fix is output-invariant on gcd**.
+
+### picorv32 — legs IB/IC (pre-fix) and CS/CO (fix)
+
+_Pending — see `docs/results.md` leg entries for the tables._

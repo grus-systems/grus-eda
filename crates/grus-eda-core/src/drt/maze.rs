@@ -341,6 +341,13 @@ pub(crate) struct AttachStats {
     /// Rounds whose winning node carried `ATTACH_BLOCK_PRICE` —
     /// the wave settled for a no-admissible-candidate attach.
     pub steer_blocked: u64,
+    /// Candidates pushed into `cands` across `try_pin_paint`
+    /// calls (projected + access arms) — attach-enumeration volume.
+    pub cand_evals: u64,
+    /// `scan_stub` calls across `try_pin_paint` calls.
+    pub stub_scans: u64,
+    /// `attach_verdict` calls across `try_pin_paint` calls.
+    pub verdict_calls: u64,
 }
 
 impl std::ops::AddAssign for AttachStats {
@@ -351,6 +358,9 @@ impl std::ops::AddAssign for AttachStats {
         self.prov_committed += o.prov_committed;
         self.steer_paid += o.steer_paid;
         self.steer_blocked += o.steer_blocked;
+        self.cand_evals += o.cand_evals;
+        self.stub_scans += o.stub_scans;
+        self.verdict_calls += o.verdict_calls;
     }
 }
 
@@ -608,6 +618,64 @@ pub(crate) struct RoutePhases {
     /// run (the memo's engagement proof: `hit ≫ miss` on dense
     /// graphs).
     pub ec_memo_miss: u64,
+    /// `close_self_spacing` paint-line entries visited ((l,t) keys
+    /// across `hlines`+`vlines`).
+    pub cl_lines: u64,
+    /// Σ `ivs.len()` over those paint lines — clone/sort input
+    /// volume of the piece build.
+    pub cl_intervals: u64,
+    /// Piece-set volume: `pieces.entry` pushes during build plus
+    /// the per-layer `ps.len()` sum at fixpoint entry.
+    pub cl_pieces: u64,
+    /// Piece-build wall inside `closure` (interval merge →
+    /// `pieces`, via plates, pin shapes).
+    pub cl_build_ns: std::time::Duration,
+    /// `'fix` fixpoint iterations (one per admitted notch fill +
+    /// the closing drain pass, per layer).
+    pub cl_fix_rounds: u64,
+    /// `'fp` fixpoint iterations (one per `close_voids` pass +
+    /// the closing pass, per layer).
+    pub cl_fp_rounds: u64,
+    /// Candidate pops — unadjudicated notch pairs adjudicated.
+    /// (`drt-closure-cost`: was the O(rounds × pairs) rescan volume.)
+    pub cl_pair_evals: u64,
+    /// Distinct notch pairs discovered — candidate insertions.
+    pub cl_notch_pairs: u64,
+    /// Pops skipped by the `seen` adjudication mark — rect-key
+    /// collisions between distinct piece pairs.
+    pub cl_seen_skips: u64,
+    /// `try_fill` calls.
+    pub cl_try_fills: u64,
+    /// `try_fill` → `Some` — notch fills committed.
+    pub cl_fills: u64,
+    /// `ClosureResult::Reject` returns — `'outer` repaint
+    /// multiplier.
+    pub cl_rejects: u64,
+    /// `residuals.notches` pushes — named notch residuals.
+    pub cl_res_notch: u64,
+    /// `residuals.holes` pushes — named void residuals.
+    pub cl_res_hole: u64,
+    /// `close_voids` invocations.
+    pub cl_void_calls: u64,
+    /// `close_voids` → `true` — void fills committed, `'fix`
+    /// re-triggered.
+    pub cl_void_progress: u64,
+    /// Drawn components evaluated inside `close_voids`.
+    pub cl_components: u64,
+    /// `solid.len()` summed over evaluated components — the
+    /// `enclosed_voids` input volume.
+    pub cl_solid: u64,
+    /// `enclosed_voids` output count — void candidates.
+    pub cl_holes: u64,
+    /// Void-fill rects committed inside `close_voids`.
+    pub cl_void_fills: u64,
+    /// `close_voids` wall summed over calls.
+    pub cl_void_ns: std::time::Duration,
+    /// `try_fill` wall summed over calls.
+    pub cl_fill_ns: std::time::Duration,
+    /// `occ.scan_rect` calls inside `try_fill`, `fill_admitted`,
+    /// and the `close_voids` window scan — occupancy-query volume.
+    pub cl_scan_rects: u64,
 }
 
 impl std::ops::AddAssign for RoutePhases {
@@ -631,6 +699,29 @@ impl std::ops::AddAssign for RoutePhases {
         self.closure_calls += o.closure_calls;
         self.ec_memo_hit += o.ec_memo_hit;
         self.ec_memo_miss += o.ec_memo_miss;
+        self.cl_lines += o.cl_lines;
+        self.cl_intervals += o.cl_intervals;
+        self.cl_pieces += o.cl_pieces;
+        self.cl_build_ns += o.cl_build_ns;
+        self.cl_fix_rounds += o.cl_fix_rounds;
+        self.cl_fp_rounds += o.cl_fp_rounds;
+        self.cl_pair_evals += o.cl_pair_evals;
+        self.cl_notch_pairs += o.cl_notch_pairs;
+        self.cl_seen_skips += o.cl_seen_skips;
+        self.cl_try_fills += o.cl_try_fills;
+        self.cl_fills += o.cl_fills;
+        self.cl_rejects += o.cl_rejects;
+        self.cl_res_notch += o.cl_res_notch;
+        self.cl_res_hole += o.cl_res_hole;
+        self.cl_void_calls += o.cl_void_calls;
+        self.cl_void_progress += o.cl_void_progress;
+        self.cl_components += o.cl_components;
+        self.cl_solid += o.cl_solid;
+        self.cl_holes += o.cl_holes;
+        self.cl_void_fills += o.cl_void_fills;
+        self.cl_void_ns += o.cl_void_ns;
+        self.cl_fill_ns += o.cl_fill_ns;
+        self.cl_scan_rects += o.cl_scan_rects;
     }
 }
 
@@ -4494,7 +4585,7 @@ pub(crate) fn route_one_net(
         res_hist.phase_add(Phase::Attach, ta.elapsed().as_nanos() as u64);
         let tcl = std::time::Instant::now();
         let closure = close_self_spacing(
-            db, tech, g, occ, mask, &topo.cover, vias, &hlines, &vlines, &vplaced,
+            db, tech, g, occ, mask, &topo.cover, vias, &hlines, &vlines, &vplaced, phases,
         );
         phases.closure += tcl.elapsed();
         phases.closure_calls += 1;
@@ -5073,7 +5164,9 @@ fn try_pin_paint(
                     continue;
                 }
                 let mut hits = Vec::new();
+                stats.stub_scans += 1;
                 scan_stub(g, tracks, occ, &topo.cover, v, lid.0, cx, cy, &mut hits);
+                stats.verdict_calls += 1;
                 let foreign = match attach_verdict(&hits, g.net.0) {
                     AttachVerdict::Immovable => {
                         tried_proj.insert((si, v));
@@ -5122,6 +5215,7 @@ fn try_pin_paint(
                 let score = (OCC_PENALTY + hist * HIST_STEP)
                     .saturating_mul(foreign)
                     .saturating_add(res_term);
+                stats.cand_evals += 1;
                 cands.push(AttachCand {
                     elem: AttachElem::Proj(si, v),
                     foreign,
@@ -5162,6 +5256,7 @@ fn try_pin_paint(
             occ.scan_rect(lid.0, &paint, &mut hits);
             exempt_obs(&topo.cover, &paint, &mut hits, from);
         }
+        stats.stub_scans += 1;
         scan_stub(
             g,
             tracks,
@@ -5173,6 +5268,7 @@ fn try_pin_paint(
             av.y,
             &mut hits,
         );
+        stats.verdict_calls += 1;
         let foreign = match attach_verdict(&hits, g.net.0) {
             AttachVerdict::Immovable => {
                 tried_arc.insert(ai);
@@ -5237,6 +5333,7 @@ fn try_pin_paint(
         let score = (OCC_PENALTY + hist * HIST_STEP)
             .saturating_mul(foreign)
             .saturating_add(res_term);
+        stats.cand_evals += 1;
         cands.push(AttachCand {
             elem: AttachElem::Access(ai),
             foreign,
@@ -5348,6 +5445,89 @@ fn remove_paint(
     vplaced.retain(|_, s| *s != src);
 }
 
+/// Sort-stable piece key for the notch fixpoint: rect context plus a
+/// birth sequence. Iterating pieces by this key reproduces the stable
+/// `sort_by_key` order the pairwise scan used — equal rects order by
+/// insertion, matching the append-then-stable-sort the old loop did.
+type PieceKey = (i32, i32, i32, i32, u64);
+
+/// One layer's notch-fixpoint state. `notch_axis`/`try_fill` verdicts
+/// are pure in the two piece rects — occupancy, masks and cover are
+/// read-only for the whole `close_self_spacing` call — so a pair's
+/// outcome never changes; only a newly committed fill can raise new
+/// pairs. `cand` therefore holds exactly the unadjudicated notch
+/// pairs in pair order, and draining it reproduces the
+/// rescan-per-fill loop's `try_fill` call order without the
+/// O(fills × pieces²) re-walk (`drt-closure-cost`).
+struct LayerPieces {
+    /// Pieces keyed by `PieceKey`; iteration order is pair-scan order.
+    map: BTreeMap<PieceKey, (RectDbu, BTreeSet<PaintSrc>)>,
+    /// Unadjudicated notch pairs, `(earlier, later)` in `PieceKey`
+    /// order — the order the pairwise scan reached them.
+    cand: BTreeSet<(PieceKey, PieceKey)>,
+    next: u64,
+    s: i32,
+}
+
+impl LayerPieces {
+    fn new(
+        ps: Vec<(RectDbu, BTreeSet<PaintSrc>)>,
+        s: i32,
+        phases: &mut RoutePhases,
+    ) -> Self {
+        let mut lp = Self {
+            map: BTreeMap::new(),
+            cand: BTreeSet::new(),
+            next: 0,
+            s,
+        };
+        let mut items: Vec<(PieceKey, RectDbu)> = Vec::with_capacity(ps.len());
+        for (r, srcs) in ps {
+            let k = (r.xl, r.yl, r.xh, r.yh, lp.next);
+            lp.next += 1;
+            items.push((k, r));
+            lp.map.insert(k, (r, srcs));
+        }
+        items.sort_by_key(|&(k, _)| k);
+        // Every notch pair satisfies the scan's x-break window
+        // (`q.xl < p.xh + s`), so `notch_axis` alone enumerates the
+        // candidate set.
+        for a in 0..items.len() {
+            for b in a + 1..items.len() {
+                let (ka, ra) = items[a];
+                let (kb, rb) = items[b];
+                if rb.xl >= ra.xh + s {
+                    break;
+                }
+                if notch_axis(&ra, &rb, s).is_some() {
+                    phases.cl_notch_pairs += 1;
+                    lp.cand.insert((ka, kb));
+                }
+            }
+        }
+        lp
+    }
+
+    /// Commit piece `r`: register it and enumerate its notch pairs
+    /// against every existing piece — the only pairs an addition can
+    /// raise.
+    fn add(&mut self, r: RectDbu, srcs: BTreeSet<PaintSrc>, phases: &mut RoutePhases) {
+        let k = (r.xl, r.yl, r.xh, r.yh, self.next);
+        self.next += 1;
+        self.map.insert(k, (r, srcs));
+        for (&rk, &(rr, _)) in &self.map {
+            if rk == k {
+                continue;
+            }
+            if notch_axis(&r, &rr, self.s).is_some() {
+                phases.cl_notch_pairs += 1;
+                self.cand
+                    .insert(if k < rk { (k, rk) } else { (rk, k) });
+            }
+        }
+    }
+}
+
 /// Same-net self-spacing closure (self-spacing.md Rule B). Builds the
 /// committed piece set per routing layer — merged wire rects, via
 /// plates, member pin metal — and scans each layer's pieces pairwise
@@ -5369,10 +5549,14 @@ fn close_self_spacing(
     hlines: &PaintLines,
     vlines: &PaintLines,
     vplaced: &BTreeMap<(u8, i32, i32), PaintSrc>,
+    phases: &mut RoutePhases,
 ) -> ClosureResult {
+    let tbuild = std::time::Instant::now();
     let mut pieces: BTreeMap<u8, Vec<(RectDbu, BTreeSet<PaintSrc>)>> = BTreeMap::new();
     for (vertical, lines) in [(false, hlines), (true, vlines)] {
         for (&(l, t), ivs) in lines {
+            phases.cl_lines += 1;
+            phases.cl_intervals += ivs.len() as u64;
             let w2 = occ.halfw[l as usize];
             let mut sorted = ivs.clone();
             sorted.sort_unstable();
@@ -5385,6 +5569,7 @@ fn close_self_spacing(
                     }
                     _ => {
                         if let Some((clo, chi, cs)) = cur.take() {
+                            phases.cl_pieces += 1;
                             pieces.entry(l).or_default().push((
                                 if vertical {
                                     RectDbu::new(t - w2, clo, t + w2, chi)
@@ -5399,6 +5584,7 @@ fn close_self_spacing(
                 }
             }
             if let Some((clo, chi, cs)) = cur {
+                phases.cl_pieces += 1;
                 pieces.entry(l).or_default().push((
                     if vertical {
                         RectDbu::new(t - w2, clo, t + w2, chi)
@@ -5419,6 +5605,7 @@ fn close_self_spacing(
             let DrcLayer::Routing(lid) = dl else {
                 continue;
             };
+            phases.cl_pieces += 1;
             pieces.entry(lid.0).or_default().push((
                 RectDbu::new(x + r.xl, y + r.yl, x + r.xh, y + r.yh),
                 BTreeSet::from([src]),
@@ -5427,85 +5614,91 @@ fn close_self_spacing(
     }
     for &(pin, _) in &g.pin_nodes {
         for (lid, r) in pin_shapes(db, tech, pin) {
+            phases.cl_pieces += 1;
             pieces
                 .entry(lid.0)
                 .or_default()
                 .push((r, BTreeSet::from([PaintSrc::PinShape(pin.0)])));
         }
     }
+    phases.cl_build_ns += tbuild.elapsed();
 
     let mut fills: Vec<(LayerId, RectDbu)> = Vec::new();
     let mut residuals = ClosureResiduals::default();
-    for (&l, ps) in pieces.iter_mut() {
+    for (l, ps) in pieces {
+        phases.cl_pieces += ps.len() as u64;
         let s = occ.spc[l as usize];
         // A prong pair is adjudicated once: an admitted fill bridges
         // it (the prongs stay disjoint pieces, so without this mark
         // the same pair re-fires every fixpoint pass) and a failed one
-        // is either a named residual or a Reject. Only fills added
-        // since can raise a new notch, so re-scanning proceeds but
-        // old pairs stay closed.
+        // is either a named residual or a Reject. Pair verdicts are
+        // pure in the piece rects, so `LayerPieces::cand` holds the
+        // unadjudicated notch pairs in scan order — draining it visits
+        // each pair once, in the same order the rescan reached it.
+        let mut lp = LayerPieces::new(ps, s, phases);
         let mut seen: BTreeSet<(RectDbu, RectDbu)> = BTreeSet::new();
         let mut seen_holes: BTreeSet<RectDbu> = BTreeSet::new();
         'fp: loop {
-            'fix: loop {
-                ps.sort_by_key(|(r, _)| (r.xl, r.yl, r.xh, r.yh));
-                let mut added: Option<(RectDbu, BTreeSet<PaintSrc>)> = None;
-                'pair: for i in 0..ps.len() {
-                    for j in i + 1..ps.len() {
-                        let (p, q) = (ps[i].0, ps[j].0);
-                        if q.xl >= p.xh + s {
-                            break;
+            phases.cl_fp_rounds += 1;
+            while let Some((ka, kb)) = lp.cand.pop_first() {
+                phases.cl_pair_evals += 1;
+                let (p, q) = (lp.map[&ka].0, lp.map[&kb].0);
+                let Some(axis) = notch_axis(&p, &q, s) else {
+                    continue;
+                };
+                let key = (p.min(q), p.max(q));
+                if !seen.insert(key) {
+                    phases.cl_seen_skips += 1;
+                    continue;
+                }
+                phases.cl_try_fills += 1;
+                let tfill = std::time::Instant::now();
+                let tf = try_fill(
+                    db, tech, occ, mask, cover, g.net, l, &p, &q, axis, phases,
+                );
+                phases.cl_fill_ns += tfill.elapsed();
+                match tf {
+                    Some(f) => {
+                        phases.cl_fills += 1;
+                        phases.cl_fix_rounds += 1;
+                        fills.push((LayerId(l), f));
+                        lp.add(f, BTreeSet::from([PaintSrc::Tree]), phases);
+                    }
+                    None => {
+                        // Smallest droppable src (Ord: ProjStub
+                        // before Access — the smaller blast radius).
+                        let mut srcs: BTreeSet<PaintSrc> = lp.map[&ka]
+                            .1
+                            .iter()
+                            .chain(&lp.map[&kb].1)
+                            .copied()
+                            .filter(PaintSrc::droppable)
+                            .collect();
+                        if let Some(src) = srcs.pop_first() {
+                            phases.cl_rejects += 1;
+                            return ClosureResult::Reject {
+                                pin: src.pin(),
+                                src,
+                            };
                         }
-                        let Some(axis) = notch_axis(&p, &q, s) else {
-                            continue;
-                        };
-                        let key = (p.min(q), p.max(q));
-                        if !seen.insert(key) {
-                            continue;
-                        }
-                        match try_fill(db, tech, occ, mask, cover, g.net, l, &p, &q, axis)
-                        {
-                            Some(f) => {
-                                fills.push((LayerId(l), f));
-                                added = Some((f, BTreeSet::from([PaintSrc::Tree])));
-                                break 'pair;
-                            }
-                            None => {
-                                // Smallest droppable src (Ord: ProjStub
-                                // before Access — the smaller blast radius).
-                                let mut srcs: BTreeSet<PaintSrc> = ps[i]
-                                    .1
-                                    .iter()
-                                    .chain(&ps[j].1)
-                                    .copied()
-                                    .filter(PaintSrc::droppable)
-                                    .collect();
-                                if let Some(src) = srcs.pop_first() {
-                                    return ClosureResult::Reject {
-                                        pin: src.pin(),
-                                        src,
-                                    };
-                                }
-                                residuals.notches.push(NotchResidual {
-                                    net: g.net,
-                                    layer: LayerId(l),
-                                    a: p,
-                                    b: q,
-                                });
-                            }
-                        }
+                        phases.cl_res_notch += 1;
+                        residuals.notches.push(NotchResidual {
+                            net: g.net,
+                            layer: LayerId(l),
+                            a: p,
+                            b: q,
+                        });
                     }
                 }
-                match added {
-                    Some(p) => ps.push(p),
-                    None => break 'fix,
-                }
             }
+            phases.cl_fix_rounds += 1;
             // Void-closure (`residuals.md` §3): a void-fill merges
             // into its enclosing walls — it cannot open a new notch —
             // but it can stitch components into a fresh enclosure, so
             // the fixpoint reruns while fills still commit.
-            if !close_voids(
+            phases.cl_void_calls += 1;
+            let tvoid = std::time::Instant::now();
+            let void_progress = close_voids(
                 db,
                 tech,
                 g,
@@ -5513,11 +5706,16 @@ fn close_self_spacing(
                 mask,
                 cover,
                 l,
-                ps,
+                &mut lp,
                 &mut fills,
                 &mut seen_holes,
                 &mut residuals.holes,
-            ) {
+                phases,
+            );
+            phases.cl_void_ns += tvoid.elapsed();
+            if void_progress {
+                phases.cl_void_progress += 1;
+            } else {
                 break 'fp;
             }
         }
@@ -5571,10 +5769,11 @@ fn close_voids(
     mask: &HullMask,
     cover: &PinCover,
     l: u8,
-    ps: &mut Vec<(RectDbu, BTreeSet<PaintSrc>)>,
+    lp: &mut LayerPieces,
     fills: &mut Vec<(LayerId, RectDbu)>,
     seen_holes: &mut BTreeSet<RectDbu>,
     hole_residuals: &mut Vec<HoleResidual>,
+    phases: &mut RoutePhases,
 ) -> bool {
     let Some(bound) = hole_bound(tech, l) else {
         return false;
@@ -5595,7 +5794,7 @@ fn close_voids(
         net: None,
         group: 0,
     };
-    let ls = LayerShapes::from_rects(ps.iter().map(|(r, s)| sh(r, s)).collect());
+    let ls = LayerShapes::from_rects(lp.map.values().map(|(r, s)| sh(r, s)).collect());
     let comps = union::components(&ls);
     let mut progress = false;
     let mut hits = Vec::new();
@@ -5606,10 +5805,12 @@ fn close_voids(
         {
             continue;
         }
+        phases.cl_components += 1;
         let mrects = comp_rects(&ls, members);
         let window = rect_bbox(&mrects);
-        let mut solid: Vec<RectDbu> = ps
-            .iter()
+        let mut solid: Vec<RectDbu> = lp
+            .map
+            .values()
             .map(|(r, _)| *r)
             .filter(|r| {
                 r.xl < window.xh && r.xh > window.xl && r.yl < window.yh && r.yh > window.yl
@@ -5617,6 +5818,7 @@ fn close_voids(
             .collect();
         let mut obs: Vec<RectDbu> = Vec::new();
         hits.clear();
+        phases.cl_scan_rects += 1;
         occ.scan_rect(l, &window, &mut hits);
         for h in hits.drain(..) {
             match h.iv.who {
@@ -5628,7 +5830,9 @@ fn close_voids(
                 _ => {}
             }
         }
+        phases.cl_solid += solid.len() as u64;
         for hole in union::enclosed_voids(&solid, window) {
+            phases.cl_holes += 1;
             if hole.area_dbu2 >= bound {
                 continue;
             }
@@ -5639,17 +5843,19 @@ fn close_voids(
             if obs_hit || !seen_holes.insert(hole.bbox) {
                 continue;
             }
-            if hole
+            let admitted = hole
                 .rects
                 .iter()
-                .all(|f| fill_admitted(occ, mask, cover, own, l, f))
-            {
+                .all(|f| fill_admitted(occ, mask, cover, own, l, f, phases));
+            if admitted {
                 for f in &hole.rects {
+                    phases.cl_void_fills += 1;
                     fills.push((LayerId(l), *f));
-                    ps.push((*f, BTreeSet::from([PaintSrc::Tree])));
+                    lp.add(*f, BTreeSet::from([PaintSrc::Tree]), phases);
                 }
                 progress = true;
             } else {
+                phases.cl_res_hole += 1;
                 hole_residuals.push(HoleResidual {
                     net: g.net,
                     layer: LayerId(l),
@@ -5722,11 +5928,13 @@ fn fill_admitted(
     own: u32,
     l: u8,
     f: &RectDbu,
+    phases: &mut RoutePhases,
 ) -> bool {
     if !mask.rect_allowed(cover, l, f) {
         return false;
     }
     let mut hits = Vec::new();
+    phases.cl_scan_rects += 1;
     occ.scan_rect(l, f, &mut hits);
     exempt_obs(cover, f, &mut hits, 0);
     !hits.iter().any(|h| fill_blocked(h, own))
@@ -5751,6 +5959,7 @@ fn try_fill(
     p: &RectDbu,
     q: &RectDbu,
     axis: Axis,
+    phases: &mut RoutePhases,
 ) -> Option<RectDbu> {
     let gap = match axis {
         Axis::X => {
@@ -5801,6 +6010,7 @@ fn try_fill(
         slabs = rect_minus(slabs, &blockers);
     }
     let mut hits = Vec::new();
+    phases.cl_scan_rects += 1;
     occ.scan_rect(l, &gap, &mut hits);
     exempt_obs(cover, &gap, &mut hits, 0);
     let blockers: Vec<RectDbu> = hits
@@ -5813,7 +6023,7 @@ fn try_fill(
         if !(overlaps_closed(&f, p) && overlaps_closed(&f, q)) {
             continue;
         }
-        if fill_admitted(occ, mask, cover, own.0, l, &f) {
+        if fill_admitted(occ, mask, cover, own.0, l, &f, phases) {
             return Some(f);
         }
     }
@@ -6425,6 +6635,15 @@ struct SlowNet {
     death: std::time::Duration,
     attach: std::time::Duration,
     closure: std::time::Duration,
+    /// `close_self_spacing` calls this attempt — the closure-cost
+    /// attribution columns (`drt-closure-cost`).
+    closure_calls: u64,
+    /// Notch fills committed across those calls.
+    cl_fills: u64,
+    /// `ClosureResult::Reject` returns across those calls.
+    cl_rejects: u64,
+    /// `(i,j)` pair-loop evaluations across those calls.
+    cl_pair_evals: u64,
 }
 
 /// One parallel-arm attempt's carried result: the outcome plus the
@@ -6666,6 +6885,10 @@ fn route_prepared(
                         death: ph.death,
                         attach: ph.attach,
                         closure: ph.closure,
+                        closure_calls: ph.closure_calls,
+                        cl_fills: ph.cl_fills,
+                        cl_rejects: ph.cl_rejects,
+                        cl_pair_evals: ph.cl_pair_evals,
                     },
                 );
                 if let Some(sink) = progress.as_deref_mut() {
@@ -6698,7 +6921,8 @@ fn route_prepared(
                         eprintln!(
                             "drt:   net[{bi}/{}] nodes={} edges={} pins={} {:?} \
                              res pops={} ecalls={} gets={} att={} \
-                             phase w={}ms x={}ms a={}ms c={}ms t={}ms",
+                             phase w={}ms x={}ms a={}ms c={}ms t={}ms \
+                             closure={:?} closure_calls={} cl_fills={} cl_rejects={}",
                             bad.len(),
                             g.nodes.len(),
                             g.edges.len(),
@@ -6713,6 +6937,10 @@ fn route_prepared(
                             pt.attach_ns / 1_000_000,
                             pt.close_ns / 1_000_000,
                             pt.tail_ns / 1_000_000,
+                            ph.closure,
+                            ph.closure_calls,
+                            ph.cl_fills,
+                            ph.cl_rejects,
                         );
                     }
                 }
@@ -6762,7 +6990,8 @@ fn route_prepared(
                                 eprintln!(
                                     "drt:   net[{i}/{}] nodes={} edges={} pins={} {:?} \
                                      (interleaved) res pops={} ecalls={} gets={} att={} \
-                                     phase w={}ms x={}ms a={}ms c={}ms t={}ms",
+                                     phase w={}ms x={}ms a={}ms c={}ms t={}ms \
+                                     closure={:?} closure_calls={} cl_fills={} cl_rejects={}",
                                     bad.len(),
                                     g.nodes.len(),
                                     g.edges.len(),
@@ -6777,6 +7006,10 @@ fn route_prepared(
                                     pt.attach_ns / 1_000_000,
                                     pt.close_ns / 1_000_000,
                                     pt.tail_ns / 1_000_000,
+                                    ph.closure,
+                                    ph.closure_calls,
+                                    ph.cl_fills,
+                                    ph.cl_rejects,
                                 );
                             }
                         }
@@ -6888,6 +7121,10 @@ fn route_prepared(
                             death: ph.death,
                             attach: ph.attach,
                             closure: ph.closure,
+                            closure_calls: ph.closure_calls,
+                            cl_fills: ph.cl_fills,
+                            cl_rejects: ph.cl_rejects,
+                            cl_pair_evals: ph.cl_pair_evals,
                         },
                     );
                 }
@@ -6912,7 +7149,9 @@ fn route_prepared(
                 "drt: phases iter={it} graph={:?} adj={:?} hop={:?} wave={:?} death={:?} \
                  extract={:?} attach={:?} closure={:?} geom={:?} route={:?} \
                  commit_probe={:?} commit_route={:?} rounds={} pq_pops={} deaths={} \
-                 paint={} closure_calls={} ec_memo_hit={} ec_memo_miss={} threads={nthreads}",
+                 paint={} closure_calls={} ec_memo_hit={} ec_memo_miss={} threads={nthreads} \
+                 cl_build={:?} cl_fill={:?} cl_void={:?} cl_pairs={} cl_fills={} \
+                 cl_rejects={} cl_fixr={} cl_fpr={} cl_voids={} cl_solid={}",
                 p.graph,
                 p.adj,
                 p.hop_bfs,
@@ -6932,6 +7171,16 @@ fn route_prepared(
                 p.closure_calls,
                 p.ec_memo_hit,
                 p.ec_memo_miss,
+                p.cl_build_ns,
+                p.cl_fill_ns,
+                p.cl_void_ns,
+                p.cl_pair_evals,
+                p.cl_fills,
+                p.cl_rejects,
+                p.cl_fix_rounds,
+                p.cl_fp_rounds,
+                p.cl_void_calls,
+                p.cl_solid,
             );
         }
         iter_stats.push(IterStat {
@@ -6955,6 +7204,8 @@ fn route_prepared(
                     "drt: hard done bad={} graph={:?} adj={:?} route={:?} commit={:?} \
                      hop={:?} wave={:?} death={:?} extract={:?} attach={:?} closure={:?} \
                      geom={:?} rounds={} pq_pops={} deaths={} paint={} closure_calls={} \
+                     cl_build={:?} cl_fill={:?} cl_void={:?} cl_pairs={} cl_fills={} \
+                     cl_rejects={} cl_fixr={} cl_fpr={} cl_voids={} cl_solid={} \
                      elapsed={:?}",
                     bad.len(),
                     p.graph,
@@ -6973,6 +7224,16 @@ fn route_prepared(
                     p.deaths,
                     p.paint_calls,
                     p.closure_calls,
+                    p.cl_build_ns,
+                    p.cl_fill_ns,
+                    p.cl_void_ns,
+                    p.cl_pair_evals,
+                    p.cl_fills,
+                    p.cl_rejects,
+                    p.cl_fix_rounds,
+                    p.cl_fp_rounds,
+                    p.cl_void_calls,
+                    p.cl_solid,
                     ti.elapsed(),
                 );
                 let mut order: Vec<&SlowNet> = slow.iter().collect();
@@ -6982,7 +7243,8 @@ fn route_prepared(
                     eprintln!(
                         "drt: hard top bi={} net={} pins={} nodes={} edges={} \
                          elapsed={:?} pops={} hop={:?} wave={:?} death={:?} \
-                         attach={:?} closure={:?}",
+                         attach={:?} closure={:?} closure_calls={} cl_fills={} \
+                         cl_rejects={} cl_pair_evals={}",
                         rec.bi,
                         db.strings.resolve(db.net_names[net.0 as usize]),
                         rec.pins,
@@ -6995,6 +7257,10 @@ fn route_prepared(
                         rec.death,
                         rec.attach,
                         rec.closure,
+                        rec.closure_calls,
+                        rec.cl_fills,
+                        rec.cl_rejects,
+                        rec.cl_pair_evals,
                     );
                 }
             }
@@ -7006,13 +7272,16 @@ fn route_prepared(
                 eprintln!(
                     "drt: attach iter={it} foreign_pooled={} prov_painted={} \
                      prov_rejected={} prov_committed={} steer_paid={} \
-                     steer_blocked={}",
+                     steer_blocked={} cand_evals={} stub_scans={} verdicts={}",
                     attach_iter.foreign_pooled,
                     attach_iter.prov_painted,
                     attach_iter.prov_rejected,
                     attach_iter.prov_committed,
                     attach_iter.steer_paid,
                     attach_iter.steer_blocked,
+                    attach_iter.cand_evals,
+                    attach_iter.stub_scans,
+                    attach_iter.verdict_calls,
                 );
             }
             break;
@@ -7091,13 +7360,16 @@ fn route_prepared(
             eprintln!(
                 "drt: attach iter={it} foreign_pooled={} prov_painted={} \
                  prov_rejected={} prov_committed={} steer_paid={} \
-                 steer_blocked={}",
+                 steer_blocked={} cand_evals={} stub_scans={} verdicts={}",
                 attach_iter.foreign_pooled,
                 attach_iter.prov_painted,
                 attach_iter.prov_rejected,
                 attach_iter.prov_committed,
                 attach_iter.steer_paid,
                 attach_iter.steer_blocked,
+                attach_iter.cand_evals,
+                attach_iter.stub_scans,
+                attach_iter.verdict_calls,
             );
             let rt = res_hist.stats.totals();
             eprintln!(
@@ -8302,15 +8574,42 @@ mod tests {
         let vlines = BTreeMap::new();
         let mut vplaced = BTreeMap::new();
         vplaced.insert((0u8, 600, 1000), PaintSrc::Tree);
+        let mut phases = RoutePhases::default();
+        let t = std::time::Instant::now();
         let res = close_self_spacing(
-            &db, &tech, &g, &occ, &mask, &cover, &vias, &hlines, &vlines, &vplaced,
+            &db,
+            &tech,
+            &g,
+            &occ,
+            &mask,
+            &cover,
+            &vias,
+            &hlines,
+            &vlines,
+            &vplaced,
+            &mut phases,
         );
+        let wall = t.elapsed();
         let ClosureResult::Done { fills, .. } = res else {
             panic!("no droppable prong exists — must be Done");
         };
         assert_eq!(
             fills,
             vec![(LayerId(0), RectDbu::new(499, 930, 601, 1070))],
+        );
+        // `drt-closure-cost` counter sanity: every `'fix` session
+        // ends on one empty rescan, so rounds = fills + `'fp` rounds
+        // (`cl_fills` counts pre-dedup `try_fill` successes — the A–C
+        // and A–B pairs admit the same gap rect twice);
+        // the timed sub-blocks can never exceed the call's wall.
+        assert!(phases.cl_fills >= 1);
+        assert_eq!(phases.cl_fix_rounds, phases.cl_fills + phases.cl_fp_rounds);
+        assert!(phases.cl_pair_evals > 0);
+        assert!(phases.cl_void_calls >= 1);
+        assert!(
+            phases.cl_build_ns + phases.cl_fill_ns + phases.cl_void_ns <= wall,
+            "{:?} > {wall:?}",
+            phases.cl_build_ns + phases.cl_fill_ns + phases.cl_void_ns
         );
     }
 
@@ -8360,6 +8659,7 @@ mod tests {
             &hlines,
             &BTreeMap::new(),
             &BTreeMap::new(),
+            &mut RoutePhases::default(),
         );
         let ClosureResult::Reject { pin, src } = res else {
             panic!("a droppable prong on a blocked notch must Reject: {res:?}");
@@ -8413,6 +8713,7 @@ mod tests {
             &hlines,
             &BTreeMap::new(),
             &BTreeMap::new(),
+            &mut RoutePhases::default(),
         );
         let ClosureResult::Done { fills, residuals } = res else {
             panic!("no droppable prong exists — must be Done");
@@ -8587,6 +8888,7 @@ mod tests {
             &hlines,
             &vlines,
             &BTreeMap::new(),
+            &mut RoutePhases::default(),
         );
         let ClosureResult::Done { fills, residuals } = res else {
             panic!("no droppable prong exists — must be Done");
@@ -8636,6 +8938,7 @@ mod tests {
             &hlines,
             &vlines,
             &BTreeMap::new(),
+            &mut RoutePhases::default(),
         );
         let ClosureResult::Done { fills, residuals } = res else {
             panic!("no droppable prong exists — must be Done");
@@ -10322,11 +10625,16 @@ mod tests {
                 matches!(out, NetOutcome::Failed { .. }),
                 "hard={hard} mode={mode:?} must refuse"
             );
+            // The observational counters (`cand_evals`/`stub_scans`/
+            // `verdict_calls`) count refused work too — the gate
+            // assertion covers the decision fields only.
+            assert_eq!(st.foreign_pooled, 0, "hard={hard} mode={mode:?}");
             assert_eq!(
-                st,
-                AttachStats::default(),
-                "the closed gate keeps foreign verdicts out of the pool"
+                st.prov_painted + st.prov_rejected + st.prov_committed,
+                0,
+                "hard={hard} mode={mode:?}"
             );
+            assert_eq!(st.steer_paid + st.steer_blocked, 0, "hard={hard} mode={mode:?}");
         }
     }
 
