@@ -16362,3 +16362,345 @@ changes only which config the default resolves to, and M2 proves
 the OFF reproduction path end-to-end. picorv32 goldens
 (`*.drt.ours.routed.def`, placed DEF) are git-ignored and were not
 regenerated.
+
+### 2026-12-02 — perf-drt-jpeg-2 leg R1: steered B0 baseline (`--max-iters 2`, v0.18.0 code)
+
+Re-baseline leg of `kurena/tasks/perf-drt-jpeg-2` on the steered +
+closure-fixed terrain. Binary `grus-eda-b0` = pre-implement HEAD
+(v0.18.0 code: `drt-closure-cost` + `drt-wave-steer-default`
+merged; none of this ticket's S1/S2/S5b/S6a). Raw log + DEF under
+`tests/designs/jpeg/runs/perf-jpeg-2/` (gitignored); committed
+extract `tests/designs/jpeg/jpeg.drt.perf-jpeg-2.r1-steer.log`
+(filtered verbatim `drt:`/census lines).
+
+```sh
+cd tests/designs/jpeg
+GRUS_DRT_TIMING=1 GRUS_DRT_MEM=1 ./runs/perf-jpeg-2/grus-eda-b0 drt \
+  --tlef $PDK_TLEF --lef $PDK_LEF \
+  --def jpeg.placed.def --guide jpeg.guide \
+  --out-def runs/perf-jpeg-2/r1.steer.def --no-self-drc --max-iters 2
+```
+
+Machine: Apple M4 Mac mini (Mac16,10), 10 cores, 16 GB. Ran 3-way
+parallel with R2/R3 (logs finished 22:26 / 22:33 / 22:49) —
+absolute walls are contention-inflated; phase shares, work
+counters, and DEF sha256 are the comparators. `route_ms` covers
+`route_nets_with_progress` only. `self_drc_verdict SKIPPED`
+(`--no-self-drc`).
+
+| metric | value |
+|---|---|
+| wall `route_ms` | 6,098,111 (~1.69 h) |
+| census | guided=46,568 routed=33,921 unrouted=12,647 |
+| unrouted_kinds | NoPath=16,613 Unattachable=6,106 |
+| unrouted_blockers | l1Net=8,361 l2Net=1,474 dominant |
+| DEF sha256 (`r1.steer.def`) | `43f146a1e7038d85aa18dd35145f6869b7aa8fb27126b7e5905de36f3cd13e64` |
+| peak RSS (`post_route rss=`) | 1,943,879,680 B |
+
+Per-iteration `RoutePhases` (CPU-s sums across threads; `cl_*` =
+closure-fill counters, `pq_pops`/`deaths`/`ec_memo_*` = wave work):
+
+| iter | arm | bad (failed/prov) | graph | adj | hop | wave | death | extract | attach | closure | geom | route | commit_route | rounds | pq_pops | deaths | cl_pairs | cl_fills |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | soft | 43,142 (1,707/1,326,557) | 807.86 | 116.29 | 2,225.59 | 973.99 | 0.89 | 0.166 | 1.29 | 34.91 | 0.18 | 3,265.18 | 3.67 | 116,515 | 2,039,091,198 | 1,707 | 44,237,629 | 322,903 |
+| 2 | hard | 43,142 (`hard done`) | 738.83 | 63.10 | 1,557.26 | 1,834.21 | 1.32 | 0.119 | 0.58 | 64.27 | 0.12 | 3,478.48 | 2.40 | 105,990 | 5,034,403,215 | 7,322 | 169,040,028 | 301,596 |
+
+Iter walls: iter-1 `search=1,514.31 s commit=5.34 s`; iter-2 hard
+`drt: hard done elapsed=4,283.08 s`. Steer: iter-1
+`steer_paid=0 steer_blocked=0` (steer-inert — premarks snapshot);
+iter-2 `steer_paid=533,528,576 steer_blocked=8,141`,
+`foreign_pooled=0`, `cand_evals=144,636`. `ec_memo_hit`/`miss`:
+iter-1 15,632,012,933/228,275,203; iter-2
+33,020,073,769/261,591,370. `paint`: 141,767 / 111,198;
+`closure_calls`: 44,861 / 35,820.
+
+`drt: res` totals: iter-1 `pops=2,039,091,198
+cost_calls=15,860,288,136 cost_hits=15,632,012,933`; run totals
+`pops=7,073,494,413 cost_calls=49,141,953,275
+cost_hits=48,652,086,702`. `drt: phase` totals (CPU-s):
+`wave=6,629.51 extract=0.287 attach=1.888 close=99.18
+tail=0.310`.
+
+`drt: hard top` (iter-2, top rows — 24 rows in extract):
+
+| bi | net | pins | nodes | edges | elapsed s | hop s | wave s | pops | note |
+|---|---|---|---|---|---|---|---|---|---|
+| 38786 | clk | 4,376 | 3,403,960 | 6,334,241 | 2,002.68 | 855.73 | 659.02 | 1,669,587,397 | straggler |
+| 38815 | ena | 3,357 | 2,372,687 | 4,386,427 | 1,048.37 | 407.66 | 528.46 | 1,733,158,983 | straggler |
+| 37880 | _41211_ | 2,149 | 1,754,970 | 3,235,837 | 652.63 | 213.44 | 380.41 | 1,075,934,825 | straggler |
+| 2621 | _04443_ | 638 | 753,170 | 1,391,049 | 60.88 | 21.12 | 30.63 | 120,993,365 | |
+| 37061 | _40362_ | 4 | 2,524 | 4,655 | 50.72 | ~0 | ~0 | 4,485 | closure=50.71, cl_pair_evals=140,335,038 |
+| 2628 | _04450_ | 508 | 685,819 | 1,272,391 | 50.41 | 12.99 | 32.17 | 95,781,032 | |
+| 37952 | _41285_ | 507 | 677,156 | 1,253,449 | 37.21 | 10.44 | 18.26 | 65,993,178 | |
+
+Top-3 = 3,703.7 s / `hard done elapsed` 4,283.1 s = **86 % of
+the serial arm's wall**. `attach-census pins=166,102
+attached=112,377 refused=6,106 not_attempted=47,619`.
+
+**Verdicts fed:** stall — every `hard done` completes
+(`cl_pairs`=169.0 M, not the pre-fix billions shape; the
+`drt-closure-cost` fix holds at jpeg scale); straggler — the
+top-3 giant cluster attempts own 86 % of arm wall on
+single-threaded `hop`+`wave`; tail — iter-1 census is the
+baseline R3 extends.
+
+### 2026-12-02 — perf-drt-jpeg-2 leg R2: OFF control (`--no-wave-steer`, B0)
+
+Same-session OFF control for the steered baseline — binary
+`grus-eda-b0`, identical argv plus `--no-wave-steer`. Extract
+`tests/designs/jpeg/jpeg.drt.perf-jpeg-2.r2-off.log`.
+
+| metric | value |
+|---|---|
+| wall `route_ms` | 5,592,490 (~1.55 h) |
+| census | guided=46,568 routed=32,861 unrouted=13,707 |
+| unrouted_kinds | NoPath=16,091 Unattachable=7,722 |
+| unrouted_blockers | l1Net=8,050 l2Net=1,354 |
+| DEF sha256 (`r2.off.def`) | `fc191d61886d103f6f74566459590c8c287c3477d6d84f3a3b071d97665d7bea` |
+| peak RSS (`post_route rss=`) | 1,828,143,104 B |
+
+Iter-1 counters are **bit-identical to R1** (`rounds=116,515`,
+`pq_pops=2,039,091,198`, `deaths=1,707`, `cl_*`, `ec_memo_*`,
+`res iter=1` totals, `marks+=`/`marks-=`) — iter-1 is
+steer-inert, so OFF and steered share the soft first pass.
+Iter-2 hard diverges by design (OFF builds no steer table):
+`hard done elapsed=3,791.20 s`, `route=2,986.80`,
+`graph=743.47 adj=58.75 hop=1,601.79 wave=1,320.36
+death=1.43 extract=0.092 attach=0.602 closure=55.50
+geom=0.074`; `rounds=106,328 pq_pops=3,547,276,561
+deaths=7,138 cl_pairs=142,745,774 cl_fills=291,535`;
+`steer_paid=0 steer_blocked=0` both iters; `ec_memo_hit`=24,286,039,460.
+`drt: res` iter-1 identical to R1; run totals
+`pops=5,586,367,559 cost_calls=40,382,550,506
+cost_hits=39,918,052,393`. `drt: phase` totals: `wave=6,050.99
+close=95.51`. `attach-census attached=111,595 refused=7,722
+not_attempted=46,785`.
+
+`drt: hard top` top rows: `clk` elapsed=1,738.93 hop=867.70
+wave=400.35 pops=938,606,201; `ena` 928.11 hop=414.04
+wave=389.68 pops=1,318,438,476; `_41211_` 563.25 hop=215.20
+wave=290.84 pops=813,814,725; `_40362_` absent from top —
+`fdct_zigzag…macu.ext_mult_res[9]` closure=45.28
+cl_pair_evals=116,666,257 instead (OFF's different occupancy
+reshapes the closure stragglers).
+
+**Verdicts fed:** OFF/steer census delta on the new baseline
+(routed 32,861 vs 33,921 = −1,060 unrouted, consistent with the
+JS/JO −7.7 %); OFF `route_ms` is *lower* than steered R1
+(5.59 M vs 6.10 M) under 3-way contention — steer costs wall on
+jpeg, buys census; the B1-vs-R1 comparison is steered-vs-steered.
+
+### 2026-12-02 — perf-drt-jpeg-2 leg R3: steered `--max-iters 3` negotiation-tail series (B0)
+
+Third B0 leg — extends the series one soft iteration to test
+whether the `bad`/`failed` tail keeps shrinking. Binary
+`grus-eda-b0`, argv = R1 with `--max-iters 3`. Extract
+`tests/designs/jpeg/jpeg.drt.perf-jpeg-2.r3-steer-i3.log`.
+
+| metric | value |
+|---|---|
+| wall `route_ms` | 6,920,218 (~1.92 h) |
+| census | guided=46,568 routed=33,921 unrouted=12,647 (identical to R1) |
+| DEF sha256 (`r3.steer.i3.def`) | `43f146a1…13e64` — **byte-identical to R1** |
+| peak RSS (`post_route rss=`) | 2,442,969,088 B |
+
+| iter | arm | bad (failed/prov) | search/commit or hard elapsed | route | hop | wave | graph | adj | closure | rounds | pq_pops | deaths | cl_pairs | cl_fills | steer_paid/blocked |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | soft | 43,142 (1,707/1,326,557) | 1,447.79+4.55 | 3,196.89 | 2,120.12 | 992.69 | 876.90 | 150.80 | 51.34 | 116,515 | 2,039,091,198 | 1,707 | 44,237,629 | 322,903 | 0/0 |
+| 2 | soft | **43,142 (1,707/1,326,557)** | 1,613.62+4.67 | 3,559.49 | 2,193.57 | 1,304.65 | 749.20 | 98.60 | 29.85 | 112,705 | 2,791,229,127 | 1,707 | 41,674,333 | 308,617 | **3,296/0**, foreign_pooled=80 |
+| 3 | hard | 43,142 | `hard done` 3,498.55 | 2,977.29 | 1,294.53 | 1,582.69 | 468.97 | 50.30 | 81.35 | 105,990 | 5,034,403,215 | 7,322 | 169,040,028 | 301,596 | 533,528,576/8,141 |
+
+Iter-2 soft reproduced iter-1's `bad`/`failed`/`prov` census
+**exactly** while doing different work (`pq_pops` +37 %,
+`marks+=` 23.86 M vs 18.66 M, `marks-=` 10.40 M vs 5.20 M,
+`rounds` 112,705 vs 116,515) — a structural fixed point, not a
+random draw. Iter-2's steer engagement is real but negligible:
+`foreign_pooled=80 steer_paid=3,296 cand_evals=215,534` — ~5
+orders below the hard arm's 533.5 M. `res iter=2`
+`cost_calls=21,047,336,174 cost_hits=20,822,093,244`.
+
+Iter-3 hard (`--max-iters 3` keeps iters 1–2 soft) reproduced
+R1's iter-2 hard **counter-for-counter**: `rounds=105,990`,
+`pq_pops=5,034,403,215`, `deaths=7,322`, `cl_pairs=169,040,028`,
+`cl_fills=301,596`, `steer_paid=533,528,576/8,141`,
+`ec_memo_hit=33,020,073,769` — and the emitted DEF is
+**byte-identical** to `r1.steer.def`/`b1.steer.def` (same
+sha256). Mechanism: the same 43,142-net bad set is ripped and
+re-attempted serially against identical foreign occupancy →
+identical deterministic serial routes; iter-2's soft commits
+were fully transient.
+
+`drt: res` totals: `pops=9,864,723,540
+cost_calls=70,189,289,449 cost_hits=69,474,179,946`.
+`drt: phase` totals: `wave=9,546.91 close=162.54`.
+`drt: hard top` iter-3: `clk` elapsed=1,429.84 hop=677.29
+wave=509.12 pops=1,669,587,397 (identical pops to R1/R2-hard
+shape); `ena` 801.46; `_41211_` 761.19; `_40362_` closure=71.60
+cl_pair_evals=140,335,038 (identical pair-evals).
+
+**Verdict fed:** tail — **plateau/fixed-point**, not
+iteration-starved convergence and not growing oscillation. A
+third soft iteration would reproduce the same census; the hard
+arm is deterministic given the bad set. Attribution in
+`kurena/tasks/perf-drt-jpeg-2/design/tail.md`:
+`RipupMode::BothParties` re-queue owns the 43,142-net `bad`
+volume; the 12,647-net residual is a foreign-metal reach floor
+(`unrouted_blockers l1Net=8,361 l2Net=1,474`).
+
+### 2026-12-02 — perf-drt-jpeg-2 leg B1: steered optimized build (`1f11c8c`, v0.18.1)
+
+The A/B leg — same argv as R1 on the implement build
+(`1f11c8c` = instrumentation + S1 parallel hop BFS + S2 ResStats
+fold + S5b attempt-pair cache + S6a seed heapify; binary
+`grus-eda-b1`). Ran concurrent with R3's tail — 2-way load vs
+the R-legs' 3-way; wall deltas are bounds in B1's favor.
+Extract `tests/designs/jpeg/jpeg.drt.perf-jpeg-2.b1-steer.log`.
+
+| metric | value |
+|---|---|
+| wall `route_ms` | 3,658,292 (~1.02 h) — **−40.0 % vs R1** (contention caveat) |
+| census | guided=46,568 routed=33,921 unrouted=12,647 (identical) |
+| DEF sha256 (`b1.steer.def`) | `43f146a1…13e64` — **byte-identical to R1/R3** |
+| peak RSS (`post_route rss=`) | 2,571,862,016 B (**+32 % vs R1**) |
+| attempt cache (`cache=`) | 1,543,260,824 B resident |
+
+| iter | arm | bad | graph | adj | hop | wave | death | extract | attach | closure | geom | route | commit_route | rounds | pq_pops | deaths | cl_pairs | cl_fills | offers | surcharge | seeds (max) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | soft | 43,142 (1,707/1,326,557) | 603.25 | 98.58 | 2,129.06 | 753.50 | 0.88 | 0.177 | 1.21 | 30.55 | 0.18 | 2,939.50 | 3.22 | 116,515 | 2,039,091,198 | 1,707 | 44,237,629 | 322,903 | 6.10 | 12.08 | 3.89 (66,331) |
+| 2 | hard | 43,142 (`hard done` 2,130.54) | 274.38 | 66.73 | 509.50 | 1,195.54 | 1.03 | 0.132 | 0.65 | 60.75 | 0.12 | 1,786.34 | 2.69 | 105,990 | 5,034,403,215 | 7,322 | 169,040,028 | 301,596 | 4.74 | 7.11 | 3.16 (72,282) |
+
+**Every work counter is bit-identical to R1**: `rounds`,
+`pq_pops`, `deaths`, `paint`, `closure_calls`, `cl_*`,
+`ec_memo_hit`/`ec_memo_miss`, `steer_paid`/`steer_blocked`,
+`marks+=`/`marks-=` occ-scan totals, census counts, and both
+`drt: res` lines — iter-1 `cost_calls=15,860,288,136
+cost_hits=15,632,012,933` and run totals `pops=7,073,494,413
+cost_calls=49,141,953,275` identical to R1 at 15.86 G scale
+(the S2 fold reproduces direct bumps on real data). New
+instrumentation fields: iter-1 `offers=6.10 surcharge=12.08
+seeds=3.89 seeds_max=66,331`; iter-2 `offers=4.74
+surcharge=7.11 seeds=3.16 seeds_max=72,282` — offers+surcharge
+≈0.6 % of `route=` (the S3/S4 parallelization gate, declined).
+
+`drt: phase` totals: `wave=4,617.67 extract=0.311 attach=1.878
+close=91.30 tail=0.312`.
+
+`drt: hard top` iter-2 gains `graph=`/`adj=` columns:
+
+| bi | net | elapsed s | graph | adj | hop | wave | pops | note |
+|---|---|---|---|---|---|---|---|---|
+| 38786 | clk | 815.62 | 217.50 | 1.80 | 246.45 | 344.58 | 1,669,587,397 | one-time graph build (cache miss) |
+| 38815 | ena | 453.83 | **0** | **0** | 116.97 | 334.13 | 1,733,158,983 | cache hit |
+| 37880 | _41211_ | 384.57 | **0** | **0** | 93.16 | 289.08 | 1,075,934,825 | cache hit |
+| 37061 | _40362_ | 50.01 | 0.0009 | 0.002 | ~0 | ~0 | 4,485 | closure=49.995, cl_pair_evals=140,335,038 (identical) |
+| 2621 | _04443_ | 37.01 | 0 | 0 | 10.81 | 25.90 | 120,993,365 | cache hit |
+
+Iter-2 phase deltas vs R1 (identical pops): `hop` 509.50 vs
+1,557.26 (**−67 %**, S1 parallel BFS); `wave` 1,195.54 vs
+1,834.21 (−35 %, S2 fold + S6a heapify + contention);
+`graph` 274.38 vs 738.83 (**−63 %**, S5b cache hits visible as
+`graph=0`); `route` 1,786.34 vs 3,478.48 (**−48.7 %**);
+`hard done elapsed` 2,130.54 vs 4,283.08 (**−50.3 %**).
+Iter-1 `route` 2,939.50 vs 3,265.18 (−10.0 %). `mem iter=`
+lines carry `cache=1543260824`; `post_route rss` +32 % is the
+resident attempt-pair cache (within the ~1.5 GiB cap).
+
+**Verdicts fed:** straggler — output-invariant speedup shipped
+(DEF byte-identical, all counters bit-identical); stall —
+resolved earlier by the closure fix, re-confirmed (`hard done`
+2,130.5 s vs the old L3′ probe leg's 9.2 h shape); tail —
+unchanged (census identical).
+
+### 2026-12-02 — perf-drt-jpeg-2: close-out — B0-vs-B1 delta, verdicts, residuals
+
+`kurena/tasks/perf-drt-jpeg-2` record complete: four legs
+(R1/R2/R3 B0 baseline + controls, B1 optimized) all finished
+2026-12-02; extracts committed at
+`tests/designs/jpeg/jpeg.drt.perf-jpeg-2.{r1-steer,r2-off,
+r3-steer-i3,b1-steer}.log`; per-leg entries above. Raw logs +
+DEFs + binaries live under `tests/designs/jpeg/runs/perf-jpeg-2/`
+(gitignored — they die with the worktree; the committed record
+is the durable artifact).
+
+**B0-vs-B1 delta (steered `--max-iters 2`, R1 vs B1):**
+
+| metric | R1 (B0, v0.18.0) | B1 (`1f11c8c`, v0.18.1) | delta |
+|---|---|---|---|
+| `route_ms` | 6,098,111 | 3,658,292 | **−40.0 %** |
+| iter-2 `hard done elapsed` | 4,283.08 s | 2,130.54 s | −50.3 % |
+| iter-2 `route=` | 3,478.48 | 1,786.34 | −48.7 % |
+| iter-2 `hop=` / `wave=` / `graph=` | 1,557.3 / 1,834.2 / 738.8 s | 509.5 / 1,195.5 / 274.4 s | −67 % / −35 % / −63 % |
+| iter-1 `route=` | 3,265.18 | 2,939.50 | −10.0 % |
+| out-def sha256 | `43f146a1…13e64` | `43f146a1…13e64` | **identical** |
+| work counters (`pq_pops`, `rounds`, `deaths`, `cl_*`, `ec_memo_*`, `steer_*`, res totals) | — | — | **bit-identical** |
+| peak RSS | 1,943,879,680 B | 2,571,862,016 B | +32 % (`cache=`=1.54 GB) |
+
+**Contention caveat (honest):** R1/R2/R3 ran 3-way parallel;
+B1 ran concurrent with R3's tail under 2-way load for
+essentially its whole route phase. Wall deltas are therefore
+bounds contaminated in B1's favor — the bit-identical work
+counters + DEF sha256 carry correctness, and the
+mechanism-level deltas (parallel BFS on identical `pops`;
+`graph=0`/`adj=0` cache hits in `hard top`) carry the
+attribution. An adjacent same-session B0+B1 pair was spec'd
+budget-gated and **skipped** — the counter+sha identity was
+judged sufficient for the acceptance clause; the caveat
+stands.
+
+**Acceptance verdicts:**
+
+- **Old serial-hard-arm stall — resolved by the closure fix.**
+  Every leg's iter-2+ `hard done` completes; `cl_pairs`=169.0 M
+  (not the pre-fix billions shape), arm-wide `closure=`≈47–81 s.
+  The suspected `close_self_spacing` piece-pair rescan cause is
+  gone on v0.17.9+.
+- **Straggler bound — attacked per design doc; invariant
+  portfolio shipped.** S1 parallel hop BFS, S2 ResStats fold,
+  S5b attempt-pair cache, S6a seed heapify — all
+  output-invariant by construction, DEF byte-identical,
+  counters bit-identical, `route_ms` −40 % (caveat above).
+  Named residuals (`kurena/tasks/perf-drt-jpeg-2/design/
+  stragglers.md`): sequential `wave` is now the dominant
+  straggler cost (B1 iter-2 `wave=`=1,195.5 s of `route=`=1,786.3
+  s; parallel label-correcting changes settlement order →
+  non-invariant); `_40362_`-class closure stragglers (50.0 s,
+  2.3 % of arm); graph+adj rebuild volume reduced to
+  first-attempt builds + cap-overflow rebuilds; net-splitting /
+  per-attempt work bounds remain rejected (output-changing).
+- **Negotiation tail — plateau/fixed-point, attributed.** R3:
+  iter-2 soft reproduced iter-1's `bad=43,142 failed=1,707
+  prov=1,326,557` census exactly; iter-3 hard reproduced the
+  iter-2-hard counters and DEF byte-for-byte. `bad` volume is
+  owned by `RipupMode::BothParties` re-queue of snapshot-blind
+  provisional collisions; the 12,647-net residual is a
+  foreign-metal reach floor under final occupancy
+  (`l1Net=8,361 l2Net=1,474`). Not rip-up oscillation — no
+  growth, no decay.
+- **Identity contracts:** steered DEFs R1=R3=B1 sha256
+  `43f146a1…13e64`; OFF leg R2 `fc191d61…` differs by design.
+  `--no-wave-steer`/`OccMode::Disabled` byte-identity is
+  carried by (a) every shipped change being mode-independent
+  (`wave_steer` only gates `attach_offers`/
+  `attach_surcharge_table` construction — OFF/Disabled never
+  build them), (b) the steered B0-vs-B1 identity exercising the
+  same machinery end-to-end, (c) gcd/picorv32 OFF+Disabled
+  digest pins green on B1 in `cargo test --workspace
+  --profile verify`. A jpeg-scale B1-OFF leg (`b1.off`) was
+  spec'd optional and **skipped** — ~1.5–2 h wall not justified
+  against (a)–(c). R4 `--occ disabled` smoke **skipped** —
+  Disabled identity pinned by the `GCD_OCC_OFF_DIGEST`-class
+  tests; jpeg Disabled leg descoped in the design.
+- **Skipped mechanism-isolation legs:** `--ripup-mode
+  displacer` / `--res-hist-step 4` (tail.md §knobs) — the
+  plateau verdict does not need them: "does the tail keep
+  shrinking" is answered (it does not — identical census) and
+  "which mechanism owns `bad`" is answered (`BothParties` +
+  snapshot-blind provisional collisions). P-leg jpeg unrouted
+  probe not needed — attribution complete without root-cause
+  granularity.
+
+Suite state at this record: `cargo test -p grus-eda-core --lib
+drt::` 77/77 green (incl. the new shared-sink BFS fixture +
+stats-fold/seed-drain/cache-gate pins); full
+`cargo test --workspace --profile verify` + clippy
+`-D warnings` are the pipeline verify gates.

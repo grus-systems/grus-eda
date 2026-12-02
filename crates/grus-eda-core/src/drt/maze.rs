@@ -24,7 +24,8 @@ use crate::tech_db::{LayerDir, RectDbu, TechDb};
 use rayon::prelude::*;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use xxhash_rust::xxh3::xxh3_64;
 
 // Recorded cost constants (docs/e6-drt.md §7).
@@ -605,6 +606,15 @@ pub(crate) struct RoutePhases {
     pub closure: std::time::Duration,
     /// Wire/via/fill assembly + probe build → `NetOutcome::Routed`.
     pub geom: std::time::Duration,
+    /// `attach_offers` price-table build — once per attempt
+    /// (`perf-drt-jpeg-2` S3 attribution).
+    pub offers: std::time::Duration,
+    /// Per-round `attach_surcharge_table` rebuilds inside
+    /// `extend_once` (`perf-drt-jpeg-2` S4 attribution).
+    pub surcharge: std::time::Duration,
+    /// `extend_once` seed phase — dist/dstamp writes + PQ seed
+    /// entries (`perf-drt-jpeg-2` S6 attribution).
+    pub seeds: std::time::Duration,
     /// `extend_once` calls — wave rounds attempted.
     pub rounds: u64,
     /// PQ pops inside `extend_once`.
@@ -615,6 +625,9 @@ pub(crate) struct RoutePhases {
     pub paint_calls: u64,
     /// `close_self_spacing` calls.
     pub closure_calls: u64,
+    /// Largest `tree_nodes` size seen at a wave seed — the O(tree)
+    /// per-round seed volume's upper bound (`perf-drt-jpeg-2` S6).
+    pub seeds_max: u64,
     /// `edge_cost` memo hits inside `extend_once` waves — repeat
     /// evaluations of an `eidx` already priced this attempt.
     pub ec_memo_hit: u64,
@@ -696,11 +709,17 @@ impl std::ops::AddAssign for RoutePhases {
         self.attach += o.attach;
         self.closure += o.closure;
         self.geom += o.geom;
+        self.offers += o.offers;
+        self.surcharge += o.surcharge;
+        self.seeds += o.seeds;
         self.rounds += o.rounds;
         self.pq_pops += o.pq_pops;
         self.deaths += o.deaths;
         self.paint_calls += o.paint_calls;
         self.closure_calls += o.closure_calls;
+        // `seeds_max` is a per-attempt maximum, not a volume — the
+        // iteration fold keeps the largest tree any attempt seeded.
+        self.seeds_max = self.seeds_max.max(o.seeds_max);
         self.ec_memo_hit += o.ec_memo_hit;
         self.ec_memo_miss += o.ec_memo_miss;
         self.cl_lines += o.cl_lines;
@@ -3706,7 +3725,9 @@ struct NetRun<'t> {
     pstamp: Vec<u32>,
     /// Unweighted hop distance to the nearest still-unconnected
     /// attach node — the goal-direction heuristic (`extend_once`).
-    hop: Vec<u32>,
+    /// `AtomicU32` so the size-gated parallel BFS can claim entries
+    /// (`perf-drt-jpeg-2` S1); wave reads are `Relaxed` loads.
+    hop: Vec<AtomicU32>,
     /// Per-attempt `edge_cost` memo over the unified `adj_eidx`
     /// space (`g.edges` + `g.via_edges` + `adj.relax` entries):
     /// `u64::MAX` unevaluated, `u64::MAX - 1` blocked (`None`), else
@@ -3767,6 +3788,83 @@ fn attach_surcharge_table(
     (w, base)
 }
 
+/// `perf-drt-jpeg-2` S1 gates: nets at/above either bound run the
+/// level-synchronous parallel hop BFS; below, the serial expansion
+/// (per-level rayon dispatch would be pure overhead). Frontiers
+/// smaller than `PAR_BFS_LEVEL_MIN` expand serially inside a
+/// parallel run for the same reason.
+const PAR_BFS_MIN_NODES: usize = 300_000;
+const PAR_BFS_MIN_ARCS: usize = 1_000_000;
+const PAR_BFS_LEVEL_MIN: usize = 512;
+
+/// One node's arc sweep for the hop BFS: every out-arc claims
+/// `hop[to] = level` iff still `u32::MAX`. The CAS keeps the claim
+/// single-writer under `par_iter` and is a plain uncontended RMW
+/// serially; BFS distances are unique, so claim order never changes
+/// the resulting `hop[]`.
+fn bfs_claim_node(adj: &NetAdj, hop: &[AtomicU32], v: u32, level: u32, out: &mut Vec<u32>) {
+    let r = adj.adj_start[v as usize] as usize..adj.adj_start[v as usize + 1] as usize;
+    for &to in &adj.adj_to[r] {
+        if hop[to as usize]
+            .compare_exchange(u32::MAX, level, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+        {
+            out.push(to);
+        }
+    }
+}
+
+/// `extend_once`'s hop field: unweighted BFS distance to the nearest
+/// still-unconnected attachable pin's attach set over every arc
+/// class (occupancy-blind). `parallel` selects the level-synchronous
+/// `par_iter` expansion — identical `hop[]` either way (BFS levels
+/// are unique; each distance is claimed exactly once).
+fn compute_hop(
+    topo: &NetTopo,
+    adj: &NetAdj,
+    connected: &[bool],
+    hop: &[AtomicU32],
+    parallel: bool,
+) {
+    // Seeds: every unconnected attachable pin's attach set claims 0.
+    let mut frontier: Vec<u32> = Vec::new();
+    for (pi, ids) in topo.attach.iter().enumerate() {
+        if connected[pi] || !topo.attachable[pi] {
+            continue;
+        }
+        for &v in ids {
+            if hop[v as usize]
+                .compare_exchange(u32::MAX, 0, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+            {
+                frontier.push(v);
+            }
+        }
+    }
+    let mut level = 0u32;
+    while !frontier.is_empty() {
+        level += 1;
+        frontier = if parallel && frontier.len() >= PAR_BFS_LEVEL_MIN {
+            frontier
+                .par_iter()
+                .fold(Vec::new, |mut acc, &v| {
+                    bfs_claim_node(adj, hop, v, level, &mut acc);
+                    acc
+                })
+                .reduce(Vec::new, |mut a, mut b| {
+                    a.append(&mut b);
+                    a
+                })
+        } else {
+            let mut next = Vec::new();
+            for &v in &frontier {
+                bfs_claim_node(adj, hop, v, level, &mut next);
+            }
+            next
+        };
+    }
+}
+
 impl<'t> NetRun<'t> {
     fn new(
         topo: &'t NetTopo,
@@ -3786,7 +3884,7 @@ impl<'t> NetRun<'t> {
             dstamp: vec![0; n_nodes],
             parent: vec![u32::MAX; n_nodes],
             pstamp: vec![0; n_nodes],
-            hop: vec![u32::MAX; n_nodes],
+            hop: (0..n_nodes).map(|_| AtomicU32::new(u32::MAX)).collect(),
             ecost: vec![u64::MAX; edge_space],
             stamp: 0,
         }
@@ -3841,33 +3939,22 @@ impl<'t> NetRun<'t> {
         let topo = self.topo;
         let adj = self.adj;
         // Hop field: BFS from every unconnected attachable pin's
-        // attach set, all arcs unit weight.
+        // attach set, all arcs unit weight — size-gated parallel
+        // (`perf-drt-jpeg-2` S1); `compute_hop` yields the identical
+        // `hop[]` on either path.
         let th = std::time::Instant::now();
-        self.hop.fill(u32::MAX);
-        let mut bfs: VecDeque<u32> = VecDeque::new();
-        for (pi, ids) in topo.attach.iter().enumerate() {
-            if self.connected[pi] || !topo.attachable[pi] {
-                continue;
-            }
-            for &v in ids {
-                if self.hop[v as usize] == u32::MAX {
-                    self.hop[v as usize] = 0;
-                    bfs.push_back(v);
-                }
+        let parallel_bfs =
+            g.nodes.len() >= PAR_BFS_MIN_NODES || adj.adj_to.len() >= PAR_BFS_MIN_ARCS;
+        if parallel_bfs {
+            self.hop
+                .par_iter()
+                .for_each(|h| h.store(u32::MAX, Ordering::Relaxed));
+        } else {
+            for h in &self.hop {
+                h.store(u32::MAX, Ordering::Relaxed);
             }
         }
-        while let Some(v) = bfs.pop_front() {
-            let vi = v as usize;
-            let h = self.hop[vi] + 1;
-            let range = adj.adj_start[vi] as usize..adj.adj_start[vi + 1] as usize;
-            for &to in &adj.adj_to[range] {
-                let ti = to as usize;
-                if self.hop[ti] == u32::MAX {
-                    self.hop[ti] = h;
-                    bfs.push_back(to);
-                }
-            }
-        }
+        compute_hop(topo, adj, &self.connected, &self.hop, parallel_bfs);
         phases.hop_bfs += th.elapsed();
         phases.rounds += 1;
 
@@ -3877,6 +3964,7 @@ impl<'t> NetRun<'t> {
         // non-targets — normalized per `steer_surcharge`.
         // `None` offers (steering off) allocates nothing and prices
         // every relaxation identically to the unsteered wave.
+        let ts = std::time::Instant::now();
         let attach_table = attach_offers.map(|offers| {
             attach_surcharge_table(
                 topo,
@@ -3886,24 +3974,51 @@ impl<'t> NetRun<'t> {
                 steer_surcharge,
             )
         });
+        phases.surcharge += ts.elapsed();
 
         self.stamp += 1;
         let stamp = self.stamp;
-        let mut pq: BinaryHeap<Reverse<(u32, u32)>> = BinaryHeap::new();
+        // Seed phase (`perf-drt-jpeg-2` S6a): heapify the seed set in
+        // O(tree) instead of n·log(n) pushes — `(f, v)` keys are
+        // unique, so the pop sequence is identical. MAX-hop seeds
+        // are NOT skipped: on wave-death they drain and their pops +
+        // `edge_cost` calls feed `res_hist.stats`, whose totals must
+        // stay bit-identical (C4) — the drain is semantics, not
+        // waste.
+        let ts = std::time::Instant::now();
+        let mut seeds: Vec<Reverse<(u32, u32)>> = Vec::with_capacity(self.tree_nodes.len());
         for &v in &self.tree_nodes {
             self.dist[v as usize] = 0;
             self.dstamp[v as usize] = stamp;
-            pq.push(Reverse((self.hop[v as usize], v)));
+            seeds.push(Reverse((self.hop[v as usize].load(Ordering::Relaxed), v)));
         }
+        let mut pq: BinaryHeap<Reverse<(u32, u32)>> = BinaryHeap::from(seeds);
+        phases.seeds += ts.elapsed();
+        phases.seeds_max = phases.seeds_max.max(self.tree_nodes.len() as u64);
         let mut hits: Vec<Hit> = Vec::new();
         let mut keys: Vec<ResKey> = Vec::new();
         let mut found = None;
+        // `perf-drt-jpeg-2` S2: the three hot census bumps accumulate
+        // in plain locals and fold into `res_hist.stats` once per
+        // round — the ~70 G locked RMWs/iter collapse to 3. Colder
+        // `edge_cost`/attach-site bumps stay direct (commit-side and
+        // res-active paths are low volume). Mid-iteration readers of
+        // `res_hist.stats.totals()` can under-report these three
+        // fields by up to one in-flight wave per worker (the `drt:
+        // net[…]` debug prints take pre-fold values); no routing
+        // decision reads stats mid-attempt, and every iteration-end
+        // `drt: res` print runs after all folds → exact.
+        let mut pops = 0u64;
+        let mut cost_calls = 0u64;
+        let mut cost_hits = 0u64;
         let tw = std::time::Instant::now();
         while let Some(Reverse((f, v))) = pq.pop() {
-            res_hist.stats.bump(|s| &s.pops, 1);
+            pops += 1;
             phases.pq_pops += 1;
             let vi = v as usize;
-            if self.dstamp[vi] == stamp && self.dist[vi].saturating_add(self.hop[vi]) < f {
+            if self.dstamp[vi] == stamp
+                && self.dist[vi].saturating_add(self.hop[vi].load(Ordering::Relaxed)) < f
+            {
                 continue; // a better `g + hop` was pushed after this entry
             }
             let mrange = adj.member_start[vi] as usize..adj.member_start[vi + 1] as usize;
@@ -3921,7 +4036,7 @@ impl<'t> NetRun<'t> {
                     continue; // tree nodes sit at dist 0 and cannot improve
                 }
                 let eidx = adj.adj_eidx[pos];
-                res_hist.stats.bump(|s| &s.cost_calls, 1);
+                cost_calls += 1;
                 // Per-attempt memo: the same `eidx` is re-priced on
                 // every `extend_once` round and PQ re-pop, and
                 // `edge_cost` cannot observe any state that changes
@@ -3954,7 +4069,7 @@ impl<'t> NetRun<'t> {
                     v
                 } else {
                     phases.ec_memo_hit += 1;
-                    res_hist.stats.bump(|s| &s.cost_hits, 1);
+                    cost_hits += 1;
                     if cached == u64::MAX - 1 {
                         None
                     } else {
@@ -3979,10 +4094,16 @@ impl<'t> NetRun<'t> {
                     self.dstamp[ti] = stamp;
                     self.parent[ti] = eidx;
                     self.pstamp[ti] = stamp;
-                    pq.push(Reverse((nd.saturating_add(self.hop[ti]), to)));
+                    pq.push(Reverse((
+                        nd.saturating_add(self.hop[ti].load(Ordering::Relaxed)),
+                        to,
+                    )));
                 }
             }
         }
+        res_hist.stats.bump(|s| &s.pops, pops);
+        res_hist.stats.bump(|s| &s.cost_calls, cost_calls);
+        res_hist.stats.bump(|s| &s.cost_hits, cost_hits);
         phases.wave += tw.elapsed();
         let (mut v, pi) = found?;
         if let Some((w, base)) = &attach_table {
@@ -4164,6 +4285,7 @@ pub(crate) fn route_one_net(
     // `topo.attach[pi][k]`; the `mode == Enabled` conjunct is the
     // single gate keeping `OccMode::Disabled` byte-identical — under
     // `Disabled` the table stays empty and `extend_once` sees `None`.
+    let to = std::time::Instant::now();
     let attach_offers: Option<Vec<Vec<u32>>> =
         (wave_steer && mode == OccMode::Enabled).then(|| {
             let mut hits = Vec::new();
@@ -4198,6 +4320,7 @@ pub(crate) fn route_one_net(
                 })
                 .collect()
         });
+    phases.offers += to.elapsed();
 
     let tw = std::time::Instant::now();
     while run
@@ -6630,6 +6753,12 @@ struct SlowNet {
     edges: usize,
     /// graph + adj + route_one_net + commit wall for the attempt.
     elapsed: std::time::Duration,
+    /// `mk_graph`/`build_net_graph` wall — the attempt's graph-build
+    /// share of `elapsed` (`perf-drt-jpeg-2` S5 attribution; ~0 on an
+    /// attempt-cache hit).
+    graph: std::time::Duration,
+    /// `NetAdj::new` wall — same split (`perf-drt-jpeg-2` S5).
+    adj: std::time::Duration,
     /// `extend_once` PQ pops for the attempt — the per-net settle
     /// count the bounded-surcharge measurement reads
     /// (`drt-wave-steer-bounded`).
@@ -6689,6 +6818,75 @@ fn note_slow(
     heap.pop();
     slow[idx] = rec;
     heap.push(Reverse((elapsed, idx)));
+}
+
+/// `perf-drt-jpeg-2` S5b gates: only attempts whose rebuilt
+/// `(NetGraph, NetAdj)` pair is both node-heavy and byte-heavy are
+/// cached — test fixtures are KB-scale and never engage. The byte
+/// cap bounds the resident set; first-come wins (no eviction — a
+/// later giant simply rebuilds).
+const ATTEMPT_CACHE_MIN_NODES: usize = 250_000;
+const ATTEMPT_CACHE_MIN_BYTES: usize = 32 * 1024 * 1024;
+const ATTEMPT_CACHE_CAP_BYTES: usize = 1536 * 1024 * 1024;
+
+/// One cached attempt pair — `NetGraph` + `NetAdj` are pure functions
+/// of (net index, kept `NetTopo`, shared inputs): identical across
+/// attempts *and* iterations, so a hit returns the bit-identical
+/// structures a rebuild would (`route_prepared`'s rebuild is a memory
+/// trade, not a semantic one). `bytes` is the `net_graph_bytes +
+/// net_adj_bytes` census measured at build time — `0` when the pair
+/// was built under neither `GRUS_DRT_MEM` nor the node gate.
+struct AttemptPair {
+    g: NetGraph,
+    adj: NetAdj,
+    bytes: usize,
+}
+
+/// Size-gated cross-iteration `(NetGraph, NetAdj)` cache. Lookups and
+/// inserts take the mutex briefly; the build itself always happens
+/// outside it (a miss never blocks another net's build, and `bad`
+/// indices are unique per iteration so no two workers race one key).
+struct AttemptCache {
+    inner: Mutex<AttemptCacheInner>,
+}
+
+#[derive(Default)]
+struct AttemptCacheInner {
+    map: HashMap<usize, Arc<AttemptPair>>,
+    bytes: usize,
+}
+
+impl AttemptCache {
+    fn new() -> Self {
+        Self {
+            inner: Mutex::new(AttemptCacheInner::default()),
+        }
+    }
+
+    fn get(&self, i: usize) -> Option<Arc<AttemptPair>> {
+        self.inner.lock().expect("attempt cache").map.get(&i).cloned()
+    }
+
+    /// First-come insert under the node/byte/cap gates; returns
+    /// whether the pair was cached (informational only — the caller
+    /// keeps its `Arc` either way).
+    fn insert(&self, i: usize, pair: Arc<AttemptPair>) -> bool {
+        let mut inner = self.inner.lock().expect("attempt cache");
+        if pair.g.nodes.len() < ATTEMPT_CACHE_MIN_NODES
+            || pair.bytes < ATTEMPT_CACHE_MIN_BYTES
+            || inner.bytes + pair.bytes > ATTEMPT_CACHE_CAP_BYTES
+        {
+            return false;
+        }
+        inner.bytes += pair.bytes;
+        inner.map.insert(i, pair);
+        true
+    }
+
+    /// Resident cache bytes — the `drt: mem iter=` census column.
+    fn bytes(&self) -> usize {
+        self.inner.lock().expect("attempt cache").bytes
+    }
 }
 
 /// `route_nets_with_progress` minus the streamed attach pass: drives
@@ -6754,6 +6952,10 @@ fn route_prepared(
         RipupMode::ResHistOnly => cfg.res_hist_step > 0,
     };
     let mut bad: Vec<usize> = (0..n).collect();
+    // `perf-drt-jpeg-2` S5b: size-gated `(NetGraph, NetAdj)` reuse
+    // across attempts and iterations — a pure-function cache, so a
+    // hit returns the bit-identical pair a rebuild would.
+    let attempt_cache = AttemptCache::new();
     let mut unrouted: Vec<UnroutedNet> = Vec::new();
     // Per-pin attach census (`AttachCensus`) — observational only,
     // folded from each attempt's tally map in `bad` order; last
@@ -6824,26 +7026,51 @@ fn route_prepared(
             for (bi, &i) in bad.iter().enumerate() {
                 let &(net, _) = &join.nets[i];
                 let tn = std::time::Instant::now();
-                // Per-attempt rebuild — the serial arm holds one
-                // (graph, adjacency) pair at a time.
-                let mut scratch = Vec::new();
                 let mut ph = RoutePhases::default();
-                let tg = std::time::Instant::now();
-                let g = mk_graph(i, &mut scratch);
-                ph.graph = tg.elapsed();
-                let ta = std::time::Instant::now();
-                let adj = NetAdj::new(&g, &topos[i], tech, tracks, vias, hull);
-                ph.adj = ta.elapsed();
+                // Attempt-pair cache (`perf-drt-jpeg-2` S5b): a hit
+                // skips the rebuild — `ph.graph`/`ph.adj` stay ~0 and
+                // `attempt_b` reports the cached pair's bytes.
+                let arc = match attempt_cache.get(i) {
+                    Some(a) => a,
+                    None => {
+                        // Per-attempt rebuild — the serial arm holds
+                        // one (graph, adjacency) pair at a time.
+                        let mut scratch = Vec::new();
+                        let tg = std::time::Instant::now();
+                        let g = mk_graph(i, &mut scratch);
+                        ph.graph = tg.elapsed();
+                        let ta = std::time::Instant::now();
+                        let adj = NetAdj::new(&g, &topos[i], tech, tracks, vias, hull);
+                        ph.adj = ta.elapsed();
+                        let bytes = if mem_on || g.nodes.len() >= ATTEMPT_CACHE_MIN_NODES {
+                            net_graph_bytes(&g) + net_adj_bytes(&adj)
+                        } else {
+                            0
+                        };
+                        let pair = Arc::new(AttemptPair { g, adj, bytes });
+                        attempt_cache.insert(i, pair.clone());
+                        pair
+                    }
+                };
+                let g = &arc.g;
+                let adj = &arc.adj;
                 if mem_on {
-                    attempt_hi = attempt_hi.max(net_graph_bytes(&g) + net_adj_bytes(&adj));
+                    attempt_hi = attempt_hi.max(arc.bytes);
                 }
                 let mut ac = AttachAttemptCensus::new();
                 let tr = std::time::Instant::now();
-                let outcome = route_one_net(
-                    db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i], true,
-                    cfg.occ, &res_hist, &mut attach_iter, &mut ac, cfg.wave_steer,
-                    cfg.attach_block_price, cfg.steer_surcharge, &mut ph,
-                );
+                // `pool.install` puts the attempt's intra-net parallel
+                // sections (the gated hop BFS) on the configured pool
+                // — the serial arm otherwise runs on the caller thread
+                // where `par_iter` would join the global pool and
+                // ignore `cfg.threads`.
+                let outcome = pool.install(|| {
+                    route_one_net(
+                        db, tech, tracks, g, &topos[i], adj, vias, &occ, hull, hist[i], true,
+                        cfg.occ, &res_hist, &mut attach_iter, &mut ac, cfg.wave_steer,
+                        cfg.attach_block_price, cfg.steer_surcharge, &mut ph,
+                    )
+                });
                 ph.route = tr.elapsed();
                 match outcome {
                     NetOutcome::Routed(route, _probes, res) => {
@@ -6883,6 +7110,8 @@ fn route_prepared(
                             + ph.route
                             + ph.commit_probe
                             + ph.commit_route,
+                        graph: ph.graph,
+                        adj: ph.adj,
                         pops: ph.pq_pops,
                         hop: ph.hop_bfs,
                         wave: ph.wave,
@@ -6971,17 +7200,37 @@ fn route_prepared(
                     .map_init(Vec::new, |hull_scratch, &i| {
                         let tn = std::time::Instant::now();
                         let mut ph = RoutePhases::default();
-                        let tg = std::time::Instant::now();
-                        let g = mk_graph(i, hull_scratch);
-                        ph.graph = tg.elapsed();
-                        let ta = std::time::Instant::now();
-                        let adj = NetAdj::new(&g, &topos[i], tech, tracks, vias, hull);
-                        ph.adj = ta.elapsed();
+                        // Attempt-pair cache (`perf-drt-jpeg-2` S5b) —
+                        // same gates as the serial arm; `bad` indices
+                        // are unique per iteration so no two workers
+                        // race one key.
+                        let arc = match attempt_cache.get(i) {
+                            Some(a) => a,
+                            None => {
+                                let tg = std::time::Instant::now();
+                                let g = mk_graph(i, hull_scratch);
+                                ph.graph = tg.elapsed();
+                                let ta = std::time::Instant::now();
+                                let adj = NetAdj::new(&g, &topos[i], tech, tracks, vias, hull);
+                                ph.adj = ta.elapsed();
+                                let bytes = if mem_on || g.nodes.len() >= ATTEMPT_CACHE_MIN_NODES
+                                {
+                                    net_graph_bytes(&g) + net_adj_bytes(&adj)
+                                } else {
+                                    0
+                                };
+                                let pair = Arc::new(AttemptPair { g, adj, bytes });
+                                attempt_cache.insert(i, pair.clone());
+                                pair
+                            }
+                        };
+                        let g = &arc.g;
+                        let adj = &arc.adj;
                         let mut st = AttachStats::default();
                         let mut ac = AttachAttemptCensus::new();
                         let tr = std::time::Instant::now();
                         let out = route_one_net(
-                            db, tech, tracks, &g, &topos[i], &adj, vias, &occ, hull, hist[i],
+                            db, tech, tracks, g, &topos[i], adj, vias, &occ, hull, hist[i],
                             hard, cfg.occ, &res_hist, &mut st, &mut ac, cfg.wave_steer,
                             cfg.attach_block_price, cfg.steer_surcharge, &mut ph,
                         );
@@ -7017,11 +7266,7 @@ fn route_prepared(
                                 );
                             }
                         }
-                        let attempt_b = if mem_on {
-                            net_graph_bytes(&g) + net_adj_bytes(&adj)
-                        } else {
-                            0
-                        };
+                        let attempt_b = if mem_on { arc.bytes } else { 0 };
                         ArmOutcome {
                             outcome: out,
                             attempt_b,
@@ -7119,6 +7364,8 @@ fn route_prepared(
                                 + ph.route
                                 + ph.commit_probe
                                 + ph.commit_route,
+                            graph: ph.graph,
+                            adj: ph.adj,
                             pops: ph.pq_pops,
                             hop: ph.hop_bfs,
                             wave: ph.wave,
@@ -7155,7 +7402,8 @@ fn route_prepared(
                  commit_probe={:?} commit_route={:?} rounds={} pq_pops={} deaths={} \
                  paint={} closure_calls={} ec_memo_hit={} ec_memo_miss={} threads={nthreads} \
                  cl_build={:?} cl_fill={:?} cl_void={:?} cl_pairs={} cl_fills={} \
-                 cl_rejects={} cl_fixr={} cl_fpr={} cl_voids={} cl_solid={}",
+                 cl_rejects={} cl_fixr={} cl_fpr={} cl_voids={} cl_solid={} \
+                 offers={:?} surcharge={:?} seeds={:?} seeds_max={}",
                 p.graph,
                 p.adj,
                 p.hop_bfs,
@@ -7185,6 +7433,10 @@ fn route_prepared(
                 p.cl_fp_rounds,
                 p.cl_void_calls,
                 p.cl_solid,
+                p.offers,
+                p.surcharge,
+                p.seeds,
+                p.seeds_max,
             );
         }
         iter_stats.push(IterStat {
@@ -7194,11 +7446,12 @@ fn route_prepared(
         });
         if mem_on {
             eprintln!(
-                "drt: mem iter={it} rss={} occ={} marks={} routed={} outcomes={outcomes_b} attempt_hi={attempt_hi}",
+                "drt: mem iter={it} rss={} occ={} marks={} routed={} outcomes={outcomes_b} attempt_hi={attempt_hi} cache={}",
                 crate::drt::mem::peak_rss_bytes(),
                 occupancy_bytes(&occ),
                 marks_bytes(&marks),
                 routes_bytes(&routes),
+                attempt_cache.bytes(),
             );
         }
         if hard {
@@ -7210,7 +7463,7 @@ fn route_prepared(
                      geom={:?} rounds={} pq_pops={} deaths={} paint={} closure_calls={} \
                      cl_build={:?} cl_fill={:?} cl_void={:?} cl_pairs={} cl_fills={} \
                      cl_rejects={} cl_fixr={} cl_fpr={} cl_voids={} cl_solid={} \
-                     elapsed={:?}",
+                     offers={:?} surcharge={:?} seeds={:?} seeds_max={} elapsed={:?}",
                     bad.len(),
                     p.graph,
                     p.adj,
@@ -7238,6 +7491,10 @@ fn route_prepared(
                     p.cl_fp_rounds,
                     p.cl_void_calls,
                     p.cl_solid,
+                    p.offers,
+                    p.surcharge,
+                    p.seeds,
+                    p.seeds_max,
                     ti.elapsed(),
                 );
                 let mut order: Vec<&SlowNet> = slow.iter().collect();
@@ -7246,7 +7503,7 @@ fn route_prepared(
                     let (net, _) = &join.nets[rec.i];
                     eprintln!(
                         "drt: hard top bi={} net={} pins={} nodes={} edges={} \
-                         elapsed={:?} pops={} hop={:?} wave={:?} death={:?} \
+                         elapsed={:?} graph={:?} adj={:?} pops={} hop={:?} wave={:?} death={:?} \
                          attach={:?} closure={:?} closure_calls={} cl_fills={} \
                          cl_rejects={} cl_pair_evals={}",
                         rec.bi,
@@ -7255,6 +7512,8 @@ fn route_prepared(
                         rec.nodes,
                         rec.edges,
                         rec.elapsed,
+                        rec.graph,
+                        rec.adj,
                         rec.pops,
                         rec.hop,
                         rec.wave,
@@ -12709,5 +12968,265 @@ mod tests {
         let dp = run(RipupMode::Displacer, RES_HIST_STEP);
         assert_eq!(route_digest(&rh4), route_digest(&dp));
         assert_eq!(rh4.iter_stats[1].attempted, 1);
+    }
+
+    /// Undirected CSR `NetAdj` over `n` nodes — `member_*`/`relax`
+    /// empty; the hop BFS reads only `adj_start`/`adj_to`.
+    fn csr_adj(n: usize, edges: &[(u32, u32)]) -> NetAdj {
+        let mut start = vec![0u32; n + 1];
+        for &(a, b) in edges {
+            start[a as usize + 1] += 1;
+            start[b as usize + 1] += 1;
+        }
+        for i in 0..n {
+            start[i + 1] += start[i];
+        }
+        let mut adj_to = vec![0u32; start[n] as usize];
+        let mut adj_eidx = vec![0u32; start[n] as usize];
+        let mut fill = start.clone();
+        for (ei, &(a, b)) in edges.iter().enumerate() {
+            for (x, y) in [(a, b), (b, a)] {
+                let p = fill[x as usize] as usize;
+                adj_to[p] = y;
+                adj_eidx[p] = ei as u32;
+                fill[x as usize] += 1;
+            }
+        }
+        NetAdj {
+            member_start: vec![0; n + 1],
+            member_pin: Vec::new(),
+            relax: Vec::new(),
+            adj_start: start,
+            adj_to,
+            adj_eidx,
+        }
+    }
+
+    /// `perf-drt-jpeg-2` S1: the level-synchronous parallel hop BFS
+    /// must produce the identical `hop[]` the serial expansion does —
+    /// pinned on a graph wide enough to engage the `par_iter` level
+    /// path (frontier ≥ `PAR_BFS_LEVEL_MIN`).
+    #[test]
+    fn test_compute_hop_serial_parallel_identical() {
+        // node 0 = sole attach target; nodes 1..=600 hang off it
+        // (level-1 frontier 600); nodes 601..=1200 hang off those
+        // (level-2 frontier 600 → parallel expansion); node 1201 is
+        // isolated → `u32::MAX`.
+        let n = 1202usize;
+        let mut edges = Vec::new();
+        for i in 1..=600u32 {
+            edges.push((0, i));
+            edges.push((i, 600 + i));
+        }
+        let adj = csr_adj(n, &edges);
+        let topo = NetTopo {
+            attach: vec![vec![0]],
+            projected: vec![false],
+            attachable: vec![true],
+            access: vec![vec![]],
+            cover: PinCover::new(),
+        };
+        let connected = vec![false];
+        let run = |parallel: bool| {
+            let hop: Vec<AtomicU32> =
+                (0..n).map(|_| AtomicU32::new(u32::MAX)).collect();
+            compute_hop(&topo, &adj, &connected, &hop, parallel);
+            hop.iter()
+                .map(|h| h.load(Ordering::Relaxed))
+                .collect::<Vec<_>>()
+        };
+        let serial = run(false);
+        let parallel = run(true);
+        assert_eq!(serial, parallel);
+        assert_eq!(serial[0], 0);
+        assert_eq!(serial[1], 1);
+        assert_eq!(serial[600], 1);
+        assert_eq!(serial[601], 2);
+        assert_eq!(serial[1200], 2);
+        assert_eq!(serial[1201], u32::MAX);
+    }
+
+    /// `perf-drt-jpeg-2` S1 contended shape: a level-1 frontier ≥
+    /// `PAR_BFS_LEVEL_MIN` whose members share out-neighbors — the
+    /// diamond/shared-sink case where same-level claimants race the
+    /// CAS. `hop[]` values are CAS-independent (every claimant
+    /// writes the same `level`), so the pin guards the fold/reduce
+    /// frontier collection and level correctness under contention,
+    /// not CAS dedup itself.
+    #[test]
+    fn test_compute_hop_parallel_shared_sink() {
+        // node 0 = sole attach target; nodes 1..=600 are the level-1
+        // frontier (parallel expansion engages at ≥512); node 600+i
+        // is i's private level-2 child; nodes 2000..=2003 are
+        // out-neighbors of ALL 600 frontier nodes — 600 same-level
+        // claimants race each sink's CAS; node 3000 is isolated.
+        let n = 3001usize;
+        let mut edges = Vec::new();
+        for i in 1..=600u32 {
+            edges.push((0, i));
+            edges.push((i, 600 + i));
+            for s in 2000..=2003u32 {
+                edges.push((i, s));
+            }
+        }
+        let adj = csr_adj(n, &edges);
+        let topo = NetTopo {
+            attach: vec![vec![0]],
+            projected: vec![false],
+            attachable: vec![true],
+            access: vec![vec![]],
+            cover: PinCover::new(),
+        };
+        let connected = vec![false];
+        let run = |parallel: bool| {
+            let hop: Vec<AtomicU32> =
+                (0..n).map(|_| AtomicU32::new(u32::MAX)).collect();
+            compute_hop(&topo, &adj, &connected, &hop, parallel);
+            hop.iter()
+                .map(|h| h.load(Ordering::Relaxed))
+                .collect::<Vec<_>>()
+        };
+        let serial = run(false);
+        let parallel = run(true);
+        assert_eq!(serial, parallel);
+        assert_eq!(serial[0], 0);
+        assert_eq!(serial[1], 1);
+        assert_eq!(serial[600], 1);
+        // Private children and shared sinks are both level 2.
+        assert_eq!(serial[601], 2);
+        assert_eq!(serial[1200], 2);
+        assert!(serial[2000..=2003].iter().all(|&h| h == 2));
+        assert_eq!(serial[3000], u32::MAX);
+    }
+
+    /// `perf-drt-jpeg-2` S2: the wave's hot census bumps fold into
+    /// `res_hist.stats` once per round — the totals must equal the
+    /// per-pop/per-arc counts exactly (bit-identical to the old
+    /// per-event bumps).
+    #[test]
+    fn test_extend_once_stats_fold_totals() {
+        let fx = steer_fx(vec![vec![0], vec![1, 2], vec![2]]);
+        let res_hist = ResHist::default();
+        let mut stats = AttachStats::default();
+        let mut run = steer_run(&fx);
+        let mut ph = RoutePhases::default();
+        let pi = run
+            .extend_once(
+                &fx.g,
+                &fx.tracks,
+                &fx.tech,
+                &fx.vias,
+                &fx.occ,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &res_hist,
+                None,
+                &mut stats,
+                ATTACH_BLOCK_PRICE,
+                SteerSurcharge::default(),
+                &mut ph,
+            )
+            .expect("wave must connect");
+        assert_eq!(pi, 1);
+        let rt = res_hist.stats.totals();
+        // One seed pop + the first target pop; two arcs priced on
+        // the seed's expansion; no memo hits on a cold `ecost`.
+        assert_eq!(rt.pops, ph.pq_pops);
+        assert_eq!(rt.pops, 2);
+        assert_eq!(rt.cost_calls, 2);
+        assert_eq!(rt.cost_hits, 0);
+    }
+
+    /// `perf-drt-jpeg-2` S6a: `BinaryHeap::from` heapify produces the
+    /// identical pop sequence as n pushes — pinned by running the
+    /// same seed multiset both ways. MAX-hop seeds still drain on
+    /// wave-death (their pops/`edge_cost` calls are `res_hist.stats`
+    /// semantics — C4), so an all-connected run pops the MAX seed
+    /// and reports `None`.
+    #[test]
+    fn test_extend_once_all_max_hop_returns_none() {
+        let fx = steer_fx(vec![vec![0], vec![1, 2], vec![2]]);
+        let res_hist = ResHist::default();
+        let mut stats = AttachStats::default();
+        let mut run = steer_run(&fx);
+        run.connected[1] = true;
+        run.connected[2] = true;
+        let mut ph = RoutePhases::default();
+        assert!(
+            run.extend_once(
+                &fx.g,
+                &fx.tracks,
+                &fx.tech,
+                &fx.vias,
+                &fx.occ,
+                0,
+                0,
+                false,
+                OccMode::Enabled,
+                &res_hist,
+                None,
+                &mut stats,
+                ATTACH_BLOCK_PRICE,
+                SteerSurcharge::default(),
+                &mut ph,
+            )
+            .is_none()
+        );
+        // Seed (MAX,0) pops, expands to (MAX,1)/(MAX,2), both pop
+        // and drain — the counters record the full dead-wave work.
+        let rt = res_hist.stats.totals();
+        assert_eq!(rt.pops, 3);
+        assert_eq!(rt.cost_calls, 2);
+        assert_eq!(ph.pq_pops, 3);
+    }
+
+    /// `perf-drt-jpeg-2` S5b: the attempt-pair cache engages only
+    /// above the node/byte gates — small fixtures always miss, and
+    /// the byte cap rejects overflow inserts.
+    #[test]
+    fn test_attempt_cache_gates() {
+        let cache = AttemptCache::new();
+        // Below the node gate → rejected even with a qualifying byte
+        // count.
+        let small = Arc::new(AttemptPair {
+            g: square_graph(),
+            adj: csr_adj(4, &[(0, 1), (1, 2), (2, 3)]),
+            bytes: ATTEMPT_CACHE_MIN_BYTES,
+        });
+        assert!(!cache.insert(0, small));
+        assert!(cache.get(0).is_none());
+        assert_eq!(cache.bytes(), 0);
+
+        let big = |bytes: usize| {
+            Arc::new(AttemptPair {
+                g: NetGraph {
+                    net: NetId(0),
+                    nodes: vec![
+                        RouteNode {
+                            layer: LayerId(0),
+                            ix: 0,
+                            iy: 0,
+                        };
+                        ATTEMPT_CACHE_MIN_NODES
+                    ],
+                    edges: Vec::new(),
+                    via_edges: Vec::new(),
+                    pin_nodes: Vec::new(),
+                },
+                adj: csr_adj(1, &[]),
+                bytes,
+            })
+        };
+        let half = ATTEMPT_CACHE_CAP_BYTES / 2 + 1;
+        let p1 = big(half);
+        assert!(cache.insert(1, p1.clone()));
+        assert!(Arc::ptr_eq(&cache.get(1).unwrap(), &p1));
+        assert_eq!(cache.bytes(), half);
+        // `inner.bytes + p2.bytes > CAP` → rejected.
+        let p2 = big(half);
+        assert!(!cache.insert(2, p2));
+        assert!(cache.get(2).is_none());
     }
 }
