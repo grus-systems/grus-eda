@@ -187,6 +187,28 @@ Same filters, wall 3.4 s. Hard iter 8: `route=`1.336 s,
 bit-identical output, wall-only change ⇒ **O1 confirmed and the
 order-preserving frontier fix is output-invariant on gcd**.
 
-### picorv32 — legs IB/IC (pre-fix) and CS/CO (fix)
+### picorv32 — legs IC/CS/CO (+IB pending)
 
-_Pending — see `docs/results.md` leg entries for the tables._
+**OFF pre-fix (IC)**: hard iter-8 `cl_pairs`=14,154,665,338 evals,
+`cl_fills`=46,171, `cl_fixr`=64,134, `cl_fpr`=17,963,
+`closure_calls`=5,468 → `closure=`106.67 s. Soft iters ~465 M
+evals each. `cl_rejects`=0 on every iter — O2 refuted here too.
+
+**Steered post-fix (CS)**: iter-8 `cl_pairs`=33,650,361 pops,
+`cl_fills`=60,912 — fills are a superset of OFF's (steered
+attaches commit more paint ⇒ more pieces ⇒ deeper notch
+cascades; that is the mechanism by which steering inflates
+closure). `hard top`: `cpuregs[16][14]` `cl_fills`=15,850 in one
+call; `cpuregs[5][7]` `cl_fills`=5,367. `clk` (`bi=4593`) has
+`closure_calls=0` — its 117 s is wave/hop, not closure.
+
+**OFF post-fix (CO)**: iter-8 `cl_pairs`=2,645,448 pops,
+`cl_fills`=46,171 — identical fills to IC; `closure=`1.009 s.
+CO's incidental steered block reproduces CS's counters exactly
+(`cl_pairs`/`cl_fills`/`cl_fixr`/`cl_fpr`/`cl_voids`/`cl_solid`/
+`pq_pops` all identical) — cross-leg determinism of the frontier.
+
+**Leg IB** (steered pre-fix, full instrumentation): still running
+at doc time — its iter-8 `cl_pairs` total quantifies the exact
+eval volume the frontier removed on the steered route; the
+per-net fill census is already known identical from CS/CO.

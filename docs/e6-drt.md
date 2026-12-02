@@ -863,6 +863,33 @@ clean of `Obs` but whose self-spacing notch fill is foreign-blocked
 can still die `Unattachable` via `ClosureResult::Reject` —
 provisional attach does not cover fill-level blockage.
 
+**Closure pair frontier** (`drt-closure-cost`, `v0.17.9`): the
+attribution leg (`kurena/tasks/drt-closure-cost/design/
+attribution.md`, `docs/results.md` 2026-12-03 legs IA/IC) named the
+iter-8 `closure=` residual's cost as O1 — a fill cascade ×
+all-pairs rescan inside `close_self_spacing`'s `'fix` loop: after
+every `try_fill` commit the loop re-sorted and re-walked *all*
+piece pairs, so one gcd call ran 16.06 G pair evals for 5,159
+fills and the picorv32 steered hard iteration spent 3,420.7 s of
+3,536 s `route=` there. `notch_axis`/`try_fill` are pure in the
+two piece rects (occ/mask/cover read-only), so a fill can only
+create pairs involving the new piece — `LayerPieces` keeps the
+piece map keyed by the old sorted order plus a `BTreeSet`
+frontier of unadjudicated notch pairs and drains
+`pop_first()` instead of rescanning, reproducing the exact old
+`try_fill` call order (fill set, `Reject` identity, residual
+order all preserved — output-invariant, proven by bit-identical
+digests on gcd `0x9e55ce1b47630d34` and picorv32 steered
+`0x8d2f2d7cd8944174`/OFF `0x1fd7693db8b786c4`, census deltas 0;
+`cl_pairs` now counts frontier pops, `cl_fixr`/`cl_fpr`/
+`cl_fills` are unchanged counters). Measured: iter-8 closure
+gcd 156.66 s → 0.67 s, picorv32 steered 3,420.7 s → 9.02 s,
+picorv32 OFF 106.7 s → 1.01 s; same-session steered/OFF
+`route_ms` ratio 5.10× → 1.09× — all four
+`decision.md` gate rows green, so `wave_steer` default-on is
+**eligible** (the flip is a merge-commit posture line; shipped
+posture stays opt-in until then).
+
 **Min-area patch** (`patch_net_min_area`, once per committed net
 after the iteration loop — occupancy then holds the final foreign
 picture, and patches rasterize straight into it so later nets'

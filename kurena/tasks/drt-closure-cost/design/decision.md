@@ -39,6 +39,29 @@ Gate, all required:
 - Ratio ≥ prior 5.10× or census drift unexplained → **negative**
   for default-on; fix evaluated on its own OFF-merit.
 
+## Outcome (legs IA/IC/CG/CS/CO, 2026-12-03)
+
+| gate row | result |
+|---|---|
+| CS/CO `route_ms` ratio | **1.092×** (1,140,737 / 1,044,867) ≤ 1.5× — was 5.10× |
+| steered census delta | **0** — 1,814 unrouted, digest `0x8d2f2d7cd8944174` identical to BP |
+| gcd parity (CG) | `0x9e55ce1b47630d34` / 199 / 70 — identical to IA |
+| OFF byte-identical (CO) | `0x1fd7693db8b786c4` / 2,137 — identical to IC/BO; `cl_fills`=46,171 identical pre/post fix |
+
+**Q1: output-invariant speedup landed → ships unconditionally.**
+`LayerPieces` candidate frontier is wall-only: digests and every
+deterministic counter reproduce on gcd and picorv32, both arms.
+Iter-8 closure: gcd 156.66 s → 0.67 s; picorv32 steered
+3,420.7 s → 9.02 s; picorv32 OFF 106.7 s → 1.01 s.
+
+**Q2: all four gate rows green → `wave_steer` default-on is
+ELIGIBLE.** Recommendation: flip the default to the bounded
+`RelativeMin` variant in the merge commit; `--steer-surcharge
+absolute` keeps the unbounded reproduction path. `route_ms`
+carries the standing same-session contention caveat, but 1.09×
+is far inside the bound and every deterministic count is
+identical.
+
 ## What is NOT decided here
 
 - Whether `RelativeMin` vs other `SteerSurcharge` variants matter
