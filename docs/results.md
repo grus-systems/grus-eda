@@ -16327,3 +16327,38 @@ picorv32 CS/CO `route_ms` 1.092× ≤ 1.5× with census delta −323
 unrouted nets retained; gcd digest/census parity; OFF byte-identical;
 jpeg 1.103× `route_ms` with −7.7 % unrouted. Steer reduces
 unrouted on all three public designs at ~1.1× cost.
+
+### 2026-12-02 — drt-wave-steer-default: flip landed (v0.18.0)
+
+`wave_steer` is now the shipped default: `MazeConfig::default()`
+carries `wave_steer: true` with `SteerSurcharge::RelativeMin`, and
+the bare `grus-eda drt` argv routes steered. `--wave-steer` /
+`--no-wave-steer` form a clap override pair mirroring
+`--self-drc` / `--no-self-drc`; `--no-wave-steer` reproduces the
+pre-flip OFF route **byte-identically**.
+
+Evidence legs (all on this branch, release profile unless noted):
+
+| leg | result |
+|---|---|
+| M1 gcd default-path (`test_maze_census` + `test_unrouted_probe_gcd`, one process) | `digest=0x9e55ce1b47630d34`, `routed=199 unrouted=70`, probe crosstab 40/40/4 — matches spec pin; extract `tests/designs/gcd/gcd.drt.wave-steer-default.smoke.log` |
+| M2 opt-out byte-identity (`grus-eda drt --no-wave-steer`, argv mirrors `generate_drt_ours.sh`) | output DEF `cmp`-identical to pre-flip golden `gcd.drt.ours.routed.def` (OFF census `routed=189 unrouted=80`); `--no-wave-steer --steer-surcharge absolute` also byte-identical; extract `tests/designs/gcd/gcd.drt.wave-steer-default.off.log` |
+| M3 gcd golden regen (`generate_drt_ours.sh gcd` + `check_drt_ours.sh gcd`, librelane:3.0.16) | steered emit `routed=199 unrouted=70`, `self_drc_verdict CLEAN` (`findings_total=0`), Magic join `lef_expressible_nonzero=0`, `count_total=305`, `magic_only_rows=3`, `antenna=0`; extract `tests/designs/gcd/gcd.drt.wave-steer-default.golden.log` |
+| Suite pass B (`cargo test --workspace --profile verify`) | all green against regenerated fixtures |
+
+Flip-decision evidence carried over (pre-registered `decision.md`
+gates, recorded above): picorv32 CS/CO same-session `route_ms`
+1.092× ≤ 1.5× with unrouted 1,814 vs 2,137 (−323, −15.1 %); gcd
+steered/OFF digest+census parity (199/70 vs 189/80); jpeg
+`--max-iters 2` `route_ms` 1.103× with unrouted −7.7 % (12,647 vs
+13,707, `steer_paid`=533 M) — **limitation**: jpeg legs bound to
+iters 1–2, so the census benefit over jpeg's full ~30 h
+convergence is unmeasured.
+
+M4/M5 (picorv32 steered/OFF re-route legs under the flipped
+default): **not run** — the CS/CO numbers above were measured on
+`drt-closure-cost` with identical router semantics; the flip
+changes only which config the default resolves to, and M2 proves
+the OFF reproduction path end-to-end. picorv32 goldens
+(`*.drt.ours.routed.def`, placed DEF) are git-ignored and were not
+regenerated.

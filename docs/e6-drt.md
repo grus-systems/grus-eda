@@ -576,8 +576,9 @@ rounds and PQ re-pops cost one occupancy scan per unique edge per
 attempt. The memo is `NetRun`-scoped — never shared across attempts,
 where `occ`/`res_hist` differ.
 
-**Attach-cost-aware steering** (`wave_steer`, opt-in —
-`docs/e6-negotiation.md` §3.4, `drt-wave-steer`): when enabled, each
+**Attach-cost-aware steering** (`wave_steer`, default-on since
+`drt-wave-steer-default` — `--no-wave-steer` opts out;
+`docs/e6-negotiation.md` §3.4, `drt-wave-steer`): each
 attempt first builds an attach-offer table — `attach_offer(pi, v)`
 prices the cheapest §3.2 attach candidate `v` alone could commit
 for pin `pi` (the `try_pin_paint` Proj/Access arms restricted to
@@ -588,11 +589,15 @@ offer over the round's unconnected attachable member pins — inside the
 relaxation (`nd = d + ec + attach_w[to]`), so the first-target-pop
 means cheapest *path+attach*, not cheapest path. `hop`, `found`,
 backtrack, and `absorb_taps` are unchanged; `OccMode::Disabled`
-never builds the table (byte-identical), and `wave_steer: false`
-leaves `attach_block_price` dead config. Measured on gcd: +10
+never builds the table (byte-identical), `wave_steer: false` leaves
+`attach_block_price` dead config, and `--no-wave-steer` reproduces
+the pre-flip OFF route byte-identically (`0xb5e6912dae8f0634` gcd /
+`0x1fd7693db8b786c4` picorv32). Measured on gcd: +10
 routed nets at ≥16× `route_ms`; on picorv32: −323 unrouted nets
-(−15.1 %) at 2.89× `route_ms` — shipped opt-in
-(`docs/results.md` 2026-12-01); the `drt-wave-steer-picorv32`
+(−15.1 %) — shipped default-on with the bounded `RelativeMin`
+surcharge after `drt-closure-cost` brought same-session
+steered/OFF `route_ms` to 1.09× (`docs/results.md` 2026-12-01,
+2026-12-03); the `drt-wave-steer-picorv32`
 sweep found no better `attach_block_price` (flat across
 {4096, 16384, 65536, 1048576}).
 
@@ -624,7 +629,7 @@ offer table; `Absolute` remains the reproduction escape.
 | `OCC_PENALTY` | 8 | per distinct foreign net hit, soft iterations |
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
 | `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
-| `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` only); the shipped steered mode normalizes it per round via `SteerSurcharge::RelativeMin` (`--steer-surcharge`), `Absolute` reproduces the unbounded route |
+| `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` on, the shipped default; dead config under `--no-wave-steer`); the shipped steered mode normalizes it per round via `SteerSurcharge::RelativeMin` (`--steer-surcharge`), `Absolute` reproduces the unbounded route |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode |
 
 Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
@@ -886,9 +891,10 @@ digests on gcd `0x9e55ce1b47630d34` and picorv32 steered
 gcd 156.66 s → 0.67 s, picorv32 steered 3,420.7 s → 9.02 s,
 picorv32 OFF 106.7 s → 1.01 s; same-session steered/OFF
 `route_ms` ratio 5.10× → 1.09× — all four
-`decision.md` gate rows green, so `wave_steer` default-on is
-**eligible** (the flip is a merge-commit posture line; shipped
-posture stays opt-in until then).
+`decision.md` gate rows green, so `wave_steer` default-on
+**shipped** (`drt-wave-steer-default`: `MazeConfig::default()`
+carries `wave_steer: true` with `RelativeMin`, `--no-wave-steer`
+is the byte-identical OFF opt-out).
 
 **Min-area patch** (`patch_net_min_area`, once per committed net
 after the iteration loop — occupancy then holds the final foreign

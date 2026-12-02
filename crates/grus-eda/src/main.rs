@@ -1035,16 +1035,27 @@ struct DrtArgs {
 
     #[arg(
         long,
-        help = "Attach-cost-aware wave steering — price attach-node \
-                entry inside the maze wave (docs/e6-negotiation.md §3.4)"
+        overrides_with = "no_wave_steer",
+        help = "(default) Attach-cost-aware wave steering — price \
+                attach-node entry inside the maze wave \
+                (docs/e6-negotiation.md §3.4)"
     )]
     wave_steer: bool,
 
     #[arg(
         long,
+        overrides_with = "wave_steer",
+        help = "Opt out of wave steering — reproduces the pre-default \
+                OFF route byte-identically (docs/e6-negotiation.md §3.4)"
+    )]
+    no_wave_steer: bool,
+
+    #[arg(
+        long,
         default_value_t = grus_eda_core::drt::maze::ATTACH_BLOCK_PRICE,
-        help = "Last-resort attach-entry price for --wave-steer offer \
-                pricing (docs/e6-negotiation.md §3.4; sweep knob)"
+        help = "Last-resort attach-entry price for wave-steer offer \
+                pricing (docs/e6-negotiation.md §3.4; sweep knob — \
+                dead config under --no-wave-steer)"
     )]
     attach_block_price: u32,
 
@@ -1052,10 +1063,11 @@ struct DrtArgs {
         long,
         value_enum,
         default_value_t = SteerSurchargeArg::RelativeMin,
-        help = "Attach-surcharge normalization for --wave-steer — \
+        help = "Attach-surcharge normalization for wave steering — \
                 `relative-min` (default) subtracts the round's minimum \
                 offer so uniform rounds carry no surcharge; `absolute` \
-                reproduces the unbounded steered route"
+                reproduces the unbounded steered route; dead config \
+                under --no-wave-steer"
     )]
     steer_surcharge: SteerSurchargeArg,
 
@@ -2891,7 +2903,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     max_iters: args.max_iters,
                     threads,
                     res_hist_step: args.res_hist_step,
-                    wave_steer: args.wave_steer,
+                    wave_steer: args.wave_steer || !args.no_wave_steer,
                     attach_block_price: args.attach_block_price,
                     steer_surcharge: args.steer_surcharge.into(),
                     ripup,
@@ -3616,6 +3628,38 @@ mod tests {
             .is_err(),
             "--ripup-mode bogus must fail at parse"
         );
+
+        // The wave-steer flag pair: last one wins; a bare argv leaves
+        // both false — steering-on is the `MazeConfig` resolution
+        // (`wave_steer || !no_wave_steer`), not a parse state.
+        let cli = Cli::try_parse_from(base.to_vec()).expect("drt argv parses");
+        let Commands::Drt(args) = cli.command else {
+            panic!("expected Commands::Drt");
+        };
+        assert!(!args.wave_steer && !args.no_wave_steer);
+
+        for (flags, want_on, want_off) in [
+            (vec!["--wave-steer"], true, false),
+            (vec!["--no-wave-steer"], false, true),
+            (vec!["--no-wave-steer", "--wave-steer"], true, false),
+            (vec!["--wave-steer", "--no-wave-steer"], false, true),
+        ] {
+            let cli = Cli::try_parse_from(
+                base.iter()
+                    .chain(flags.iter())
+                    .copied()
+                    .collect::<Vec<_>>(),
+            )
+            .expect("drt argv parses");
+            let Commands::Drt(args) = cli.command else {
+                panic!("expected Commands::Drt");
+            };
+            assert_eq!(
+                (args.wave_steer, args.no_wave_steer),
+                (want_on, want_off),
+                "{flags:?}"
+            );
+        }
     }
 
     /// The emitted-DEF subset check is default-on and its findings
@@ -3652,7 +3696,8 @@ mod tests {
         };
 
         // Clean arm: gcd's pinned self-DRC is findings_total=0 — and
-        // the unrouted=80 connectivity census must not trip the gate.
+        // the steered unrouted=70 connectivity census must not trip
+        // the gate.
         let clean_def = std::env::temp_dir().join("grus_cli_test_drt_clean.def");
         run(drt_argv(&clean_def, &[])).expect("clean emit must exit 0");
 
