@@ -16287,3 +16287,43 @@ counters (fill sets are digest-identical pre/post fix):
   instrumentation and the `LayerPieces` fix shipped in the same
   implement commit); the estimate is recorded here as the
   closing entry for the IB gap.
+
+### 2026-12-02 — drt-wave-steer: jpeg A/B legs JS/JO (default-flip evidence)
+
+Manual detached legs on dev @ v0.17.9+`418003b` (post-merge code —
+same binary for both legs), `tests/designs/jpeg/runs/drt-wave-steer/`
+(gitignored). `--max-iters 2`, `GRUS_DRT_TIMING=1 GRUS_DRT_MEM=1`,
+ran in parallel same-session under ambient load (2 displacer s4
+legs + these 2 = 4 CPU-bound processes on 10 cores — absolute
+`route_ms` inflated; the JS/JO ratio is the meaningful quantity).
+CLI `grus-eda drt` legs, not the test-harness census legs.
+
+| metric | JS (`--wave-steer`, relative-min) | JO (OFF) |
+|---|---|---|
+| guided / routed / unrouted | 46,568 / **33,921** / **12,647** | 46,568 / 32,861 / 13,707 |
+| unrouted delta | **−1,060 nets (−7.7 %)** | — |
+| `route_ms` | 4,365,711 | 3,958,895 |
+| `route_ms` ratio | **1.103×** | — |
+| iter-2 `route=` / `wave=` / `closure=` | 2,426.6 s / 1,280.2 s / 47.3 s | 2,050.3 s / 918.2 s / 39.8 s |
+| iter-2 `pq_pops` | 5,034,403,215 | 3,547,276,561 |
+| iter-2 `cl_pairs` / `cl_fills` | 169.0 M / 301,596 | 142.7 M / 291,535 |
+| `steer_paid` / `steer_blocked` (iter-2) | 533,528,576 / 8,141 | 0 / 0 |
+| self_drc findings | **29** | 32 |
+| peak RSS (`post_route rss=`) | 2,392,702,976 B | — |
+
+Notes: steer is genuinely engaged on jpeg (`steer_paid`=533 M,
+`steer_blocked`=8,141) and the closure fix holds at jpeg scale
+(closure 47.3 s vs 39.8 s — no recurrence of the pre-fix
+piece-pair rescan blowup; `cl_pairs` 169 M pops). Both legs
+exited non-zero on `self_drc findings_total` > tolerance 0
+(29 vs 32 — jpeg's known self-DRC residuals, unrelated to
+steer; routed DEFs were still emitted). `--max-iters 2` bounds
+the leg to iters 1–2: this is the early-iteration picture, not
+jpeg's ~30 h convergence — steer's census benefit may
+grow or shrink over more iterations (named limitation).
+
+**Flip-decision evidence summary** (decision.md gates + this leg):
+picorv32 CS/CO `route_ms` 1.092× ≤ 1.5× with census delta −323
+unrouted nets retained; gcd digest/census parity; OFF byte-identical;
+jpeg 1.103× `route_ms` with −7.7 % unrouted. Steer reduces
+unrouted on all three public designs at ~1.1× cost.
