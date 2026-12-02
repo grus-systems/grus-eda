@@ -16260,3 +16260,30 @@ already gives their `cl_fills` (15,850 / 5,367) and the fill
 sets are output-invariant, so the pre-fix eval volume is
 bounded by `cl_fills × pairs-per-round` on the same piece
 counts.
+
+### 2026-12-02 — drt-closure-cost: Leg IB outcome (orphaned at merge; estimate recorded)
+
+Leg IB never completed: run #104 merged while the leg was still
+in flight, and kurena's merge path removed the worktree
+(`git worktree remove --force`), deleting the gitignored raw log
+along with the pending committed extract. The loss is silent —
+reported upstream as grus-systems/kurena#39. No committed data
+was affected; every decision-relevant leg (IA/IC/CG/CS/CO) landed.
+
+The missing number — steered pre-fix iter-8 `cl_pair_evals` — is
+derivable as an estimate from committed, output-invariant
+counters (fill sets are digest-identical pre/post fix):
+
+- Pre-fix evals ≈ (`cl_fixr` + `cl_fpr`) × pairs-per-round.
+  OFF (leg IC): 82,097 rounds → 14,154,665,338 evals
+  ⇒ ~172k evals/round.
+- Steered (leg CS counters, invariant): 96,632 rounds
+  (1.177× OFF); piece/pair growth proxies `cl_fills` 60,912 vs
+  46,171 (1.32×) and `cl_solid` 161,760 vs 149,108 (1.08×).
+- **Estimate: ~19–22 G evals, central ~20 G ≈ 1.4× the OFF
+  pre-fix total** — consistent with leg IC's note that the
+  steered total is "larger still". Exact value is unrecoverable
+  without reconstructing the instrumented-pre-fix build (the
+  instrumentation and the `LayerPieces` fix shipped in the same
+  implement commit); the estimate is recorded here as the
+  closing entry for the IB gap.
