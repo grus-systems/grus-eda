@@ -932,6 +932,26 @@ enum RipupArg {
     ResHist,
 }
 
+#[derive(Clone, Copy, Debug, Default, clap::ValueEnum)]
+enum SteerSurchargeArg {
+    /// Shipped unbounded semantics: raw attach_w, no normalization.
+    Absolute,
+    /// Per-round minimum offer subtracted before charging — the
+    /// bounded steered mode (`drt-wave-steer-bounded`).
+    #[default]
+    #[value(name = "relative-min")]
+    RelativeMin,
+}
+
+impl From<SteerSurchargeArg> for grus_eda_core::drt::SteerSurcharge {
+    fn from(arg: SteerSurchargeArg) -> Self {
+        match arg {
+            SteerSurchargeArg::Absolute => Self::Absolute,
+            SteerSurchargeArg::RelativeMin => Self::RelativeMin,
+        }
+    }
+}
+
 /// `drt` stderr progress cadence — every N completed nets or T
 /// seconds since the last line, whichever fires first; the last
 /// net of each iteration always prints.
@@ -1027,6 +1047,17 @@ struct DrtArgs {
                 pricing (docs/e6-negotiation.md §3.4; sweep knob)"
     )]
     attach_block_price: u32,
+
+    #[arg(
+        long,
+        value_enum,
+        default_value_t = SteerSurchargeArg::RelativeMin,
+        help = "Attach-surcharge normalization for --wave-steer — \
+                `relative-min` (default) subtracts the round's minimum \
+                offer so uniform rounds carry no surcharge; `absolute` \
+                reproduces the unbounded steered route"
+    )]
+    steer_surcharge: SteerSurchargeArg,
 
     #[arg(
         long = "ripup-mode",
@@ -2862,6 +2893,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     res_hist_step: args.res_hist_step,
                     wave_steer: args.wave_steer,
                     attach_block_price: args.attach_block_price,
+                    steer_surcharge: args.steer_surcharge.into(),
                     ripup,
                 },
                 Some(&mut sink),
