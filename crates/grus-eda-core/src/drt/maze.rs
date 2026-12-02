@@ -4002,7 +4002,12 @@ impl<'t> NetRun<'t> {
         // in plain locals and fold into `res_hist.stats` once per
         // round — the ~70 G locked RMWs/iter collapse to 3. Colder
         // `edge_cost`/attach-site bumps stay direct (commit-side and
-        // res-active paths are low volume).
+        // res-active paths are low volume). Mid-iteration readers of
+        // `res_hist.stats.totals()` can under-report these three
+        // fields by up to one in-flight wave per worker (the `drt:
+        // net[…]` debug prints take pre-fold values); no routing
+        // decision reads stats mid-attempt, and every iteration-end
+        // `drt: res` print runs after all folds → exact.
         let mut pops = 0u64;
         let mut cost_calls = 0u64;
         let mut cost_hits = 0u64;
@@ -13039,6 +13044,59 @@ mod tests {
         assert_eq!(serial[601], 2);
         assert_eq!(serial[1200], 2);
         assert_eq!(serial[1201], u32::MAX);
+    }
+
+    /// `perf-drt-jpeg-2` S1 contended shape: a level-1 frontier ≥
+    /// `PAR_BFS_LEVEL_MIN` whose members share out-neighbors — the
+    /// diamond/shared-sink case where same-level claimants race the
+    /// CAS. `hop[]` values are CAS-independent (every claimant
+    /// writes the same `level`), so the pin guards the fold/reduce
+    /// frontier collection and level correctness under contention,
+    /// not CAS dedup itself.
+    #[test]
+    fn test_compute_hop_parallel_shared_sink() {
+        // node 0 = sole attach target; nodes 1..=600 are the level-1
+        // frontier (parallel expansion engages at ≥512); node 600+i
+        // is i's private level-2 child; nodes 2000..=2003 are
+        // out-neighbors of ALL 600 frontier nodes — 600 same-level
+        // claimants race each sink's CAS; node 3000 is isolated.
+        let n = 3001usize;
+        let mut edges = Vec::new();
+        for i in 1..=600u32 {
+            edges.push((0, i));
+            edges.push((i, 600 + i));
+            for s in 2000..=2003u32 {
+                edges.push((i, s));
+            }
+        }
+        let adj = csr_adj(n, &edges);
+        let topo = NetTopo {
+            attach: vec![vec![0]],
+            projected: vec![false],
+            attachable: vec![true],
+            access: vec![vec![]],
+            cover: PinCover::new(),
+        };
+        let connected = vec![false];
+        let run = |parallel: bool| {
+            let hop: Vec<AtomicU32> =
+                (0..n).map(|_| AtomicU32::new(u32::MAX)).collect();
+            compute_hop(&topo, &adj, &connected, &hop, parallel);
+            hop.iter()
+                .map(|h| h.load(Ordering::Relaxed))
+                .collect::<Vec<_>>()
+        };
+        let serial = run(false);
+        let parallel = run(true);
+        assert_eq!(serial, parallel);
+        assert_eq!(serial[0], 0);
+        assert_eq!(serial[1], 1);
+        assert_eq!(serial[600], 1);
+        // Private children and shared sinks are both level 2.
+        assert_eq!(serial[601], 2);
+        assert_eq!(serial[1200], 2);
+        assert!(serial[2000..=2003].iter().all(|&h| h == 2));
+        assert_eq!(serial[3000], u32::MAX);
     }
 
     /// `perf-drt-jpeg-2` S2: the wave's hot census bumps fold into
