@@ -156,16 +156,17 @@ attacks, pick by measurement/memory:
 
 Per round the wave pushes **every** `tree_nodes` entry into the
 PQ (`dist=0, dstamp=stamp, f=hop[v]`) — O(tree) heap pushes per
-round. Two invariant trims: (a) `BinaryHeap::from(vec)` heapify
+round. Two candidate trims: (a) `BinaryHeap::from(vec)` heapify
 (O(n)) instead of n pushes (O(n log n)) — same (f,v) total order
-→ identical pop sequence; (b) skip seeds with `hop==u32::MAX` —
-the MAX region is closed under adjacency (a MAX node's neighbors
-are all MAX), those entries can never pop before `found` on
-success, and on wave-death `found=None` either way; post-death
-`blockers` come from the independent `seen` BFS + fresh
-`edge_cost`, not wave state → unchanged. `pq_pops` may drop on
-death rounds only — documented counter delta. Attribution first
-(`phases.seeds` timer); implement only if ≥ ~2 % of attempt.
+→ identical pop sequence; **implemented**. (b) skip seeds with
+`hop==u32::MAX` — **rejected at implementation**: the MAX-region
+drain on wave-death is not inert — its pops and `edge_cost` calls
+bump `res_hist.stats` (`pops`/`cost_calls`/`cost_hits`/`ecalls*`/
+`edges_priced`/`fhits`/`cells_*`), whose totals C4 requires
+bit-identical with the `drt: res iter=` lines printing identical
+values. Only `phases.pq_pops` was sanctioned to drop; the stats
+totals may not. The drain is semantics, not waste. Attribution
+(`phases.seeds`/`seeds_max`) shipped regardless.
 
 #### S7 — wave PQ constant-factor — DEFERRED
 
