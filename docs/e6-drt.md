@@ -1126,6 +1126,48 @@ bit-identically. The probe exists to price the serial-interleave
 residual (`docs/results.md` perf-drt-jpeg entries) — the real arm
 is semantics, not accident.
 
+**Intra-attempt parallelism + attempt cache** (perf-drt-jpeg-2,
+v0.18.1): four output-invariant speedups ship behind the same
+observational instrumentation. (1) The `hop` BFS inside
+`extend_once` runs level-synchronous `par_iter` expansion when
+the net clears `PAR_BFS_MIN_NODES` (300 K) or
+`PAR_BFS_MIN_ARCS` (1 M) and a frontier reaches
+`PAR_BFS_LEVEL_MIN` (512); `hop` is `Vec<AtomicU32>` CAS-claimed
+— BFS distances are unique so claim order never changes the
+resulting `hop[]`, and the serial expansion runs below the
+gates. On the serial hard arm each attempt is wrapped in
+`pool.install` so the gated BFS joins the configured
+`drt_pool(cfg.threads)`, never the global pool. (2) The wave's
+three hot `res_hist.stats` bumps (`pops`/`cost_calls`/
+`cost_hits`, ~70 G locked RMWs/iter on jpeg) accumulate in
+plain locals and fold once per `extend_once` round —
+`res_hist.stats.totals()` can therefore under-report those
+three fields by up to one in-flight wave per worker for
+mid-iteration readers (the `drt: net[…]` debug prints); no
+routing decision reads stats mid-attempt and every
+iteration-end `drt: res` print runs after all folds → exact.
+(3) `BinaryHeap::from(seeds)` heapifies the wave seed set in
+O(tree) instead of n·log(n) pushes — `(f, v)` keys are unique,
+so the pop sequence is identical; MAX-hop seeds still drain on
+wave-death because their pops/`edge_cost` calls are
+`res_hist.stats` semantics. (4) `AttemptCache` reuses
+`(NetGraph, NetAdj)` pairs across attempts *and* iterations —
+they are pure functions of (net index, kept `NetTopo`, shared
+inputs), so a hit returns the bit-identical structures a
+rebuild would. Gates: `ATTEMPT_CACHE_MIN_NODES` (250 K),
+`ATTEMPT_CACHE_MIN_BYTES` (32 MiB), `ATTEMPT_CACHE_CAP_BYTES`
+(1.5 GiB resident); first-come insert, no eviction — a later
+giant simply rebuilds. New `RoutePhases` fields
+(`offers`/`surcharge`/`seeds`/`seeds_max`) time the steer
+offer scan, surcharge-table build, and seed heapify;
+`SlowNet`/`drt: hard top` gain `graph`/`adj` columns (≈0 on a
+cache hit) and `drt: mem iter=` gains `cache=` (resident
+attempt-cache bytes). jpeg `--max-iters 2` measured
+`route_ms` −40 % with DEF sha256 + every work counter
+bit-identical (`docs/results.md` perf-drt-jpeg-2 entries);
+offers+surcharge measured ≈0.6 % of `route=` — below the
+parallelization gate, timers kept for attribution.
+
 ## 8. Routed DEF emission
 
 `drt::emit` turns a `RouteDb` into routed DEF in two steps:

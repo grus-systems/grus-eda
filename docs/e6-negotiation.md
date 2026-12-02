@@ -593,6 +593,40 @@ census win cheaper.
   would need `project_attach`-time negotiation, a third site.
   `geom_*` classes are geometry and untouched by this design.
 
+**jpeg tail attribution** (perf-drt-jpeg-2, measured on the
+steered + closure-fixed baseline — `docs/results.md` 2026-12-02
+legs R1–R3/B1): the `bad`/`failed` series on jpeg is a
+**plateau/fixed-point reached after iter-1**, not
+iteration-starved convergence and not rip-up oscillation. R3
+(`--max-iters 3`, steered, B0) shows iter-2 soft reproducing
+iter-1's census exactly (`bad=43,142 failed=1,707
+prov=1,326,557`) while doing different work (`pq_pops` +37 %),
+and iter-3 hard reproducing the iter-2-hard counters and DEF
+byte-for-byte — iter-2's soft commits were fully transient.
+Mechanisms: (a) `bad` volume is owned by
+`RipupMode::BothParties` re-queue — iter-1's snapshot searches
+cannot see same-iteration commits, `probe_collisions` catches
+them at commit → `prov`=1,326,557 provisional collisions → both
+parties of every collision re-queue → 43,142 of 46,568 guided
+nets (92.6 %) enter `bad` every iteration, and the identical
+census iter-1→iter-2 shows the re-queue regenerates the same
+set under snapshot occupancy. (b) The 12,647-net residual is a
+foreign-metal reach floor — predominantly nets whose wave died
+against committed foreign `Net` marks on met1/met2
+(`unrouted_blockers l1Net=8,361 l2Net=1,474` vs Obs/ObsPin
+≈2.6 K): congestion negotiated as far as hard pricing + steer
+allowed — not geometric seal and not attach-window failure
+(`Unattachable`=6,106 is the smaller class). (c) Steer on the
+soft arm is real but negligible — iter-2 `foreign_pooled=80
+steer_paid=3,296` vs the hard arm's 533.5 M: offers degenerate
+under snapshot occupancy (few attach candidates see foreign
+`Net` marks), so steering cannot prevent the provisional
+collisions that generate `bad`. Consequence: soft iterations
+past iter-1 are census-inert on jpeg; further reduction needs
+a different negotiation regime (opt-in knobs —
+`--ripup-mode displacer`, `--res-hist-step 4` — unmeasured
+here) or router-capability work, not more of the same loop.
+
 ## 5. Verification plan
 
 Per AGENTS.md §2 — reference comparison and honest measurement:
