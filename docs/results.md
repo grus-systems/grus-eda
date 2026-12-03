@@ -17071,3 +17071,46 @@ fail-proof mutation (red → restored → green). Untested: release-build
 wall times (all numbers are the debug regime the baseline was
 recorded in); O2/O3 were gated out by the pre-registered decision
 rules and were not implemented.
+
+### 2026-12-03 — drt-displacer s4 re-measurement on the post-`drt-closure-cost` build (manual legs, main checkout)
+
+The `drt-displacer-ripup` s4 legs (`--res-hist-step 4 --ripup-mode
+displacer`) launched inside `.kurena/wt/drt-displacer-ripup` on
+2026-12-01 were orphaned when the task merged and kurena removed the
+worktree (kurena#39): both processes kept running ~52 h/~63 h CPU
+against a deleted cwd, their logs and `--out-def` outputs
+unreachable, and their binary predated the `drt-closure-cost`
+`LayerPieces` fix whose absence was the documented cause of the
+step-4 wall-bound overrun. Both legs were killed on 2026-12-03
+after the loss was confirmed.
+
+Re-measured on `dev` @ `0804739` (v0.18.4 code, release binary,
+main checkout `tests/designs/*/runs/drt-displacer/` — survives
+merges):
+
+| leg | design | result |
+|---|---|---|
+| s4 | gcd | **unrouted 53** (`guided=269 routed=216`), `route_ms=4578`, wall ~20 s, 8 iters — vs steered-default recorded unrouted 70 / OFF 80 |
+| s4 | picorv32 | **killed at iter 6** (~1 h 42 m elapsed): physical footprint **53.0 GB** (peak 55.7 GB) on a 16 GB host, sustained swap (223k pageouts), rayon workers idle in `wait_until_cold` — memory-bound, not compute-bound. iters 1–5 completed (unrouted-per-iter 62→95→110→118→124); no census emitted |
+
+**Reading.** On gcd the s4 configuration is a clear win — unrouted
+−24 % vs the steered default at ~5 s route cost, so the earlier
+"step-4 exceeds the ~3× wall bound" rejection was an artifact of
+the pre-`drt-closure-cost` closure fixpoint, now ~380× cheaper.
+On picorv32-scale the same configuration does not fit in 16 GB —
+the binding constraint moved from wall time to **memory**, and the
+res-hist/displacer structures (or their interaction with the
+attempt-pair cache) are the suspects. Whether s4+displacer can
+become a default posture is therefore gated on a memory-attribution
+ticket, not on more wall-time legs.
+
+**What was run**: `cargo build --release -p grus-eda` on `dev`
+@ `0804739`; `grus-eda drt --res-hist-step 4 --ripup-mode
+displacer` on `gcd.placed.def`/`picorv32.placed.def` + guides,
+`--self-drc-tolerance` 0/3 matching the dead legs; `sample` +
+`vm_stat`/`memory_pressure` for the picorv32 stall diagnosis;
+`kill` on both orphaned PIDs (46930, 80724) and the picorv32
+re-leg (49550). Untested: picorv32 s4 completion (never reached a
+census); same-session steered-default baselines (recorded values
+carried over — the gcd delta is large enough that session noise
+does not explain it).
