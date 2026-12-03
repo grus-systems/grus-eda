@@ -571,12 +571,16 @@ intra-call `table(c)` repeats chose the mechanism, 43.7%
 `rc_crossing` Brent share named residual; jpeg `sta.placement`
 1290 → 1090 ms, `power.placement` 740 → 630 ms, `cmp`-clean
 throughout — `docs/results.md` 2026-11-22 perf-dmp-hotloop entry);
-`perf-activity-cyclic` (candidate, measured 2026-12-01 — the N7
-`cyclic_fixed_point` phase costs 512 sweeps × ~6.6k candidates ≈
-23 s debug on picorv32 standalone `grus-eda power`; direction:
-worklist/early-exit iteration evaluating only candidates whose inputs
-changed, with a per-candidate budget — correctness gates are green
-without it, so it is a candidate, not a commitment).
+~~`perf-activity-cyclic`~~ **done** (`v0.18.4` — the N7
+`cyclic_fixed_point` sweep cost cut by precomputing each gate
+`function`'s Shannon recursion into an arena-compiled evaluator,
+bit-identical to the runtime `prob`/`sensitivity` calls; mechanism
+chosen by profile, not assumption: input-version elision rejected by
+measurement (`dirty_next/live` ~0.93 over the last 100 sweeps vs the
+0.3 gate), level-parallel eval unnecessary. picorv32 cyclic phase
+~15.3 s -> ~1.1 s debug, `power --json` `cmp`-clean on
+picorv32/gcd/mb/mbw/mba/mbs, `cyclic_unconverged` 5922/0 unchanged —
+`docs/results.md` 2026-12-03).
 `sta.prepare.clock.slew` / `sta.eval.walk` remain the co-dominant
 phases on `sta` and `power` (the shared DMP inner loop, now minus
 the `eval_2d` redundancy). Every optimization ticket lands only with
@@ -789,10 +793,12 @@ surface, from the first large-design run's feedback
   AP4 table agrees at recorded precision, and the JSON diagnostics
   prove the phase-2 early-out (`activity_origin_counts` only
   `annotated`/`clock`, `cyclic_unconverged=0`). The picorv32
-  cyclic-iteration cost (512 sweeps × ~6.6k candidates ≈ 23 s debug
-  `grus-eda power`) is documented as an accepted residual with
-  `perf-activity-cyclic` (worklist/early-exit iteration) named under
-  N8. See `docs/results.md` 2026-12-01 review follow-up.
+  cyclic-iteration cost (512 sweeps × ~6.6k candidates) is resolved:
+  `perf-activity-cyclic` (`v0.18.4`) cut the cyclic phase ~15.3 s ->
+  ~1.1 s debug via compiled Shannon evaluators with bit-identical
+  iterates; the −17.4 % overshoot residual is unchanged and stays
+  named under N7. See `docs/results.md` 2026-12-01 review follow-up
+  and 2026-12-03 perf-activity-cyclic.
 - Remaining: nothing structural — E8's engine is complete and its
   mesh/solver axis verified; tighter drop agreement tracks the N7
   estimator, not the solver.
