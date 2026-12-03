@@ -17114,3 +17114,55 @@ re-leg (49550). Untested: picorv32 s4 completion (never reached a
 census); same-session steered-default baselines (recorded values
 carried over — the gcd delta is large enough that session noise
 does not explain it).
+
+### 2026-12-03 — perf-drt-res-hist-mem: `GRUS_DRT_MEM` census extension + gcd M0 smoke leg (v0.18.5)
+
+Step 1 of the picorv32 s4 memory-attribution ticket: the census now
+names the per-iteration suspects the 53 GB blow-up could not be
+attributed to from the existing rows. New/extended fields (all
+`GRUS_DRT_MEM`-gated, zero cost otherwise):
+
+- `drt: mem iter=N phase={search_end,commit_end}` rows now report
+  `outcomes=` total plus `outcomes_r=`/`outcomes_f=` (routed vs
+  failed `NetOutcome` byte split), `attempt_hi_run=` (largest
+  per-run `(NetGraph,NetAdj)` rebuild this iteration, vs the
+  all-time `attempt_hi=`), `cache=` (AttemptCache resident bytes),
+  and `map_est=`/`resmap=` BTreeMap node estimates for the
+  demand-provenance map.
+- `phase=commit_end` is emitted after each iteration's commit so
+  demand/prov/displacer/marks growth is visible per iteration;
+  `drt: mem commit i/N` rows are emitted every 16 committed nets
+  with the three set sizes.
+- `drt: mem post_route` rows report `occ/marks/routes/residuals`
+  byte estimates; `drt: mem post_emit` reports rss + `net_geoms`.
+
+**M0 gate — gcd s4 smoke leg** (main checkout,
+`tests/designs/gcd/runs/drt-res-hist-mem/`, release binary of this
+branch, `--no-self-drc --res-hist-step 4 --ripup-mode displacer`,
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`):
+
+- `guided=269 routed=216 unrouted=53 iterations=8 route_ms=3172`,
+  unrouted census identical to the 2026-12-03 baseline leg
+  (`unrouted=53`, `routed=216`); `route_ms` 3172 vs 4578 is wall
+  variance, not a regression — the emitted DEF sha256 is
+  **byte-identical** to `tests/designs/gcd/runs/drt-displacer/
+  gcd.drt.displacer.s4.def` (`facb82e3…`), i.e. the census
+  instrumentation is output-invariant.
+- New fields are sane: `outcomes_r`/`outcomes_f` sums equal `bad`
+  per iteration; `resmap` grows 0 → 763,872 → 1,242,240 → … →
+  2,672,448 bytes (map_len ≈ 28 k entries, ~96 B/entry estimate);
+  `demand`/`prov`/`displacers` peak ≈ 745 KB / 688 KB / 15 KB on
+  gcd; `attempt_hi=6,519,748` (6.5 MB largest graph+adj pair) is
+  stable across iterations; `cache=0` (below the 250 k-node gate).
+
+Extract committed as `tests/designs/gcd/gcd.drt.res-hist-mem.s4.log`.
+picorv32 M1 attribution leg launched detached in the main checkout
+(`tests/designs/picorv32/runs/drt-res-hist-mem/`, `GRUS_DRT_MEM=1`,
+`vmmap -summary` + `memory_pressure` samplers at 60 s and `sample`
+at each iter boundary); results pending.
+
+**What was run**: `cargo check`, `cargo clippy --workspace
+--all-targets -- -D warnings`, `cargo test --workspace --profile
+verify` (all green); gcd s4 leg above. Untested: picorv32 leg
+(in flight); `--ripup-mode both-parties`/`res-hist` arms get the
+same fields but were not re-run for parity.
