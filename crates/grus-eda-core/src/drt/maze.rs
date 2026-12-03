@@ -1616,6 +1616,26 @@ impl ResHist {
             return;
         }
         let (w2, s) = (occ.halfw[l], occ.spc[l]);
+        // The emission count is known before the loops — reserve it so
+        // the write path's per-rect `Vec` does not pay ~log2(n)
+        // growth reallocs (capacity-only; contents unchanged).
+        let x_lines = occ.coords_x[l]
+            .partition_point(|&t| t < r.xh + w2 + s)
+            .saturating_sub(occ.coords_x[l].partition_point(|&t| t <= r.xl - w2 - s));
+        let x_segs = ((r.yh - 1).max(r.yl).div_euclid(self.quantum[l][1])
+            - r.yl.div_euclid(self.quantum[l][1])
+            + 1) as usize;
+        let y_lines = occ.coords_y[l]
+            .partition_point(|&t| t < r.yh + w2 + s)
+            .saturating_sub(occ.coords_y[l].partition_point(|&t| t <= r.yl - w2 - s));
+        let y_segs = ((r.xh - 1).max(r.xl).div_euclid(self.quantum[l][0])
+            - r.xl.div_euclid(self.quantum[l][0])
+            + 1) as usize;
+        out.reserve(
+            x_lines
+                .saturating_mul(x_segs)
+                .saturating_add(y_lines.saturating_mul(y_segs)),
+        );
         // x_axis = true: vertical lines (`lines_x`/`coords_x`), the
         // band predicate on x, buckets over the y extent at the
         // tracks_y-derived quantum — `rasterize`'s first arm verbatim
@@ -2283,13 +2303,39 @@ fn stub_committed_rect(
     ))
 }
 
-/// `ResHist::cells` collected into a `BTreeSet` — the set semantics
-/// `demand(h)`'s intersections need (~30 elements per call, trivial
-/// next to the scan itself).
-fn cells_sorted(hist: &ResHist, occ: &Occupancy, layer: u8, r: &RectDbu) -> BTreeSet<ResKey> {
+/// `ResHist::cells` collected into a sorted, deduped `Vec` — the set
+/// semantics `demand(h)`'s intersections need, without the per-call
+/// `BTreeSet` node churn: the M1 census measured ~140–250 M
+/// `ResKey` pushes/iter through this path on picorv32 s4, which is
+/// what ratcheted the malloc footprint to 53 GB. `sort_unstable` +
+/// `dedup` yields the identical key sequence a `BTreeSet` collect
+/// would iterate.
+fn cells_sorted(hist: &ResHist, occ: &Occupancy, layer: u8, r: &RectDbu) -> Vec<ResKey> {
     let mut v = Vec::new();
     hist.cells(occ, layer, r, &mut v, CellSite::Write);
-    v.into_iter().collect()
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// Sorted-merge intersection of two deduped `ResKey` slices appended
+/// to `out` — the `BTreeSet::intersection` + `extend` replacement on
+/// the `record_hits` demand path. Cross-stream duplicates are left
+/// for the `BTreeSet` demand out-set to dedup, exactly as the old
+/// per-hit `d` set's contents were deduped by `demand.extend`.
+fn intersect_sorted(out: &mut Vec<ResKey>, a: &[ResKey], b: &[ResKey]) {
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < a.len() && j < b.len() {
+        match a[i].cmp(&b[j]) {
+            std::cmp::Ordering::Less => i += 1,
+            std::cmp::Ordering::Greater => j += 1,
+            std::cmp::Ordering::Equal => {
+                out.push(a[i]);
+                i += 1;
+                j += 1;
+            }
+        }
+    }
 }
 
 /// `r` expanded by the layer spacing `s` on all four sides — the
@@ -2332,8 +2378,9 @@ fn fallback_line_keys(hist: &ResHist, occ: &Occupancy, h: &Hit) -> Vec<ResKey> {
 }
 
 /// A committed rect's projected cell set — plain and `⊕ s` expanded,
-/// the two terms `demand(h)` intersects on each side.
-type CellPair = (BTreeSet<ResKey>, BTreeSet<ResKey>);
+/// the two terms `demand(h)` intersects on each side. Sorted, deduped
+/// `Vec`s (`cells_sorted`) — merge-intersected, never `BTreeSet`.
+type CellPair = (Vec<ResKey>, Vec<ResKey>);
 
 /// `(layer, xl, yl, xh, yh)` of a foreign committed rect → its
 /// `CellPair` — the `record_hits` foreign-bbox cache (`measurement.md`
@@ -2383,6 +2430,10 @@ fn record_hits(
     // the call (`measurement.md` §5 fallback a: picorv32 `commit=`
     // measured >2× base without it).
     let mut fcache: CellPairCache = HashMap::new();
+    // Per-hit `demand(h)` scratch — reused across the hits of this
+    // call (`clear` keeps capacity); the old per-hit `BTreeSet` was
+    // ~400 K transient allocs/iter on picorv32 s4.
+    let mut d: Vec<ResKey> = Vec::new();
     let mut saw = false;
     for h in hits {
         let m = match h.iv.who {
@@ -2437,13 +2488,14 @@ fn record_hits(
         // symmetric pressure so a re-routed foreign net pays history
         // on its own track cells too; the fallback covers hits whose
         // line sits exactly at the strict window edge.
-        let mut d = BTreeSet::new();
-        d.extend(own_spc.intersection(f_plain).copied());
-        d.extend(own_plain.intersection(f_spc).copied());
+        d.clear();
+        intersect_sorted(&mut d, own_spc, f_plain);
+        intersect_sorted(&mut d, own_plain, f_spc);
         if d.is_empty() {
-            d.extend(fallback_line_keys(rctx.hist, rctx.occ, h));
+            rctx.demand.extend(fallback_line_keys(rctx.hist, rctx.occ, h));
+        } else {
+            rctx.demand.extend(d.drain(..));
         }
-        rctx.demand.extend(d);
     }
     saw
 }
