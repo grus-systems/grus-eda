@@ -1,107 +1,91 @@
-# steps — ordered work plan
+# steps — closeout work plan
 
-Each step ends at a gate; do not start the next step until the gate
-passes. Legs that take >5 min run detached in the **main checkout**
-per overview.md's hard constraint.
+Each step ends at a gate. No routing legs are required — all
+measurement is done; this is record-keeping plus one unit pin.
+Long legs are not planned; if one becomes necessary it runs
+detached in the **main checkout** per overview.md.
 
-## Step 0 — parity targets (no code)
+## Step 1 — committed extracts (mechanical)
 
-Record, in the implementation notes / commit message of step 1:
+In the **main checkout**
+(`/Users/q0tzly/dev/github.com/grus-systems/grus-eda`), extract
+the census lines from the two leg logs (docs.md §2 has the
+filter and rationale):
 
-- gcd s4 displacer baseline: `unrouted=53 routed=216 guided=269`,
-  `route_ms≈4578`, DEF extract already committed under
-  `tests/designs/gcd/` (`.log` convention).
-- picorv32 s4 displacer iter vectors from the killed 2026-12-03 leg
-  (in `docs/results.md`): `bad` 6,744/4,778/4,087/3,700/3,457,
-  unrouted-per-iter 62/95/110/118/124 — the post-fix leg must
-  reproduce these through iter 5 at minimum.
-- Work-counter baselines: the `drt: res iter=` lines
-  (`cells_write`/`keys_write`/`fhits`/`demand_keys`/`map_len`) and
-  `drt: phases` sums from any prior instrumented leg — fixes must
-  not move them (they're observational, so identical code paths
-  produce identical numbers; a moved counter means a semantic
-  change slipped in).
+- `tests/designs/picorv32/picorv32.drt.res-hist-mem.m1.log` ←
+  `tests/designs/picorv32/runs/drt-res-hist-mem/route.log`
+  (pre-fix attribution leg; killed in iter-6 search — expect
+  iters 1–5 complete + iter-6 progress lines only if they
+  match the filter, no emit block, no `guided=`).
+- `tests/designs/picorv32/picorv32.drt.res-hist-mem.postfix.log`
+  ← `tests/designs/picorv32/runs/drt-res-hist-mem-fix2/route.log`
+  (post-fix leg; iters 1–8 + emit block + `drt: total`).
 
-Gate: targets written down; nothing built yet.
+Gate: extract sizes sane (hundreds of lines, not thousands);
+postfix extract's last lines are the emit block +
+`drt: total 7475.283627042s`; m1 extract contains no `guided=`
+line. Spot-check that no `drt:   net[…]` per-net lines or
+`nets X/Y` progress spam leaked in.
 
-## Step 1 — census instrumentation
+## Step 2 — `docs/results.md` rewrite
 
-Implement `census.md` exactly: mem.rs helpers + iter-line fields +
-`commit i/N` throttled lines + `map_est=` on `drt: res`. One
-commit. Bump workspace version 0.18.4 → 0.18.5 (patch —
-observational/internal).
+Apply docs.md §1 exactly: replace the "Leg still in flight" /
+"RAM floor (provisional)" / "in flight" tail of the
+2026-12-04 entry with the completed-leg record — final census
+line, iter-6/7/8 `drt: mem` rows, the footprint-vs-RSS story,
+DEF digest, steered-default comparison, the explicit
+counter-semantics paragraph, the intermediate-leg sentence, and
+the corrected "What was run". Add the "(completed — see
+2026-12-04 entry)" pointer to the 2026-12-03 entry's
+"results pending" line.
 
-Gate: `cargo test --workspace --profile verify` +
-`cargo clippy --workspace --all-targets -- -D warnings` green;
-`cargo build --release -p grus-eda` succeeds.
+Gate: every number in the entry traces to a committed extract
+or the raw `runs/` logs; no "in flight"/"provisional"/
+"pending" remains for this ticket; the counter paragraph
+names `cl_pairs`/`cl_pair_evals`/`cl_seen_skips` explicitly.
 
-## Step 2 — M0 smoke + M1 attribution leg
+## Step 3 — `docs/e6-drt.md` + `docs/status.md`
 
-- M0: gcd s4 leg (command in attribution.md). Gate: all new fields
-  present and sane (`outcomes_r+p` ≈ bad count, `resmap=` in the
-  expected ~50–150 MB range for gcd, `commit` lines appear ~16×).
-- M1: picorv32 s4 leg detached + `vmmap -summary`/`sample`/
-  `memory_pressure` samplers per attribution.md. Stop conditions as
-  specified. This leg may take 1–2+ h — run it detached and do
-  Step-3 prep (read options.md rows, pre-write test scaffolding)
-  while it runs, but do not commit fixes until M1 names terms.
+Apply docs.md §3–4: extend the §7 "Resident footprint"
+(`GRUS_DRT_MEM`) paragraph with the shipped census fields,
+mem.rs helpers, and post-fix bounds; correct the status.md
+v0.18.5 posture line that still claims a RAM floor.
 
-Gate: M1 produces ≥3 `drt: mem iter=` lines with the new fields +
-a vmmap series + a written attribution (which decision-table row
-or rows fired). Record the growth curve in the commit message.
+Gate: the e6 paragraph names every new field family and the
+post-fix measured bound; status.md no longer says the retain
+set "still exceeds 16 GB RAM" / "RAM floor documented".
 
-## Step 3 — fixes, one commit each
+## Step 4 — demand-equality unit pin
 
-For each selected option (options.md selection rule):
+Apply tests.md: add the `cells_sorted`/`intersect_sorted`
+demand-equality test in `maze.rs`'s `mod tests` (fixture seams
+already exist — cheap path), prove-it-red once, then run
+`cargo test --workspace --profile verify` and
+`cargo clippy --workspace --all-targets -- -D warnings`.
 
-1. Write/adjust the unit pin FIRST where a test seam exists
-   (tests.md), watch it go red if the fix is behavioral, then
-   implement.
-2. `cargo test --workspace --profile verify` + clippy green.
-3. M0 gcd leg — digest/census/`route_ms` parity gate **before**
-   any picorv32 re-run. A moved gcd digest stops the line: the fix
-   is not output-invariant, demote to residual.
-4. Commit (version already bumped in step 1 — do not re-bump for
-   same-ticket follow-ups unless a commit lands on `dev` first;
-   if it does, bump again per convention).
+Gate: pin green; verify suite + clippy green. No version bump —
+test-module-only change (0.18.5 already covers this ticket's
+code changes).
 
-Gate per fix: gcd parity green.
+## Step 5 — commits
 
-## Step 4 — picorv32 post-fix leg
+- `test:` commit — the maze.rs test-module pin alone.
+- `docs:` commit — `docs/results.md` + `docs/e6-drt.md` +
+  `docs/status.md` + both picorv32 extracts together (the
+  extracts are the evidence the entry cites — same commit per
+  the `.log` convention).
 
-Same M1 command/outputs dir convention (new subdir or `-postfix`
-suffix on the DEF/log names — keep the M1 baseline files
-untouched). Stop conditions identical.
-
-Gate: either iter-8 census reached with phys_footprint ≤ ~14 GB,
-or the residual term is named with a measured floor (e.g.
-"AttemptCache accounts for 1.5 GiB; outcomes chunked to 512;
-remaining growth is X GB/iter in <field> — residual because
-<reason>").
-
-## Step 5 — docs + verify
-
-- `docs/results.md`: entries for M0/M1/post-fix legs — date,
-  design, config, footprint curve, dominant term(s), fix commits,
-  final numbers or RAM floor. Include the killed-leg comparison.
-- `docs/e6-drt.md` §7: update the resident-footprint paragraph with
-  the new census fields and the post-fix bounds.
-- `docs/status.md`: only if the DRT posture line changes (e.g.
-  s4+displacer moves from "memory-blocked" to "completes").
-- Committed extracts: small `.log` files under
-  `tests/designs/<d>/` per convention (iter mem/res lines + emit
-  census, not full raw logs).
-- Final: `cargo test --workspace --profile verify`,
-  `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo build --release` — all green on the final tree.
+Gate: `git status` clean; both commits carry the agent trailer;
+no files under `runs/` or `.kurena/` internals touched.
 
 ## Explicit non-goals for the implementer
 
-- Do not run `kurena` pipeline commands; this design is consumed by
-  the pipeline's implement stage.
-- Do not touch `.kurena/` internals.
-- Do not commit anything under `runs/` (gitignored anyway) or the
-  multi-GB raw logs — extracts only.
-- Do not weaken `ATTEMPT_CACHE_*`/`RES_HIST_*` constants as a
-  "fix" without the census evidence and an invariance argument —
-  constant changes that alter routing inputs are residuals.
+- Do not re-run any routing leg — the record is complete;
+  a leg re-run is out of scope and would take hours.
+- Do not amend, rebase, or force-push the existing commits —
+  the counter-semantics correction lives in results.md prose.
+- Do not weaken or retune `ATTEMPT_CACHE_*`/`RES_HIST_*`
+  constants, and do not touch production code in `maze.rs` —
+  the only code change allowed is the test-module pin.
+- Do not commit the multi-MB raw `route.log`s or the 6 MB DEF —
+  extracts and the sha256 digest only.
