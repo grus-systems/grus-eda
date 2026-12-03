@@ -36,6 +36,44 @@ their gates — simplest correct increment wins.
 
 ## Outcome
 
-_Filled during implementation — profile actuals, shipped
-mechanism(s), before/after wall table, identity evidence, residual
-disposition._
+Filled 2026-12-03 during implementation; full numbers in
+`docs/results.md` ("perf-activity-cyclic: compiled activity
+evaluators").
+
+**Profile actuals** (ephemeral `GRUS_CYCLIC_PROFILE`, debug, this
+machine): picorv32 `in_set=6538` live every sweep (4,973 comb /
+1,565 seq), 512 sweeps, `evals_total=3,347,456` (2,546,176 comb /
+801,280 seq) — cost model confirmed (rule 1 did not fire).
+`dirty_next/live` ≈ **0.93** over the last 100 sweeps (last sweep
+alone changed 5,922/6,538) → **O2 rejected by measurement** (gate
+0.3). Unique expr shapes among comb candidates: **62** — the `Rc`
+compile cache is tiny. Level widths 38–973 over 23 levels. gcd
+control: 232 candidates, 34 sweeps, ~7.9k evals, 23.4 ms.
+
+**Shipped**: **O1 only** — `bool_expr::CompiledExpr` arena-compiled
+Shannon evaluators, bit-identical by construction, one compile per
+interned `function` string, `MAX_OPS`-budget fallback to the runtime
+calls. O1 cleared the bar comfortably (~13.7× on the cyclic phase),
+so O3 stayed unimplemented regardless of its gate.
+
+**Wall before/after** (debug, same machine, sequential):
+
+| run | before | after |
+|---|---|---|
+| picorv32 `power` wall | 16.13 s | 1.46 s |
+| picorv32 `power.activity.resolve` | 15,278.80 ms | ~1,127 ms |
+| picorv32 cyclic phase | ~15.3 s | ~1.11 s |
+| gcd `power.activity.resolve` | 19.41 ms | ~3.5 ms |
+
+**Identity evidence**: `power --json` `cmp`-clean on picorv32 (×3
+after-reps vs both before outputs), gcd, mb/mbw/mba/mbs;
+`cyclic_unconverged` 5922/0 unchanged; `inst_feed_total_w` −17.4 %
+unchanged; `cargo test --workspace --profile verify` 763/0, clippy
+`-D warnings` clean; then/els-swap mutation → red → restored.
+
+**Residual disposition**: the −17.4 % picorv32 `inst_feed_total_w`
+overshoot stays a named residual **unchanged** (iterates frozen —
+accuracy issue, separate ticket). The runtime follow-up **retires**:
+cyclic phase ~15.3 s → ~1.1 s debug on this machine; dominant
+remaining `power` cost is `power.cells` + the shared
+`sta.slew.*`/`power.slews` path.

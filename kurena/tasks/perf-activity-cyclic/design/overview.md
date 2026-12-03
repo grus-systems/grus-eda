@@ -1,7 +1,9 @@
 # perf-activity-cyclic — cut cyclic_fixed_point sweep cost: overview
 
-> Status: design stage. No code changes yet; this directory is the
-> deliverable of the plan stage.
+> Status: implemented 2026-12-03 — O1 (compiled Shannon evaluators)
+> shipped; O2 rejected by measurement (`dirty/live` ~0.93), O3
+> unnecessary. Outcome and numbers: [`decision.md`](decision.md) and
+> `docs/results.md` 2026-12-03.
 
 ## Problem
 
