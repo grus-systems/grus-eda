@@ -16863,3 +16863,99 @@ residual counts re-measured with the real comparator (temporary
 catch_unwind probe, since removed). Full
 `cargo test --workspace --profile verify` + clippy `-D warnings`
 are the pipeline verify gates.
+### 2026-12-03 — sta-launch-pairing: latch borrow launch pairing aligned to OpenSTA (v0.18.3)
+
+Closes the last named `latch_parasitic` residual — the 19-field
+per-mode strict gap vs the OpenSTA golden carried since the
+2026-12-01 `sta-borrow-event-prop` entry (and still 19/19 after
+the 2026-12-03 `sta-spef-strict` coupling-cap fix) — and keeps
+`latch_borrow` (all 8 SDC modes) and `sta_clocks/t2_xlat2` exact.
+
+**OpenSTA semantics (probe-derived; GPL source not read).** Tcl
+probes inside the pinned LibreLane image (`sta::` vertex/arrival
+APIs, `report_checks -format full`, and the "Time Borrowing
+Information" block) pinned down the actual model:
+
+- The borrow **launch reference is the path's required time at
+  latch-D** — `open_unc + min(max_borrow, arrival - open_unc)`
+  with `max_borrow = nominal_pulse_width + clock_latency_diff +
+  setup_time` — not the window's saturated bound. Verified
+  numerically: `u_lp` borrow launch 2.355/2.2007, `u_ln` 0.91,
+  and the `en -> u_lb2/D` side 1.3716 each equal their check's
+  required time.
+- **Transparency windows repeat every clock period.** Data
+  landing inside window_k borrows window_{k-1}'s saturated
+  budget (launch folded back k-1 periods). `t2_xlat2` `u_ln`'s
+  1.9 ns arrival sits inside window [1.7, 2.2] and OpenSTA
+  scores it against window 0's clamp — launch 1.1545, matching
+  the golden.
+- **Dead-zone arrivals** (past a window's close, `phase >
+  pulse`) are judged by a causality bound; arrivals beyond it
+  pair with the *next* window's required time instead of
+  borrowing — `u_lb1/Q -> u_lb2/D` 2.888 ns rejects while
+  `en -> u_la3/D` ~2.75 ns still borrows.
+- Endpoint fields come from the worst-slack single path, not
+  independent per-field extremes; the existing
+  `pick_worst_polarity`/`Worst` machinery already selects that
+  way.
+
+**Implementation** (`crates/grus-eda-core/src/sta/analysis.rs`,
+borrow arm of `eval_sta`): `k_win =
+floor((arrival_max - open)/period)` and `phase = arrival_max -
+open - k_win*period` fold the arrival onto window_0's grid.
+In-window arrivals (`phase <= pulse`) emit
+`arr_c.min(k_e) + late_d + off` against the previous window's
+saturated budget; dead-zone arrivals are folded back `k_win`
+periods and additionally gated by the causality bound
+`arr_c <= k_e + late_d + unc_e + 0.2*pulse` (the pulse-fraction
+margin admits `latch_borrow`'s dead-zone `p_lp` arrivals at
+3.12/3.16 ns vs close 2.5 that OpenSTA clamps to `k_e` as well).
+`merge_event` now carries `par`/`dom`/`crpr` masks on the
+arrival extreme for same-`(origin, pol)` merges (commit
+`05ff8d1`).
+
+**Residual vs the OpenSTA golden** (`sta_edge_reference_failures`,
+`Tol::STRICT` field count, real comparator):
+
+| fixture | before | after |
+|---|---|---|
+| `latch_parasitic` zero_wire | 19 | **1** — `pulse_width` count 22 vs 21 (`sta-pulse-width-row`) |
+| `latch_parasitic` spef | 19 | **1** — same |
+| `latch_borrow` (8 SDC modes) | 0 | **0** — unchanged strict PASS |
+| `sta_clocks/t2_xlat2` | 3 fields under the intermediate bound-only variant | **0** |
+
+Resolved field families: `u_fa0/D`, `u_fa1/D`, `u_fb0/D` max
+arr/req/slack/slew, `u_la2/D` + `u_lb3/D` + `u_lc4/D` latch-D
+max rows, `u_lb3/D` min arr/slack, `u_lb1/D`/`u_lb3/D` min rows
+on spef, `wns_*`/`tns_*`, `wns_min`/`tns_min`, and the
+`hold_violations`/`setup_violations` counts — every compared
+field now sits inside STRICT. `u_la3/D.max_arr_ns` still passes
+`assert_u_la3_d_max_arr` against the golden itself.
+
+`latch_parasitic.reference.pinned.json` regenerated via
+`generate_pinned.sh` (release `grus-eda sta --json` per mode,
+re-shaped by the script's Python block; `reference.json`
+untouched); `PINNED.md` residual section updated. Known
+inconsistency noted, not fixed here: the path-trace replay
+helpers (`borrow_arrival` ~L6905, the `cand/pre` scorer ~L7517)
+still reproduce the pre-window scalar borrow model — they only
+feed path reporting, not endpoint timing values.
+
+What ran: `cargo test --workspace --profile verify` green
+(grus-eda-core lib + grus-eda bin; only the two pre-existing
+jpeg `#[ignore]`s remain ignored) and `cargo clippy
+--all-targets -- -D warnings` clean; the eight
+`latch_parasitic` tests (both `*_pinned`, `golden_subset`,
+`icg_latches_spef`, borrow-cone census, cap
+retention/determinism, launch coverage) 8/8; residual counts
+re-measured with the real comparator before the temporary probe
+tests were removed.
+
+**Merge resolution note (2026-12-03).** The two tickets landed in
+parallel on separate branches; on the merged tree the strict
+residual vs the OpenSTA golden was re-measured with the real
+comparator (`sta_edge_reference_failures`, temporary probe test
+since removed): **0 field mismatches in both zero_wire and spef
+modes** — the `pulse_width` row count and the launch-pairing
+family are both closed. `latch_parasitic.reference.pinned.json`
+was regenerated on the merged code via `generate_pinned.sh`.

@@ -557,9 +557,13 @@ reference tool), write the rule in `docs/` before the code, record every compari
   listing net's tree (OpenSTA `report_dcalc`-measured), which resolved the SPEF-mode gated-clock
   slew/`pulse_width required_ns` ~2x divergence and the `hold_violations` mismatch — the spef
   strict residual dropped 98 → 19 fields and now matches the zero-wire launch-pairing family
-  (`docs/results.md` 2026-12-03). v0.18.3 (`sta-pulse-width-row`) gated `min_pulse_width`
-  checks to sequential cells, dropping the non-sequential `u_icg/CLK` (`dlclkp_1`) pulse row —
-  the strict residual is now 18 fields per mode, the launch-pairing family alone
+  (`docs/results.md` 2026-12-03). v0.18.3 then closed it entirely: `sta-pulse-width-row`
+  gated `min_pulse_width` checks to sequential cells, dropping the non-sequential
+  `u_icg/CLK` (`dlclkp_1`) pulse row (22 → 21, matching the golden), and
+  `sta-launch-pairing` aligned the borrow launch pairing itself to the OpenSTA-measured
+  semantics — window-indexed saturated borrow budget plus a dead-zone causality bound and
+  `merge_event` mask-on-extreme — leaving the strict residual at **0 fields per mode**;
+  `latch_borrow`'s 8 SDC modes and `sta_clocks/t2_xlat2` stay exact
   (`docs/results.md` 2026-12-03).
 
 ## 6. Reproducing the Test Inputs
