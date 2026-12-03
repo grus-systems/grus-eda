@@ -17166,3 +17166,89 @@ at each iter boundary); results pending.
 verify` (all green); gcd s4 leg above. Untested: picorv32 leg
 (in flight); `--ripup-mode both-parties`/`res-hist` arms get the
 same fields but were not re-run for parity.
+
+### 2026-12-04 — perf-drt-res-hist-mem: M1 attribution, two output-invariant fixes, post-fix leg (v0.18.5)
+
+**M1 attribution leg** (pre-fix census build, main checkout
+`tests/designs/picorv32/runs/drt-res-hist-mem/`, pid 79416,
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`, `vmmap -summary` +
+`memory_pressure` + `sample` samplers):
+
+- `footprint` peaked at **31.3 GB** phys_footprint during the
+  iter-5/6 search and the leg was killed ~iter 6 at ~53 GB
+  physical on the 16 GB host — reproducing the original blow-up.
+- `vmmap` discriminator: **Malloc Small zones dominate**
+  (19–31 GB) → transient churn hoarded by the allocator, not a
+  few live giants (decision-table row 1).
+- Every census-tracked field stayed small: `occ` ~144 MB,
+  `marks` ~69 MB, `outcomes=` ~35 MB, `attempt_hi=` 217.5 MB,
+  `cache=` 444 MB (of the 1.5 GiB cap), `resmap` 46→104→160 MB
+  slow growth, `demand`/`prov` ~25–50 MB, `topos` ~10 MB.
+- `drt: res iter=` counters named the write-path churn:
+  `keys_write` 74–250 M `ResKey`s/iter through
+  `record_hits`/`cells` per-hit `BTreeSet`s; `cl_pairs` exploded
+  to 50 M/169 M/50 M on iters 2–4 (gcd: thousands) —
+  `sample` stacks: `close_self_spacing` → `LayerPieces::add` →
+  `BTreeMap`/`BTreeSet` insert, which re-generated *all*
+  historical notch pairs into `cand` per committed fill
+  (O(fills × pieces²)); pops then `seen`-skipped them.
+
+**Fix A** (`0c39ffe`, maze.rs only): the res-hist write path no
+longer collects per-rect `BTreeSet`s — `cells_sorted` returns a
+sorted dedup `Vec<ResKey>`, new `intersect_sorted` merge-join,
+`CellPair`/`CellPairCache` are `Vec`-based, `record_hits` reuses
+a per-call `d: Vec<ResKey>` scratch, `ResHist::cells` pre-reserves
+its emission count. Demand set identical by construction (dedup
+delegated to the `BTreeSet` demand out-set).
+
+**Fix B** (`6d6a531`, maze.rs only): `seen` moved into
+`LayerPieces`; `add` skips `cand.insert` for already-adjudicated
+pairs — a seen pair's pop outcome was always `continue`, so the
+pop stream is unchanged.
+
+**M0 parity gate (gcd s4, both fixes)**: DEF sha256
+`facb82e3…` byte-identical to the pre-fix baseline,
+`unrouted=53`, `guided=269 routed=216`, `route_ms`≈3.2 s;
+`drt: res` counters identical; `drt: iter` lines differ only in
+timing fields and the expected `cl_pairs` observational counter.
+`cargo test --workspace --profile verify` + clippy `-D warnings`
+green.
+
+**Post-fix picorv32 s4 leg** (main checkout
+`tests/designs/picorv32/runs/drt-res-hist-mem-fix2/`, same flags,
+same samplers):
+
+- iters 1–5 footprint **0.6 → 2.1 → ~6.0 GB** vs the M1 leg's
+  ~24–31 GB at iter 5 — roughly a 5× reduction; iteration counters
+  (`bad`/`failed`/`prov`, `occ wire/rect/ivs/hits`) match the
+  pre-fix trajectory through iter 5; iter-1 `cl_pairs` 114,443
+  vs 307,410 pre-fix (−63%).
+- **iter-6 search still balloons**: footprint reached ~40–44 GB
+  (Malloc Small `ALLOCATED` ≈ 40.6 GB across ~67 M blocks, ~40 GB
+  swapped; RSS only ~3.9 GB, `vm.swapusage` 16.1/17.4 GB) while
+  the parallel `Vec<ArmOutcome>` collect waited on stragglers.
+  All census-tracked fields remain small at iter 5 — the residual
+  consumer is therefore **untracked by the census**: per-net
+  outcome content (`EdgeProbe`/`NetRoute` vecs retained until the
+  serial commit) plus per-attempt `NetRun`/search transients
+  hoarded by the malloc zones, amplified by the iter-6 monster
+  net (`net[4980]` 1.19 M nodes / 2.2 M edges / 133 s).
+- Leg still in flight at write time (iter-6 search under swap
+  pressure); iter-6 `phase=search_end` census pending — it will
+  confirm or refute the outcome-content hypothesis via
+  `outcomes=`.
+
+**RAM floor (provisional)**: with both churn fixes the run
+survives ~5× deeper into the rip-up loop on 16 GB, but iter-6's
+parallel-search retain set still exceeds physical RAM — the
+documented floor is "picorv32 s4 `--ripup-mode displacer` needs
+>40 GB transient at iter 6 on this host; completion requires
+either a bigger-RAM host or bounding the outcome/attempt retain
+set (options.md families B3 chunked commit / D allocator)".
+
+**What was run**: legs above (detached, main checkout);
+`cargo test --workspace --profile verify`, clippy green on both
+fix commits. Untested: picorv32 iter-6+ census rows (in flight);
+DEF digest parity on picorv32 (no baseline DEF exists — the M1
+leg never completed; parity argument rests on the gcd leg +
+identical iteration counters).

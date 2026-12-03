@@ -818,6 +818,15 @@ into a per-iteration `BTreeSet` (with a scanned-line fallback when
 both intersections are empty), and `ResHist::apply` bumps each key
 once per soft iteration — the hard iteration neither reads nor
 updates, and `OccMode::Disabled` stays a no-op by emptiness.
+`perf-drt-res-hist-mem` (`v0.18.5`) replaced the write path's
+per-rect `BTreeSet` collects with sorted dedup `Vec`s
+(`cells_sorted`) plus a merge-join `intersect_sorted` and a reused
+per-call scratch — the picorv32 s4 M1 census measured 74–250 M
+`ResKey` pushes/iter through `cells_write` that ratcheted the
+malloc footprint past 31 GB phys_footprint by iter 5/6; the
+emitted demand set is identical by construction (gcd DEF sha256
+byte-identical, every `drt: res`/`drt: iter` non-time counter
+identical).
 `RES_HIST_STEP = 4` is the K2 sweep pick (`docs/results.md`),
 shipped **off** by default (`RES_HIST_STEP_DEFAULT = 0`) — opt in
 via `--res-hist-step N`; `RES_HIST_CAP = 1 << 20`. Post-fix
@@ -894,7 +903,17 @@ picorv32 OFF 106.7 s → 1.01 s; same-session steered/OFF
 `decision.md` gate rows green, so `wave_steer` default-on
 **shipped** (`drt-wave-steer-default`: `MazeConfig::default()`
 carries `wave_steer: true` with `RelativeMin`, `--no-wave-steer`
-is the byte-identical OFF opt-out).
+is the byte-identical OFF opt-out). `perf-drt-res-hist-mem`
+(`v0.18.5`) then found the frontier's remaining leak: `add`
+re-generated *every* historical notch pair into `cand` on each
+committed fill, so adjudicated pairs popped only to `seen`-skip —
+picorv32 s4 `cl_pairs` ran 51–169 M/iter against ~200–260 K
+`cl_fills`, the `sample`-named driver of the 53 GB footprint.
+`LayerPieces` now carries the adjudicated `seen` set itself and
+`add` skips re-inserting seen pairs — the same
+output-invariance argument (a seen pair's pop outcome was always
+`continue`; piece rects are immutable), gcd digest/counters
+byte-identical.
 
 **Min-area patch** (`patch_net_min_area`, once per committed net
 after the iteration loop — occupancy then holds the final foreign
