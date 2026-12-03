@@ -345,21 +345,136 @@ pub fn prob(e: &BoolExpr, p: &[f64]) -> Option<f64> {
     }
 }
 
+/// `f(x_i=0) ⊕ f(x_i=1)` as an expression — the diff `sensitivity`
+/// evaluates. Shared by `sensitivity` and `CompiledExpr::of_sensitivity`
+/// so the compiled tree and the runtime call can never diverge.
+fn sensitivity_diff(e: &BoolExpr, i: usize) -> BoolExpr {
+    let v = i as u16;
+    let f0 = cofactor(e, v, false);
+    let f1 = cofactor(e, v, true);
+    match (f0, f1) {
+        (BoolExpr::Const(a), BoolExpr::Const(b)) => BoolExpr::Const(a != b),
+        (a, b) if a == b => BoolExpr::Const(false),
+        (a, b) => BoolExpr::Xor(Box::new(a), Box::new(b)),
+    }
+}
+
 /// `P(∂f/∂x_i)` — the probability input `i` is sensitized:
 /// `prob(f(x_i=0) ⊕ f(x_i=1))`. `0.0` when `f` does not reference `i`.
 /// `prob`'s `MAX_OPS` budget resets per call, so a single `sensitivity` —
 /// and a gate's `(1 + n_inputs)` `prob`+`sensitivity` sweep — has a
 /// per-call work bound, not a shared per-gate budget.
 pub fn sensitivity(e: &BoolExpr, i: usize, p: &[f64]) -> Option<f64> {
-    let v = i as u16;
-    let f0 = cofactor(e, v, false);
-    let f1 = cofactor(e, v, true);
-    let diff = match (f0, f1) {
-        (BoolExpr::Const(a), BoolExpr::Const(b)) => BoolExpr::Const(a != b),
-        (a, b) if a == b => BoolExpr::Const(false),
-        (a, b) => BoolExpr::Xor(Box::new(a), Box::new(b)),
-    };
-    prob(&diff, p)
+    prob(&sensitivity_diff(e, i), p)
+}
+
+/// One node of a [`CompiledExpr`] arena: a `const_prob` leaf or a
+/// Shannon split mirroring one `prob_rec` invocation.
+enum CompiledNode {
+    /// Var-free subtree: the value `prob_rec`/`const_prob` returns.
+    Leaf(f64),
+    /// `var` is the `lowest_var` `prob_rec` would pick; `then` is the
+    /// `cofactor(v, true)` branch (weight `px`), `els` the
+    /// `cofactor(v, false)` branch (weight `1 - px`).
+    Split { var: u16, then: u32, els: u32 },
+}
+
+/// Arena-compiled Shannon evaluator — bit-identical to [`prob`] and
+/// [`sensitivity`]. The recursion `prob_rec` walks is a pure function
+/// of the expression, so precomputing it and evaluating the same
+/// `px * p1 + (1.0 - px) * p0` arithmetic per node yields identical f64
+/// results with no per-eval allocation or re-cofactoring. Compile
+/// counts `Split` nodes against the same `MAX_OPS` budget `prob_rec`
+/// spends ops on, so it returns `None` exactly where the runtime call
+/// would exhaust its budget — the caller then falls back to
+/// `prob`/`sensitivity`, preserving the `None` surface.
+pub(crate) struct CompiledExpr {
+    nodes: Vec<CompiledNode>,
+    root: u32,
+}
+
+impl CompiledExpr {
+    /// Compiles `prob(e, ·)`; `None` past the `MAX_OPS` node budget.
+    pub(crate) fn of_prob(e: &BoolExpr) -> Option<Self> {
+        Self::compile(e)
+    }
+
+    /// Compiles `sensitivity(e, i, ·)` = `prob(diff_i, ·)`; `None` past
+    /// the `MAX_OPS` node budget.
+    pub(crate) fn of_sensitivity(e: &BoolExpr, i: usize) -> Option<Self> {
+        Self::compile(&sensitivity_diff(e, i))
+    }
+
+    /// `prob`'s value for this expression; `None` only when `p` is
+    /// shorter than a referenced var index — unreachable by
+    /// construction, kept for parity with `prob`'s `p.get(v)`.
+    pub(crate) fn eval(&self, p: &[f64]) -> Option<f64> {
+        eval_node(&self.nodes, self.root, p)
+    }
+
+    fn compile(e: &BoolExpr) -> Option<Self> {
+        let mut c = Compiler {
+            nodes: Vec::new(),
+            ops: MAX_OPS,
+        };
+        let root = c.node(e)?;
+        Some(Self {
+            nodes: c.nodes,
+            root,
+        })
+    }
+}
+
+struct Compiler {
+    nodes: Vec<CompiledNode>,
+    /// Remaining `prob_rec` op budget — one per `Split`, the same count
+    /// `prob_rec` charges per invocation.
+    ops: usize,
+}
+
+impl Compiler {
+    fn push(&mut self, node: CompiledNode) -> u32 {
+        let i = self.nodes.len() as u32;
+        self.nodes.push(node);
+        i
+    }
+
+    /// Mirrors the `lowest_var` guard at `prob_rec`'s call sites: a
+    /// var-free subtree is a `const_prob` leaf with no op spent.
+    fn node(&mut self, e: &BoolExpr) -> Option<u32> {
+        match lowest_var(e) {
+            None => Some(self.push(CompiledNode::Leaf(const_prob(e)))),
+            Some(_) => self.split(e),
+        }
+    }
+
+    /// Mirrors `prob_rec`: one op, then cofactor both sides of
+    /// `lowest_var` and recurse on the var-ful ones.
+    fn split(&mut self, e: &BoolExpr) -> Option<u32> {
+        self.ops = self.ops.checked_sub(1)?;
+        let v = lowest_var(e)?;
+        let f1 = cofactor(e, v, true);
+        let f0 = cofactor(e, v, false);
+        let then = self.node(&f1)?;
+        let els = self.node(&f0)?;
+        Some(self.push(CompiledNode::Split {
+            var: v,
+            then,
+            els,
+        }))
+    }
+}
+
+fn eval_node(nodes: &[CompiledNode], idx: u32, p: &[f64]) -> Option<f64> {
+    match nodes[idx as usize] {
+        CompiledNode::Leaf(c) => Some(c),
+        CompiledNode::Split { var, then, els } => {
+            let px = *p.get(var as usize)?;
+            let p1 = eval_node(nodes, then, p)?;
+            let p0 = eval_node(nodes, els, p)?;
+            Some(px * p1 + (1.0 - px) * p0)
+        }
+    }
 }
 
 /// 3-valued (Kleene) evaluation: `vals[i]` is var `i`'s constant value,
@@ -574,6 +689,105 @@ mod tests {
         assert!(parse(&format!("A{}", "'".repeat(10_000))).is_none());
         // Node bound: a flat `&` chain.
         assert!(parse(&format!("{}A", "A&".repeat(5_000))).is_none());
+    }
+
+    /// Compiled evaluators must reproduce `prob`/`sensitivity` bit for
+    /// bit — `to_bits` comparison keeps NaN payloads and signed zeros
+    /// honest. `p` grids cover the {0, 0.5, 1} corners exhaustively for
+    /// ≤3-var exprs plus irrational-ish mixes.
+    #[test]
+    fn test_compiled_expr_bit_identical() {
+        let texts = [
+            "A&B",
+            "A|B",
+            "A^B",
+            "!A",
+            "(A0&!S)|(A1&S)",
+            "(!A&B)|(A&!B)",
+            "(!A&!B)|(A&B)",
+            "A&A",
+            "A|!A",
+            "A'",
+            "A",
+            "0",
+            "1",
+            "(1&0)",
+            "!(0|1)",
+            "(A&B)|(!A&!B)",
+        ];
+        for text in texts {
+            let (e, vars) = parse_ok(text);
+            let n = vars.len();
+            let mut ps: Vec<Vec<f64>> = vec![
+                vec![0.5; n],
+                vec![0.0; n],
+                vec![1.0; n],
+            ];
+            for k in 0..4 {
+                ps.push(
+                    (0..n)
+                        .map(|i| [0.37, 0.83, 0.5, 0.13][(i + k) % 4])
+                        .collect(),
+                );
+            }
+            if n <= 3 {
+                for mask in 0..3usize.pow(n as u32) {
+                    ps.push(
+                        (0..n)
+                            .map(|i| [0.0, 0.5, 1.0][(mask / 3usize.pow(i as u32)) % 3])
+                            .collect(),
+                    );
+                }
+            }
+            let prob_c = CompiledExpr::of_prob(&e);
+            let sens_c: Vec<Option<CompiledExpr>> = (0..n)
+                .map(|i| CompiledExpr::of_sensitivity(&e, i))
+                .collect();
+            for p in &ps {
+                assert_eq!(
+                    prob_c.as_ref().and_then(|c| c.eval(p)).map(f64::to_bits),
+                    prob(&e, p).map(f64::to_bits),
+                    "prob({text}, {p:?})"
+                );
+                for (i, sc) in sens_c.iter().enumerate() {
+                    assert_eq!(
+                        sc.as_ref().and_then(|c| c.eval(p)).map(f64::to_bits),
+                        sensitivity(&e, i, p).map(f64::to_bits),
+                        "sensitivity({text}, {i}, {p:?})"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The compile budget mirrors `prob_rec`'s `MAX_OPS` op count: a
+    /// 20-var XOR chain's Shannon tree needs ~2^20 splits, so both the
+    /// compiled form and the runtime call return `None` — the fallback
+    /// parity the activity pass relies on.
+    #[test]
+    fn test_compiled_expr_budget_parity() {
+        let text = (0..20)
+            .map(|i| format!("x{i}"))
+            .collect::<Vec<_>>()
+            .join("^");
+        let (e, vars) = parse_ok(&text);
+        assert_eq!(vars.len(), 20);
+        let p = vec![0.5; 20];
+        assert!(CompiledExpr::of_prob(&e).is_none());
+        assert!(prob(&e, &p).is_none());
+        // 19 vars fit the budget (~2^19 splits) — compile succeeds and
+        // still matches `prob` bit for bit.
+        let text = (0..19)
+            .map(|i| format!("x{i}"))
+            .collect::<Vec<_>>()
+            .join("^");
+        let (e, _) = parse_ok(&text);
+        let p = vec![0.37; 19];
+        let c = CompiledExpr::of_prob(&e).expect("19-var xor compiles");
+        assert_eq!(
+            c.eval(&p).map(f64::to_bits),
+            prob(&e, &p).map(f64::to_bits)
+        );
     }
 
     /// sky130 `function` coverage: every `LibPin.function` string in
