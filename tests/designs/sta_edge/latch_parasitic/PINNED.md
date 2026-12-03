@@ -19,15 +19,18 @@ borrow-launch symptom.
 
 ## Residual vs the OpenSTA golden (at pin time)
 
-After `sta-launch-pairing` (v0.18.3) both modes sit at **1 field
-mismatch** — the `pulse_width` row count 22 vs 21 (one extra
-`min_pulse_width` arc, owned by `sta-pulse-width-row`). Every endpoint
-field, `wns_*`/`tns_*`, and the violation counts match the OpenSTA
-golden at `Tol::STRICT`. The earlier 19-field launch-pairing residual
-(`u_fa*/D`, `u_fb0/D`, `u_la2/D`, `u_lb3/D`, `u_lc4/D` rows plus
-`wns_*`/`tns_*`) is resolved — see `docs/results.md` 2026-12-03
-`sta-launch-pairing` for the measured semantics (window-indexed borrow
-budget + causality bound) and the dated field lists.
+After `sta-launch-pairing` + `sta-pulse-width-row` (both v0.18.3) the
+strict residual vs the OpenSTA golden is **0 field mismatches in both
+modes** — every endpoint field, `wns_*`/`tns_*`, the violation counts,
+and all `pulse_width` rows match at `Tol::STRICT`. The pinned file is
+regenerated on the merged tree (`generate_pinned.sh`); it now serves
+purely as a drift guard — any future divergence from these values fails
+loudly. History: the launch-pairing family (19 fields/mode) was resolved
+by `sta-launch-pairing` (window-indexed borrow budget + causality bound,
+`merge_event` mask-on-extreme), the `pulse_width` 22-vs-21 row count by
+`sta-pulse-width-row` (sequential-cell gate), and the SPEF gated-clock
+family by `sta-spef-strict` (v0.18.2 coupling-cap rule). See
+`docs/results.md` 2026-12-03.
 
 Regenerate after any intentional STA change on this fixture:
 

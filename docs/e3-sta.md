@@ -285,8 +285,10 @@ generic text above disagree, this section wins.
    `StaReport::pulse_width_checks`, measured OpenSTA semantics in `docs/results.md`
    2026-11-19) and `three_state_*` enable/disable arcs propagate as delay arcs
    (`v0.2.11`, `docs/results.md` 2026-11-21). The remaining recognised check arcs —
-   `non_seq_*`, `preserve`, async `Clear`/`Preset`, and `min_pulse_width` off the
-   clock network — are deferred and counted.
+   `non_seq_*`, `preserve`, async `Clear`/`Preset`, `min_pulse_width` arcs off the
+   clock network, and `min_pulse_width` arcs on non-sequential cells (OpenSTA rows
+   pulse checks on sequential cells only — `dlclkp`/`sdlclkp` excluded, v0.18.3) —
+   are deferred and counted.
    `set_propagated_clock` switches to the propagated mode (`v0.1.60`, roadmap R2): a separate
    pass walks clock nets through combinational arcs and computes arrival/slew per transition
    at every consumer clock pin, tracking the clock-edge index parity so inverting paths pick
@@ -554,12 +556,15 @@ reference tool), write the rule in `docs/` before the code, record every compari
   (`sta-spef-strict`): a coupling grounds its full value on each endpoint belonging to the
   listing net's tree (OpenSTA `report_dcalc`-measured), which resolved the SPEF-mode gated-clock
   slew/`pulse_width required_ns` ~2x divergence and the `hold_violations` mismatch — the spef
-  strict residual dropped 98 → 19 fields and now matches the zero-wire launch-pairing family.
-  `sta-launch-pairing` (v0.18.3) then aligned the borrow launch pairing itself to the
-  OpenSTA-measured semantics — window-indexed saturated borrow budget plus a dead-zone
-  causality bound — dropping the strict residual to **1 field per mode** (the
-  `pulse_width` 22-vs-21 row count owned by `sta-pulse-width-row`); `latch_borrow`'s 8 SDC
-  modes and `sta_clocks/t2_xlat2` stay exact (`docs/results.md` 2026-12-03).
+  strict residual dropped 98 → 19 fields and now matches the zero-wire launch-pairing family
+  (`docs/results.md` 2026-12-03). v0.18.3 then closed it entirely: `sta-pulse-width-row`
+  gated `min_pulse_width` checks to sequential cells, dropping the non-sequential
+  `u_icg/CLK` (`dlclkp_1`) pulse row (22 → 21, matching the golden), and
+  `sta-launch-pairing` aligned the borrow launch pairing itself to the OpenSTA-measured
+  semantics — window-indexed saturated borrow budget plus a dead-zone causality bound and
+  `merge_event` mask-on-extreme — leaving the strict residual at **0 fields per mode**;
+  `latch_borrow`'s 8 SDC modes and `sta_clocks/t2_xlat2` stay exact
+  (`docs/results.md` 2026-12-03).
 
 ## 6. Reproducing the Test Inputs
 

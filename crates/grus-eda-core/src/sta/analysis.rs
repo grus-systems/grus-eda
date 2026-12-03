@@ -569,7 +569,9 @@ pub struct SkipReport {
     /// check arc cannot change the arrival or slack of an endpoint the model does report.
     /// `min_pulse_width` used to count here; it is now an evaluated check family
     /// reported under `StaReport::pulse_width_checks` — though an arc whose pin is
-    /// off the clock network still lands here. `three_state_*` also left this map
+    /// off the clock network still lands here, as does an arc on a
+    /// non-sequential cell (OpenSTA rows pulse checks on sequential cells
+    /// only). `three_state_*` also left this map
     /// in v0.2.11: OpenSTA propagates both arcs as delay edges.
     pub recognized_check_arcs: BTreeMap<String, usize>,
     /// Arcs that have no model on latch cells, by `TimingType` name: anything that is
@@ -1244,8 +1246,9 @@ struct TimingGraph {
     clock_net: Vec<bool>,
     /// Register checks sorted by data pin id.
     checks: Vec<(u32, RegisterCheck)>,
-    /// `min_pulse_width` arcs on clock pins, evaluated in
-    /// [`eval_pulse_width_checks`].
+    /// `min_pulse_width` arcs on clock pins of sequential cells, evaluated in
+    /// [`eval_pulse_width_checks`]. Non-sequential carriers (clock-gating
+    /// cells) are deferred to `recognized_check_arcs` at construction.
     pulse_width_checks: Vec<PulseWidthCheck>,
 }
 
@@ -1651,11 +1654,26 @@ fn build_graph(cx: &Context, skipped: &mut SkipReport) -> TimingGraph {
                     check.removal_arc = Some(lib_arc);
                 }
                 // `min_pulse_width` constrains the clock pin it sits on and is
-                // evaluated, so it is collected as a check, not deferred. The arm
-                // sits before the latch arm so a latch's pulse-width check
-                // evaluates here too instead of landing in `latch_arcs_dropped`.
+                // evaluated, so it is collected as a check, not deferred — but
+                // only on sequential cells: OpenSTA emits
+                // `report_pulse_width_checks` rows for flops/latches only,
+                // never for the clock-gating cells that also carry the arc
+                // (`dlclkp`/`sdlclkp`). Non-sequential arcs are deferred to
+                // `recognized_check_arcs` like the off-clock-network retain
+                // drop below. The arm sits before the latch arm so a latch's
+                // pulse-width check evaluates here too instead of landing in
+                // `latch_arcs_dropped`.
                 TimingType::MinPulseWidth => {
-                    graph.pulse_width_checks.push(PulseWidthCheck { pin: dst, lib_arc });
+                    if lib_cell.is_sequential || lib_cell.is_latch {
+                        graph
+                            .pulse_width_checks
+                            .push(PulseWidthCheck { pin: dst, lib_arc });
+                    } else {
+                        *skipped
+                            .recognized_check_arcs
+                            .entry("MinPulseWidth".to_string())
+                            .or_default() += 1;
+                    }
                 }
                 // Recognised check arcs (`non_seq_*`, `preserve`, `clear`,
                 // `preset`) constrain a pin rather than propagate data.
@@ -14816,11 +14834,12 @@ mod tests {
             );
             // Deferred check arcs OpenSTA does not row either: async
             // clear/preset on the dlrt*/dlrb* latches and min_pulse_width
-            // arcs off the clock network. Exact-count equality is the honest
-            // assert — a new deferred arc fails loudly and must be named.
+            // arcs off the clock network or on a non-sequential cell.
+            // Exact-count equality is the honest assert — a new deferred arc
+            // fails loudly and must be named.
             let want_checks: BTreeMap<String, usize> = [
                 ("Clear".to_string(), 3),
-                ("MinPulseWidth".to_string(), 3),
+                ("MinPulseWidth".to_string(), 4),
                 ("Preset".to_string(), 1),
             ]
             .into_iter()
@@ -14828,7 +14847,8 @@ mod tests {
             assert_eq!(
                 skipped.recognized_check_arcs, want_checks,
                 "{name}: deferred check arcs (async clear/preset on the \
-                 dlrt*/dlrb* latches; min_pulse_width arcs off the clock network)"
+                 dlrt*/dlrb* latches; min_pulse_width arcs off the clock \
+                 network or on a non-sequential cell)"
             );
         }
 

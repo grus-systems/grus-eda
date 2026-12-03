@@ -342,13 +342,6 @@
         "slack_ns": 1.4141709
       },
       {
-        "pin": "u_icg/CLK",
-        "edge": "low",
-        "required_ns": 0.21701072,
-        "actual_ns": 1.697544,
-        "slack_ns": 1.4805332
-      },
-      {
         "pin": "u_la0/GATE_N",
         "edge": "low",
         "required_ns": 0.25091138,
@@ -781,13 +774,6 @@
         "required_ns": 0.3541735,
         "actual_ns": 1.7104589,
         "slack_ns": 1.3562853
-      },
-      {
-        "pin": "u_icg/CLK",
-        "edge": "low",
-        "required_ns": 0.2964089,
-        "actual_ns": 1.7104712,
-        "slack_ns": 1.4140623
       },
       {
         "pin": "u_la0/GATE_N",
