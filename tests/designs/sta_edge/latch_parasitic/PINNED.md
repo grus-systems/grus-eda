@@ -19,12 +19,17 @@ borrow-launch symptom.
 ## Residual vs the OpenSTA golden (at pin time)
 
 Zero-wire: 19 field mismatches — `u_fa0/D`, `u_fa1/D`, `u_fb0/D` max
-arr/req/slack, `u_la2/D` + `u_lb3/D` + `u_lc4/D` latch-D max rows (plus
+arr/slack, `u_la2/D` + `u_lb3/D` + `u_lc4/D` latch-D max rows (plus
 `u_lb3/D` min arr/slack), `wns_*`/`tns_*`, and `pulse_width` count 22 vs
-21. SPEF: 98 field mismatches — the same latch-D/min-side families plus
-min-side req/arr rows and the SPEF-mode gated-clock `pulse_width`
-`required_ns` ~2x divergence. Full field list and magnitudes:
-`docs/results.md` (sta-borrow-event-prop entry).
+21. SPEF: 19 field mismatches — the same latch-D borrow-launch family
+(`u_fa1/D`, `u_fb0/D` max slack, `u_la2/D` + `u_lb3/D` + `u_lc4/D` max
+rows, `u_lb1/D` + `u_lb3/D` min rows, `wns_*`/`tns_*`) plus the same
+22-vs-21 `pulse_width` row count. The SPEF-mode gated-clock
+`pulse_width` `required_ns` ~2x divergence and the `hold_violations`
+1-vs-0 mismatch are **resolved** (SPEF coupling-cap rule fix,
+docs/results.md 2026-12-03 sta-spef-strict entry): the spef residual is
+now the same launch-pairing family as zero-wire. Full field list and
+magnitudes: `docs/results.md`.
 
 Regenerate after any intentional STA change on this fixture:
 

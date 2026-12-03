@@ -550,7 +550,12 @@ reference tool), write the rule in `docs/` before the code, record every compari
   (`sta-borrow-event-prop`, v0.17.4–v0.17.5) fixed the named `u_la3/D` collapse (4.251 →
   2.1301377 ns vs OpenSTA 2.130138); the strict golden tests now run as `*_pinned` twins against
   `latch_parasitic.reference.pinned.json` with the residual vs `reference.json` documented in
-  `docs/results.md` 2026-12-01.
+  `docs/results.md` 2026-12-01. The SPEF coupling-cap rule was corrected in v0.18.2
+  (`sta-spef-strict`): a coupling grounds its full value on each endpoint belonging to the
+  listing net's tree (OpenSTA `report_dcalc`-measured), which resolved the SPEF-mode gated-clock
+  slew/`pulse_width required_ns` ~2x divergence and the `hold_violations` mismatch — the spef
+  strict residual dropped 98 → 19 fields and now matches the zero-wire launch-pairing family
+  (`docs/results.md` 2026-12-03).
 
 ## 6. Reproducing the Test Inputs
 
