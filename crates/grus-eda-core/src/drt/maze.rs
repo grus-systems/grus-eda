@@ -5729,6 +5729,16 @@ struct LayerPieces {
     /// Unadjudicated notch pairs, `(earlier, later)` in `PieceKey`
     /// order — the order the pairwise scan reached them.
     cand: BTreeSet<(PieceKey, PieceKey)>,
+    /// Adjudicated notch pairs by rect (`Ord`-min/max canonical
+    /// order). `add` skips re-inserting pairs already here: without
+    /// the gate every committed fill re-generated *all* historical
+    /// pairs into `cand`, which then popped only to `seen`-skip —
+    /// the `_40362_`-class closure churn the picorv32 s4 leg
+    /// measured at 50–169 M `cl_pairs`/iter. Skipping is
+    /// output-invariant: a seen pair's pop outcome was always
+    /// `continue`, and piece rects are immutable so the verdict
+    /// can never change.
+    seen: BTreeSet<(RectDbu, RectDbu)>,
     next: u64,
     s: i32,
 }
@@ -5742,6 +5752,7 @@ impl LayerPieces {
         let mut lp = Self {
             map: BTreeMap::new(),
             cand: BTreeSet::new(),
+            seen: BTreeSet::new(),
             next: 0,
             s,
         };
@@ -5785,6 +5796,12 @@ impl LayerPieces {
             }
             if notch_axis(&r, &rr, self.s).is_some() {
                 phases.cl_notch_pairs += 1;
+                // Same canonical key the pop loop builds from the
+                // pair's rects — `Ord::min`/`max` is symmetric, so
+                // the PieceKey order of `p`/`q` does not matter.
+                if self.seen.contains(&(r.min(rr), r.max(rr))) {
+                    continue;
+                }
                 self.cand
                     .insert(if k < rk { (k, rk) } else { (rk, k) });
             }
@@ -5900,7 +5917,6 @@ fn close_self_spacing(
         // unadjudicated notch pairs in scan order — draining it visits
         // each pair once, in the same order the rescan reached it.
         let mut lp = LayerPieces::new(ps, s, phases);
-        let mut seen: BTreeSet<(RectDbu, RectDbu)> = BTreeSet::new();
         let mut seen_holes: BTreeSet<RectDbu> = BTreeSet::new();
         'fp: loop {
             phases.cl_fp_rounds += 1;
@@ -5911,7 +5927,7 @@ fn close_self_spacing(
                     continue;
                 };
                 let key = (p.min(q), p.max(q));
-                if !seen.insert(key) {
+                if !lp.seen.insert(key) {
                     phases.cl_seen_skips += 1;
                     continue;
                 }
