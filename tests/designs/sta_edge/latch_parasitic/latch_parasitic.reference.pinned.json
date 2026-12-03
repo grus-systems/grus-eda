@@ -1,8 +1,8 @@
 {
   "design": "sta_edge_latch_parasitic",
   "zero_wire": {
-    "wns_max_ns": -0.7006923,
-    "tns_max_ns": -1.1912934,
+    "wns_max_ns": -0.31096208,
+    "tns_max_ns": -0.62863886,
     "wns_min_ns": 0.21529394,
     "tns_min_ns": 0.0,
     "setup_violations": 3,
@@ -10,9 +10,9 @@
     "endpoints": [
       {
         "pin": "u_fa0/D",
-        "max_arr_ns": 2.3644352,
+        "max_arr_ns": 2.3064404,
         "max_req_ns": 3.8591602,
-        "max_slack_ns": 1.494725,
+        "max_slack_ns": 1.5527198,
         "max_slew_ns": 0.022347663,
         "min_arr_ns": 0.929882,
         "min_req_ns": 0.71458805,
@@ -21,20 +21,20 @@
       },
       {
         "pin": "u_fa1/D",
-        "max_arr_ns": 2.9075103,
+        "max_arr_ns": 2.6701102,
         "max_req_ns": 3.89505,
-        "max_slack_ns": 0.98753977,
+        "max_slack_ns": 1.2249398,
         "max_slew_ns": 0.032951348,
         "min_arr_ns": 2.5353804,
-        "min_req_ns": 0.71450937,
-        "min_slack_ns": 1.820871,
-        "min_slew_ns": 0.022360817
+        "min_req_ns": 0.71435493,
+        "min_slack_ns": 1.8210254,
+        "min_slew_ns": 0.02273101
       },
       {
         "pin": "u_fb0/D",
-        "max_arr_ns": 2.1952434,
+        "max_arr_ns": 2.022319,
         "max_req_ns": 1.8455487,
-        "max_slack_ns": -0.3496946,
+        "max_slack_ns": -0.17677033,
         "max_slew_ns": 0.028449725,
         "min_arr_ns": 4.1193213,
         "min_req_ns": 2.2757266,
@@ -98,10 +98,10 @@
       },
       {
         "pin": "u_la2/D",
-        "max_arr_ns": 2.8856459,
-        "max_req_ns": 2.8856459,
-        "max_slack_ns": 0.0,
-        "max_slew_ns": 0.019773372,
+        "max_arr_ns": 1.4866683,
+        "max_req_ns": 2.171087,
+        "max_slack_ns": 0.6844187,
+        "max_slew_ns": 0.016202899,
         "min_arr_ns": 1.1815635,
         "min_req_ns": 0.6434231,
         "min_slack_ns": 0.5381404,
@@ -135,9 +135,9 @@
         "max_req_ns": 2.171087,
         "max_slack_ns": 0.055729628,
         "max_slew_ns": 0.019773368,
-        "min_arr_ns": 1.186793,
+        "min_arr_ns": 1.1815635,
         "min_req_ns": 0.6434231,
-        "min_slack_ns": 0.5433699,
+        "min_slack_ns": 0.5381404,
         "min_slew_ns": 0.016202899
       },
       {
@@ -153,13 +153,13 @@
       },
       {
         "pin": "u_lb3/D",
-        "max_arr_ns": 2.595201,
-        "max_req_ns": 2.595201,
-        "max_slack_ns": 0.0,
-        "max_slew_ns": 0.039548807,
-        "min_arr_ns": 1.160173,
+        "max_arr_ns": 1.9029416,
+        "max_req_ns": 2.171087,
+        "max_slack_ns": 0.26814544,
+        "max_slew_ns": 0.03128434,
+        "min_arr_ns": 1.1354579,
         "min_req_ns": 0.61383414,
-        "min_slack_ns": 0.5463389,
+        "min_slack_ns": 0.52162373,
         "min_slew_ns": 0.039548807
       },
       {
@@ -219,10 +219,10 @@
       },
       {
         "pin": "u_lc4/D",
-        "max_arr_ns": 2.4835415,
+        "max_arr_ns": 2.0938113,
         "max_req_ns": 1.7828492,
-        "max_slack_ns": -0.7006923,
-        "max_slew_ns": 0.017339062,
+        "max_slack_ns": -0.31096208,
+        "max_slew_ns": 0.017339103,
         "min_arr_ns": 4.420701,
         "min_req_ns": 2.1740654,
         "min_slack_ns": 2.2466357,
@@ -342,13 +342,6 @@
         "slack_ns": 1.4141709
       },
       {
-        "pin": "u_icg/CLK",
-        "edge": "low",
-        "required_ns": 0.21701072,
-        "actual_ns": 1.697544,
-        "slack_ns": 1.4805332
-      },
-      {
         "pin": "u_la0/GATE_N",
         "edge": "low",
         "required_ns": 0.25091138,
@@ -442,8 +435,8 @@
     ]
   },
   "spef": {
-    "wns_max_ns": -0.83875346,
-    "tns_max_ns": -1.9184054,
+    "wns_max_ns": -0.6968422,
+    "tns_max_ns": -1.5418497,
     "wns_min_ns": 0.23441875,
     "tns_min_ns": 0.0,
     "setup_violations": 3,
@@ -462,20 +455,20 @@
       },
       {
         "pin": "u_fa1/D",
-        "max_arr_ns": 3.201245,
+        "max_arr_ns": 2.8685224,
         "max_req_ns": 4.1144767,
-        "max_slack_ns": 0.9132316,
+        "max_slack_ns": 1.2459543,
         "max_slew_ns": 0.06658945,
         "min_arr_ns": 2.725177,
-        "min_req_ns": 0.9485838,
-        "min_slack_ns": 1.7765932,
-        "min_slew_ns": 0.039555445
+        "min_req_ns": 0.94845855,
+        "min_slack_ns": 1.7767185,
+        "min_slew_ns": 0.039855458
       },
       {
         "pin": "u_fb0/D",
-        "max_arr_ns": 2.2813826,
+        "max_arr_ns": 2.2653728,
         "max_req_ns": 1.8985728,
-        "max_slack_ns": -0.38280976,
+        "max_slack_ns": -0.36679995,
         "max_slew_ns": 0.04587025,
         "min_arr_ns": 4.2287583,
         "min_req_ns": 2.336512,
@@ -539,10 +532,10 @@
       },
       {
         "pin": "u_la2/D",
-        "max_arr_ns": 3.2269125,
-        "max_req_ns": 3.2269125,
-        "max_slack_ns": 0.0,
-        "max_slew_ns": 0.03696846,
+        "max_arr_ns": 1.9050264,
+        "max_req_ns": 2.3072982,
+        "max_slack_ns": 0.40227175,
+        "max_slew_ns": 0.030660218,
         "min_arr_ns": 1.2421691,
         "min_req_ns": 0.85681546,
         "min_slack_ns": 0.38535368,
@@ -576,10 +569,10 @@
         "max_req_ns": 2.3072982,
         "max_slack_ns": 0.032512665,
         "max_slew_ns": 0.036968462,
-        "min_arr_ns": 1.5103786,
-        "min_req_ns": 0.8572666,
-        "min_slack_ns": 0.653112,
-        "min_slew_ns": 0.036968462
+        "min_arr_ns": 1.2421693,
+        "min_req_ns": 0.85681546,
+        "min_slack_ns": 0.3853538,
+        "min_slew_ns": 0.030660244
       },
       {
         "pin": "u_lb2/D",
@@ -594,14 +587,14 @@
       },
       {
         "pin": "u_lb3/D",
-        "max_arr_ns": 2.849831,
-        "max_req_ns": 2.849831,
-        "max_slack_ns": 0.0,
-        "max_slew_ns": 0.07475963,
-        "min_arr_ns": 1.4835819,
+        "max_arr_ns": 2.089714,
+        "max_req_ns": 2.3072982,
+        "max_slack_ns": 0.21758413,
+        "max_slew_ns": 0.048618175,
+        "min_arr_ns": 1.1792257,
         "min_req_ns": 0.85072404,
-        "min_slack_ns": 0.63285786,
-        "min_slew_ns": 0.07475962
+        "min_slack_ns": 0.32850164,
+        "min_slew_ns": 0.074759625
       },
       {
         "pin": "u_lc0/D",
@@ -660,10 +653,10 @@
       },
       {
         "pin": "u_lc4/D",
-        "max_arr_ns": 2.674684,
+        "max_arr_ns": 2.3141382,
         "max_req_ns": 1.8359306,
-        "max_slack_ns": -0.83875346,
-        "max_slew_ns": 0.03486267,
+        "max_slack_ns": -0.4782076,
+        "max_slew_ns": 0.03486256,
         "min_arr_ns": 4.63141,
         "min_req_ns": 2.2354615,
         "min_slack_ns": 2.3959486,
@@ -781,13 +774,6 @@
         "required_ns": 0.3541735,
         "actual_ns": 1.7104589,
         "slack_ns": 1.3562853
-      },
-      {
-        "pin": "u_icg/CLK",
-        "edge": "low",
-        "required_ns": 0.2964089,
-        "actual_ns": 1.7104712,
-        "slack_ns": 1.4140623
       },
       {
         "pin": "u_la0/GATE_N",
