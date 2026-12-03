@@ -12654,6 +12654,177 @@ mod tests {
         );
     }
 
+    /// `perf-drt-res-hist-mem` closeout pin: the write path's
+    /// `cells_sorted`/`intersect_sorted` must reproduce the
+    /// `BTreeSet` semantics they replaced — sorted-deduped cell
+    /// enumeration and merge-join intersection — end to end through
+    /// `record_hits`' `demand(h)` accumulation.
+    #[test]
+    fn test_cells_sorted_intersect_demand_equality() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = Occupancy::new(&tech, &tracks);
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        let s = occ.spc[0];
+
+        // `cells_sorted` ≡ `cells` collected into a `BTreeSet` — same
+        // membership, sorted and deduped — over span rects, their `⊕ s`
+        // expansions, the other axis, and degenerate/off-grid rects.
+        let own = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        for r in [
+            own,
+            rect_expand_s(&own, s),
+            span_rect(Axis::X, 70, 3000, 0, 500),
+            span_rect(Axis::Y, 70, 2000, 500, 1500),
+            RectDbu::new(1000, 1000, 1000, 1000),
+            RectDbu::new(1234, 2345, 1234, 2345),
+            RectDbu::new(-500, -300, 2500, 1700),
+        ] {
+            let mut v = Vec::new();
+            hist.cells(&occ, 0, &r, &mut v, CellSite::Write);
+            let expect: Vec<ResKey> =
+                v.into_iter().collect::<BTreeSet<_>>().into_iter().collect();
+            let got = cells_sorted(&hist, &occ, 0, &r);
+            assert_eq!(got, expect, "cells_sorted divergence on {r:?}");
+            assert!(
+                got.windows(2).all(|w| w[0] < w[1]),
+                "cells_sorted must stay sorted+deduped on {r:?}"
+            );
+        }
+
+        // `intersect_sorted` ≡ `BTreeSet::intersection` — empty,
+        // disjoint, partial, equal, and nested inputs; every common
+        // key emitted exactly once, output in merge order.
+        let k = |layer: u8, x_axis: bool, line_idx: u32, seg: i32| ResKey {
+            layer,
+            x_axis,
+            line_idx,
+            seg,
+        };
+        let a = vec![
+            k(0, false, 0, 0),
+            k(0, false, 1, 0),
+            k(0, true, 0, 0),
+            k(0, true, 0, 1),
+            k(1, false, 0, 0),
+        ];
+        let cases: Vec<(Vec<ResKey>, Vec<ResKey>)> = vec![
+            (vec![], vec![]),
+            (vec![], a.clone()),
+            (a.clone(), vec![]),
+            (
+                vec![k(0, false, 0, 0), k(0, false, 0, 1)],
+                vec![k(0, true, 0, 0), k(1, false, 0, 0)],
+            ),
+            (
+                a.clone(),
+                vec![
+                    k(0, false, 0, 1),
+                    k(0, false, 1, 0),
+                    k(0, true, 0, 0),
+                    k(0, true, 1, 0),
+                    k(1, false, 0, 0),
+                ],
+            ),
+            (a.clone(), a.clone()),
+            (a.clone(), a[1..3].to_vec()),
+            (
+                vec![k(0, false, 0, 0), k(0, false, 0, 2)],
+                vec![k(0, false, 0, 1), k(0, false, 0, 3)],
+            ),
+        ];
+        for (x, y) in cases {
+            let xs: BTreeSet<ResKey> = x.iter().copied().collect();
+            let ys: BTreeSet<ResKey> = y.iter().copied().collect();
+            let expect: BTreeSet<ResKey> = xs.intersection(&ys).copied().collect();
+            let mut out = Vec::new();
+            intersect_sorted(&mut out, &x, &y);
+            let got: BTreeSet<ResKey> = out.iter().copied().collect();
+            assert_eq!(
+                got, expect,
+                "intersect_sorted divergence on {x:?} ∩ {y:?}"
+            );
+            assert_eq!(out.len(), expect.len(), "each common key once");
+            assert!(
+                out.windows(2).all(|w| w[0] < w[1]),
+                "merge output must stay sorted"
+            );
+        }
+
+        // `record_hits` end-to-end: `rctx.demand` must equal the
+        // `BTreeSet` formulation `demand(h)` had before the merge-join
+        // — `(own ⊕ s ∩ foreign) ∪ (own ∩ foreign ⊕ s)` per foreign
+        // hit, `fallback_line_keys` when both intersections are empty.
+        // The fixture is single-layer, so `occ.spc[h.layer]` is `s`
+        // for every hit and the lazily-cached own pair is exact.
+        let mut occ2 = Occupancy::new(&tech, &tracks);
+        commit_wire(&mut occ2, 2200, 2400, 1000);
+        commit_wire(&mut occ2, 2150, 2350, 1000);
+        let own_rect = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        let mut hits = Vec::new();
+        occ2.scan_wire(Axis::X, 0, 1, 1000, 2000, &mut hits);
+        assert_eq!(hits.len(), 2, "both foreign wires must hit");
+        let mut out = BTreeSet::new();
+        let mut out_pins = BTreeSet::new();
+        let mut demand = BTreeSet::new();
+        {
+            let mut rctx = ResCtx {
+                occ: &occ2,
+                hist: &hist,
+                demand: &mut demand,
+            };
+            record_hits(
+                LayerId(0),
+                &hits,
+                NetId(9),
+                own_rect,
+                &mut out,
+                &mut out_pins,
+                &mut rctx,
+            );
+        }
+        let own_plain: BTreeSet<ResKey> =
+            cells_sorted(&hist, &occ2, 0, &own_rect).into_iter().collect();
+        let own_spc: BTreeSet<ResKey> = cells_sorted(
+            &hist,
+            &occ2,
+            0,
+            &rect_expand_s(&own_rect, s),
+        )
+        .into_iter()
+        .collect();
+        let mut expect = BTreeSet::new();
+        for h in &hits {
+            if !matches!(h.iv.who, Occupant::Net(m) | Occupant::Pin(m) if m != 9) {
+                continue;
+            }
+            let foreign = hit_bbox(h);
+            let f_plain: BTreeSet<ResKey> =
+                cells_sorted(&hist, &occ2, h.layer, &foreign).into_iter().collect();
+            let f_spc: BTreeSet<ResKey> = cells_sorted(
+                &hist,
+                &occ2,
+                h.layer,
+                &rect_expand_s(&foreign, s),
+            )
+            .into_iter()
+            .collect();
+            let mut d: BTreeSet<ResKey> =
+                own_spc.intersection(&f_plain).copied().collect();
+            d.extend(own_plain.intersection(&f_spc).copied());
+            if d.is_empty() {
+                expect.extend(fallback_line_keys(&hist, &occ2, h));
+            } else {
+                expect.extend(d);
+            }
+        }
+        assert!(!demand.is_empty(), "foreign hits must demand cells");
+        assert_eq!(
+            demand, expect,
+            "record_hits demand must match the BTreeSet reference"
+        );
+    }
+
     /// Read side, prove-it-red: an edge whose committed cells carry
     /// history pays `step · Σ hist` on top of the verdict extra —
     /// clean and occupied edges alike — while `hard`, `Disabled`,
