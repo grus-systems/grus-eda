@@ -3710,6 +3710,91 @@ fn net_outcome_bytes(o: &NetOutcome) -> usize {
         }
 }
 
+/// `ResHist.map`'s inline entry bytes — `ResKey` plus its `u32`
+/// value — for the `btreemap_est`-style `resmap=`/`map_est=` census.
+fn reskey_est() -> usize {
+    std::mem::size_of::<ResKey>() + std::mem::size_of::<u32>()
+}
+
+/// `UnroutedNet` vec contents across the hard iteration's failure
+/// list — `len × size_of` outer slots (the census's len-based drift
+/// convention) plus each record's three inner vecs.
+fn unrouted_bytes(u: &[UnroutedNet]) -> usize {
+    use crate::drt::mem::vec_bytes;
+    std::mem::size_of_val(u)
+        + u.iter()
+            .map(|x| {
+                vec_bytes(&x.connected) + vec_bytes(&x.failed) + vec_bytes(&x.blockers)
+            })
+            .sum::<usize>()
+}
+
+/// `AttachCensus.pins` — a `BTreeMap<PinId, AttachPinRecord>`, so
+/// the node estimate plus the inline `(key, value)` pair bytes.
+fn attach_census_bytes(c: &AttachCensus) -> usize {
+    std::mem::size_of_val(c)
+        + crate::drt::mem::btree_est(
+            c.pins.len(),
+            std::mem::size_of::<(PinId, AttachPinRecord)>(),
+        )
+}
+
+/// The `attach_offers` table `route_one_net` builds when
+/// `wave_steer && mode == Enabled` — outer `Vec<Vec<u32>>` headers
+/// plus one `u32` per `topo.attach` entry. `0` under the gate-off
+/// postures (nothing is allocated there).
+fn attach_offers_bytes(topo: &NetTopo, wave_steer: bool, mode: OccMode) -> usize {
+    if !(wave_steer && mode == OccMode::Enabled) {
+        return 0;
+    }
+    topo.attach.len() * std::mem::size_of::<Vec<u32>>()
+        + topo
+            .attach
+            .iter()
+            .map(|ids| ids.len() * std::mem::size_of::<u32>())
+            .sum::<usize>()
+}
+
+/// `drt: mem` per-attempt transient estimate — `NetRun`'s analytic
+/// bound plus the `attach_offers` table, computed from the same
+/// arguments `NetRun::new`/the offers build see. The `attempt_hi_run`
+/// census column's per-attempt value (S6).
+fn attempt_run_bytes(
+    g: &NetGraph,
+    adj: &NetAdj,
+    topo: &NetTopo,
+    wave_steer: bool,
+    mode: OccMode,
+) -> usize {
+    crate::drt::mem::netrun_bytes(
+        g.nodes.len(),
+        g.pin_nodes.len(),
+        g.edges.len() + g.via_edges.len() + adj.relax.len(),
+    ) + attach_offers_bytes(topo, wave_steer, mode)
+}
+
+/// `drt: mem` outcomes split — `(routed_n, routed_b, failed_n,
+/// failed_b)` over the pre-commit `ArmOutcome`s. Bytes are
+/// `net_outcome_bytes` per outcome, so `routed_b + failed_b`
+/// equals the `outcomes=` column exactly.
+fn outcomes_split(outcomes: &[ArmOutcome]) -> (usize, usize, usize, usize) {
+    let (mut rn, mut rb, mut fn_, mut fb) = (0usize, 0usize, 0usize, 0usize);
+    for o in outcomes {
+        let b = net_outcome_bytes(&o.outcome);
+        match o.outcome {
+            NetOutcome::Routed(..) => {
+                rn += 1;
+                rb += b;
+            }
+            NetOutcome::Failed { .. } => {
+                fn_ += 1;
+                fb += b;
+            }
+        }
+    }
+    (rn, rb, fn_, fb)
+}
+
 /// Per-attempt routing state over a cached `NetTopo`/`NetAdj` pair:
 /// the grown tree, the committed edge list, and the wave scratch.
 struct NetRun<'t> {
@@ -6786,6 +6871,10 @@ struct SlowNet {
 struct ArmOutcome {
     outcome: NetOutcome,
     attempt_b: usize,
+    /// `attempt_run_bytes` estimate for this attempt — the
+    /// `attempt_hi_run` hi-water input (`0` when `GRUS_DRT_MEM` is
+    /// unset, like `attempt_b`'s non-gated arm).
+    run_b: usize,
     stats: AttachStats,
     census: AttachAttemptCensus,
     phases: RoutePhases,
@@ -6973,6 +7062,19 @@ fn route_prepared(
     let cap = cfg.max_iters.max(1);
     let mut it = 0u32;
     let mut stub_outside_cover: Vec<(NetId, PinId)> = Vec::new();
+    // `topos` is built once before the loop and never mutated — its
+    // census is a constant column on the per-iter `drt: mem` line,
+    // walked once here rather than per iteration (same quantity as
+    // `post_topos`' `topos=` + `cover_est=`).
+    let topos_b = if mem_on {
+        let mut tm = TopoMem::default();
+        for t in topos {
+            tm.add(&net_topo_mem(t));
+        }
+        tm.exact() + tm.cover_entries * crate::drt::mem::BTREE_NODE_EST
+    } else {
+        0
+    };
     while it < cap && !bad.is_empty() {
         it += 1;
         iterations = it;
@@ -7012,10 +7114,76 @@ fn route_prepared(
         // exists only in the snapshot arm; the hard arm commits inline
         // (outcomes stays 0). `attempt_hi` is measured in both arms.
         let mut outcomes_b = 0usize;
+        // `drt: mem` outcomes split — `(routed_n, routed_b)` /
+        // `(failed_n, failed_b)` snapshotted before the commit loop
+        // consumes `outcomes`; the byte halves sum to `outcomes_b`
+        // exactly (`net_outcome_bytes` per outcome).
+        let mut outcomes_r = (0usize, 0usize);
+        let mut outcomes_f = (0usize, 0usize);
         // `drt: mem` per-attempt hi-water — the biggest rebuilt
         // (NetGraph, NetAdj) pair this iteration; the transient bound
         // is `threads × attempt_hi`, not `nets × graphs+topos`.
         let mut attempt_hi = 0usize;
+        // Same hi-water for the `NetRun` + `attach_offers` transient
+        // (`attempt_run_bytes`) — the S6 bound beside `attempt_hi`.
+        let mut attempt_hi_run = 0usize;
+        // `drt: mem iter=` census line — printed twice per soft
+        // iteration: `phase=search_end` right after the parallel
+        // search collects `outcomes` (every transient input is live
+        // there), and `phase=commit_end` after the serial commit
+        // loop (`res_demand`/`prov`/`prov_pins`/`displacers` are
+        // populated by then; `outcomes` is consumed, so its split
+        // rides the `outcomes_r`/`outcomes_f` snapshot). The rss
+        // delta across the two phases is the commit path's own
+        // ratchet. Set/map fields are `btreemap_est`-style estimates
+        // (`BTREE_NODE_EST` + inline elem bytes); `outcomes_r/f` are
+        // `<count>/<bytes>`.
+        macro_rules! mem_iter {
+            ($phase:expr) => {
+                eprintln!(
+                    "drt: mem iter={it} phase={} rss={} occ={} marks={} routed={} \
+                     outcomes={outcomes_b} outcomes_r={}/{} outcomes_f={}/{} \
+                     attempt_hi={attempt_hi} attempt_hi_run={attempt_hi_run} \
+                     cache={} bad={} resmap={} demand={} prov={} prov_pins={} \
+                     displacers={} res_of={} hist={} unrouted={} topos={} \
+                     attach_census={} iter_stats={}",
+                    $phase,
+                    crate::drt::mem::peak_rss_bytes(),
+                    occupancy_bytes(&occ),
+                    marks_bytes(&marks),
+                    routes_bytes(&routes),
+                    outcomes_r.0,
+                    outcomes_r.1,
+                    outcomes_f.0,
+                    outcomes_f.1,
+                    attempt_cache.bytes(),
+                    bad.len(),
+                    crate::drt::mem::btree_est(res_hist.map.len(), reskey_est()),
+                    crate::drt::mem::btree_est(
+                        res_demand.len(),
+                        std::mem::size_of::<ResKey>()
+                    ),
+                    crate::drt::mem::btree_est(
+                        prov.len(),
+                        std::mem::size_of::<Collision>()
+                    ),
+                    crate::drt::mem::btree_est(
+                        prov_pins.len(),
+                        std::mem::size_of::<Collision>()
+                    ),
+                    crate::drt::mem::btree_est(
+                        displacers.len(),
+                        std::mem::size_of::<NetId>()
+                    ),
+                    residuals_bytes(&res_of),
+                    crate::drt::mem::vec_bytes(&hist),
+                    unrouted_bytes(&unrouted),
+                    topos_b,
+                    attach_census_bytes(&attach_census),
+                    crate::drt::mem::vec_bytes(&iter_stats),
+                )
+            };
+        }
         let commit_el = if hard && !hard_probe {
             // The hard iteration keeps the serial interleave: foreign
             // hits are blocks *during* search, which requires live
@@ -7056,6 +7224,13 @@ fn route_prepared(
                 let adj = &arc.adj;
                 if mem_on {
                     attempt_hi = attempt_hi.max(arc.bytes);
+                    attempt_hi_run = attempt_hi_run.max(attempt_run_bytes(
+                        g,
+                        adj,
+                        &topos[i],
+                        cfg.wave_steer,
+                        cfg.occ,
+                    ));
                 }
                 let mut ac = AttachAttemptCensus::new();
                 let tr = std::time::Instant::now();
@@ -7267,9 +7442,21 @@ fn route_prepared(
                             }
                         }
                         let attempt_b = if mem_on { arc.bytes } else { 0 };
+                        let run_b = if mem_on {
+                            attempt_run_bytes(
+                                g,
+                                adj,
+                                &topos[i],
+                                cfg.wave_steer,
+                                cfg.occ,
+                            )
+                        } else {
+                            0
+                        };
                         ArmOutcome {
                             outcome: out,
                             attempt_b,
+                            run_b,
                             stats: st,
                             census: ac,
                             phases: ph,
@@ -7283,11 +7470,45 @@ fn route_prepared(
             if mem_on {
                 outcomes_b = outcomes.iter().map(|o| net_outcome_bytes(&o.outcome)).sum();
                 attempt_hi = outcomes.iter().map(|o| o.attempt_b).max().unwrap_or(0);
+                attempt_hi_run = outcomes.iter().map(|o| o.run_b).max().unwrap_or(0);
+                let (rn, rb, fn_, fb) = outcomes_split(&outcomes);
+                outcomes_r = (rn, rb);
+                outcomes_f = (fn_, fb);
+                mem_iter!("search_end");
             }
             search_el = ti.elapsed();
             let tc = std::time::Instant::now();
+            // `drt: mem commit i/N` — throttled within-commit
+            // rss/set-lens samples (~bad.len()/16 lines): the
+            // commit path's own growth curve, separating retained
+            // churn from live-set growth on the serial tail.
+            let commit_every = (bad.len() / 16).max(1);
             let mut hits = Vec::new();
             for (bi, (ao, &i)) in outcomes.into_iter().zip(&bad).enumerate() {
+                if mem_on && bi % commit_every == 0 {
+                    eprintln!(
+                        "drt: mem commit {bi}/{} rss={} prov={} prov_pins={} \
+                         demand={} displacers={}",
+                        bad.len(),
+                        crate::drt::mem::peak_rss_bytes(),
+                        crate::drt::mem::btree_est(
+                            prov.len(),
+                            std::mem::size_of::<Collision>()
+                        ),
+                        crate::drt::mem::btree_est(
+                            prov_pins.len(),
+                            std::mem::size_of::<Collision>()
+                        ),
+                        crate::drt::mem::btree_est(
+                            res_demand.len(),
+                            std::mem::size_of::<ResKey>()
+                        ),
+                        crate::drt::mem::btree_est(
+                            displacers.len(),
+                            std::mem::size_of::<NetId>()
+                        ),
+                    );
+                }
                 attach_iter += ao.stats;
                 // Soft attempts fold with their own `prov_enabled`
                 // (`mode == Enabled` — `hard` is false on this arm;
@@ -7445,14 +7666,7 @@ fn route_prepared(
             prov_collisions: (prov.len() + prov_pins.len()) as u32,
         });
         if mem_on {
-            eprintln!(
-                "drt: mem iter={it} rss={} occ={} marks={} routed={} outcomes={outcomes_b} attempt_hi={attempt_hi} cache={}",
-                crate::drt::mem::peak_rss_bytes(),
-                occupancy_bytes(&occ),
-                marks_bytes(&marks),
-                routes_bytes(&routes),
-                attempt_cache.bytes(),
-            );
+            mem_iter!("commit_end");
         }
         if hard {
             if timing {
@@ -7640,7 +7854,7 @@ fn route_prepared(
                  edges_priced={} cells_edge={} keys_edge={} gets={} \
                  cells_attach={} keys_attach={} attach_cands={} \
                  cells_write={} keys_write={} fhits={} demand_keys={} \
-                 cost_calls={} cost_hits={} map_len={}",
+                 cost_calls={} cost_hits={} map_len={} map_est={}",
                 rt.pops - prev_res.pops,
                 rt.ecalls - prev_res.ecalls,
                 rt.ecalls_res - prev_res.ecalls_res,
@@ -7658,6 +7872,7 @@ fn route_prepared(
                 rt.cost_calls - prev_res.cost_calls,
                 rt.cost_hits - prev_res.cost_hits,
                 res_hist.map.len(),
+                crate::drt::mem::btree_est(res_hist.map.len(), reskey_est()),
             );
             prev_res = rt;
             let pt = res_hist.phase.totals();
