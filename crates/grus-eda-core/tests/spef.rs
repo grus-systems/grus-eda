@@ -227,9 +227,9 @@ enum Section {
 }
 
 /// One `*D_NET` block as written: resolved name plus the entries the
-/// coupling sweep checks. `cap_nodes` holds every `*CAP` entry's first
-/// node with its full value (ground and coupling-first alike), matching
-/// what `parse_spef` puts in `SpefNet::caps` before halves are added.
+/// coupling sweep checks. `cap_nodes` holds every 3-field `*CAP` ground
+/// entry's node with its value — the node set `parse_spef`'s owner pass
+/// sees before coupling credits are applied.
 #[derive(Default)]
 struct TextNet {
     name: String,
@@ -363,11 +363,9 @@ fn scan_spef_text(text: &str) -> Scan {
                         4 => {
                             census.cap_coupling += 1;
                             census_value(&mut census, t.get(3));
-                            let first_node = resolve_ref(t[1], &name_map);
                             let value = parse_f32(t[3]) * c_scale;
-                            net.cap_nodes.push((first_node.clone(), value));
                             net.couplings.push((
-                                first_node,
+                                resolve_ref(t[1], &name_map),
                                 resolve_ref(t[2], &name_map),
                                 value,
                             ));
@@ -490,13 +488,13 @@ fn cap_has(index: &HashMap<(&str, &str), Vec<f32>>, net: &str, node: &str, value
         .is_some_and(|vs| vs.iter().any(|v| (*v - value).abs() <= 1e-9))
 }
 
-/// Verifies the half-to-owner convention on a real hierarchical/bus SPEF
+/// Verifies the local-endpoint convention on a real hierarchical/bus SPEF
 /// (`picorv32.rcx.spef` or `gcd.rcx.spef` — OpenRCX output with NAME_MAP,
 /// escaped bus names, and 4-field coupling caps). An independent text
 /// scan re-derives NAME_MAP resolution, node ownership (resistor
-/// endpoints first, then cap first-nodes, file order), and the expected
-/// cap entries; every coupling must place its full value on the first
-/// node in the listing net and half its value on the second node's owner.
+/// endpoints first, then ground-cap nodes, file order), and the expected
+/// cap entries; every coupling must place its full value on each endpoint
+/// node owned by the listing net — foreign endpoints get nothing.
 fn coupling_sweep(path: &Path) {
     let rel = rel_spef(path);
     let text = std::fs::read_to_string(path).expect("read SPEF");
@@ -531,6 +529,7 @@ fn coupling_sweep(path: &Path) {
     let mut couplings = 0usize;
     let mut cross_net = 0usize;
     let mut unowned = 0usize;
+    let mut local_credits = 0usize;
     for (i, net) in scan.nets.iter().enumerate() {
         let dnet = net.name.as_str();
         for (node, value) in &net.cap_nodes {
@@ -539,30 +538,31 @@ fn coupling_sweep(path: &Path) {
                 "{rel}: {dnet} cap on {node} = {value} missing from parsed caps"
             );
         }
-        for (_, second, value) in &net.couplings {
+        for (first, second, value) in &net.couplings {
             couplings += 1;
-            let half = value / 2.0;
-            match owner.get(second.as_str()) {
-                Some(&j) => {
-                    if j != i {
-                        cross_net += 1;
+            for endpoint in [first, second] {
+                match owner.get(endpoint.as_str()) {
+                    Some(&j) if j == i => {
+                        local_credits += 1;
+                        assert!(
+                            cap_has(&index, dnet, endpoint, *value),
+                            "{rel}: local coupling endpoint {endpoint} = {value} missing from {dnet} caps"
+                        );
                     }
-                    let owner_name = scan.nets[j].name.as_str();
-                    assert!(
-                        cap_has(&index, owner_name, second, half),
-                        "{rel}: half {half} of coupling to {second} (listed by {dnet}, value {value}) missing from owner net {owner_name}"
-                    );
+                    Some(&j) => {
+                        if j != i {
+                            cross_net += 1;
+                        }
+                    }
+                    None => unowned += 1,
                 }
-                None => unowned += 1,
             }
         }
     }
-    assert_eq!(unowned, 0, "{rel}: coupling second nodes with no owner");
-    assert!(cross_net > 0, "{rel}: no cross-net coupling — sweep is vacuous");
+    assert!(local_credits > 0, "{rel}: no local coupling credits — sweep is vacuous");
     println!(
-        "sweep {rel}: {} couplings, {cross_net} cross-net, {} halves placed, 0 unowned",
-        couplings,
-        couplings - unowned
+        "sweep {rel}: {} couplings, {} cross-net endpoint pairs, {local_credits} local credits, {unowned} unowned endpoints",
+        couplings, cross_net
     );
 }
 
@@ -581,20 +581,20 @@ fn test_rcx_coupling_invariant_sweep_gcd() {
     coupling_sweep(&require(designs_dir().join("gcd/gcd.rcx.spef")));
 }
 
-/// Spot-checks for the half-to-owner convention on `picorv32.rcx.spef`.
+/// Spot-checks for the local-endpoint convention on `picorv32.rcx.spef`.
 /// The file is a regenerated artifact — a regeneration may legitimately
 /// move these numbers; re-pin from the new file (same precedent as
 /// `parses_the_gcd_routed_rcx_spef`'s `nets.len() == 269`).
 #[test]
-fn test_rcx_coupling_half_to_owner_spot_check() {
+fn test_rcx_coupling_local_endpoint_spot_check() {
     let spef = load_spef(&require(
         designs_dir().join("picorv32/picorv32.rcx.spef"),
     ))
     .expect("picorv32.rcx.spef must parse");
 
     // `*CAP 3181 *15308:CLK *1979:285 0.000259718` under `*D_NET *3`
-    // (clk), file line 22226: the full value grounds on the first node
-    // `_09914_:CLK` in the listing net.
+    // (clk), file line 22226: the first node `_09914_:CLK` belongs to
+    // clk's tree, so the full value grounds on it in clk's caps.
     let clk = &spef.nets["clk"];
     assert!(
         clk.caps
@@ -603,44 +603,45 @@ fn test_rcx_coupling_half_to_owner_spot_check() {
         "clk caps missing the full coupling value on _09914_:CLK"
     );
     // `_01567_:285` is owned by `_01567_`, so clk's caps carry no entry
-    // for it (`*1979:285` never appears as a first node in clk's block).
+    // for it.
     assert!(
         !clk.caps.iter().any(|(n, _)| n == "_01567_:285"),
-        "clk caps must not hold _01567_:285 — the half belongs to its owner"
+        "clk caps must not hold _01567_:285 — the endpoint is foreign to clk"
     );
 
     // `_01567_`'s own block re-lists the same coupling (file line
-    // 104107) with the same orientation; each listing puts half on the
-    // second node's owner, so `_01567_:285` collects two halves.
+    // 104107); `_01567_:285` is local there, so it collects the full
+    // value — not halves — once per listing that credits it.
     let victim = &spef.nets["_01567_"];
-    let halves = victim
-        .caps
-        .iter()
-        .filter(|(n, v)| n == "_01567_:285" && (*v - 0.000129859).abs() <= 1e-9)
-        .count();
     assert!(
-        halves >= 2,
-        "expected both listings' halves (0.000129859) on _01567_:285, found {halves}"
+        victim
+            .caps
+            .iter()
+            .any(|(n, v)| n == "_01567_:285" && (*v - 0.000259718).abs() <= 1e-9),
+        "_01567_:285 must carry the full coupling value from its own listing"
+    );
+    assert!(
+        !victim
+            .caps
+            .iter()
+            .any(|(n, v)| n == "_01567_:285" && (*v - 0.000129859).abs() <= 1e-9),
+        "no half-value coupling caps may remain under the local-endpoint rule"
     );
 
     // `alu_out[0]` (`*D_NET *5328`, file line 250753): the foreign
-    // first-node `clk:14782` lands as a dead-island cap, and `_09947_:D`
-    // collects half of the coupling from both listings.
+    // first-node `clk:14782` earns no cap in alu_out[0] — only endpoints
+    // on the listing net's own tree are credited. `_09947_:D` is local
+    // to alu_out[0], so it takes the full value.
     let alu = &spef.nets["alu_out[0]"];
+    assert!(
+        !alu.caps.iter().any(|(n, _)| n == "clk:14782"),
+        "alu_out[0] caps must not hold foreign endpoint clk:14782"
+    );
     assert!(
         alu.caps
             .iter()
-            .any(|(n, v)| n == "clk:14782" && (*v - 1.00887e-05).abs() <= 1e-9),
-        "alu_out[0] caps missing foreign first-node clk:14782"
-    );
-    let d_halves = alu
-        .caps
-        .iter()
-        .filter(|(n, v)| n == "_09947_:D" && (*v - 5.04435e-06).abs() <= 1e-9)
-        .count();
-    assert_eq!(
-        d_halves, 2,
-        "the same coupling listed under both nets' blocks lands half in each"
+            .any(|(n, v)| n == "_09947_:D" && (*v - 1.00887e-05).abs() <= 1e-9),
+        "alu_out[0] caps missing full coupling value on local endpoint _09947_:D"
     );
 }
 

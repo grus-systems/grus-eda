@@ -16704,3 +16704,84 @@ drt::` 77/77 green (incl. the new shared-sink BFS fixture +
 stats-fold/seed-drain/cache-gate pins); full
 `cargo test --workspace --profile verify` + clippy
 `-D warnings` are the pipeline verify gates.
+
+### 2026-12-03 — sta-spef-strict: SPEF coupling-cap rule corrected (v0.18.2)
+
+`readers::spef` credited every 4-field `*CAP` coupling as *full
+value on the first node in the listing net + half value on the
+second node's owner net*. Measured against OpenSTA
+`report_dcalc` on `latch_parasitic` (hand-written, single-listed
+couplings, `sta_probe_v*.spef` A/B variants + `dcalc_*.tcl` probe
+runs inside the LibreLane image): a coupling grounds its **full
+value on every endpoint node that belongs to the listing net's
+tree**; foreign endpoints get nothing unless the coupling is
+re-listed under their own net. OpenRCX SPEFs (`gcd`/`picorv32`
+`.rcx.spef`) double-list each coupling — each side's own listing
+credits its local endpoint once — which is why the old rule's
+live caps already matched there; the single-listed
+`latch_parasitic.spef` exposed the phantom half-value load the
+old rule injected onto foreign owners.
+
+Concretely: `*D_NET d_la3` lists `*CAP 4 d_la3:0 gclk_net:0
+0.100000`; `gclk_net:0` is owned by `gclk_net`, not `d_la3`, so
+the old rule added +0.05 pF to `gclk_net` that OpenSTA never
+counts. After the fix `u_icg/GCLK` ours delay/slew ≈
+(0.3740, 0.3671)/(0.2653, 0.1699) vs OpenSTA dcalc `dlclkp`
+0.375500/0.265824 — was ≈ (0.6969, 0.8537)/(0.4179, 0.3981)
+(~2x/~1.6x) before.
+
+**Implementation** (`crates/grus-eda-core/src/readers/spef.rs`):
+node owners are built from resistor endpoints then 3-field cap
+nodes (first net in file order wins); each coupling then credits
+its full value into the listing net's `caps` for every endpoint
+whose owner is that net. Raw `(first, second, value)` triples
+stay in `SpefNet::couplings` for crosstalk consumers.
+`tests/spef.rs`'s text-scan sweep and the picorv32 spot-check
+were rewritten to the local-endpoint convention (the sweep
+verifies every coupling on gcd + picorv32 corpus SPEFs).
+
+**Regression check** — all OpenSTA-golden SPEF comparisons
+stay green at their existing tolerances: `gcd`/`picorv32`
+placed+routed, `aes`/`ibex` placed `*_spef_matches_opensta`,
+`guide_spef_engine_residual`, `placement_vs_spef_sta_agree`,
+all 10 `tests/spef.rs` integration tests, and every other
+`sta_edge` fixture (`resistor_loop`, `clock_uncertainty`,
+`latch_borrow`, `clock_gate`, `async_reset`, `timing_derate`,
+`propagated_clock`, `hold_violation`, ...).
+
+**`latch_parasitic` strict residual vs the OpenSTA golden**
+(`assert_sta_edge_reference` failure count, `Tol::STRICT`):
+
+| mode | before | after |
+|------|--------|-------|
+| zero_wire | 19 | **19** (unchanged — no SPEF read) |
+| spef | 98 | **19** |
+
+Resolved spef-side divergences: the gated-clock `pulse_width`
+`required_ns` ~2x rows (`u_fa*/CLK`, `u_la*/GATE*`, `u_lb*/GATE*`
+— ours now e.g. 0.6537 vs golden 0.6513 on `u_fa0/CLK` high),
+the `hold_violations` 1-vs-0 mismatch, the min-side
+req/arr/slew field family off `u_fa0`,`u_fb0`,`u_la0`,`u_lb0`,
+`u_lb2`,`u_lc0`-`u_lc3`,`y_a`,`y_c`, and `u_fa0/D`'s spef max
+row. The remaining 19 spef mismatches are the **same
+launch-pairing family as zero-wire** — `u_fa1/D` max arr/slack,
+`u_fb0/D` max slack, `u_la2/D` + `u_lb3/D` + `u_lc4/D` latch-D
+max arr/req/slack, `u_lb1/D` + `u_lb3/D` min arr/slack(/slew),
+`wns_*`/`tns_*`, and the pre-existing `pulse_width` 22-vs-21 row
+count (one extra `min_pulse_width` arc — separate ticket). Root
+cause for the remainder is unchanged: same-polarity slack ties
+and `par_min`/`dom_min` fallback pairings still pick different
+launch events than OpenSTA's per-path scoring (the
+sta-borrow-event-prop residual).
+
+`latch_parasitic.reference.pinned.json` regenerated via
+`generate_pinned.sh` (our `sta --json` per mode re-shaped into
+the golden schema; `reference.json` untouched); `PINNED.md`
+residual section updated. What ran: `cargo test -p
+grus-eda-core --lib --profile verify latch_parasitic` 8/8 green
+(both `*_pinned`, `golden_subset`, `icg_latches_spef`,
+borrow-cone census, cap retention/determinism, launch
+coverage); `cargo test -p grus-eda-core --test spef` 10/10;
+the `spef_matches_opensta`/`guide_spef`/`placement_vs_spef`
+group green; residual counts re-measured with the real
+comparator (temporary catch_unwind probe, since removed).

@@ -7,17 +7,19 @@ use xxhash_rust::xxh3::Xxh3DefaultBuilder;
 type FastMap<K, V> = HashMap<K, V, Xxh3DefaultBuilder>;
 
 /// One `*D_NET`: ground capacitors per node and resistors between nodes, in pF and kohm.
-/// A coupling capacitor (`*CAP` line with two nodes) is grounded on its first node with the full
-/// value, and on its second node with half the value in the net that owns that node.
+/// `couplings` keeps the raw `(first, second, value)` of every 4-field `*CAP` entry for
+/// consumers that model crosstalk; the grounded-cap pass in [`parse_spef`] credits each
+/// coupling at full value on every endpoint node that belongs to the listing net.
 #[derive(Clone, Debug, Default)]
 pub struct SpefNet {
     pub total_cap_pf: f32,
     pub caps: Vec<(String, f32)>,
     pub resistors: Vec<(String, String, f32)>,
+    pub couplings: Vec<(String, String, f32)>,
 }
 
-/// A `*D_NET` under parse: its name, its parasitics, and the (second node, value) of each coupling cap.
-type NetParse = (String, SpefNet, Vec<(String, f32)>);
+/// A `*D_NET` under parse: its name, its parasitics, and the `(first, second, value)` of each coupling cap.
+type NetParse = (String, SpefNet, Vec<(String, String, f32)>);
 
 #[derive(Clone, Debug, Default)]
 pub struct Spef {
@@ -191,8 +193,11 @@ pub fn parse_spef(text: &str) -> Result<Spef> {
                     }
                     Section::Cap if tokens.len() == 4 => {
                         let value = fast_float2::parse::<f32, _>(tokens[3]).with_context(at)? * c_scale;
-                        net.caps.push((resolve(tokens[1], &name_map).into_owned(), value));
-                        couplings.push((resolve(tokens[2], &name_map).into_owned(), value));
+                        couplings.push((
+                            resolve(tokens[1], &name_map).into_owned(),
+                            resolve(tokens[2], &name_map).into_owned(),
+                            value,
+                        ));
                     }
                     Section::Cap => bail!("{}: *CAP entry must have 3 or 4 fields", at()),
                     Section::Res if tokens.len() == 4 => {
@@ -227,17 +232,28 @@ pub fn parse_spef(text: &str) -> Result<Spef> {
             owner.entry(node.as_str()).or_insert(i);
         }
     }
-    let halves: Vec<(usize, String, f32)> = ended
-        .iter()
-        .flat_map(|(_, _, couplings)| couplings)
-        .filter_map(|(second, value)| {
-            owner
-                .get(second.as_str())
-                .map(|&i| (i, second.clone(), value / 2.0))
-        })
-        .collect();
-    for (i, node, half) in halves {
-        ended[i].1.caps.push((node, half));
+    // A coupling cap grounds its full value on every endpoint node that belongs to the
+    // listing net's tree (measured on OpenSTA `report_dcalc`: single-listed couplings credit
+    // only the local endpoint — `latch_parasitic` gclk_net C1 stays at its ground-cap value —
+    // while OpenRCX's double listing credits each side once, reproducing the earlier
+    // full-first + half-per-listing rule's live caps on routed SPEFs).
+    let mut credits: Vec<(usize, String, f32)> = Vec::new();
+    for (i, (_, _, couplings)) in ended.iter().enumerate() {
+        for (first, second, value) in couplings {
+            if owner.get(first.as_str()) == Some(&i) {
+                credits.push((i, first.clone(), *value));
+            }
+            if owner.get(second.as_str()) == Some(&i) {
+                credits.push((i, second.clone(), *value));
+            }
+        }
+    }
+    drop(owner);
+    for (i, node, value) in credits {
+        ended[i].1.caps.push((node, value));
+    }
+    for (_, net, couplings) in ended.iter_mut() {
+        net.couplings = std::mem::take(couplings);
     }
 
     let mut spef = Spef::default();
@@ -367,29 +383,34 @@ mod tests {
     }
 
     /// Net A lists couplings to B:1 (owned by B's resistor), to Z:9 (owned by nobody), and to A:2
-    /// (owned by A's own resistor). Each second node gets half its value in its owner's net.
+    /// (owned by A's own resistor). A coupling grounds its full value on each endpoint node that
+    /// belongs to the listing net — foreign endpoints get nothing (OpenSTA `report_dcalc` on
+    /// `latch_parasitic`: a single listing under `d_la3` leaves `gclk_net`'s C1 at its
+    /// ground-cap value). Net B re-lists the A:1–B:1 coupling OpenRCX-style, so B:1 collects
+    /// the full value from its own block.
     #[test]
-    fn coupling_second_node_gets_half_in_its_owning_net() {
+    fn coupling_grounds_full_value_on_local_endpoints() {
         let text = "*C_UNIT 1 FF\n*R_UNIT 1 OHM\n*T_UNIT 1 NS\n\
             *D_NET A 3\n*CAP\n1 A:1 1\n2 A:1 B:1 2\n3 A:1 Z:9 6\n4 A:1 A:2 4\n*RES\n1 A:1 A:2 100\n*END\n\
-            *D_NET B 1\n*CAP\n1 B:2 1\n*RES\n1 B:1 B:2 50\n*END\n";
+            *D_NET B 1\n*CAP\n1 B:2 1\n2 B:1 A:1 2\n*RES\n1 B:1 B:2 50\n*END\n";
         let spef = parse_spef(text).unwrap();
         let (a, b) = (&spef.nets["A"], &spef.nets["B"]);
         assert!((a.total_cap_pf - 0.003).abs() < 1e-6);
         assert!(
             (cap_at(a, "A:1") - 0.013).abs() < 1e-6,
-            "full coupling values stay on the first node"
+            "full coupling values stay on the local first node"
         );
         assert!(
-            (cap_at(a, "A:2") - 0.002).abs() < 1e-6,
-            "own-net owner gets half of A:2's coupling"
+            (cap_at(a, "A:2") - 0.004).abs() < 1e-6,
+            "A:2 is local to A's listing and gets the full value"
         );
         assert!(
-            (cap_at(b, "B:1") - 0.001).abs() < 1e-6,
-            "B owns B:1 and gets half of A's coupling to it"
+            (cap_at(b, "B:1") - 0.002).abs() < 1e-6,
+            "B:1 is foreign to A's listing but local to B's own"
         );
         assert!((cap_at(b, "B:2") - 0.001).abs() < 1e-6);
-        assert_eq!(b.caps.len(), 2);
+        assert_eq!(a.couplings.len(), 3);
+        assert_eq!(b.couplings.len(), 1);
         assert!(
             spef.nets.values().all(|n| cap_at(n, "Z:9") == 0.0),
             "unowned node gets nothing"
