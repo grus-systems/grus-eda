@@ -28,12 +28,13 @@
 
 use crate::bool_expr;
 use crate::design_db::DesignDb;
-use crate::interner::{CellId, NetId, PinId};
+use crate::interner::{CellId, NetId, PinId, SymbolId};
 use crate::lib_db::LibDb;
 use crate::readers::vcd::{SignalActivity, VcdActivity};
 use crate::sta::sdc::Sdc;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 /// Where a net's resolved activity came from. Labels mirror OpenSTA's
 /// `get_property <pin> activity` source column; `Sequential` is declared
@@ -175,6 +176,34 @@ pub struct ActivityResolution {
 struct CombFunc {
     expr: bool_expr::BoolExpr,
     input_nets: Vec<NetId>,
+    /// Precompiled Shannon evaluators for `expr`, shared across every
+    /// net driven by the same interned `function` string; `None` when
+    /// any tree exceeds the `MAX_OPS` budget — `eval_producer` then
+    /// runs the runtime `bool_expr` calls, whose `None` surface is
+    /// identical by construction.
+    compiled: Option<Rc<CompiledFunc>>,
+}
+
+/// Arena-compiled `prob`/`sensitivity` evaluators for one gate
+/// `function`, shared by all nets on that function.
+struct CompiledFunc {
+    prob: bool_expr::CompiledExpr,
+    /// `sens[i]` is input `i`'s sensitization — `input_nets`/`p_in`
+    /// are built in `parse` var order, so index `i` is var `i`.
+    sens: Vec<bool_expr::CompiledExpr>,
+}
+
+/// Compiles `prob` plus every input's `sensitivity` for one parsed gate
+/// function. All-or-nothing: a single over-budget tree makes the whole
+/// function take the runtime path, reproducing exactly the
+/// `Unresolvable`/`Ok` mix the uncompiled calls would produce.
+fn compile_func(expr: &bool_expr::BoolExpr, nvars: usize) -> Option<Rc<CompiledFunc>> {
+    let prob = bool_expr::CompiledExpr::of_prob(expr)?;
+    let mut sens = Vec::with_capacity(nvars);
+    for i in 0..nvars {
+        sens.push(bool_expr::CompiledExpr::of_sensitivity(expr, i)?);
+    }
+    Some(Rc::new(CompiledFunc { prob, sens }))
 }
 
 /// One parse per `function`, built once before the seed pass and shared
@@ -193,6 +222,9 @@ fn comb_function_table(
 ) -> Vec<Option<CombFunc>> {
     let mut table: Vec<Option<CombFunc>> =
         (0..design.num_nets()).map(|_| None).collect();
+    // Thousands of instances share a handful of `function` strings
+    // (`and2_1`, `mux2_1`, ...): compile each interned function once.
+    let mut compiled_cache: HashMap<SymbolId, Option<Rc<CompiledFunc>>> = HashMap::new();
     for (n, slot) in table.iter_mut().enumerate() {
         let Some(drv) = design.net_driver(NetId(n as u32)) else {
             continue;
@@ -235,7 +267,15 @@ fn comb_function_table(
             }
         }
         if ok {
-            *slot = Some(CombFunc { expr, input_nets });
+            let compiled = compiled_cache
+                .entry(func)
+                .or_insert_with(|| compile_func(&expr, vars.len()))
+                .clone();
+            *slot = Some(CombFunc {
+                expr,
+                input_nets,
+                compiled,
+            });
         } else {
             *unresolvable += 1;
         }
@@ -470,12 +510,24 @@ fn eval_producer(
             }
         }
         let p: Vec<f64> = p_in.iter().map(|&(p, _)| p).collect();
-        let Some(p_out) = bool_expr::prob(&cand.expr, &p) else {
+        // The compiled evaluators are bit-identical to the runtime
+        // calls; `compiled: None` (over-budget function) falls back to
+        // them unchanged.
+        let compiled = cand.compiled.as_deref();
+        let p_out = match compiled {
+            Some(cf) => cf.prob.eval(&p),
+            None => bool_expr::prob(&cand.expr, &p),
+        };
+        let Some(p_out) = p_out else {
             return CandEval::Unresolvable;
         };
         let mut d_out = 0.0;
         for (i, &(_, d_i)) in p_in.iter().enumerate() {
-            match bool_expr::sensitivity(&cand.expr, i, &p) {
+            let s = match compiled {
+                Some(cf) => cf.sens[i].eval(&p),
+                None => bool_expr::sensitivity(&cand.expr, i, &p),
+            };
+            match s {
                 Some(s) => d_out += d_i * s,
                 None => return CandEval::Unresolvable,
             }
@@ -547,6 +599,7 @@ fn cyclic_fixed_point(
     unresolvable_functions: &mut usize,
     unresolvable_counted: &mut [bool],
 ) -> usize {
+    let _t_cyclic = crate::timing::phase("power.activity.cyclic");
     let num_nets = comb_funcs.len();
     // Leftover candidates: still `Default` after the Kahn pass.
     let leftover: Vec<bool> = (0..num_nets)

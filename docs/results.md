@@ -16959,3 +16959,115 @@ since removed): **0 field mismatches in both zero_wire and spef
 modes** — the `pulse_width` row count and the launch-pairing
 family are both closed. `latch_parasitic.reference.pinned.json`
 was regenerated on the merged code via `generate_pinned.sh`.
+
+### 2026-12-03 — perf-activity-cyclic: compiled activity evaluators (v0.18.4)
+
+Cuts the N7 `cyclic_fixed_point` sweep cost on large cones by
+precomputing each gate `function`'s Shannon recursion once and
+evaluating an allocation-free arena walk that is **bit-identical** to
+the runtime `bool_expr::prob`/`sensitivity` calls (same split order,
+same leaf values, same `px * p1 + (1.0 - px) * p0` arithmetic per
+node). `bool_expr::CompiledExpr` lives in `bool_expr.rs` (it must
+mirror `prob_rec`/`cofactor`/`lowest_var`/`const_prob` exactly);
+`activity.rs` shares one compile per interned `function` string via
+`Rc` — 62 unique exprs cover picorv32's 4,973 comb candidates.
+Compile counts `Split` nodes against the same `MAX_OPS` budget
+`prob_rec` spends ops on, so an over-budget function stores `None`
+and `eval_producer` falls back to the runtime calls unchanged — the
+`Unresolvable` surface is identical in both directions. A durable
+`timing::phase("power.activity.cyclic")` scope now splits the cyclic
+phase out of `power.activity.resolve`.
+
+**Profile** (ephemeral `GRUS_CYCLIC_PROFILE` counters, debug, this
+machine — patch reverted, `/tmp/cyclic-profile.patch` kept until this
+entry landed):
+
+- picorv32: `in_set=6538` live every sweep (4,973 comb / 1,565 seq),
+  512 sweeps, `evals_total=3,347,456` (2,546,176 comb / 801,280 seq)
+  — the comb share is ~76 % of evals and ~all of the cost. Changes
+  per sweep: 1,048 → ~5,980 plateau by sweep ~50 → 5,922 at the cap
+  (= `cyclic_unconverged`); `dirty_next/live` ≈ **0.93** over the
+  last 100 sweeps; `max_rel_dd` decays 1.0 → 9.5e-3, `mean_rel_dd`
+  9.9e-2 → 1.6e-3 — the iterate drift stays ~4 orders above the
+  1e-9 change-test floor, decaying too slowly for any safe early
+  bound. Comb-topo levels: 23 levels, widths 38–973 (median ~116).
+  Unique expr shapes among comb candidates: **62**. Kahn pass: 1
+  comb eval / 0.12 ms; labeling pass 58.9 ms — both negligible vs
+  the sweep loop.
+- gcd (34-sweep converged control): `in_set=232` (197 comb / 35
+  seq), 7,888 evals, 23.4 ms of sweeps.
+- naive-worklist reference: >262k evals on gcd (recorded,
+  `activity.rs` sweep-order comment) — not re-measured; the compiled
+  path keeps the same bounded sweep structure, so that shape never
+  arises.
+
+**Mechanism selection** (pre-registered in
+`kurena/tasks/perf-activity-cyclic/design/decision.md`): **O1 only**.
+O2 input-version elision is rejected by measurement — `dirty/live`
+0.93 ≫ the 0.3 gate (the last sweep alone changed 5,922 of 6,538
+live candidates). O3 level-parallel eval is unnecessary — O1 clears
+the wall-time bar outright. O4 early-exit and O6 extrapolation stay
+rejected a priori (they move the sweep-512 iterate, which *is* the
+output on picorv32 — spec-frozen). O5 worklist stays rejected
+(measured worse, above).
+
+**Wall before/after** — debug build, same machine, sequential runs,
+nothing else heavy running (the recorded ~23 s figure is the
+2026-12-01 entry's standalone-debug number; re-measured here at
+15.3 s resolve — same regime, this host):
+
+| run | before | after | speedup |
+|---|---|---|---|
+| picorv32 `power` wall (`time -l` real) | 16.13 s | 1.46 s (1.45–1.49) | ~11× |
+| picorv32 `power.activity.resolve` | 15,278.80 ms | 1,120–1,138 ms | ~13.5× |
+| picorv32 `power.activity.cyclic` | ~15.3 s (resolve − ~16 ms non-cyclic) | 1,105–1,123 ms | ~13.7× |
+| gcd `power` wall | 0.11 s | 0.08 s | — |
+| gcd `power.activity.resolve` | 19.41 ms | 3.5 ms | ~5.5× |
+
+**Equivalence**: `grus-eda power --json` `cmp`-clean before-vs-after
+on picorv32 (all three after-reps byte-identical to both before
+outputs — deterministic), gcd, and the four microbench DEFs
+(`mb`/`mbw`/`mba`/`mbs`). `cyclic_unconverged` **5922 / 0** identical
+before and after (also inside the cmp'd JSON diagnostics).
+`test_n7_power_decomposition` (debug): `inst_feed_total_w` ours
+1.689834e-2 vs OpenSTA 1.439582e-2 W — delta −17.4 %, **unchanged**;
+test wall 1.56 s vs the ~41.5 s gcd+picorv32 baseline recorded
+2026-12-01 (the picorv32 share collapsed as predicted).
+`cargo test --workspace --profile verify`: **763 passed, 0 failed**
+(14 bin + 666 lib + 21 drc + 49 drt + 3 irdrop + 10 spef; 13
+pre-existing `#[ignore]`s), `cargo clippy --workspace --all-targets
+-- -D warnings` clean. New `bool_expr` battery:
+`test_compiled_expr_bit_identical` (`to_bits` equality vs
+`prob`/`sensitivity` over corner + irrational `p` grids, incl.
+constants and var-free folded forms) and
+`test_compiled_expr_budget_parity` (20-var XOR chain → both compile
+and runtime `None`; 19-var → compiled == `prob` bit-for-bit).
+Fail-proof: swapping the compiled `then`/`els` children at compile
+turned `test_compiled_expr_bit_identical`,
+`test_compiled_expr_budget_parity`, and the `mba`/`cp`/`mbs` power
+goldens red; restored green.
+
+**Residual**: the −17.4 % picorv32 `inst_feed_total_w` overshoot is
+**unchanged** — iterates are frozen at the 512-sweep cap, so the
+accuracy gap neither improves nor regresses; it stays a named
+residual owned by a future model/iteration ticket, not this one. The
+runtime follow-up **retires**: the cyclic phase is ~1.1 s debug on
+this machine (was ~15.3 s re-measured / ~23 s recorded); what remains
+dominant in `power` is `power.cells` (~160 ms) and the shared
+`sta.slew.*`/`power.slews` path per the phase tables — no new perf
+ticket named from this change.
+
+**What was run**: `cargo build -p grus-eda` (debug) before/after;
+`GRUS_PHASE_TIMING=1` + `/usr/bin/time -l` `grus-eda power` on
+picorv32/gcd placed DEFs, REPS=3 sequential each side plus the
+saved before-binary (`/tmp/grus-eda-before`) for the gcd wall;
+`power --json` `cmp` on picorv32 ×3, gcd, mb/mbw/mba/mbs;
+`cargo test -p grus-eda-core --lib bool_expr::` / `--lib power::`;
+`cargo test -p grus-eda-core --test irdrop
+test_n7_power_decomposition -- --nocapture`;
+`cargo test --workspace --profile verify`; `cargo clippy
+--workspace --all-targets -- -D warnings`; the then/els-swap
+fail-proof mutation (red → restored → green). Untested: release-build
+wall times (all numbers are the debug regime the baseline was
+recorded in); O2/O3 were gated out by the pre-registered decision
+rules and were not implemented.
