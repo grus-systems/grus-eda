@@ -3747,9 +3747,6 @@ fn eval_sta(
     let mut state = eval_seed_state(prepared, allowed);
     let mut events = eval_seed_events(prepared, allowed);
     drop(t_seeds);
-    // TEMPORARY sta-launch-pairing probe: borrow-arm census dump gated on
-    // GRUS_STA_PROBE; removed by the cleanup step before merge.
-    let probe_borrow = std::env::var_os("GRUS_STA_PROBE").is_some();
 
     let t_walk = crate::timing::phase("sta.eval.walk");
     for lvl in 1..levelized.level_offsets.len() - 1 {
@@ -3987,30 +3984,34 @@ fn eval_sta(
                                 }
                                 let unc_e =
                                     unc_worst(sdc, e.dom_max, en_dom as usize, false);
-                                if probe_borrow {
-                                    eprintln!(
-                                        "PROBE borrow q={} d={} en={} origin={} pol={} arr_max={:.6} arr_min={:.6} slew_max={:.6} slew_min={:.6} dly_max={:.6} open={:.6} close={:.6} unc={:.6}",
-                                        cx.pin_name(PinId(p as u32)),
-                                        cx.pin_name(src_pin),
-                                        cx.pin_name(info.enable),
-                                        e.origin,
-                                        e.pol,
-                                        e.arrival_max,
-                                        e.arrival_min,
-                                        e.slew_max,
-                                        e.slew_min,
-                                        e.dly_max,
-                                        open,
-                                        close,
-                                        unc_e
-                                    );
-                                }
                                 if e.arrival_max <= open - unc_e {
-                                    if probe_borrow {
-                                        eprintln!("PROBE   -> skip: arrival_max <= open - unc");
-                                    }
                                     continue;
                                 }
+                                // Transparency windows repeat every clock
+                                // period. Data landing inside window_k
+                                // borrows window_{k-1}'s saturated budget —
+                                // OpenSTA scores `t2_xlat2` `u_ln`'s 1.9 ns
+                                // (inside window [1.7, 2.2]) against window
+                                // 0's clamp and launches Q at 1.1545 ns.
+                                // Dead-zone data past window_k's close is
+                                // judged by the causality bound below,
+                                // folded back k periods so window_0's
+                                // `k_e`/bound apply.
+                                let k_win = ((e.arrival_max - open)
+                                    / en_clk.period_ns)
+                                    .floor()
+                                    .max(0.0);
+                                let phase = e.arrival_max - open - k_win * en_clk.period_ns;
+                                let (arr_c, dly_c, off) = if phase > pulse {
+                                    (
+                                        e.arrival_max - k_win * en_clk.period_ns,
+                                        e.dly_max - k_win * en_clk.period_ns,
+                                        k_win * en_clk.period_ns,
+                                    )
+                                } else {
+                                    let back = (k_win - 1.0).max(0.0) * en_clk.period_ns;
+                                    (e.arrival_max - back, e.dly_max - back, back)
+                                };
                                 let setup_e = eval_nldm_constraint(
                                     setup_table,
                                     e.slew_max,
@@ -4043,34 +4044,24 @@ fn eval_sta(
                                 let late_d =
                                     ld_e * sdc.derate(true, DERATE_CELL, false, src_pol);
                                 // Causality bound: the clamped launch lands
-                                // at `k_e + late_d`; data arriving well past
-                                // it cannot have caused that Q transition —
-                                // OpenSTA pairs such arrivals with the next
-                                // window's required time instead of borrowing
-                                // (`latch_parasitic`: `u_lb1/Q -> u_lb2/D`
-                                // 2.87 ns rejects, `en -> u_la3/D` 2.75 ns
-                                // borrows). The pulse-fraction margin admits
+                                // at `k_e + late_d`; dead-zone data arriving
+                                // well past it cannot have caused that Q
+                                // transition — OpenSTA pairs such arrivals
+                                // with the next window's required time
+                                // instead of borrowing (`latch_parasitic`:
+                                // `u_lb1/Q -> u_lb2/D` 2.87 ns rejects,
+                                // `en -> u_la3/D` 2.75 ns borrows). The
+                                // pulse-fraction margin admits
                                 // `latch_borrow`'s dead-zone `p_lp` arrivals
                                 // (3.12/3.16 ns vs close 2.5) that OpenSTA
                                 // clamps to `k_e` as well.
-                                if e.arrival_max > k_e + late_d + unc_e + 0.2 * pulse {
-                                    if probe_borrow {
-                                        eprintln!(
-                                            "PROBE   -> skip: arrival_max > k_e + late_d + unc + 0.2*pulse ({:.6} > {:.6})",
-                                            e.arrival_max,
-                                            k_e + late_d + unc_e + 0.2 * pulse
-                                        );
-                                    }
+                                if phase > pulse
+                                    && arr_c > k_e + late_d + unc_e + 0.2 * pulse
+                                {
                                     continue;
                                 }
-                                let arr_e = e.arrival_max.min(k_e) + late_d;
-                                let dly_e = e.dly_max.min(k_e) + late_d;
-                                if probe_borrow {
-                                    eprintln!(
-                                        "PROBE   -> emit arr_e={:.6} dly_e={:.6} k_e={:.6} setup_e={:.6} late_d={:.6}",
-                                        arr_e, dly_e, k_e, setup_e, late_d
-                                    );
-                                }
+                                let arr_e = arr_c.min(k_e) + late_d + off;
+                                let dly_e = dly_c.min(k_e) + late_d + off;
                                 next.merge(
                                     dst_pol,
                                     arr_e,
@@ -8360,14 +8351,6 @@ fn collect_endpoints(
             .unwrap_or(pol as u8) as usize
     };
 
-    // TEMPORARY sta-launch-pairing probe: per-check event/scoring dump gated
-    // on GRUS_STA_PROBE=<comma-separated endpoint pin names>; removed by the
-    // cleanup step before merge.
-    let probe_pins: Vec<String> = std::env::var("GRUS_STA_PROBE")
-        .map(|v| v.split(',').map(str::to_string).collect())
-        .unwrap_or_default();
-    let probe = |pin: PinId| probe_pins.iter().any(|n| n == &cx.pin_name(pin));
-
     for &(data_id, check) in &graph.checks {
         let data = PinId(data_id);
         let (Some(clk), Some(late_arc), Some(early_arc)) =
@@ -8426,23 +8409,6 @@ fn collect_endpoints(
         // edge is one period later. An extreme with no recorded parity falls back to edge
         // 0, the pre-tracking assumption.
         let c0 = edge_parity(clk, edge);
-        let probe_ep = probe(data);
-        if probe_ep {
-            let raw_par = clock_parity
-                .and_then(|p| p.get(clk.0 as usize))
-                .map(|e| e[edge]);
-            eprintln!(
-                "PROBE check {} edge={} c0={} raw_par={:?} cap={}({}) clk={} latch={}",
-                cx.pin_name(data),
-                edge,
-                c0,
-                raw_par,
-                cap,
-                sdc.clocks[cap as usize].name,
-                cx.pin_name(clk),
-                check.latch
-            );
-        }
         // `evs` carries the borrow cone's per-launch events for this pin;
         // empty means the scalar extremes below are the whole story.
         let evs = &events[data.0 as usize];
@@ -8593,17 +8559,6 @@ fn collect_endpoints(
                         };
                         (arr, req, req - arr)
                     };
-                    if probe_ep {
-                        eprintln!(
-                            "PROBE   setup_cand d={}({}) g={} arr={:.6} req={:.6} slack={:.6}",
-                            d,
-                            clock_names(sdc, 1 << d),
-                            g,
-                            arr,
-                            req,
-                            slack
-                        );
-                    }
                     if pick.is_none_or(|(_, _, sl)| slack < sl) {
                         pick = Some((arr, req, slack));
                     }
@@ -8661,31 +8616,6 @@ fn collect_endpoints(
             } else {
                 view.dom_min
             };
-            if probe_ep {
-                eprintln!(
-                    "PROBE   view arr_max={:.6} arr_min={:.6} slew_max={:.6} slew_min={:.6} par=({},{}) dom=({}:{},{}:{}) crpr=({},{}) has=({},{}) | eff max_par={} max_dom={:#04x}({}) min_par={} min_dom={:#04x}({})",
-                    view.arrival_max,
-                    view.arrival_min,
-                    view.slew_max,
-                    view.slew_min,
-                    view.par_max,
-                    view.par_min,
-                    view.dom_max,
-                    clock_names(sdc, view.dom_max),
-                    view.dom_min,
-                    clock_names(sdc, view.dom_min),
-                    view.crpr_max,
-                    view.crpr_min,
-                    view.has_max,
-                    view.has_min,
-                    max_mask,
-                    max_dom,
-                    clock_names(sdc, max_dom),
-                    min_mask,
-                    min_dom,
-                    clock_names(sdc, min_dom),
-                );
-            }
             // The setup side of a latch check is not monotone in arrival:
             // a path arriving early inside the transparent window borrows to
             // slack 0, while a later one can fall in the gap before the next
@@ -8771,17 +8701,6 @@ fn collect_endpoints(
                             )
                         };
                         let slack = arr - req;
-                        if probe_ep {
-                            eprintln!(
-                                "PROBE   hold_cand d={}({}) g={} arr={:.6} req={:.6} slack={:.6}",
-                                d,
-                                clock_names(sdc, 1 << d),
-                                g,
-                                arr,
-                                req,
-                                slack
-                            );
-                        }
                         if min_pick.is_none_or(|(_, _, sl)| slack < sl) {
                             min_pick = Some((arr, req, slack));
                         }
@@ -8801,9 +8720,6 @@ fn collect_endpoints(
                 }
                 let view = CornerView::from_state(&s, pol);
                 let scored = score_view(&view, pol);
-                if probe_ep {
-                    eprintln!("PROBE   scalar-view pol={pol} scored={scored:?}");
-                }
                 let Some((max_pick, min_pick)) = scored else {
                     continue;
                 };
@@ -8876,27 +8792,6 @@ fn collect_endpoints(
                 let view = CornerView::from_event(e);
                 let pol = e.pol as usize;
                 let scored = score_view(&view, pol);
-                if probe_ep {
-                    eprintln!(
-                        "PROBE   ev#{idx} origin={} pol={} arr=({:.6},{:.6}) dly=({:.6},{:.6}) slew=({:.6},{:.6}) par=({},{}) crpr=({},{}) dom=({}:{},{}:{}) scored={scored:?}",
-                        e.origin,
-                        e.pol,
-                        e.arrival_max,
-                        e.arrival_min,
-                        e.dly_max,
-                        e.dly_min,
-                        e.slew_max,
-                        e.slew_min,
-                        e.par_max,
-                        e.par_min,
-                        e.crpr_max,
-                        e.crpr_min,
-                        e.dom_max,
-                        clock_names(sdc, e.dom_max),
-                        e.dom_min,
-                        clock_names(sdc, e.dom_min),
-                    );
-                }
                 let Some((max_pick, min_pick)) = scored else {
                     continue;
                 };
@@ -14854,219 +14749,6 @@ mod tests {
         assert_u_la3_d_max_arr(&report, &polarities, "spef");
     }
 
-    /// TEMPORARY sta-launch-pairing probe — dumps the borrow-cone event
-    /// table and scalar state at the named pins in both modes (origins
-    /// decoded to seed names) and prints the STRICT residual recount vs
-    /// the OpenSTA golden. Not committed — removed by the cleanup step.
-    #[test]
-    fn probe_sta_launch_pairing() {
-        let lib_dir = sky130_hd();
-        let case_dir = design_dir("sta_edge").join("latch_parasitic");
-        let lib =
-            load_liberty(&lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib")).expect("Liberty");
-        let mut interner = StringInterner::new();
-        let tech = load_tech_db(
-            &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
-            &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
-            &mut interner,
-        )
-        .expect("LEF")
-        .0;
-        let design = parse_def(
-            &design_dir("sta_edge").join("latch_parasitic/latch_parasitic.def"),
-            &tech,
-            Some(&lib),
-        )
-        .expect("DEF");
-        let sdc = load_sdc(&case_dir.join("propagated.sdc")).expect("SDC");
-        let spef_doc = crate::readers::load_spef(&case_dir.join("latch_parasitic.spef"))
-            .expect("SPEF");
-        let parasitics = crate::sta::spef_parasitics(&design, &spef_doc).expect("SPEF parasitics");
-
-        const PROBE_PINS: &[&str] = &[
-            "u_lb3/D", "u_lb1/D", "u_lc4/D", "u_la2/D", "u_fa0/D", "u_fa1/D", "u_fb0/D",
-            "u_lb2/Q", "u_lb3/Q", "u_lc3/Q", "u_lc4/Q", "u_la2/Q", "u_la0/GATE_N",
-            "u_lb3/GATE_N", "u_icg/GATE", "en", "u_la3/D", "u_la3/Q", "u_la1/D",
-            "u_la1/Q", "u_la0/D", "u_la0/Q", "u_la2/D",
-        ];
-
-        for (mode, par) in [("zero_wire", None), ("spef", Some(&parasitics))] {
-            eprintln!("===== PROBE MODE {mode} =====");
-            let prepared = prepare_sta(&design, &lib, &sdc, par, false).expect("prepare");
-            let outcome = eval_sta(
-                &prepared,
-                None,
-                &HashSet::new(),
-                prepared.skipped.clone(),
-                EVENT_CAP,
-            )
-            .expect("eval_sta");
-            let EvalOutcome {
-                entries,
-                pulse_rows,
-                state,
-                events,
-                skipped,
-            } = outcome;
-            let (report, polarities) = assemble_sta_report(entries, pulse_rows, skipped, &sdc);
-
-            let n_ports = prepared.port_seeds.len() as u32;
-            let n_launch = prepared.launch_seeds.len() as u32;
-            let n_latch = prepared.latch_seeds.len() as u32;
-            eprintln!(
-                "PROBE seeds: {} total ({n_ports} ports, {n_launch} ff, {n_latch} latch)",
-                n_ports + n_launch + n_latch
-            );
-            let origin_name = |o: u32| -> String {
-                if o < n_ports {
-                    format!(
-                        "port:{}",
-                        prepared.cx.port_name(prepared.port_seeds[o as usize].pin)
-                    )
-                } else if o < n_ports + n_launch {
-                    let s = &prepared.launch_seeds[(o - n_ports) as usize];
-                    format!(
-                        "ff:{} par={} dom={} tag={}",
-                        prepared.cx.pin_name(s.q),
-                        s.par,
-                        s.dom,
-                        s.tag
-                    )
-                } else {
-                    let s = &prepared.latch_seeds[(o - n_ports - n_launch) as usize];
-                    format!(
-                        "latch:{} par={} dom={} tag={}",
-                        prepared.cx.pin_name(s.q),
-                        s.par,
-                        s.dom,
-                        s.tag
-                    )
-                }
-            };
-            for name in PROBE_PINS {
-                let Some(pin) = (0..design.num_pins() as u32)
-                    .map(PinId)
-                    .find(|&p| prepared.cx.pin_name(p) == *name)
-                else {
-                    eprintln!("PROBE pin {name}: not found");
-                    continue;
-                };
-                let s = &state[pin.0 as usize];
-                eprintln!(
-                    "PROBE pin {name} cone={} state:",
-                    prepared.borrow_cone[pin.0 as usize]
-                );
-                for pol in [RISE, FALL] {
-                    eprintln!(
-                        "PROBE   st pol={pol} arr=({:.6},{:.6}) dly=({:.6},{:.6}) slew=({:.6},{:.6}) par=({},{}) crpr=({},{}) dom=({}:{},{}:{}) reached={}",
-                        s.arrival_max[pol],
-                        s.arrival_min[pol],
-                        s.dly_max[pol],
-                        s.dly_min[pol],
-                        s.slew_max[pol],
-                        s.slew_min[pol],
-                        s.par_max[pol],
-                        s.par_min[pol],
-                        s.crpr_max[pol],
-                        s.crpr_min[pol],
-                        s.dom_max[pol],
-                        clock_names(&sdc, s.dom_max[pol]),
-                        s.dom_min[pol],
-                        clock_names(&sdc, s.dom_min[pol]),
-                        s.reached(pol)
-                    );
-                }
-                for e in &events[pin.0 as usize] {
-                    eprintln!(
-                        "PROBE   ev origin={} ({}) pol={} arr=({:.6},{:.6}) dly=({:.6},{:.6}) slew=({:.6},{:.6}) par=({},{}) crpr=({},{}) dom=({}:{},{}:{})",
-                        e.origin,
-                        origin_name(e.origin),
-                        e.pol,
-                        e.arrival_max,
-                        e.arrival_min,
-                        e.dly_max,
-                        e.dly_min,
-                        e.slew_max,
-                        e.slew_min,
-                        e.par_max,
-                        e.par_min,
-                        e.crpr_max,
-                        e.crpr_min,
-                        e.dom_max,
-                        clock_names(&sdc, e.dom_max),
-                        e.dom_min,
-                        clock_names(&sdc, e.dom_min),
-                    );
-                }
-            }
-            if let Some(cp) = prepared.clock_parity.as_deref() {
-                for name in [
-                    "u_la0/GATE_N",
-                    "u_lb3/GATE_N",
-                    "u_icg/GATE",
-                    "u_icg/dlclkp",
-                    "clk",
-                ] {
-                    let Some(pin) = (0..design.num_pins() as u32)
-                        .map(PinId)
-                        .find(|&p| prepared.cx.pin_name(p) == name)
-                    else {
-                        continue;
-                    };
-                    eprintln!(
-                        "PROBE clkpin {name} parity={:?} domain={}",
-                        cp[pin.0 as usize],
-                        prepared.clock_domain[pin.0 as usize]
-                    );
-                }
-            }
-            let failures = sta_edge_reference_failures(
-                "latch_parasitic",
-                mode,
-                Tol::STRICT,
-                "latch_parasitic.reference.json",
-                &report,
-                &polarities,
-            );
-            eprintln!("PROBE residual {mode} vs golden: {} fields", failures.len());
-            for f in &failures {
-                eprintln!("PROBE   {f}");
-            }
-        }
-    }
-
-    /// TEMPORARY sta-launch-pairing probe for the `latch_borrow` regression
-    /// check; removed by the cleanup step before merge.
-    #[test]
-    fn probe_sta_latch_borrow() {
-        for (sdc_name, golden_key) in [
-            ("latch.sdc", "ideal"),
-            ("prop.sdc", "propagated"),
-            ("delay_max.sdc", "delay_max"),
-            ("delay_min.sdc", "delay_min"),
-            ("delay_ln.sdc", "delay_ln"),
-            ("delay_from.sdc", "delay_from"),
-            ("delay_allregs.sdc", "delay_allregs"),
-            ("delay_prop.sdc", "delay_prop"),
-        ] {
-            eprintln!("===== PROBE latch_borrow {sdc_name} =====");
-            let (report, polarities) =
-                sta_edge_run("latch_borrow", "latch_borrow/latch_borrow.def", sdc_name, None);
-            let failures = sta_edge_reference_failures(
-                "latch_borrow",
-                golden_key,
-                Tol::STRICT,
-                "latch_borrow.reference.json",
-                &report,
-                &polarities,
-            );
-            eprintln!("PROBE residual {sdc_name}: {} fields", failures.len());
-            for f in &failures {
-                eprintln!("PROBE   {f}");
-            }
-        }
-    }
-
     /// Structural checks the golden comparison cannot see: `dlclkp` resolves
     /// to a Liberty cell (zero unmapped/unmodelled cells, propagated gated
     /// clock reaches every pipe-A latch), the latch-D census is dominant, the
@@ -15787,8 +15469,8 @@ mod tests {
     /// Borrow-launch coverage (`design/tests.md`): every `ArrivalEvent`
     /// `origin` decodes to a seed in `(port, launch, latch)` order whose
     /// pin is itself a cone member, and `u_la3/D` carries a multi-launch
-    /// table per polarity — the 4–8 distinct launches `probe_borrow.txt`
-    /// lists per endpoint, not the scalar two-extreme collapse.
+    /// table per polarity — the distinct launches a scalar two-extreme
+    /// collapse cannot represent.
     #[test]
     fn borrow_launch_coverage_latch_parasitic() {
         let lib_dir = sky130_hd();
