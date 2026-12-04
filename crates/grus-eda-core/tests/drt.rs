@@ -2488,6 +2488,8 @@ const GCD_OCC_OFF_DIGEST: u64 = 0xb774792adf87d13e;
 /// `shasum`, recorded in `docs/results.md`).
 const GCD_S4_ROUTE_DIGEST: u64 = 0xec2067880faf3339;
 const GCD_S4_DEF_XXH3: u64 = 0xb2b73ce2137e3b10;
+const PICORV32_S4_ROUTE_DIGEST: u64 = 0xe876e6402a783c9e;
+const PICORV32_S4_DEF_XXH3: u64 = 0xcb938b207fb15b4f;
 
 /// The connectivity census: every guided signal net either routes all
 /// member pins or lands in the unrouted report with every failed pin
@@ -3411,13 +3413,63 @@ fn test_unrouted_probe_picorv32_s4() {
     );
     probe_report_lines("picorv32-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
-    attach_crosstab_lines("picorv32-s4", &rep, &leg.attach);
+    let xt = attach_crosstab_lines("picorv32-s4", &rep, &leg.attach);
+    // The measured s4 decomposition (`picorv32.drt.unrouted-analysis.s4.log`,
+    // transcribed into `docs/results.md` `drt-unrouted-analysis-s4`):
+    // 1,452 unrouted nets / 2,728 failed pins — down from the steered
+    // default's 1,814 / 3,188. The geometric floor persisted
+    // essentially intact (`geom_met3_bridge` and `geom_pocket` hold
+    // the steered default's exact pin and net counts); every
+    // negotiation class shrank (`neg_attach_stub` 1,077→941,
+    // `neg_wave` 1,477→1,157) and `neg_wave_obs_frontier`/
+    // `neg_wave_unattributed` held near their steered values.
+    // Crosstab shape is the steered default's: attach-stub deaths
+    // are `empty` (foreign gate / not-in-tree skips), everything
+    // else `not_attempted_pre_attach`.
+    assert_eq!(leg.route.unrouted.len(), 1452);
+    assert_eq!(rep.nets.len(), 1452);
+    assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 941);
+    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 1157);
+    assert_eq!(
+        xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
+        52
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
+        39
+    );
+    assert_eq!(
+        xt.cells[&("geom_met3_bridge", "not_attempted_pre_attach")],
+        466
+    );
+    assert_eq!(
+        xt.cells[&("geom_pocket", "not_attempted_pre_attach")],
+        73
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
+        5707
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
+        1821
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
+        940
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
+        941
+    );
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 2728);
     // Output invariant, known pre-measurement: the s4 posture routes
     // picorv32 to `unrouted=1452` (`docs/results.md` 2026-12-04
     // `perf-drt-closure-pairs`); the guide-absent io-only population
     // is join-derived and posture-free.
-    assert_eq!(leg.route.unrouted.len(), 1452);
-    assert_eq!(rep.nets.len(), 1452);
     assert_eq!(rep.unguided.len(), 67, "{:?}", rep.unguided);
     let golden_unguided: BTreeSet<String> =
         j_arr(
@@ -3431,6 +3483,38 @@ fn test_unrouted_probe_picorv32_s4() {
         rep.unguided.iter().map(|&n| net_name(&leg.db, n)).collect::<BTreeSet<String>>(),
         golden_unguided
     );
+    // The met3-bridge anchor pinned as the union census (121 bridged
+    // unions over the s4 unrouted set — steered default: 124) separately
+    // from the class count (32 nets carry `geom_met3_bridge` pins —
+    // unchanged; the other bridged nets' 655 failed pins probe-rescued
+    // to negotiation, steered: 626).
+    assert_eq!(
+        rep.nets.iter().filter(|n| n.union == GuideUnion::Bridged).count(),
+        121
+    );
+    assert_eq!(rep.net_counts()["geom_met3_bridge"], 32);
+    // The measured decomposition — every named class pinned, zeros
+    // included (a named class at 0 is evidence).
+    let class_counts = rep.class_counts();
+    assert_eq!(class_counts["neg_attach_stub"], 941);
+    assert_eq!(class_counts["neg_wave"], 1157);
+    assert_eq!(class_counts["geom_met3_bridge"], 466);
+    assert_eq!(class_counts["geom_pocket"], 73);
+    assert_eq!(class_counts["neg_wave_obs_frontier"], 52);
+    assert_eq!(class_counts["neg_wave_unattributed"], 39);
+    assert_eq!(class_counts["neg_attach_port"], 0);
+    assert_eq!(class_counts["geom_disjoint"], 0);
+    assert_eq!(class_counts["geom_no_in_region"], 0);
+    assert_eq!(class_counts["geom_obs_sealed"], 0);
+    assert_eq!(class_counts["geom_off_track"], 0);
+    // Output-unchanged by construction, pinned anyway — the probe ran
+    // against `&RouteDb` and cannot move the digest.
+    assert_eq!(route_digest(&leg.route), PICORV32_S4_ROUTE_DIGEST);
+    // Output invariant: the s4 route is produced by `MazeConfig`
+    // alone — the probe is a post-pass and cannot move it. The DEF
+    // emit + xxh3 pin guards byte-identity against the CLI s4 leg's
+    // `--out-def` (the spec-named sha256 is a one-time external
+    // check, recorded in `docs/results.md`).
     let (db, _emit) = emit_leg(leg);
     let out = tmp_def("picorv32-s4");
     write_routed_def(&db, &leg.tech, &placed_def("picorv32"), &out, 0)
@@ -3442,6 +3526,7 @@ fn test_unrouted_probe_picorv32_s4() {
         bytes.len(),
         xxh3_64(&bytes)
     );
+    assert_eq!(xxh3_64(&bytes), PICORV32_S4_DEF_XXH3);
 }
 
 /// Occupancy fail-proof (AGENTS §7.7): identical inputs, `Enabled` vs
