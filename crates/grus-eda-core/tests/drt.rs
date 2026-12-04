@@ -2484,12 +2484,12 @@ const GCD_OCC_OFF_DIGEST: u64 = 0xb774792adf87d13e;
 /// ripup: RipupMode::Displacer }` — the `--res-hist-step 4
 /// --ripup-mode displacer` quality-frontier posture. The DEF xxh3
 /// guards byte-identity against the CLI s4 legs' `--out-def`
-/// (spec-named sha256 `3804c7bf…`/`facb82e3…` verified once by
-/// `shasum`, recorded in `docs/results.md`).
-const GCD_S4_ROUTE_DIGEST: u64 = 0xb6216427a729cd1a;
-const GCD_S4_DEF_XXH3: u64 = 0xe163883be6b60dd9;
-const PICORV32_S4_ROUTE_DIGEST: u64 = 0x2693c633c359b1f2;
-const PICORV32_S4_DEF_XXH3: u64 = 0x353ecfe82b92c40f;
+/// (DEF sha256 `086733f6…` gcd / `9ce2af86…` picorv32 verified
+/// once by `shasum`, recorded in `docs/results.md`).
+const GCD_S4_ROUTE_DIGEST: u64 = 0x674eac9fcac02e5d;
+const GCD_S4_DEF_XXH3: u64 = 0x3dba778538db0808;
+const PICORV32_S4_ROUTE_DIGEST: u64 = 0x12da3e5b071415cc;
+const PICORV32_S4_DEF_XXH3: u64 = 0xea2b2285fa449135;
 
 /// The connectivity census: every guided signal net either routes all
 /// member pins or lands in the unrouted report with every failed pin
@@ -3295,23 +3295,27 @@ fn test_unrouted_probe_gcd_s4() {
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("gcd-s4", &rep, &leg.attach);
     // The measured s4 decomposition after the attach-blocker rip-up
-    // extension (`drt-neg-attach-stub`): 30 unrouted nets / 37 failed
-    // pins — down from the pre-fix 53 / 62 and the steered default's
-    // 70 / 84. `neg_attach_stub` collapses 35 -> 10 pins: the
-    // extension re-queues the committed `Net` routes the offer table
-    // named as attach walls for three bounded soft iterations plus a
-    // new hard one. Every surviving `neg_attach_stub` pin's last
-    // attempt is again the hard iteration (`foreign_gate_off` /
-    // `not_in_tree` only, zero `Reject`/`Immovable` consumes); the
-    // wave and geom deaths never reached extraction.
-    // `neg_wave_obs_frontier` (1) persists where the steered default
-    // carried none — `Obs`-only wave evidence — and the 3
+    // extension (`drt-neg-attach-stub`) plus the wall-capable
+    // scoping (`drt-attach-blocker-scope`): 28 unrouted nets / 45
+    // failed pins — down from the pre-fix 53 / 62, the steered
+    // default's 70 / 84, and the pre-scope s4's 30 nets (the pin
+    // count rises because the surviving unrouted nets carry more
+    // member pins). `neg_attach_stub` collapses 35 -> 7 pins: the
+    // extension re-queues the committed `Net` routes the offer
+    // table named as attach walls for three bounded soft
+    // iterations plus a new hard one, now scoped to wall-capable
+    // offer nodes only. Every surviving `neg_attach_stub` pin's
+    // last attempt is again the hard iteration (`foreign_gate_off`
+    // / `not_in_tree` only, zero `Reject`/`Immovable` consumes);
+    // the wave and geom deaths never reached extraction.
+    // `neg_wave_obs_frontier` (1) persists where the steered
+    // default carried none — `Obs`-only wave evidence — and the 3
     // bridged-union nets' failed pins all probe-rescued to
     // negotiation (`geom_met3_bridge` = 0).
-    assert_eq!(leg.route.unrouted.len(), 30);
+    assert_eq!(leg.route.unrouted.len(), 28);
     assert_eq!(xt.cells.len(), 4, "{:?}", xt.cells);
-    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 10);
-    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 22);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 7);
+    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 33);
     assert_eq!(
         xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
         1
@@ -3322,24 +3326,28 @@ fn test_unrouted_probe_gcd_s4() {
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
-        61
+        43
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
-        19
+        13
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
-        10
+        7
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
-        10
+        7
     );
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
-    assert_eq!(rep.nets.len(), 30);
-    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 37);
+    // The pinned narrowing evidence (`drt-attach-blocker-scope`):
+    // summed distinct foreign `Net` owners on wall-capable offer
+    // nodes — 10 -> 7 vs the pre-scope s4.
+    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 7);
+    assert_eq!(rep.nets.len(), 28);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 45);
     assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
     // `unguided` joins the golden `ours_router.unguided` by name
     // (gcd's golden list is empty).
@@ -3363,8 +3371,8 @@ fn test_unrouted_probe_gcd_s4() {
     // The measured decomposition — every named class pinned, zeros
     // included (a named class at 0 is evidence).
     let class_counts = rep.class_counts();
-    assert_eq!(class_counts["neg_attach_stub"], 10);
-    assert_eq!(class_counts["neg_wave"], 22);
+    assert_eq!(class_counts["neg_attach_stub"], 7);
+    assert_eq!(class_counts["neg_wave"], 33);
     assert_eq!(class_counts["geom_pocket"], 4);
     assert_eq!(class_counts["neg_wave_obs_frontier"], 1);
     assert_eq!(class_counts["neg_attach_port"], 0);
@@ -3398,8 +3406,9 @@ fn test_unrouted_probe_gcd_s4() {
 
 /// Ignored (measurement): the root-cause probe on the picorv32
 /// s4+displacer route — same posture and probe-agnosticism argument as
-/// `test_unrouted_probe_gcd_s4`; `unrouted=1094` post-attach-blocker
-/// extension vs the steered default's 1,814 (`docs/results.md`
+/// `test_unrouted_probe_gcd_s4`; `unrouted=1091` post-attach-blocker
+/// extension + blocker scoping vs the steered default's 1,814
+/// (`docs/results.md`
 /// 2026-12-04 `perf-drt-closure-pairs`). Release leg: the s4 route
 /// alone is ~35 min on this host post-`drt-neg-attach-stub`.
 /// Run: `cargo test --release -p grus-eda-core --test drt
@@ -3430,27 +3439,26 @@ fn test_unrouted_probe_picorv32_s4() {
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("picorv32-s4", &rep, &leg.attach);
     // The measured s4 decomposition after the attach-blocker rip-up
-    // extension (`drt-neg-attach-stub`): 1,094 unrouted nets / 2,732
-    // failed pins — down from the pre-fix 1,452 / 2,728. The
-    // extension fired once at the hard iteration (`attach-ext
-    // iter=8 blockers=631 failed=1452`): every refused pin's offer
-    // table was clean_miss-dominant with committed `Net` blockers,
-    // and re-queueing those 631 blocker nets with the failed set
-    // for three bounded soft iterations plus a new hard one moved
-    // `neg_attach_stub` 941 -> 588 pins (836 -> 497 nets). The
-    // geometric floor persisted exactly (`geom_met3_bridge` /
-    // `geom_pocket` pin- and net-identical); `neg_wave` grew
-    // 1,157 -> 1,506 as attach-stage deaths re-classified onto the
-    // wave path, `neg_wave_obs_frontier` 52 -> 85, and
-    // `neg_wave_unattributed` shrank 39 -> 14.
-    assert_eq!(leg.route.unrouted.len(), 1094);
-    assert_eq!(rep.nets.len(), 1094);
+    // extension (`drt-neg-attach-stub`) plus the wall-capable
+    // scoping (`drt-attach-blocker-scope`): 1,091 unrouted nets /
+    // 2,726 failed pins — down from the pre-fix 1,452 / 2,728 and
+    // the pre-scope s4's 1,094 / 2,732. The extension still fired
+    // once at the hard iteration; narrowing the blocker sets to
+    // in-tree non-`OFFER_CLEAN` offer nodes (recorded `blk_net`
+    // 638 -> 610) moved `neg_attach_stub` 588 -> 590 pins (497 ->
+    // 498 nets) — the three-net improvement lands on `neg_wave`
+    // (1,506 -> 1,499 pins, 524 -> 521 nets). The geometric floor
+    // persisted exactly (`geom_met3_bridge` / `geom_pocket`
+    // pin- and net-identical); `neg_wave_obs_frontier` 85 -> 84,
+    // `neg_wave_unattributed` 14 exact.
+    assert_eq!(leg.route.unrouted.len(), 1091);
+    assert_eq!(rep.nets.len(), 1091);
     assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
-    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 588);
-    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 1506);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 590);
+    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 1499);
     assert_eq!(
         xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
-        85
+        84
     );
     assert_eq!(
         xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
@@ -3466,27 +3474,32 @@ fn test_unrouted_probe_picorv32_s4() {
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
-        3580
+        3591
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
-        1124
+        1129
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
-        587
+        589
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
-        588
+        590
     );
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
-    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 2732);
+    // The pinned narrowing evidence (`drt-attach-blocker-scope`):
+    // summed distinct foreign `Net` owners on wall-capable offer
+    // nodes — 638 -> 610 vs the pre-scope s4.
+    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 610);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 2726);
     // Output invariant, known pre-measurement: the s4 posture routed
     // picorv32 to `unrouted=1452` before the attach-blocker extension
-    // (`docs/results.md` 2026-12-04 `perf-drt-closure-pairs`), 1094
-    // after; the guide-absent io-only population is join-derived and
+    // (`docs/results.md` 2026-12-04 `perf-drt-closure-pairs`), 1091
+    // after the extension plus blocker scoping; the guide-absent
+    // io-only population is join-derived and
     // posture-free.
     assert_eq!(rep.unguided.len(), 67, "{:?}", rep.unguided);
     let golden_unguided: BTreeSet<String> =
@@ -3514,11 +3527,11 @@ fn test_unrouted_probe_picorv32_s4() {
     // The measured decomposition — every named class pinned, zeros
     // included (a named class at 0 is evidence).
     let class_counts = rep.class_counts();
-    assert_eq!(class_counts["neg_attach_stub"], 588);
-    assert_eq!(class_counts["neg_wave"], 1506);
+    assert_eq!(class_counts["neg_attach_stub"], 590);
+    assert_eq!(class_counts["neg_wave"], 1499);
     assert_eq!(class_counts["geom_met3_bridge"], 466);
     assert_eq!(class_counts["geom_pocket"], 73);
-    assert_eq!(class_counts["neg_wave_obs_frontier"], 85);
+    assert_eq!(class_counts["neg_wave_obs_frontier"], 84);
     assert_eq!(class_counts["neg_wave_unattributed"], 14);
     assert_eq!(class_counts["neg_attach_port"], 0);
     assert_eq!(class_counts["geom_disjoint"], 0);
