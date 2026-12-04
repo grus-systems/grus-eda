@@ -398,6 +398,36 @@ pub struct AttachPinRecord {
     pub prov_enabled: bool,
     /// Rip-up iteration index (1-based) of the last attempt.
     pub iter: u32,
+    /// Attach nodes whose offer carried a `Clean` verdict
+    /// (`drt-neg-attach-stub` Phase A) — last attempt wins; 0 means
+    /// no offer table (steering off / `Disabled` / wave death) or an
+    /// empty attach set, disambiguated by `outcome`/`hard`.
+    pub offer_clean: u32,
+    /// `offer_clean` nodes in `run.in_tree` at extraction.
+    pub offer_clean_tree: u32,
+    /// `offer_clean` nodes never grown into the tree — the
+    /// retryable-ordering population.
+    pub offer_clean_miss: u32,
+    /// `!offer_clean` nodes partitioned by verdict flags, precedence
+    /// foreign > immovable > none: nodes with a `Foreign` verdict,
+    /// else `Immovable`-only, else nothing admissible.
+    pub offer_foreign: u32,
+    pub offer_immovable: u32,
+    pub offer_none: u32,
+    /// Distinct foreign `Net`/`Pin` owners seen across the pin's
+    /// `Foreign` verdicts in the last attempt — who walls the
+    /// attach region (`Net` = committed route, rip-up-movable;
+    /// `Pin` = fixed premark).
+    pub blk_net: u32,
+    pub blk_pin: u32,
+    /// Outcome-kind trajectory counters — **sum-merged** across the
+    /// pin's attempts (the only merge-semantics change vs the
+    /// last-wins fields): clean attaches, provisional attaches,
+    /// refusals, never-reached-extraction.
+    pub n_clean: u32,
+    pub n_prov: u32,
+    pub n_refused: u32,
+    pub n_notatt: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -542,11 +572,24 @@ pub(crate) struct AttachPinTally {
     /// Last `try_pin_paint` call's outcome — `Some` after the eager
     /// `NotAttempted` mark or any paint call.
     pub outcome: Option<AttachPinOutcome>,
+    /// Offer-class node counts over `attach_offers` (post-wave,
+    /// `in_tree`-split) — see `AttachPinRecord`.
+    pub offer_clean: u32,
+    pub offer_clean_tree: u32,
+    pub offer_clean_miss: u32,
+    pub offer_foreign: u32,
+    pub offer_immovable: u32,
+    pub offer_none: u32,
+    /// Distinct foreign `Net`/`Pin` owners across this attempt's
+    /// `Foreign` verdicts (set sizes at flush).
+    pub blk_net: u32,
+    pub blk_pin: u32,
 }
 
-/// Fold one attempt's tally map into the run census — last attempt
-/// wins (`BTreeMap::insert` overwrite), so the hard iteration's
-/// records are the final state for every still-`bad` net.
+/// Fold one attempt's tally map into the run census — outcome and
+/// offer/blocker fields are last-attempt-wins; the `n_*` trajectory
+/// counters accumulate one per attempt (deterministic: fold order is
+/// `bad` order per iteration, iterations sequential).
 fn fold_attach_census(
     census: &mut AttachCensus,
     attempt: AttachAttemptCensus,
@@ -555,19 +598,52 @@ fn fold_attach_census(
     iter: u32,
 ) {
     for (pin, t) in attempt {
-        census.pins.insert(
-            pin,
-            AttachPinRecord {
-                outcome: t
-                    .outcome
-                    .expect("route_one_net marks every member pin"),
-                consumed_reject: t.reject,
-                consumed_immovable: t.immovable,
-                hard,
-                prov_enabled,
-                iter,
-            },
-        );
+        let outcome = t
+            .outcome
+            .expect("route_one_net marks every member pin");
+        let mut rec = census.pins.remove(&pin).unwrap_or(AttachPinRecord {
+            outcome,
+            consumed_reject: 0,
+            consumed_immovable: 0,
+            hard: false,
+            prov_enabled: false,
+            iter: 0,
+            offer_clean: 0,
+            offer_clean_tree: 0,
+            offer_clean_miss: 0,
+            offer_foreign: 0,
+            offer_immovable: 0,
+            offer_none: 0,
+            blk_net: 0,
+            blk_pin: 0,
+            n_clean: 0,
+            n_prov: 0,
+            n_refused: 0,
+            n_notatt: 0,
+        });
+        rec.outcome = outcome;
+        rec.consumed_reject = t.reject;
+        rec.consumed_immovable = t.immovable;
+        rec.hard = hard;
+        rec.prov_enabled = prov_enabled;
+        rec.iter = iter;
+        rec.offer_clean = t.offer_clean;
+        rec.offer_clean_tree = t.offer_clean_tree;
+        rec.offer_clean_miss = t.offer_clean_miss;
+        rec.offer_foreign = t.offer_foreign;
+        rec.offer_immovable = t.offer_immovable;
+        rec.offer_none = t.offer_none;
+        rec.blk_net = t.blk_net;
+        rec.blk_pin = t.blk_pin;
+        match outcome {
+            AttachPinOutcome::Attached {
+                provisional: true, ..
+            } => rec.n_prov += 1,
+            AttachPinOutcome::Attached { .. } => rec.n_clean += 1,
+            AttachPinOutcome::Refused(..) => rec.n_refused += 1,
+            AttachPinOutcome::NotAttempted(..) => rec.n_notatt += 1,
+        }
+        census.pins.insert(pin, rec);
     }
 }
 
@@ -3817,11 +3893,11 @@ fn attach_offers_bytes(topo: &NetTopo, wave_steer: bool, mode: OccMode) -> usize
     if !(wave_steer && mode == OccMode::Enabled) {
         return 0;
     }
-    topo.attach.len() * std::mem::size_of::<Vec<u32>>()
+    topo.attach.len() * std::mem::size_of::<Vec<AttachOffer>>()
         + topo
             .attach
             .iter()
-            .map(|ids| ids.len() * std::mem::size_of::<u32>())
+            .map(|ids| ids.len() * std::mem::size_of::<AttachOffer>())
             .sum::<usize>()
 }
 
@@ -3914,7 +3990,7 @@ struct NetRun<'t> {
 fn attach_surcharge_table(
     topo: &NetTopo,
     connected: &[bool],
-    offers: &[Vec<u32>],
+    offers: &[Vec<AttachOffer>],
     n_nodes: usize,
     mode: SteerSurcharge,
 ) -> (Vec<u32>, u32) {
@@ -3924,7 +4000,7 @@ fn attach_surcharge_table(
             continue;
         }
         for (k, &v) in ids.iter().enumerate() {
-            w[v as usize] = w[v as usize].min(offers[pi][k]);
+            w[v as usize] = w[v as usize].min(offers[pi][k].price);
         }
     }
     let raw_min = w.iter().copied().min().unwrap_or(u32::MAX);
@@ -4085,7 +4161,7 @@ impl<'t> NetRun<'t> {
         hard: bool,
         mode: OccMode,
         res_hist: &ResHist,
-        attach_offers: Option<&[Vec<u32>]>,
+        attach_offers: Option<&[Vec<AttachOffer>]>,
         stats: &mut AttachStats,
         attach_block_price: u32,
         steer_surcharge: SteerSurcharge,
@@ -4440,16 +4516,23 @@ pub(crate) fn route_one_net(
     // `topo.attach[pi][k]`; the `mode == Enabled` conjunct is the
     // single gate keeping `OccMode::Disabled` byte-identical — under
     // `Disabled` the table stays empty and `extend_once` sees `None`.
+    // The paired `AttachBlockers` vec feeds the post-wave census
+    // attribution (`drt-neg-attach-stub`); `extend_once` reads only
+    // `.price`.
     let to = std::time::Instant::now();
-    let attach_offers: Option<Vec<Vec<u32>>> =
+    let attach_offers: Option<(Vec<Vec<AttachOffer>>, Vec<AttachBlockers>)> =
         (wave_steer && mode == OccMode::Enabled).then(|| {
             let mut hits = Vec::new();
             let mut keys = Vec::new();
-            topo.attach
+            let mut blk = Vec::with_capacity(topo.attach.len());
+            let offers = topo
+                .attach
                 .iter()
                 .enumerate()
                 .map(|(pi, ids)| {
-                    ids.iter()
+                    let mut b = AttachBlockers::default();
+                    let row = ids
+                        .iter()
                         .map(|&v| {
                             attach_offer(
                                 db,
@@ -4469,11 +4552,15 @@ pub(crate) fn route_one_net(
                                 &mut hits,
                                 &mut keys,
                                 attach_block_price,
+                                &mut b,
                             )
                         })
-                        .collect()
+                        .collect();
+                    blk.push(b);
+                    row
                 })
-                .collect()
+                .collect();
+            (offers, blk)
         });
     phases.offers += to.elapsed();
 
@@ -4496,7 +4583,7 @@ pub(crate) fn route_one_net(
                 hard,
                 mode,
                 res_hist,
-                attach_offers.as_deref(),
+                attach_offers.as_ref().map(|(offers, _)| offers.as_slice()),
                 stats,
                 attach_block_price,
                 steer_surcharge,
@@ -4719,6 +4806,45 @@ pub(crate) fn route_one_net(
             ordered_failed(&run.connected, &topo.attachable),
             Vec::new(),
         );
+    }
+
+    // Attach-offer attribution (`drt-neg-attach-stub` Phase A): with
+    // `in_tree` final, split each pin's offer classes into the census
+    // fields `fold_attach_census` carries — `clean_miss` is the
+    // retryable-ordering population (clean offers on nodes the wave
+    // never grew to), `foreign` the gate/wall population, `none` the
+    // never-reachable remainder. `attach_offers` is `None` under the
+    // gate-off postures, leaving every field 0.
+    if let Some((offers, blk)) = &attach_offers {
+        for (pi, ids) in topo.attach.iter().enumerate() {
+            let (mut clean, mut clean_tree, mut clean_miss) = (0u32, 0u32, 0u32);
+            let (mut foreign, mut immovable, mut none) = (0u32, 0u32, 0u32);
+            for (k, &v) in ids.iter().enumerate() {
+                match offers[pi][k].cls {
+                    OFFER_CLEAN => {
+                        clean += 1;
+                        if run.in_tree[v as usize] {
+                            clean_tree += 1;
+                        } else {
+                            clean_miss += 1;
+                        }
+                    }
+                    OFFER_FOREIGN => foreign += 1,
+                    OFFER_IMMOVABLE => immovable += 1,
+                    _ => none += 1,
+                }
+            }
+            if let Some(t) = census.get_mut(&g.pin_nodes[pi].0) {
+                t.offer_clean = clean;
+                t.offer_clean_tree = clean_tree;
+                t.offer_clean_miss = clean_miss;
+                t.offer_foreign = foreign;
+                t.offer_immovable = immovable;
+                t.offer_none = none;
+                t.blk_net = blk[pi].net.len() as u32;
+                t.blk_pin = blk[pi].pin.len() as u32;
+            }
+        }
     }
 
     // Extraction: merge unit edge spans per (layer, line) into
@@ -5154,6 +5280,52 @@ enum ClosureResult {
     },
 }
 
+/// Wave-steering offer plus its refusal class (`drt-neg-attach-stub`
+/// Phase A): `price` is the §3.2 charge `extend_once` consumes;
+/// `cls` records which verdict class produced it so the post-wave
+/// census can attribute `neg_attach_stub` pins — observational only,
+/// never read by routing decisions.
+#[derive(Clone, Copy, Debug)]
+struct AttachOffer {
+    price: u32,
+    cls: u8,
+}
+
+/// `AttachOffer::cls` values. Precedence clean > foreign > immovable
+/// > none mirrors the pin-level dominant-class read: a node offering
+/// both a clean and a foreign candidate classifies clean (the clean
+/// attach is available if the node enters the tree).
+const OFFER_CLEAN: u8 = 0;
+const OFFER_FOREIGN: u8 = 1;
+const OFFER_IMMOVABLE: u8 = 2;
+const OFFER_NONE: u8 = 3;
+
+/// Distinct foreign `Net`/`Pin` owners seen across one pin's offer
+/// evaluation — `Net` marks are committed routes (rip-up-movable),
+/// `Pin` marks are fixed io-port premarks.
+#[derive(Default)]
+struct AttachBlockers {
+    net: BTreeSet<u32>,
+    pin: BTreeSet<u32>,
+}
+
+/// Records the foreign `Net`/`Pin` owners on `hits` — called only on
+/// a `Foreign` verdict, where `attach_verdict` has already proven
+/// the set nonempty.
+fn collect_foreign_owners(hits: &[Hit], own: u32, blk: &mut AttachBlockers) {
+    for h in hits {
+        match h.iv.who {
+            Occupant::Net(m) if m != own => {
+                blk.net.insert(m);
+            }
+            Occupant::Pin(m) if m != own => {
+                blk.pin.insert(m);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Cheapest §3.2 attach score `v` alone could commit for pin `pi`,
 /// or `block_price` when `v` offers no admissible candidate
 /// (`docs/e6-negotiation.md` §3.4 wave steering; the shipped value
@@ -5163,7 +5335,9 @@ enum ClosureResult {
 /// projection of `try_pin_paint`'s candidate evaluation restricted
 /// to one node, with `v` treated as the in-tree node. `hits`/`keys`
 /// are caller-supplied scratch (the `edge_cost` discipline) so the
-/// per-attempt table build allocates them once.
+/// per-attempt table build allocates them once. `blk` accumulates
+/// the pin's foreign `Net`/`Pin` owners for the census — pass a
+/// throwaway in contexts that do not attribute.
 #[allow(clippy::too_many_arguments)]
 fn attach_offer(
     db: &DesignDb,
@@ -5183,12 +5357,16 @@ fn attach_offer(
     hits: &mut Vec<Hit>,
     keys: &mut Vec<ResKey>,
     block_price: u32,
-) -> u32 {
+    blk: &mut AttachBlockers,
+) -> AttachOffer {
     let (pin, ref strict) = g.pin_nodes[pi];
     if strict.contains(&v) {
         // A strict node in the tree means committed metal inside
         // the pin rect already — `try_pin_paint`'s early return.
-        return 0;
+        return AttachOffer {
+            price: 0,
+            cls: OFFER_CLEAN,
+        };
     }
     // The provisional gate, identical to `try_pin_paint`: `Disabled`
     // runs soft iterations but skips `probe_collisions` at commit,
@@ -5197,6 +5375,14 @@ fn attach_offer(
     let res_active = prov_enabled && res_hist.pricing();
     let mut best = u32::MAX;
     let mut admissible = false;
+    // Offer-class flags for the census (`drt-neg-attach-stub`): a
+    // clean verdict counts only once the candidate survives the
+    // mask gate (paintable); a foreign verdict counts at scan time
+    // — the wall exists whether or not the provisional gate admits
+    // it, which is exactly the `foreign_gate_off` population.
+    let mut saw_clean = false;
+    let mut saw_foreign = false;
+    let mut saw_immovable = false;
     // Projected-pin access stubs — the `try_pin_paint` Proj arm
     // restricted to `v`: every `(shape, node)` pair on `v`'s layer.
     if topo.projected[pi] {
@@ -5214,8 +5400,13 @@ fn attach_offer(
             hits.clear();
             scan_stub(g, tracks, occ, &topo.cover, v, lid.0, cx, cy, hits);
             let foreign = match attach_verdict(hits, g.net.0) {
-                AttachVerdict::Immovable => continue,
+                AttachVerdict::Immovable => {
+                    saw_immovable = true;
+                    continue;
+                }
                 AttachVerdict::Foreign(k) => {
+                    saw_foreign = true;
+                    collect_foreign_owners(hits, g.net.0, blk);
                     if !prov_enabled {
                         continue;
                     }
@@ -5226,6 +5417,7 @@ fn attach_offer(
             if (x != cx || y != cy) && !mask.seg_allowed(&topo.cover, lid.0, x, y, cx, cy) {
                 continue;
             }
+            saw_clean |= foreign == 0;
             keys.clear();
             if res_active
                 && let Some(r) = stub_committed_rect(g, tracks, occ, v, lid.0, cx, cy)
@@ -5283,8 +5475,13 @@ fn attach_offer(
             hits,
         );
         let foreign = match attach_verdict(hits, g.net.0) {
-            AttachVerdict::Immovable => continue,
+            AttachVerdict::Immovable => {
+                saw_immovable = true;
+                continue;
+            }
             AttachVerdict::Foreign(k) => {
+                saw_foreign = true;
+                collect_foreign_owners(hits, g.net.0, blk);
                 if !prov_enabled {
                     continue;
                 }
@@ -5292,6 +5489,7 @@ fn attach_offer(
             }
             AttachVerdict::Clean => 0,
         };
+        saw_clean |= foreign == 0;
         keys.clear();
         if res_active {
             for (dl, r) in &vcand.rects {
@@ -5325,7 +5523,19 @@ fn attach_offer(
         }
         admissible = true;
     }
-    if admissible { best } else { block_price }
+    let cls = if saw_clean {
+        OFFER_CLEAN
+    } else if saw_foreign {
+        OFFER_FOREIGN
+    } else if saw_immovable {
+        OFFER_IMMOVABLE
+    } else {
+        OFFER_NONE
+    };
+    AttachOffer {
+        price: if admissible { best } else { block_price },
+        cls,
+    }
 }
 
 /// Paints pin `pi`'s best legal attach element — the extraction-time
@@ -11476,7 +11686,9 @@ mod tests {
 
     // --- Attach-cost-aware wave steering (`drt-wave-steer`, e6 §3.4) --
 
-    /// One `attach_offer` evaluation over the `attach_fx` fixture.
+    /// One `attach_offer` evaluation over the `attach_fx` fixture —
+    /// returns the price; `cls`/`blk` attribution is covered by the
+    /// census-path tests, not this price mirror.
     fn fx_offer(fx: &AttachFx, v: u32, hist: u32, hard: bool, mode: OccMode) -> u32 {
         let mut hits = Vec::new();
         let mut keys = Vec::new();
@@ -11498,7 +11710,9 @@ mod tests {
             &mut hits,
             &mut keys,
             ATTACH_BLOCK_PRICE,
+            &mut AttachBlockers::default(),
         )
+        .price
     }
 
     /// The §3.2 score mirror: strict → 0, clean → 0, foreign →
@@ -11636,7 +11850,9 @@ mod tests {
                 &mut hits,
                 &mut keys,
                 block_price,
+                &mut AttachBlockers::default(),
             )
+            .price
         };
         assert_eq!(offer(ATTACH_BLOCK_PRICE), ATTACH_BLOCK_PRICE);
         assert_eq!(offer(7), 7, "inadmissible offer must return the configured price");
@@ -11743,7 +11959,7 @@ mod tests {
     /// The attempt-constant offer table `route_one_net` builds —
     /// recomputed here so the wave tests exercise `attach_offer`,
     /// not hand-written prices.
-    fn steer_offers(fx: &SteerFx) -> Vec<Vec<u32>> {
+    fn steer_offers(fx: &SteerFx) -> Vec<Vec<AttachOffer>> {
         let mut hits = Vec::new();
         let mut keys = Vec::new();
         fx.topo
@@ -11751,6 +11967,7 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(pi, ids)| {
+                let mut blk = AttachBlockers::default();
                 ids.iter()
                     .map(|&v| {
                         attach_offer(
@@ -11771,7 +11988,28 @@ mod tests {
                             &mut hits,
                             &mut keys,
                             ATTACH_BLOCK_PRICE,
+                            &mut blk,
                         )
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Price view of an offer row for the wave tests' `u32` asserts.
+    fn offer_prices(row: &[AttachOffer]) -> Vec<u32> {
+        row.iter().map(|o| o.price).collect()
+    }
+
+    /// `AttachOffer` rows from bare prices — `cls` is irrelevant to
+    /// the wave-pricing tests (they exercise `.price` only).
+    fn offer_rows(rows: &[Vec<u32>]) -> Vec<Vec<AttachOffer>> {
+        rows.iter()
+            .map(|r| {
+                r.iter()
+                    .map(|&p| AttachOffer {
+                        price: p,
+                        cls: OFFER_CLEAN,
                     })
                     .collect()
             })
@@ -11803,7 +12041,7 @@ mod tests {
     fn test_extend_once_steer_prefers_clean_attach() {
         let fx = steer_fx(vec![vec![0], vec![1, 2], vec![2]]);
         let offers = steer_offers(&fx);
-        assert_eq!(offers[1], vec![OCC_PENALTY, 0], "{offers:?}");
+        assert_eq!(offer_prices(&offers[1]), vec![OCC_PENALTY, 0], "{offers:?}");
 
         let mut stats = AttachStats::default();
         let mut run = steer_run(&fx);
@@ -11870,8 +12108,8 @@ mod tests {
     fn test_extend_once_steer_min_aggregation() {
         let fx = steer_fx(vec![vec![0], vec![1], vec![1, 2]]);
         let offers = steer_offers(&fx);
-        assert_eq!(offers[1], vec![OCC_PENALTY], "{offers:?}");
-        assert_eq!(offers[2], vec![0, 0], "{offers:?}");
+        assert_eq!(offer_prices(&offers[1]), vec![OCC_PENALTY], "{offers:?}");
+        assert_eq!(offer_prices(&offers[2]), vec![0, 0], "{offers:?}");
 
         let mut stats = AttachStats::default();
         let mut run = steer_run(&fx);
@@ -11969,7 +12207,7 @@ mod tests {
     fn test_extend_once_steer_blocked_custom_price() {
         let fx = steer_fx(vec![vec![0], vec![1], vec![2]]);
         // pin1's attach node blocked at the custom price; pin2's clean.
-        let offers = vec![vec![0], vec![7], vec![0]];
+        let offers = offer_rows(&[vec![0], vec![7], vec![0]]);
         let round = |stats: &mut AttachStats, block_price: u32| {
             let mut run = steer_run(&fx);
             // Round 1 serves pin2 through the clean node2 (w = 0).
@@ -12042,14 +12280,14 @@ mod tests {
             cover: PinCover::new(),
         };
         let connected = [true, false, false];
-        let table = |offers: &[Vec<u32>], mode: SteerSurcharge| {
+        let table = |offers: &[Vec<AttachOffer>], mode: SteerSurcharge| {
             attach_surcharge_table(&topo(), &connected, offers, 4, mode)
         };
 
         // Mixed offers with a clean target: `base == 0`, so
         // `RelativeMin` degenerates to the raw table — identical to
         // `Absolute`.
-        let offers = vec![vec![0], vec![8, 4], vec![0]];
+        let offers = offer_rows(&[vec![0], vec![8, 4], vec![0]]);
         let (w_rel, b_rel) = table(&offers, SteerSurcharge::RelativeMin);
         let (w_abs, b_abs) = table(&offers, SteerSurcharge::Absolute);
         assert_eq!(b_rel, 0);
@@ -12064,7 +12302,7 @@ mod tests {
         // Uniform positive offers: `RelativeMin` zeroes every target
         // and returns the round minimum as `base`; `Absolute` keeps
         // the raw prices.
-        let offers = vec![vec![0], vec![7, 7], vec![7]];
+        let offers = offer_rows(&[vec![0], vec![7, 7], vec![7]]);
         let (w_rel, b_rel) = table(&offers, SteerSurcharge::RelativeMin);
         let (w_abs, b_abs) = table(&offers, SteerSurcharge::Absolute);
         assert_eq!(b_rel, 7);
@@ -12076,7 +12314,7 @@ mod tests {
         // reaches the table or `base`; only pin1's offers count.
         let mut topo = topo();
         topo.attachable[2] = false;
-        let offers = vec![vec![0], vec![8, 4], vec![9]];
+        let offers = offer_rows(&[vec![0], vec![8, 4], vec![9]]);
         let (w_rel, b_rel) =
             attach_surcharge_table(&topo, &connected, &offers, 4, SteerSurcharge::RelativeMin);
         let (w_abs, b_abs) =
@@ -12112,11 +12350,7 @@ mod tests {
     #[test]
     fn test_extend_once_steer_uniform_offers_degenerate() {
         let fx = steer_fx(vec![vec![0], vec![1], vec![2]]);
-        let offers = [
-            vec![0],
-            vec![ATTACH_BLOCK_PRICE],
-            vec![ATTACH_BLOCK_PRICE],
-        ];
+        let offers = offer_rows(&[vec![0], vec![ATTACH_BLOCK_PRICE], vec![ATTACH_BLOCK_PRICE]]);
         let mut route_shape = Vec::new();
         let mut pops = Vec::new();
         let mut paid = Vec::new();

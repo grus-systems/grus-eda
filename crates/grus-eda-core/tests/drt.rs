@@ -2819,6 +2819,18 @@ fn attach_crosstab_lines(name: &str, rep: &ProbeReport, census: &AttachCensus) -
     for ((cause, token), n) in &xt.refusal_pin_skips {
         println!("{name}: {cause} refusal-pin-skip {token} = {n}");
     }
+    for ((cause, class), n) in &xt.offer_dominant {
+        println!("{name}: {cause} offer-dominant {class} = {n}");
+    }
+    for ((cause, token), n) in &xt.offer_node_counts {
+        println!("{name}: {cause} offer-nodes {token} = {n}");
+    }
+    for ((cause, token), n) in &xt.offer_blk {
+        println!("{name}: {cause} offer-blk {token} = {n}");
+    }
+    for ((cause, token), n) in &xt.traj {
+        println!("{name}: {cause} traj {token} = {n}");
+    }
     assert_eq!(
         xt.census_missing, 0,
         "{name}: unrouted pins missing attach census records"
