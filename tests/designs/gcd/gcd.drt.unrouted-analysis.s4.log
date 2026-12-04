@@ -1,0 +1,99 @@
+    Finished `release` profile [optimized] target(s) in 0.02s
+     Running tests/drt.rs (target/release/build/grus-eda-core/3c1675439d37d2a8/out/drt-3c1675439d37d2a8)
+
+running 1 test
+gcd-s4: route_ms=4259
+gcd-s4: route_digest=0xec2067880faf3339
+== gcd-s4 unrouted probe ==
+gcd-s4: unrouted_nets=53 unrouted_pins=62 unguided_io_only=0 probe_ms=143
+gcd-s4: geom_disjoint=0 nets=0
+gcd-s4: geom_met3_bridge=0 nets=0
+gcd-s4: geom_no_in_region=0 nets=0
+gcd-s4: geom_obs_sealed=0 nets=0
+gcd-s4: geom_off_track=0 nets=0
+gcd-s4: geom_pocket=4 nets=4
+gcd-s4: neg_attach_port=0 nets=0
+gcd-s4: neg_attach_stub=35 nets=31
+gcd-s4: neg_wave=21 nets=18
+gcd-s4: neg_wave_obs_frontier=2 nets=2
+gcd-s4: neg_wave_unattributed=0 nets=0
+gcd-s4: residual_attach_inconsistent=0 nets=0
+gcd-s4: residual_missing_pin=0 nets=0
+  _043_ pins=["_190_/B:geom_pocket"]
+  _047_ pins=["_195_/B:geom_pocket", "_206_/A2:neg_wave"]
+  _051_ pins=["_206_/A3:neg_attach_stub"]
+  _057_ pins=["_208_/B:neg_wave", "_207_/B:neg_wave"]
+  _065_ pins=["_218_/A2:neg_wave"]
+  _080_ pins=["_239_/A2:neg_wave_obs_frontier"]
+  _087_ pins=["_243_/B:neg_attach_stub"]
+  _097_ pins=["_255_/B1:neg_attach_stub"]
+  _103_ pins=["_267_/B:neg_attach_stub"]
+  _106_ pins=["_266_/B:neg_attach_stub"]
+  _109_ pins=["_270_/B1:neg_attach_stub"]
+  _110_ pins=["_295_/B1:neg_wave"]
+  _111_ pins=["_271_/B:geom_pocket", "_274_/A2:neg_wave"]
+  _121_ pins=["_283_/B:neg_attach_stub"]
+  _124_ pins=["_288_/A2:neg_attach_stub"]
+  _127_ pins=["_295_/B2:neg_attach_stub"]
+  _130_ pins=["_332_/A2:neg_wave_obs_frontier"]
+  _132_ pins=["_356_/A2:neg_wave"]
+  _144_ pins=["_316_/B1:neg_attach_stub"]
+  _146_ pins=["_319_/B1:neg_attach_stub"]
+  _155_ pins=["_362_/B1:neg_wave", "_360_/B1:neg_wave", "_358_/B1:neg_wave"]
+  _160_ pins=["_340_/B1:neg_wave"]
+  _169_ pins=["_356_/C1:neg_wave"]
+  clk pins=["_387_/CLK:neg_attach_stub", "_385_/CLK:neg_attach_stub"]
+  ctrl.state.out[2] pins=["_295_/C1:neg_wave"]
+  dpath.a_lt_b$in0[0] pins=["_300_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[10] pins=["_252_/B1:neg_attach_stub"]
+  dpath.a_lt_b$in0[11] pins=["_334_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[7] pins=["_222_/B:geom_pocket"]
+  dpath.a_lt_b$in1[0] pins=["_299_/B2:neg_wave"]
+  dpath.a_lt_b$in1[10] pins=["_253_/A2_N:neg_attach_stub"]
+  dpath.a_lt_b$in1[11] pins=["_370_/B2:neg_wave"]
+  dpath.a_lt_b$in1[13] pins=["_279_/A:neg_attach_stub"]
+  dpath.a_lt_b$in1[15] pins=["_295_/A1:neg_wave"]
+  dpath.a_lt_b$in1[1] pins=["_302_/B2:neg_wave"]
+  dpath.a_lt_b$in1[2] pins=["_182_/A:neg_attach_stub"]
+  dpath.a_lt_b$in1[3] pins=["_198_/A_N:neg_wave"]
+  dpath.a_lt_b$in1[4] pins=["_356_/B2:neg_wave"]
+  dpath.a_lt_b$in1[5] pins=["_358_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in1[6] pins=["_183_/A:neg_attach_stub"]
+  dpath.a_lt_b$in1[7] pins=["_320_/B2:neg_wave"]
+  dpath.a_lt_b$in1[9] pins=["_326_/B2:neg_wave"]
+  req_msg[12] pins=["_371_/B:neg_attach_stub"]
+  req_msg[16] pins=["_300_/A2:neg_attach_stub"]
+  req_msg[17] pins=["_303_/A2:neg_attach_stub"]
+  req_msg[25] pins=["_327_/A2:neg_attach_stub"]
+  req_msg[30] pins=["_342_/A2:neg_attach_stub"]
+  req_rdy pins=["_357_/A:neg_attach_stub", "_339_/A1:neg_attach_stub", "_318_/A1:neg_attach_stub", "_312_/A1:neg_attach_stub"]
+  req_val pins=["_181_/A:neg_attach_stub"]
+  resp_msg[13] pins=["_338_/A1:neg_attach_stub"]
+  resp_msg[5] pins=["_314_/A1:neg_attach_stub"]
+  resp_msg[7] pins=["_320_/A1:neg_attach_stub"]
+  resp_rdy pins=["_289_/B1:neg_attach_stub"]
+gcd-s4: bridged_union_nets=3 geom_met3_bridge_pins=0 rescued_pins=5
+== gcd-s4 attach crosstab ==
+gcd-s4: census_missing=0
+gcd-s4: geom_pocket × not_attempted_pre_attach = 4
+gcd-s4: neg_attach_stub × empty = 35
+gcd-s4: neg_wave × not_attempted_pre_attach = 21
+gcd-s4: neg_wave_obs_frontier × not_attempted_pre_attach = 2
+gcd-s4: neg_attach_stub refusal-skip foreign_gate_off = 70
+gcd-s4: neg_attach_stub refusal-skip immovable = 0
+gcd-s4: neg_attach_stub refusal-skip layer_mismatch = 0
+gcd-s4: neg_attach_stub refusal-skip mask_skip = 0
+gcd-s4: neg_attach_stub refusal-skip no_access = 0
+gcd-s4: neg_attach_stub refusal-skip no_arc = 0
+gcd-s4: neg_attach_stub refusal-skip no_proj_window = 0
+gcd-s4: neg_attach_stub refusal-skip nonadjacent = 0
+gcd-s4: neg_attach_stub refusal-skip not_in_tree = 210
+gcd-s4: neg_attach_stub refusal-skip tried = 0
+gcd-s4: neg_attach_stub refusal-pin-skip foreign_gate_off = 35
+gcd-s4: neg_attach_stub refusal-pin-skip not_in_tree = 35
+gcd-s4: def=/var/folders/5h/kx0r9mr51rgghtj3srsnb79c0000gn/T/grus-drt-emit-30551-gcd-s4.def bytes=230822 xxh3=0xb2b73ce2137e3b10
+test test_unrouted_probe_gcd_s4 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 4.42s
+
+facb82e310f0af4981d6d5bd0f5b61d8dd466979f2b9c9fdb84637e4f39e9f6c  /var/folders/5h/kx0r9mr51rgghtj3srsnb79c0000gn/T/grus-drt-emit-30551-gcd-s4.def
