@@ -1,12 +1,13 @@
-    Finished `release` profile [optimized] target(s) in 0.02s
-     Running tests/drt.rs (target/release/build/grus-eda-core/ae408d0c48a2527f/out/drt-ae408d0c48a2527f)
+   Compiling grus-eda-core v0.18.9 (/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/drt-attach-blocker-scope/crates/grus-eda-core)
+    Finished `release` profile [optimized] target(s) in 2.61s
+     Running tests/drt.rs (target/release/build/grus-eda-core/6b5472a9599ce198/out/drt-6b5472a9599ce198)
 
 running 1 test
 test test_unrouted_probe_picorv32_s4 has been running for over 60 seconds
-picorv32-s4: route_ms=1415907
-picorv32-s4: route_digest=0x2693c633c359b1f2
+picorv32-s4: route_ms=1512828
+picorv32-s4: route_digest=0x12da3e5b071415cc
 == picorv32-s4 unrouted probe ==
-picorv32-s4: unrouted_nets=1094 unrouted_pins=2732 unguided_io_only=67 probe_ms=56132
+picorv32-s4: unrouted_nets=1091 unrouted_pins=2726 unguided_io_only=67 probe_ms=56407
 picorv32-s4: geom_disjoint=0 nets=0
 picorv32-s4: geom_met3_bridge=466 nets=32
 picorv32-s4: geom_no_in_region=0 nets=0
@@ -14,9 +15,9 @@ picorv32-s4: geom_obs_sealed=0 nets=0
 picorv32-s4: geom_off_track=0 nets=0
 picorv32-s4: geom_pocket=73 nets=30
 picorv32-s4: neg_attach_port=0 nets=0
-picorv32-s4: neg_attach_stub=588 nets=497
-picorv32-s4: neg_wave=1506 nets=524
-picorv32-s4: neg_wave_obs_frontier=85 nets=44
+picorv32-s4: neg_attach_stub=590 nets=498
+picorv32-s4: neg_wave=1499 nets=521
+picorv32-s4: neg_wave_obs_frontier=84 nets=43
 picorv32-s4: neg_wave_unattributed=14 nets=14
 picorv32-s4: residual_attach_inconsistent=0 nets=0
 picorv32-s4: residual_missing_pin=0 nets=0
@@ -49,7 +50,7 @@ picorv32-s4: residual_missing_pin=0 nets=0
   _01612_ pins=["_04994_/B1:neg_wave"]
   _01620_ pins=["_09109_/A2:neg_wave", "_08540_/A2:neg_wave"]
   _01621_ pins=["_05610_/A1_N:neg_wave", "_05584_/A:neg_wave", "_05563_/A1:geom_met3_bridge", "_05541_/A:neg_wave", "_05539_/A1:neg_wave", "_05529_/A1:geom_met3_bridge", "_05505_/A:neg_wave", "_05495_/A:neg_wave", "_05492_/A:neg_wave", "_05479_/A:neg_wave", "_05476_/A:neg_wave", "_05462_/A1_N:neg_wave", "_05439_/A1:neg_wave", "_05417_/B2:neg_wave", "_05396_/A1_N:neg_wave", "_05377_/A1_N:neg_wave"]
-  _01623_ pins=["_05493_/A1:neg_wave", "_05403_/B2:neg_wave"]
+  _01623_ pins=["_05403_/B2:neg_wave"]
   _01634_ pins=["_09687_/A2:neg_attach_stub"]
   _01640_ pins=["_09649_/S:geom_met3_bridge", "_09631_/A2:geom_met3_bridge", "_09615_/S:geom_met3_bridge", "_09597_/A2:geom_met3_bridge", "_09581_/A2:geom_met3_bridge", "_09565_/A2:geom_met3_bridge", "_09550_/S:geom_met3_bridge", "_09532_/A2:geom_met3_bridge", "_09516_/A2:geom_met3_bridge", "_09497_/S:geom_met3_bridge", "_09479_/S:geom_met3_bridge", "_09461_/S:geom_met3_bridge", "_09443_/A2:geom_met3_bridge", "_09427_/S:geom_met3_bridge", "_09409_/A2:geom_met3_bridge", "_09393_/A2:geom_met3_bridge", "_09377_/A2:geom_met3_bridge", "_09362_/S:geom_met3_bridge", "_09344_/A2:geom_met3_bridge", "_09328_/S:geom_met3_bridge", "_09310_/S:geom_met3_bridge", "_09292_/A2:geom_met3_bridge", "_09273_/S:geom_met3_bridge", "_09255_/A2:geom_met3_bridge", "_09239_/S:geom_met3_bridge", "_09221_/A2:geom_met3_bridge", "_09203_/B1:geom_met3_bridge", "_09200_/B1:geom_met3_bridge", "_09198_/S:geom_met3_bridge", "_09195_/B1:geom_met3_bridge", "_09192_/B1:geom_met3_bridge", "_09668_/A2:geom_met3_bridge"]
   _01641_ pins=["_09531_/B1:neg_wave", "_09204_/A2:neg_wave", "_09201_/A2:neg_wave", "_09196_/A2:neg_wave", "_09193_/A2:neg_wave"]
@@ -75,7 +76,7 @@ picorv32-s4: residual_missing_pin=0 nets=0
   _01804_ pins=["_05199_/D:neg_wave"]
   _01807_ pins=["_05262_/A2_N:neg_wave_obs_frontier"]
   _01821_ pins=["_05218_/A2:neg_attach_stub"]
-  _01837_ pins=["_05488_/A2:neg_wave_obs_frontier"]
+  _01837_ pins=["_05256_/A2:neg_attach_stub", "_05513_/B:neg_attach_stub"]
   _01845_ pins=["_05241_/A2:neg_wave", "_05531_/B1:neg_wave"]
   _01848_ pins=["_05243_/C1:neg_wave"]
   _01870_ pins=["_05266_/A2:neg_wave"]
@@ -92,12 +93,10 @@ picorv32-s4: residual_missing_pin=0 nets=0
   _01984_ pins=["_05415_/A3:neg_attach_stub"]
   _01995_ pins=["_05427_/A3:neg_attach_stub", "_05432_/A3:neg_attach_stub"]
   _02009_ pins=["_05443_/A2:neg_attach_stub"]
-  _02023_ pins=["_05459_/B1:neg_wave"]
   _02025_ pins=["_05461_/C1:neg_wave"]
   _02028_ pins=["_05483_/A4:neg_wave"]
   _02044_ pins=["_05483_/B1:neg_wave"]
   _02045_ pins=["_05489_/A2:neg_attach_stub"]
-  _02046_ pins=["_05485_/B:neg_wave"]
   _02053_ pins=["_05493_/C1:neg_wave"]
   _02068_ pins=["_05511_/A2:neg_wave"]
   _02069_ pins=["_05512_/A1:neg_wave"]
@@ -232,7 +231,6 @@ picorv32-s4: residual_missing_pin=0 nets=0
   _02866_ pins=["_07463_/A2:neg_attach_stub"]
   _02883_ pins=["_07512_/B:neg_wave"]
   _02887_ pins=["_07524_/C:neg_wave", "_07523_/A2:neg_wave", "_07522_/A2:neg_wave", "_07521_/A2:neg_wave_obs_frontier", "_07520_/A:neg_wave", "_07526_/D:neg_wave"]
-  _02888_ pins=["_07520_/B:neg_attach_stub"]
   _02911_ pins=["_07557_/A_N:neg_wave", "_07559_/A2:neg_wave_obs_frontier"]
   _02913_ pins=["_07560_/B:neg_wave"]
   _02922_ pins=["_07582_/D:neg_attach_stub"]
@@ -271,7 +269,6 @@ picorv32-s4: residual_missing_pin=0 nets=0
   _03205_ pins=["_07994_/A2:neg_attach_stub"]
   _03235_ pins=["_08075_/A4:neg_wave"]
   _03240_ pins=["_08045_/A3:neg_wave"]
-  _03244_ pins=["_08048_/A_N:neg_attach_stub"]
   _03255_ pins=["_08051_/B1:neg_wave"]
   _03257_ pins=["_08050_/B1:neg_attach_stub"]
   _03277_ pins=["_08072_/B1:neg_wave"]
@@ -435,7 +432,8 @@ picorv32-s4: residual_missing_pin=0 nets=0
   _04793_ pins=["_09666_/A2:neg_wave"]
   _04805_ pins=["_09680_/B1:neg_wave"]
   _04811_ pins=["_09691_/C1:neg_wave"]
-  _04813_ pins=["_09698_/S:neg_attach_stub"]
+  _04814_ pins=["_09695_/A2:neg_attach_stub"]
+  _04815_ pins=["_09696_/B1:neg_attach_stub"]
   _04830_ pins=["_09773_/A2:neg_attach_stub", "_09757_/A2:neg_attach_stub", "_09754_/A2:neg_attach_stub"]
   _04839_ pins=["_09736_/B2:neg_attach_stub"]
   _04852_ pins=["_09779_/A2:neg_attach_stub"]
@@ -1024,7 +1022,7 @@ picorv32-s4: residual_missing_pin=0 nets=0
   pcpi_rs1[14] pins=["_05472_/A2:neg_wave", "_05225_/B:neg_wave", "_05164_/A:neg_wave", "_05163_/A:neg_wave"]
   pcpi_rs1[15] pins=["pcpi_rs1[15]:neg_wave", "_08823_/A1:neg_wave"]
   pcpi_rs1[16] pins=["_05132_/B:neg_wave", "_05131_/B:neg_wave"]
-  pcpi_rs1[17] pins=["pcpi_rs1[17]:neg_wave", "_06090_/A0:neg_wave", "_05852_/B1:neg_wave", "_05128_/B:neg_wave", "_05127_/B:neg_wave"]
+  pcpi_rs1[17] pins=["pcpi_rs1[17]:neg_wave", "_06090_/A0:neg_wave", "_05852_/B1:neg_wave", "_05128_/B:neg_wave"]
   pcpi_rs1[18] pins=["pcpi_rs1[18]:neg_wave", "_06092_/A0:neg_wave", "_05866_/A2:neg_wave"]
   pcpi_rs1[19] pins=["pcpi_rs1[19]:neg_wave", "_06094_/A0:neg_wave", "_05878_/B1:neg_wave"]
   pcpi_rs1[1] pins=["pcpi_rs1[1]:neg_wave", "_08431_/A1:neg_wave", "_05714_/A1:neg_wave", "_05700_/A1:neg_wave", "_05685_/A1:neg_wave", "_05672_/A1:neg_wave", "_05659_/A1:neg_wave", "_05639_/A1:neg_wave", "_05637_/A2:neg_wave", "_05629_/A1:neg_wave", "_05620_/A1:neg_wave", "_05619_/A2:neg_wave", "_05379_/A2:neg_wave", "_05378_/B2:neg_wave", "_05371_/A2:neg_wave", "_05370_/A2:neg_wave", "_05208_/B:neg_wave", "_05137_/B:geom_met3_bridge", "_04996_/B2:neg_wave", "_04961_/A2:neg_wave", "_04960_/A2:neg_wave", "_04952_/A:neg_wave", "_04951_/A:neg_wave", "_04926_/A:neg_wave"]
@@ -1056,12 +1054,12 @@ picorv32-s4: residual_missing_pin=0 nets=0
   pcpi_rs2[30] pins=["pcpi_rs2[30]:geom_met3_bridge", "_05360_/A1:geom_met3_bridge", "_05246_/A_N:neg_wave", "_05073_/A:neg_wave", "_05072_/A:neg_wave"]
   pcpi_rs2[9] pins=["_04929_/A:neg_wave"]
   reg_next_pc[12] pins=["_07853_/A1:neg_attach_stub"]
-  reg_next_pc[13] pins=["_07855_/A1:neg_wave"]
+  reg_next_pc[13] pins=["_07855_/A1:neg_attach_stub"]
   reg_next_pc[14] pins=["_07857_/A1:neg_wave"]
-  reg_next_pc[15] pins=["_08051_/A1:neg_wave", "_07859_/A1:neg_wave", "_06085_/A1:neg_wave"]
+  reg_next_pc[15] pins=["_08051_/A1:neg_wave"]
   reg_next_pc[16] pins=["_07861_/A1:neg_wave"]
   reg_next_pc[17] pins=["_07863_/A1:neg_attach_stub"]
-  reg_next_pc[1] pins=["_07831_/A1:neg_wave"]
+  reg_next_pc[1] pins=["_07831_/A1:neg_attach_stub"]
   reg_next_pc[22] pins=["_06099_/A1:neg_attach_stub"]
   reg_next_pc[23] pins=["_08153_/B1:neg_wave"]
   reg_next_pc[24] pins=["_07877_/A1:neg_attach_stub"]
@@ -1097,7 +1095,7 @@ picorv32-s4: residual_missing_pin=0 nets=0
   reg_pc[14] pins=["_06311_/A:neg_wave"]
   reg_pc[15] pins=["_08727_/A1:neg_wave"]
   reg_pc[18] pins=["_05855_/A:neg_wave"]
-  reg_pc[1] pins=["_06245_/A0:neg_attach_stub"]
+  reg_pc[1] pins=["_06245_/A0:neg_wave"]
   reg_pc[21] pins=["_06348_/A:neg_attach_stub"]
   reg_pc[22] pins=["_08933_/A1:neg_wave", "_06355_/A:neg_wave", "_06354_/A:neg_wave", "_05911_/A:neg_wave"]
   reg_pc[23] pins=["_08960_/A1:neg_wave"]
@@ -1114,7 +1112,7 @@ picorv32-s4: residual_missing_pin=0 nets=0
   reg_sh[0] pins=["_07425_/A1:neg_attach_stub"]
   reg_sh[3] pins=["_05289_/A:neg_attach_stub"]
   resetn pins=["_09828_/A2:geom_pocket", "_09781_/A:geom_pocket", "_09776_/A:geom_pocket", "_09775_/A:geom_pocket", "_09772_/A:geom_pocket", "_09753_/A:geom_pocket", "_09732_/A2:geom_pocket", "_09731_/B:geom_pocket", "_09727_/A:geom_pocket", "_09692_/B1:geom_pocket", "_09689_/C1:neg_wave", "_09688_/C1:geom_pocket", "_07791_/A:neg_wave", "_07676_/B:neg_wave", "_07660_/B:neg_wave", "_07573_/B:neg_wave", "_07541_/B:neg_wave", "_07533_/B:neg_wave", "_07525_/B:neg_wave", "_07519_/B1:neg_wave", "_07449_/C:geom_pocket", "_05068_/B:geom_pocket", "_05067_/B:neg_wave", "_05050_/B:neg_wave", "_05024_/A:geom_pocket", "_04998_/A:geom_pocket"]
-picorv32-s4: bridged_union_nets=122 geom_met3_bridge_pins=466 rescued_pins=975
+picorv32-s4: bridged_union_nets=122 geom_met3_bridge_pins=466 rescued_pins=974
 picorv32-s4: region_escape geom_met3_bridge=10 ["_01640_/_09550_/S", "_01640_/_09328_/S", "_01640_/_09198_/S", "_02631_/_09840_/S", "_02786_/_06604_/S", "_02786_/_06602_/S", "_02786_/_06600_/S", "_02786_/_06589_/S", "_02786_/_06587_/S", "pcpi_rs2[30]/pcpi_rs2[30]"]
 picorv32-s4: region_escape geom_pocket=1 ["mem_valid/mem_valid"]
 picorv32-s4: region_escape neg_wave=74 ["_01583_/_05347_/S", "_01611_/_07896_/A1", "_02631_/_09856_/S", "_02631_/_09847_/S", "_02631_/_09839_/S", "_02641_/_06346_/S", "_02643_/_06389_/S", "_02643_/_06383_/S", "_02643_/_06323_/S", "_02679_/_07018_/A1", "_02679_/_06918_/A1", "_02777_/_06413_/S", "_02782_/_06497_/S", "_02787_/_06636_/S", "_02787_/_06627_/S", "_02787_/_06624_/S", "_02787_/_06618_/S", "_02792_/_06764_/S", "_02792_/_06761_/S", "_02792_/_06749_/S", "_02794_/_06836_/S", "_02794_/_06827_/S", "_02794_/_06820_/S", "_02794_/_06818_/S", "_02795_/_06867_/S", "_02795_/_06865_/S", "_02795_/_06860_/S", "_02795_/_06850_/S", "_02795_/_06846_/S", "_02795_/_06843_/S", "_02799_/_06939_/S", "_02799_/_06934_/S", "_02803_/_07011_/S", "_02804_/_07070_/S", "_02804_/_07066_/S", "_02804_/_07055_/S", "_02805_/_07105_/S", "_02810_/_07238_/S", "_02812_/_07294_/S", "_02812_/_07291_/S", "_02813_/_07336_/S", "_02813_/_07333_/S", "_02813_/_07329_/S", "_02813_/_07322_/S", "_02813_/_07320_/S", "_02813_/_07319_/S", "_02813_/_07317_/S", "_02813_/_07316_/S", "_02813_/_07314_/S", "_02814_/_07360_/S", "_02814_/_07348_/S", "_02814_/_07344_/S", "_02815_/_07400_/S", "_02815_/_07399_/S", "_02815_/_07397_/S", "_02815_/_07396_/S", "_02815_/_07374_/S", "_02815_/_07404_/S", "_04364_/_09361_/A1", "mem_la_addr[21]/mem_la_addr[21]", "mem_la_addr[30]/mem_la_addr[30]", "mem_rdata[3]/_09704_/A1", "mem_rdata[8]/_09808_/A1", "pcpi_rs1[0]/pcpi_rs1[0]", "pcpi_rs1[15]/pcpi_rs1[15]", "pcpi_rs1[17]/pcpi_rs1[17]", "pcpi_rs1[18]/pcpi_rs1[18]", "pcpi_rs1[19]/pcpi_rs1[19]", "pcpi_rs1[1]/pcpi_rs1[1]", "pcpi_rs1[20]/pcpi_rs1[20]", "pcpi_rs1[22]/pcpi_rs1[22]", "pcpi_rs1[23]/pcpi_rs1[23]", "pcpi_rs1[27]/pcpi_rs1[27]", "pcpi_rs1[31]/pcpi_rs1[31]"]
@@ -1123,11 +1121,11 @@ picorv32-s4: region_escape neg_wave_unattributed=1 ["pcpi_rs1[30]/pcpi_rs1[30]"]
 picorv32-s4: census_missing=0
 picorv32-s4: geom_met3_bridge × not_attempted_pre_attach = 466
 picorv32-s4: geom_pocket × not_attempted_pre_attach = 73
-picorv32-s4: neg_attach_stub × empty = 588
-picorv32-s4: neg_wave × not_attempted_pre_attach = 1506
-picorv32-s4: neg_wave_obs_frontier × not_attempted_pre_attach = 85
+picorv32-s4: neg_attach_stub × empty = 590
+picorv32-s4: neg_wave × not_attempted_pre_attach = 1499
+picorv32-s4: neg_wave_obs_frontier × not_attempted_pre_attach = 84
 picorv32-s4: neg_wave_unattributed × not_attempted_pre_attach = 14
-picorv32-s4: neg_attach_stub refusal-skip foreign_gate_off = 1124
+picorv32-s4: neg_attach_stub refusal-skip foreign_gate_off = 1129
 picorv32-s4: neg_attach_stub refusal-skip immovable = 0
 picorv32-s4: neg_attach_stub refusal-skip layer_mismatch = 0
 picorv32-s4: neg_attach_stub refusal-skip mask_skip = 0
@@ -1135,15 +1133,15 @@ picorv32-s4: neg_attach_stub refusal-skip no_access = 0
 picorv32-s4: neg_attach_stub refusal-skip no_arc = 0
 picorv32-s4: neg_attach_stub refusal-skip no_proj_window = 0
 picorv32-s4: neg_attach_stub refusal-skip nonadjacent = 0
-picorv32-s4: neg_attach_stub refusal-skip not_in_tree = 3580
+picorv32-s4: neg_attach_stub refusal-skip not_in_tree = 3591
 picorv32-s4: neg_attach_stub refusal-skip tried = 0
-picorv32-s4: neg_attach_stub refusal-pin-skip foreign_gate_off = 588
-picorv32-s4: neg_attach_stub refusal-pin-skip not_in_tree = 587
+picorv32-s4: neg_attach_stub refusal-pin-skip foreign_gate_off = 590
+picorv32-s4: neg_attach_stub refusal-pin-skip not_in_tree = 589
 picorv32-s4: geom_met3_bridge offer-dominant no_offers = 466
 picorv32-s4: geom_pocket offer-dominant no_offers = 73
-picorv32-s4: neg_attach_stub offer-dominant clean_miss = 588
-picorv32-s4: neg_wave offer-dominant no_offers = 1506
-picorv32-s4: neg_wave_obs_frontier offer-dominant no_offers = 85
+picorv32-s4: neg_attach_stub offer-dominant clean_miss = 590
+picorv32-s4: neg_wave offer-dominant no_offers = 1499
+picorv32-s4: neg_wave_obs_frontier offer-dominant no_offers = 84
 picorv32-s4: neg_wave_unattributed offer-dominant no_offers = 14
 picorv32-s4: geom_met3_bridge offer-nodes clean_miss = 0
 picorv32-s4: geom_met3_bridge offer-nodes clean_tree = 0
@@ -1155,9 +1153,9 @@ picorv32-s4: geom_pocket offer-nodes clean_tree = 0
 picorv32-s4: geom_pocket offer-nodes foreign = 0
 picorv32-s4: geom_pocket offer-nodes immovable = 0
 picorv32-s4: geom_pocket offer-nodes none = 0
-picorv32-s4: neg_attach_stub offer-nodes clean_miss = 1476
+picorv32-s4: neg_attach_stub offer-nodes clean_miss = 1483
 picorv32-s4: neg_attach_stub offer-nodes clean_tree = 0
-picorv32-s4: neg_attach_stub offer-nodes foreign = 2481
+picorv32-s4: neg_attach_stub offer-nodes foreign = 2485
 picorv32-s4: neg_attach_stub offer-nodes immovable = 0
 picorv32-s4: neg_attach_stub offer-nodes none = 0
 picorv32-s4: neg_wave offer-nodes clean_miss = 0
@@ -1179,7 +1177,7 @@ picorv32-s4: geom_met3_bridge offer-blk blk_net = 0
 picorv32-s4: geom_met3_bridge offer-blk blk_pin = 0
 picorv32-s4: geom_pocket offer-blk blk_net = 0
 picorv32-s4: geom_pocket offer-blk blk_pin = 0
-picorv32-s4: neg_attach_stub offer-blk blk_net = 638
+picorv32-s4: neg_attach_stub offer-blk blk_net = 610
 picorv32-s4: neg_attach_stub offer-blk blk_pin = 0
 picorv32-s4: neg_wave offer-blk blk_net = 0
 picorv32-s4: neg_wave offer-blk blk_pin = 0
@@ -1195,24 +1193,24 @@ picorv32-s4: geom_pocket traj n_clean = 0
 picorv32-s4: geom_pocket traj n_notatt = 876
 picorv32-s4: geom_pocket traj n_prov = 0
 picorv32-s4: geom_pocket traj n_refused = 0
-picorv32-s4: neg_attach_stub traj n_clean = 4987
-picorv32-s4: neg_attach_stub traj n_notatt = 35
-picorv32-s4: neg_attach_stub traj n_prov = 913
-picorv32-s4: neg_attach_stub traj n_refused = 1092
-picorv32-s4: neg_wave traj n_clean = 10908
-picorv32-s4: neg_wave traj n_notatt = 5489
-picorv32-s4: neg_wave traj n_prov = 1240
-picorv32-s4: neg_wave traj n_refused = 405
-picorv32-s4: neg_wave_obs_frontier traj n_clean = 449
-picorv32-s4: neg_wave_obs_frontier traj n_notatt = 522
+picorv32-s4: neg_attach_stub traj n_clean = 5012
+picorv32-s4: neg_attach_stub traj n_notatt = 37
+picorv32-s4: neg_attach_stub traj n_prov = 915
+picorv32-s4: neg_attach_stub traj n_refused = 1094
+picorv32-s4: neg_wave traj n_clean = 10823
+picorv32-s4: neg_wave traj n_notatt = 5478
+picorv32-s4: neg_wave traj n_prov = 1256
+picorv32-s4: neg_wave traj n_refused = 404
+picorv32-s4: neg_wave_obs_frontier traj n_clean = 439
+picorv32-s4: neg_wave_obs_frontier traj n_notatt = 520
 picorv32-s4: neg_wave_obs_frontier traj n_prov = 31
 picorv32-s4: neg_wave_obs_frontier traj n_refused = 12
 picorv32-s4: neg_wave_unattributed traj n_clean = 140
 picorv32-s4: neg_wave_unattributed traj n_notatt = 28
 picorv32-s4: neg_wave_unattributed traj n_prov = 0
 picorv32-s4: neg_wave_unattributed traj n_refused = 0
-picorv32-s4: def=/var/folders/5h/kx0r9mr51rgghtj3srsnb79c0000gn/T/grus-drt-emit-21765-picorv32-s4.def bytes=6689923 xxh3=0x353ecfe82b92c40f
+picorv32-s4: def=/var/folders/5h/kx0r9mr51rgghtj3srsnb79c0000gn/T/grus-drt-emit-859-picorv32-s4.def bytes=6697786 xxh3=0xea2b2285fa449135
 test test_unrouted_probe_picorv32_s4 ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 1472.18s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 1569.37s
 
