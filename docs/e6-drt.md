@@ -913,7 +913,31 @@ picorv32 s4 `cl_pairs` ran 51–169 M/iter against ~200–260 K
 `add` skips re-inserting seen pairs — the same
 output-invariance argument (a seen pair's pop outcome was always
 `continue`; piece rects are immutable), gcd digest/counters
-byte-identical.
+byte-identical. `perf-drt-closure-pairs` (`v0.18.6`) then
+attributed the residual on picorv32 s4: the `seen` gate stopped
+re-*inserting* adjudicated pairs but `add` still enumerated
+candidates for **every** piece of a rect, so `|A|×|B|`
+duplicate-rect piece pairs kept queueing into `cand` and popped
+only to `seen`-skip — iter-5 `cl_pairs`=714.8 M pops of which
+`cl_skips`=714.5 M (**99.96 %**) against `cl_trys`=316,747
+adjudications, `cl_candmax`=151.9 M pending pairs (~12 GB of
+`BTreeSet` nodes). `LayerPieces` now keeps `rect_min` — the
+`PieceKey`-minimum piece per distinct rect — and only
+rect-min pieces enumerate notch candidates (`add` early-returns
+when the rect is already represented). For any rect pair the
+minimum `PieceKey` pair is always the two rect-min pieces and
+is the only piece pair that can pass `seen.insert`, so every
+suppressed candidate was a guaranteed skip: the pop stream is
+the old stream minus guaranteed `continue`s, `cl_seen_skips`≡0
+by construction, and the fill sequence is identical
+(`test_layerpieces_rectmin_adjudication_identity` pins the
+stream against an all-pairs replica). Measured on picorv32 s4:
+iter-6 `closure=` 5,757.7 s → 60.8 s, `cl_pairs`
+2,838,378,295 → 423,566, full-leg `route_ms` 7,475,236 →
+993,871 (7.5×) with DEF sha256 `3804c7bf…` and every
+routing-decision counter identical on all 8 iters; the
+`cl_void` fill pass (59.9 s on iter-6) is the named residual
+inside `closure=`.
 
 **Min-area patch** (`patch_net_min_area`, once per committed net
 after the iteration loop — occupancy then holds the final foreign
@@ -1140,8 +1164,12 @@ vmmap phys_footprint peaked at 43.9 GB transient — malloc
 retained-empty zones plus swap, not live routing state — and
 closed `unrouted=1452` vs the steered-default 1814. The
 remaining footprint driver (per-attempt `NetRun`/search
-transients and the closure pair frontier on monster nets) is a
-named residual, not fixed.
+transients) is a named residual, not fixed — the closure pair
+frontier term was retired by `perf-drt-closure-pairs`
+(`v0.18.6`): picorv32 s4 `rss` hi-water 11.9 GB → 1.4 GB and
+`route_ms` 7,475,236 → 993,871 with DEF sha256 and every
+routing-decision counter identical (`docs/results.md`
+2026-12-04).
 
 **Phase instrumentation + hard probe** (perf-drt-jpeg): under
 `GRUS_DRT_TIMING`, every rip-up iteration prints a `drt: phases`
