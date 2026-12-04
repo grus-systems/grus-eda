@@ -17866,7 +17866,7 @@ the extension's actual re-queue set via `attach-ext`):
 | picorv32 s4 | 638 | 610 | displacer route moved |
 
 **s4 re-measurement (acceptance: unrouted must not increase).**
-Both displacer postures improved on nets *and* pins:
+Unrouted nets fell on both displacer postures; pins fell on picorv32 s4 but rose on gcd s4 (route churn — explained below):
 
 | leg | nets before → after | pins before → after | `neg_attach_stub` pins | digest | DEF xxh3 |
 |---|---|---|---|---|---|
