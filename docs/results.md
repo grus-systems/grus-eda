@@ -17725,13 +17725,14 @@ evidence (Phase-A legs, pre-fix routes):
 | leg | `neg_attach_stub` pins | offer-dominant `clean_miss` | offer-nodes clean_miss / foreign / clean_tree | blk_net | refusal-skip not_in_tree / foreign_gate_off |
 |---|---:|---:|---|---:|---|
 | gcd steer | 40 | 40 | 62 / 168 / 0 | 48 | 244 / 76 |
-| gcd s4 | 35 | 35 | 55 / 141 / 0 | 39 | 210 / (pin-skips 35/35) |
+| gcd s4 | 35 | 35 | 55 / 141 / 0 | 39 | 210 / 70 |
 | picorv32 default | 1,077 | 1,077 | 2,481 / 4,485 / 0 | 1,142 | 6,528 / 2,088 |
 | picorv32 s4 | 941 | 941 | 2,172 / 3,933 / 0 | 1,006 | 5,707 / 1,821 |
 
 Trajectory counters agree: `n_clean` dominates `n_refused` on
-every leg (e.g. picorv32 s4 `n_clean` 6,5xx vs `n_refused` — the
-attach stage keeps finding clean candidates it cannot reach).
+every leg (e.g. picorv32 s4 `n_clean` = 4,535 / `n_prov` = 1,962 /
+`n_refused` = 1,031 across the pins' attempts — pins attach on
+soft iterations, then the hard gate refuses them).
 
 **Before/after — picorv32 s4 (the spec posture).** Phase-B leg
 (`test_unrouted_probe_picorv32_s4`, release, `--ignored

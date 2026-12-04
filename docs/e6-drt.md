@@ -630,7 +630,8 @@ offer table; `Absolute` remains the reproduction escape.
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
 | `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
 | `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` on, the shipped default; dead config under `--no-wave-steer`); the shipped steered mode normalizes it per round via `SteerSurcharge::RelativeMin` (`--steer-surcharge`), `Absolute` reproduces the unbounded route |
-| `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode |
+| `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode — a `displacer` posture's one-shot attach-blocker extension can add `ATTACH_EXT_SOFT_ITERS + 1` more (`drt-neg-attach-stub`) |
+| `ATTACH_EXT_SOFT_ITERS` | 3 | soft rip-up iterations granted once, on top of the cap + one new hard iteration, when the hard iteration still refuses attachable pins whose blocker sets name committed `Net` routes; `displacer` postures only |
 
 Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
 `OCC_PENALTY`, `HIST_STEP`, and `res_hist.step` through the same
@@ -812,7 +813,13 @@ deterministic (blocker union is a `BTreeSet` in census order),
 and gated to `displacer` postures: under `BothParties` the same
 attach collisions already land in `prov` and re-queue both
 parties every soft iteration, so shipped-default routes stay
-byte-identical. Measured: picorv32 s4 unrouted 1,452 → 1,094
+byte-identical. It is also inert without the offer table —
+`AttachCensus.blockers` is populated only from `attach_offer`'s
+`AttachBlockers`, which exists solely under `wave_steer &&
+OccMode::Enabled`, so `--no-wave-steer` and `OccMode::Disabled`
+runs name no blockers and never extend — and under every
+non-`displacer` `RipupMode` resolution (`BothParties`,
+`ResHistOnly` at step 0) by the same gate. Measured: picorv32 s4 unrouted 1,452 → 1,094
 nets with `neg_attach_stub` 941 → 588 pins (836 → 497 nets) —
 the extension fired once at iter 8 with 631 blocker nets; gcd s4
 unrouted 53 → 30 nets, `neg_attach_stub` 35 → 10; gcd
