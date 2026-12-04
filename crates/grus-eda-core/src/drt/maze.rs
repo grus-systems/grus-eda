@@ -36,8 +36,9 @@ pub const OCC_PENALTY: u32 = 8;
 pub const HIST_STEP: u32 = 8;
 pub const MAX_ITERS: u32 = 8;
 /// Soft rip-up iterations granted once, on top of `max_iters`, when
-/// the hard iteration still refuses attachable pins whose offer
-/// table named committed `Net` blockers (`drt-neg-attach-stub`):
+/// the hard iteration still refuses attachable pins whose wall-capable
+/// offer nodes named committed `Net` blockers
+/// (`drt-neg-attach-stub`, scoped by `drt-attach-blocker-scope`):
 /// the refused nets re-queue together with every blocker net so the
 /// foreign marks walling their attach regions get one bounded
 /// negotiation window to move. One-shot — the extended hard
@@ -398,9 +399,10 @@ pub struct AttachCensus {
     pub pins: BTreeMap<PinId, AttachPinRecord>,
     /// `PinId` → foreign `Net` owners (`NetId.0`) seen on the pin's
     /// `Foreign` attach offers in its last attempt — last attempt
-    /// wins like `pins`. Read by the hard-iteration attach-blocker
-    /// rip-up extension (`drt-neg-attach-stub`): the committed routes
-    /// that wall refused pins' attach regions.
+    /// wins like `pins`, scoped to in-tree non-`OFFER_CLEAN` offer
+    /// nodes (`drt-attach-blocker-scope`). Read by the hard-iteration
+    /// attach-blocker rip-up extension (`drt-neg-attach-stub`): the
+    /// committed routes that wall refused pins' attach regions.
     pub blockers: BTreeMap<PinId, BTreeSet<u32>>,
 }
 
@@ -437,9 +439,10 @@ pub struct AttachPinRecord {
     pub offer_immovable: u32,
     pub offer_none: u32,
     /// Distinct foreign `Net`/`Pin` owners seen across the pin's
-    /// `Foreign` verdicts in the last attempt — who walls the
-    /// attach region (`Net` = committed route, rip-up-movable;
-    /// `Pin` = fixed premark).
+    /// `Foreign` verdicts in the last attempt, scoped to in-tree
+    /// non-`OFFER_CLEAN` offer nodes (`drt-attach-blocker-scope`) —
+    /// who walls the attach region (`Net` = committed route,
+    /// rip-up-movable; `Pin` = fixed premark).
     pub blk_net: u32,
     pub blk_pin: u32,
     /// Outcome-kind trajectory counters — **sum-merged** across the
@@ -603,7 +606,9 @@ pub(crate) struct AttachPinTally {
     pub offer_immovable: u32,
     pub offer_none: u32,
     /// Distinct foreign `Net`/`Pin` owners across this attempt's
-    /// `Foreign` verdicts (set sizes at flush).
+    /// wall-capable `Foreign` verdicts — in-tree, non-`OFFER_CLEAN`
+    /// offer nodes only (`drt-attach-blocker-scope`; set sizes at
+    /// flush).
     pub blk_net: u32,
     pub blk_pin: u32,
     /// The `blk_net` owners themselves (`NetId.0`) — moved into
@@ -3928,13 +3933,15 @@ fn attach_census_bytes(c: &AttachCensus) -> usize {
 
 /// The `attach_offers` table `route_one_net` builds when
 /// `wave_steer && mode == Enabled` — the `(Vec<Vec<AttachOffer>>,
-/// Vec<AttachBlockers>)` pair: outer vec headers plus one
-/// `AttachOffer` per `topo.attach` entry, the paired per-pin
-/// `AttachBlockers` vec (`with_capacity` exact), and each blocker's
-/// two `BTreeSet<u32>`s estimated at the pin's attach-entry count —
-/// the sets' contents are occupancy-dependent, so this is a `~`
-/// proxy like `netrun_bytes`, not an exact walk. `0` under the
-/// gate-off postures (nothing is allocated there).
+/// Vec<Vec<AttachBlockers>>)` pair: outer vec headers plus one
+/// `AttachOffer` per `topo.attach` entry, the paired per-(pin, node)
+/// `AttachBlockers` rows (`with_capacity` exact), and each node
+/// blocker's two `BTreeSet<u32>`s estimated at the pin's
+/// attach-entry count — the sets' contents are occupancy-dependent,
+/// so this is a `~` proxy like `netrun_bytes`, not an exact walk
+/// (the per-node set estimates make it an acknowledged O(n²) worst
+/// case per pin). `0` under the gate-off postures (nothing is
+/// allocated there).
 fn attach_offers_bytes(topo: &NetTopo, wave_steer: bool, mode: OccMode) -> usize {
     if !(wave_steer && mode == OccMode::Enabled) {
         return 0;
@@ -3944,9 +3951,10 @@ fn attach_offers_bytes(topo: &NetTopo, wave_steer: bool, mode: OccMode) -> usize
             .attach
             .iter()
             .map(|ids| {
-                ids.len() * std::mem::size_of::<AttachOffer>()
-                    + std::mem::size_of::<AttachBlockers>()
-                    + 2 * crate::drt::mem::btree_est(ids.len(), std::mem::size_of::<u32>())
+                ids.len()
+                    * (std::mem::size_of::<AttachOffer>()
+                        + std::mem::size_of::<AttachBlockers>()
+                        + 2 * crate::drt::mem::btree_est(ids.len(), std::mem::size_of::<u32>()))
             })
             .sum::<usize>()
 }
@@ -4567,11 +4575,11 @@ pub(crate) fn route_one_net(
     // `topo.attach[pi][k]`; the `mode == Enabled` conjunct is the
     // single gate keeping `OccMode::Disabled` byte-identical — under
     // `Disabled` the table stays empty and `extend_once` sees `None`.
-    // The paired `AttachBlockers` vec feeds the post-wave census
-    // attribution (`drt-neg-attach-stub`); `extend_once` reads only
-    // `.price`.
+    // The paired per-(pin, node) `AttachBlockers` rows feed the
+    // post-wave census attribution (`drt-neg-attach-stub`, scoped by
+    // `drt-attach-blocker-scope`); `extend_once` reads only `.price`.
     let to = std::time::Instant::now();
-    let attach_offers: Option<(Vec<Vec<AttachOffer>>, Vec<AttachBlockers>)> =
+    let attach_offers: Option<AttachOffers> =
         (wave_steer && mode == OccMode::Enabled).then(|| {
             let mut hits = Vec::new();
             let mut keys = Vec::new();
@@ -4581,11 +4589,11 @@ pub(crate) fn route_one_net(
                 .iter()
                 .enumerate()
                 .map(|(pi, ids)| {
-                    let mut b = AttachBlockers::default();
-                    let row = ids
+                    let (row, blk_row): (Vec<AttachOffer>, Vec<AttachBlockers>) = ids
                         .iter()
                         .map(|&v| {
-                            attach_offer(
+                            let mut b = AttachBlockers::default();
+                            let offer = attach_offer(
                                 db,
                                 tech,
                                 tracks,
@@ -4604,10 +4612,11 @@ pub(crate) fn route_one_net(
                                 &mut keys,
                                 attach_block_price,
                                 &mut b,
-                            )
+                            );
+                            (offer, b)
                         })
-                        .collect();
-                    blk.push(b);
+                        .unzip();
+                    blk.push(blk_row);
                     row
                 })
                 .collect();
@@ -4866,10 +4875,22 @@ pub(crate) fn route_one_net(
     // never grew to), `foreign` the gate/wall population, `none` the
     // never-reachable remainder. `attach_offers` is `None` under the
     // gate-off postures, leaving every field 0.
+    //
+    // The blocker sets are scoped to the wall-capable nodes
+    // (`drt-attach-blocker-scope`): a foreign owner enters the pin's
+    // `blk_*` fields only when it was recorded on an in-tree node
+    // whose offer is not `OFFER_CLEAN`. Out-of-tree nodes are skipped
+    // `not_in_tree` by `try_pin_paint` before any occupancy scan, and
+    // an `OFFER_CLEAN` node always pools a clean candidate ahead of
+    // its foreign ones — neither can wall a refused pin, so their
+    // owners must not reach `AttachCensus.blockers` (the
+    // attach-blocker rip-up extension's re-queue set).
     if let Some((offers, blk)) = &attach_offers {
         for (pi, ids) in topo.attach.iter().enumerate() {
             let (mut clean, mut clean_tree, mut clean_miss) = (0u32, 0u32, 0u32);
             let (mut foreign, mut immovable, mut none) = (0u32, 0u32, 0u32);
+            let mut kept_net = BTreeSet::new();
+            let mut kept_pin = BTreeSet::new();
             for (k, &v) in ids.iter().enumerate() {
                 match offers[pi][k].cls {
                     OFFER_CLEAN => {
@@ -4884,6 +4905,10 @@ pub(crate) fn route_one_net(
                     OFFER_IMMOVABLE => immovable += 1,
                     _ => none += 1,
                 }
+                if run.in_tree[v as usize] && offers[pi][k].cls != OFFER_CLEAN {
+                    kept_net.extend(blk[pi][k].net.iter().copied());
+                    kept_pin.extend(blk[pi][k].pin.iter().copied());
+                }
             }
             if let Some(t) = census.get_mut(&g.pin_nodes[pi].0) {
                 t.offer_clean = clean;
@@ -4892,9 +4917,9 @@ pub(crate) fn route_one_net(
                 t.offer_foreign = foreign;
                 t.offer_immovable = immovable;
                 t.offer_none = none;
-                t.blk_net = blk[pi].net.len() as u32;
-                t.blk_pin = blk[pi].pin.len() as u32;
-                t.blk_nets = blk[pi].net.clone();
+                t.blk_net = kept_net.len() as u32;
+                t.blk_pin = kept_pin.len() as u32;
+                t.blk_nets = kept_net;
             }
         }
     }
@@ -5332,6 +5357,13 @@ enum ClosureResult {
     },
 }
 
+/// The per-attempt attach-offer table `route_one_net` builds under
+/// `wave_steer && mode == Enabled`: `offers[pi][k]` parallel to
+/// `topo.attach[pi][k]`, plus the paired per-(pin, node)
+/// `AttachBlockers` rows the post-wave census fold scopes into the
+/// pin's `blk_*` fields (`drt-attach-blocker-scope`).
+type AttachOffers = (Vec<Vec<AttachOffer>>, Vec<Vec<AttachBlockers>>);
+
 /// Wave-steering offer plus its refusal class (`drt-neg-attach-stub`
 /// Phase A): `price` is the §3.2 charge `extend_once` consumes;
 /// `cls` records which verdict class produced it so the post-wave
@@ -5353,9 +5385,12 @@ const OFFER_FOREIGN: u8 = 1;
 const OFFER_IMMOVABLE: u8 = 2;
 const OFFER_NONE: u8 = 3;
 
-/// Distinct foreign `Net`/`Pin` owners seen across one pin's offer
+/// Distinct foreign `Net`/`Pin` owners seen across one offer node's
 /// evaluation — `Net` marks are committed routes (rip-up-movable),
-/// `Pin` marks are fixed io-port premarks.
+/// `Pin` marks are fixed io-port premarks. One instance per
+/// `(pin, node)` pair in the offer table; the post-wave census fold
+/// unions only the wall-capable nodes' sets into the pin's blocker
+/// record (`drt-attach-blocker-scope`).
 #[derive(Default)]
 struct AttachBlockers {
     net: BTreeSet<u32>,
@@ -5389,7 +5424,8 @@ fn collect_foreign_owners(hits: &[Hit], own: u32, blk: &mut AttachBlockers) {
 /// to one node, with `v` treated as the in-tree node. `hits`/`keys`
 /// are caller-supplied scratch (the `edge_cost` discipline) so the
 /// per-attempt table build allocates them once. `blk` accumulates
-/// the pin's foreign `Net`/`Pin` owners for the census — pass a
+/// this offer node's foreign `Net`/`Pin` owners for the census —
+/// the fold unions the wall-capable nodes' sets per pin; pass a
 /// throwaway in contexts that do not attribute.
 #[allow(clippy::too_many_arguments)]
 fn attach_offer(
@@ -8186,11 +8222,16 @@ fn route_prepared(
             }
             // Attach-blocker rip-up extension (`drt-neg-attach-stub`):
             // the hard iteration's refused pins name the committed
-            // `Net` routes walling their attach offers. Under
-            // `Displacer` a cleanly-committed blocker is immortal —
-            // it never fails, never becomes a displacer, so its marks
-            // stand for the whole run while the provisional attacher
-            // re-queues into the same wall every soft iteration.
+            // `Net` routes walling their attach offers — the census
+            // blocker sets are already scoped to in-tree
+            // `OFFER_FOREIGN`-class offer nodes
+            // (`drt-attach-blocker-scope`), so every named owner can
+            // wall a candidate `try_pin_paint` actually evaluated.
+            // Under `Displacer` a cleanly-committed blocker is
+            // immortal — it never fails, never becomes a displacer,
+            // so its marks stand for the whole run while the
+            // provisional attacher re-queues into the same wall every
+            // soft iteration.
             // Re-queue the blockers with the failed nets for a bounded
             // soft window — the prior probe showed the pins route once
             // the foreign marks move, so this is negotiation headroom,
@@ -12072,7 +12113,9 @@ mod tests {
 
     /// The attempt-constant offer table `route_one_net` builds —
     /// recomputed here so the wave tests exercise `attach_offer`,
-    /// not hand-written prices.
+    /// not hand-written prices. Blocker sets are per-node like
+    /// production; the tests read prices only, so each node gets a
+    /// throwaway.
     fn steer_offers(fx: &SteerFx) -> Vec<Vec<AttachOffer>> {
         let mut hits = Vec::new();
         let mut keys = Vec::new();
@@ -12081,7 +12124,6 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(pi, ids)| {
-                let mut blk = AttachBlockers::default();
                 ids.iter()
                     .map(|&v| {
                         attach_offer(
@@ -12102,7 +12144,7 @@ mod tests {
                             &mut hits,
                             &mut keys,
                             ATTACH_BLOCK_PRICE,
-                            &mut blk,
+                            &mut AttachBlockers::default(),
                         )
                     })
                     .collect()

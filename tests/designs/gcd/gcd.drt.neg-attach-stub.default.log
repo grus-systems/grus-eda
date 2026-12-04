@@ -1,9 +1,9 @@
-    Finished `release` profile [optimized] target(s) in 0.02s
-     Running tests/drt.rs (target/release/build/grus-eda-core/ae408d0c48a2527f/out/drt-ae408d0c48a2527f)
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running tests/drt.rs (target/release/build/grus-eda-core/6b5472a9599ce198/out/drt-6b5472a9599ce198)
 
 running 1 test
 == gcd unrouted probe ==
-gcd: unrouted_nets=70 unrouted_pins=84 unguided_io_only=0 probe_ms=123
+gcd: unrouted_nets=70 unrouted_pins=84 unguided_io_only=0 probe_ms=131
 gcd: geom_disjoint=0 nets=0
 gcd: geom_met3_bridge=0 nets=0
 gcd: geom_no_in_region=0 nets=0
@@ -125,7 +125,7 @@ gcd: neg_wave offer-nodes immovable = 0
 gcd: neg_wave offer-nodes none = 0
 gcd: geom_pocket offer-blk blk_net = 0
 gcd: geom_pocket offer-blk blk_pin = 0
-gcd: neg_attach_stub offer-blk blk_net = 48
+gcd: neg_attach_stub offer-blk blk_net = 42
 gcd: neg_attach_stub offer-blk blk_pin = 0
 gcd: neg_wave offer-blk blk_net = 0
 gcd: neg_wave offer-blk blk_pin = 0
@@ -143,5 +143,5 @@ gcd: neg_wave traj n_prov = 0
 gcd: neg_wave traj n_refused = 0
 test test_unrouted_probe_gcd ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 2.38s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 2.50s
 
