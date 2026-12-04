@@ -115,7 +115,11 @@ pub enum SteerSurcharge {
 pub struct MazeConfig {
     pub occ: OccMode,
     /// Iteration cap; the last iteration runs in hard mode (foreign
-    /// hits are blocks, not costs).
+    /// hits are blocks, not costs). On `displacer` postures the
+    /// one-shot attach-blocker extension can raise the effective
+    /// cap to `max_iters + ATTACH_EXT_SOFT_ITERS + 1` when the hard
+    /// iteration still refuses pins walled by committed `Net`
+    /// routes (`drt-neg-attach-stub`).
     pub max_iters: u32,
     /// Rayon pool size for the streamed attach pass and the rip-up
     /// search; `0` keeps rayon's default parallelism.
@@ -901,11 +905,14 @@ pub struct RouteDb {
     /// `Pin` verdict change; an entry is a named residual, never
     /// hidden.
     pub pin_collisions: Vec<Collision>,
-    /// Iterations actually run (≤ `max_iters`).
+    /// Iterations actually run — `max_iters`, extended once by
+    /// `ATTACH_EXT_SOFT_ITERS + 1` when the attach-blocker rip-up
+    /// extension fires on a `displacer` posture.
     pub iterations: u32,
     /// Per-iteration convergence record — `iter_stats[i]` describes
     /// iteration `i + 1` (1-based like `iterations`); `len() ==
-    /// iterations` and ≤ `max_iters` by loop construction.
+    /// iterations`, bounded by `max_iters` plus the same one-shot
+    /// attach-blocker extension window.
     pub iter_stats: Vec<IterStat>,
     /// Components the min-area patch brought to bound.
     pub area_patches: usize,
@@ -3897,8 +3904,11 @@ fn unrouted_bytes(u: &[UnroutedNet]) -> usize {
             .sum::<usize>()
 }
 
-/// `AttachCensus.pins` — a `BTreeMap<PinId, AttachPinRecord>`, so
-/// the node estimate plus the inline `(key, value)` pair bytes.
+/// `AttachCensus` — `pins`/`blockers` are `BTreeMap`s, so each gets
+/// a node estimate over its `(key, value)` pair bytes; `blockers`'s
+/// inner `BTreeSet<u32>` heap nodes are estimated per set (the
+/// summed inner bytes must not ride inside the outer `elem`, which
+/// `btree_est` would multiply by the pin count).
 fn attach_census_bytes(c: &AttachCensus) -> usize {
     std::mem::size_of_val(c)
         + crate::drt::mem::btree_est(
@@ -3907,16 +3917,23 @@ fn attach_census_bytes(c: &AttachCensus) -> usize {
         )
         + crate::drt::mem::btree_est(
             c.blockers.len(),
-            std::mem::size_of::<(PinId, BTreeSet<u32>)>()
-                + c.blockers.values().map(|s| s.len()).sum::<usize>()
-                    * std::mem::size_of::<u32>(),
+            std::mem::size_of::<(PinId, BTreeSet<u32>)>(),
         )
+        + c.blockers
+            .values()
+            .map(|s| crate::drt::mem::btree_est(s.len(), std::mem::size_of::<u32>()))
+            .sum::<usize>()
 }
 
 /// The `attach_offers` table `route_one_net` builds when
-/// `wave_steer && mode == Enabled` — outer `Vec<Vec<u32>>` headers
-/// plus one `u32` per `topo.attach` entry. `0` under the gate-off
-/// postures (nothing is allocated there).
+/// `wave_steer && mode == Enabled` — the `(Vec<Vec<AttachOffer>>,
+/// Vec<AttachBlockers>)` pair: outer vec headers plus one
+/// `AttachOffer` per `topo.attach` entry, the paired per-pin
+/// `AttachBlockers` vec (`with_capacity` exact), and each blocker's
+/// two `BTreeSet<u32>`s estimated at the pin's attach-entry count —
+/// the sets' contents are occupancy-dependent, so this is a `~`
+/// proxy like `netrun_bytes`, not an exact walk. `0` under the
+/// gate-off postures (nothing is allocated there).
 fn attach_offers_bytes(topo: &NetTopo, wave_steer: bool, mode: OccMode) -> usize {
     if !(wave_steer && mode == OccMode::Enabled) {
         return 0;
@@ -3925,13 +3942,18 @@ fn attach_offers_bytes(topo: &NetTopo, wave_steer: bool, mode: OccMode) -> usize
         + topo
             .attach
             .iter()
-            .map(|ids| ids.len() * std::mem::size_of::<AttachOffer>())
+            .map(|ids| {
+                ids.len() * std::mem::size_of::<AttachOffer>()
+                    + std::mem::size_of::<AttachBlockers>()
+                    + 2 * crate::drt::mem::btree_est(ids.len(), std::mem::size_of::<u32>())
+            })
             .sum::<usize>()
 }
 
 /// `drt: mem` per-attempt transient estimate — `NetRun`'s analytic
-/// bound plus the `attach_offers` table, computed from the same
-/// arguments `NetRun::new`/the offers build see. The `attempt_hi_run`
+/// bound plus the `attach_offers` table (offers + paired blocker
+/// sets), computed from the same arguments `NetRun::new`/the offers
+/// build see. The `attempt_hi_run`
 /// census column's per-attempt value (S6).
 fn attempt_run_bytes(
     g: &NetGraph,
@@ -8193,7 +8215,7 @@ fn route_prepared(
                 ext.retain(|&i| routes[i].is_some());
                 if !ext.is_empty() {
                     attach_ext_done = true;
-                    cap += ATTACH_EXT_SOFT_ITERS + 1;
+                    cap = cap.saturating_add(ATTACH_EXT_SOFT_ITERS + 1);
                     if timing {
                         eprintln!(
                             "drt: attach-ext iter={it} blockers={} failed={} \
