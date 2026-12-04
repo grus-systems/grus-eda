@@ -693,6 +693,20 @@ pub(crate) struct RoutePhases {
     /// `occ.scan_rect` calls inside `try_fill`, `fill_admitted`,
     /// and the `close_voids` window scan — occupancy-query volume.
     pub cl_scan_rects: u64,
+    /// `notch_axis` evaluations inside `LayerPieces::new`/`add` —
+    /// the pair-test volume the piece scan actually runs
+    /// (`perf-drt-closure-pairs` attribution).
+    pub cl_pair_tests: u64,
+    /// Largest per-layer `map.len()` reached at a `LayerPieces`
+    /// build/`add` — piece volume per fixpoint. A maximum, folded
+    /// like `seeds_max`, not a volume.
+    pub cl_map_max: u64,
+    /// Largest `cand.len()` after a `new`/`add` enumeration —
+    /// frontier breadth upper bound. A maximum like `cl_map_max`.
+    pub cl_cand_max: u64,
+    /// `LayerPieces::add` entries — committed fills (notch and
+    /// void) that ran pair enumeration.
+    pub cl_add_calls: u64,
 }
 
 impl std::ops::AddAssign for RoutePhases {
@@ -745,6 +759,10 @@ impl std::ops::AddAssign for RoutePhases {
         self.cl_void_ns += o.cl_void_ns;
         self.cl_fill_ns += o.cl_fill_ns;
         self.cl_scan_rects += o.cl_scan_rects;
+        self.cl_pair_tests += o.cl_pair_tests;
+        self.cl_map_max = self.cl_map_max.max(o.cl_map_max);
+        self.cl_cand_max = self.cl_cand_max.max(o.cl_cand_max);
+        self.cl_add_calls += o.cl_add_calls;
     }
 }
 
@@ -5774,12 +5792,15 @@ impl LayerPieces {
                 if rb.xl >= ra.xh + s {
                     break;
                 }
+                phases.cl_pair_tests += 1;
                 if notch_axis(&ra, &rb, s).is_some() {
                     phases.cl_notch_pairs += 1;
                     lp.cand.insert((ka, kb));
                 }
             }
         }
+        phases.cl_map_max = phases.cl_map_max.max(lp.map.len() as u64);
+        phases.cl_cand_max = phases.cl_cand_max.max(lp.cand.len() as u64);
         lp
     }
 
@@ -5787,6 +5808,7 @@ impl LayerPieces {
     /// against every existing piece — the only pairs an addition can
     /// raise.
     fn add(&mut self, r: RectDbu, srcs: BTreeSet<PaintSrc>, phases: &mut RoutePhases) {
+        phases.cl_add_calls += 1;
         let k = (r.xl, r.yl, r.xh, r.yh, self.next);
         self.next += 1;
         self.map.insert(k, (r, srcs));
@@ -5794,6 +5816,7 @@ impl LayerPieces {
             if rk == k {
                 continue;
             }
+            phases.cl_pair_tests += 1;
             if notch_axis(&r, &rr, self.s).is_some() {
                 phases.cl_notch_pairs += 1;
                 // Same canonical key the pop loop builds from the
@@ -5806,6 +5829,8 @@ impl LayerPieces {
                     .insert(if k < rk { (k, rk) } else { (rk, k) });
             }
         }
+        phases.cl_map_max = phases.cl_map_max.max(self.map.len() as u64);
+        phases.cl_cand_max = phases.cl_cand_max.max(self.cand.len() as u64);
     }
 }
 
@@ -6930,6 +6955,10 @@ struct SlowNet {
     cl_rejects: u64,
     /// `(i,j)` pair-loop evaluations across those calls.
     cl_pair_evals: u64,
+    /// Pops skipped by the `seen` adjudication mark.
+    cl_seen_skips: u64,
+    /// Pops that reached `try_fill`.
+    cl_try_fills: u64,
 }
 
 /// One parallel-arm attempt's carried result: the outcome plus the
@@ -7365,6 +7394,8 @@ fn route_prepared(
                         cl_fills: ph.cl_fills,
                         cl_rejects: ph.cl_rejects,
                         cl_pair_evals: ph.cl_pair_evals,
+                        cl_seen_skips: ph.cl_seen_skips,
+                        cl_try_fills: ph.cl_try_fills,
                     },
                 );
                 if let Some(sink) = progress.as_deref_mut() {
@@ -7665,6 +7696,8 @@ fn route_prepared(
                             cl_fills: ph.cl_fills,
                             cl_rejects: ph.cl_rejects,
                             cl_pair_evals: ph.cl_pair_evals,
+                            cl_seen_skips: ph.cl_seen_skips,
+                            cl_try_fills: ph.cl_try_fills,
                         },
                     );
                 }
@@ -7692,7 +7725,8 @@ fn route_prepared(
                  paint={} closure_calls={} ec_memo_hit={} ec_memo_miss={} threads={nthreads} \
                  cl_build={:?} cl_fill={:?} cl_void={:?} cl_pairs={} cl_fills={} \
                  cl_rejects={} cl_fixr={} cl_fpr={} cl_voids={} cl_solid={} \
-                 offers={:?} surcharge={:?} seeds={:?} seeds_max={}",
+                 cl_tests={} cl_notch={} cl_skips={} cl_trys={} cl_mapmax={} \
+                 cl_candmax={} offers={:?} surcharge={:?} seeds={:?} seeds_max={}",
                 p.graph,
                 p.adj,
                 p.hop_bfs,
@@ -7722,6 +7756,12 @@ fn route_prepared(
                 p.cl_fp_rounds,
                 p.cl_void_calls,
                 p.cl_solid,
+                p.cl_pair_tests,
+                p.cl_notch_pairs,
+                p.cl_seen_skips,
+                p.cl_try_fills,
+                p.cl_map_max,
+                p.cl_cand_max,
                 p.offers,
                 p.surcharge,
                 p.seeds,
@@ -7745,7 +7785,9 @@ fn route_prepared(
                      geom={:?} rounds={} pq_pops={} deaths={} paint={} closure_calls={} \
                      cl_build={:?} cl_fill={:?} cl_void={:?} cl_pairs={} cl_fills={} \
                      cl_rejects={} cl_fixr={} cl_fpr={} cl_voids={} cl_solid={} \
-                     offers={:?} surcharge={:?} seeds={:?} seeds_max={} elapsed={:?}",
+                     cl_tests={} cl_notch={} cl_skips={} cl_trys={} cl_mapmax={} \
+                     cl_candmax={} offers={:?} surcharge={:?} seeds={:?} seeds_max={} \
+                     elapsed={:?}",
                     bad.len(),
                     p.graph,
                     p.adj,
@@ -7773,6 +7815,12 @@ fn route_prepared(
                     p.cl_fp_rounds,
                     p.cl_void_calls,
                     p.cl_solid,
+                    p.cl_pair_tests,
+                    p.cl_notch_pairs,
+                    p.cl_seen_skips,
+                    p.cl_try_fills,
+                    p.cl_map_max,
+                    p.cl_cand_max,
                     p.offers,
                     p.surcharge,
                     p.seeds,
@@ -7787,7 +7835,7 @@ fn route_prepared(
                         "drt: hard top bi={} net={} pins={} nodes={} edges={} \
                          elapsed={:?} graph={:?} adj={:?} pops={} hop={:?} wave={:?} death={:?} \
                          attach={:?} closure={:?} closure_calls={} cl_fills={} \
-                         cl_rejects={} cl_pair_evals={}",
+                         cl_rejects={} cl_pair_evals={} cl_skips={} cl_trys={}",
                         rec.bi,
                         db.strings.resolve(db.net_names[net.0 as usize]),
                         rec.pins,
@@ -7806,6 +7854,8 @@ fn route_prepared(
                         rec.cl_fills,
                         rec.cl_rejects,
                         rec.cl_pair_evals,
+                        rec.cl_seen_skips,
+                        rec.cl_try_fills,
                     );
                 }
             }
