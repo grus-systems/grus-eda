@@ -17456,3 +17456,200 @@ both postures and picorv32 all 8 iters.
 **What was run**: legs above (detached, main checkout);
 `cargo test --workspace --profile verify` + clippy
 `-D warnings` green on `23c207d`.
+
+### 2026-12-04 — drt-unrouted-analysis-s4: root-cause decomposition of the s4+displacer residual
+
+`drt-unrouted-analysis` (v0.16.1) decomposed the **steered-default**
+unrouted residual; this entry decomposes the quality-frontier
+posture `--res-hist-step 4 --ripup-mode displacer` ("s4") that
+`perf-drt-closure-pairs` made feasible — picorv32 `unrouted=1,452`
+(vs 1,814 steered-default, −20.0 %) and gcd `unrouted=53` (vs 70,
+−24.3 %). Two new ignored release legs,
+`test_unrouted_probe_{gcd,picorv32}_s4` (`tests/drt.rs`), route the
+s4 `MazeConfig` through the shared-leg harness (`s4_leg_for` →
+`shared_leg_cfg`, `LOADED_OPTS`, `threads=0`) and run the unchanged
+`probe_unrouted` + `attach_crosstab` post-pass on the result. The
+probe is posture-agnostic by construction: its `route_one_net`
+re-attempt carries `hist=0` + `ResHist::default()` and no rip-up
+context, and the probe occupancy holds no `Net`/`Pin` marks — so
+res-hist demand cannot accumulate and the `ripup` bad-set rule
+never applies; class movement between postures reflects only the
+changed `u.failed` input set (`docs/e6-drt.md`). Committed extracts:
+`tests/designs/gcd/gcd.drt.unrouted-analysis.s4.log` and
+`tests/designs/picorv32/picorv32.drt.unrouted-analysis.s4.log`.
+
+**picorv32 s4 decomposition** (`cargo test --release -p grus-eda-core
+--test drt test_unrouted_probe_picorv32_s4 -- --ignored
+--nocapture`): 1,452 unrouted nets / 2,728 failed pins, all
+classified, both residual buckets empty. Negotiation 2,189 pins vs
+geometric 539 — the geometric total is *identical* to the steered
+default's (below).
+
+| class | pins | nets |
+|---|---:|---:|
+| `neg_attach_stub` | 941 | 836 |
+| `neg_attach_port` | 0 | 0 |
+| `neg_wave` | 1,157 | 521 |
+| `neg_wave_obs_frontier` | 52 | 36 |
+| `neg_wave_unattributed` | 39 | 34 |
+| `geom_off_track` | 0 | 0 |
+| `geom_no_in_region` | 0 | 0 |
+| `geom_obs_sealed` | 0 | 0 |
+| `geom_met3_bridge` | 466 | 32 |
+| `geom_pocket` | 73 | 30 |
+| `geom_disjoint` | 0 | 0 |
+| `residual_missing_pin` | 0 | 0 |
+| `residual_attach_inconsistent` | 0 | 0 |
+| **total** | **2,728** | **1,452** |
+
+(The `nets` column is distinct nets carrying ≥1 pin of the class —
+classes are per-pin mutually exclusive, not per-net, so it does not
+sum to the total.)
+
+**gcd s4 decomposition** (same command, `test_unrouted_probe_gcd_s4`):
+53 unrouted nets / 62 failed pins, all classified, both residual
+buckets empty. Negotiation 58 pins vs geometric 4.
+
+| class | pins | nets |
+|---|---:|---:|
+| `neg_attach_stub` | 35 | 31 |
+| `neg_attach_port` | 0 | 0 |
+| `neg_wave` | 21 | 18 |
+| `neg_wave_obs_frontier` | 2 | 2 |
+| `neg_wave_unattributed` | 0 | 0 |
+| `geom_off_track` | 0 | 0 |
+| `geom_no_in_region` | 0 | 0 |
+| `geom_obs_sealed` | 0 | 0 |
+| `geom_met3_bridge` | 0 | 0 |
+| `geom_pocket` | 4 | 4 |
+| `geom_disjoint` | 0 | 0 |
+| `residual_missing_pin` | 0 | 0 |
+| `residual_attach_inconsistent` | 0 | 0 |
+| **total** | **62** | **53** |
+
+**Shrank / persisted / grew vs the steered default** — the comparison
+that decides the next mechanism ticket (steered pins from
+`picorv32.drt.wave-steer.on.log` / `gcd.drt.wave-steer-bounded.bg.log`,
+unchanged since — the default route has not moved):
+
+picorv32 (steered → s4, pins; nets in parens):
+
+| class | steered | s4 | verdict |
+|---|---:|---:|---|
+| `neg_attach_stub` | 1,077 (978) | 941 (836) | **shrank** −12.6 % |
+| `neg_wave` | 1,477 (718) | 1,157 (521) | **shrank** −21.7 % |
+| `neg_wave_obs_frontier` | 51 (47) | 52 (36) | **grew** +1 pin |
+| `neg_wave_unattributed` | 44 (38) | 39 (34) | shrank −5 |
+| `geom_met3_bridge` | 466 (32) | 466 (32) | **persisted — exact** |
+| `geom_pocket` | 73 (30) | 73 (30) | **persisted — exact** |
+| all others | 0 | 0 | — |
+
+gcd (steered → s4, pins; nets in parens):
+
+| class | steered | s4 | verdict |
+|---|---:|---:|---|
+| `neg_attach_stub` | 40 (36) | 35 (31) | **shrank** |
+| `neg_wave` | 40 (31) | 21 (18) | **shrank** −47.5 % |
+| `neg_wave_obs_frontier` | 0 | 2 | **grew — new presence** |
+| `neg_wave_unattributed` | 0 | 0 | — |
+| `geom_pocket` | 4 (4) | 4 (4) | **persisted — exact** |
+| `geom_met3_bridge` | 0 | 0 | — |
+
+The headline: **the entire s4 pin reduction is negotiation.**
+picorv32's geometric pins are bit-identical across postures (539 =
+466 `geom_met3_bridge` + 73 `geom_pocket`, same 32/30 net counts);
+gcd's geometric pins are bit-identical (4 `geom_pocket`, same 4
+nets). Every one of the 460 rescued picorv32 pins and 22 rescued gcd
+pins was a negotiation death — res-hist demand pricing plus the
+displacer bad-set rule reached exactly the class they price, and
+nothing else. `neg_wave_obs_frontier` is the one class that grew —
++1 pin on picorv32, +2 (from zero) on gcd, same direction on both
+designs: under s4 the surviving unrouted set's wave deaths
+increasingly attribute to `Obs`-only evidence. Small absolute
+counts, but called out rather than smoothed — a negotiation-order
+side effect of the changed `u.failed` input set, not a floor.
+
+**True-floor candidates** — "floor" is a claim about this posture
+pair only: `geom_met3_bridge` and `geom_pocket` persisted
+bit-exactly on both designs. Foreign `Net`/`Pin` marks were never
+their blocker — the probe removes them and they still fail — so no
+negotiation mechanism (ordering, rip-up, history pricing) can
+reach them; only access/attach geometry work can. `neg_attach_stub`
+and `neg_wave` shrank but remain the dominant residual — they are
+live negotiation deaths, not floor.
+
+**Next-mechanism recommendation per dominant class** (named
+residuals, ranked by s4 pin count — recommendations, not
+implementation):
+
+- `neg_wave` (1,157 picorv32 / 21 gcd) → **wave/path-cost or reach
+  work**: every pin sits `not_attempted_pre_attach` in the
+  crosstab — extraction was never reached, so the death is in wave
+  search, not attach refusal. Ordering, history pricing beyond
+  step-4, or attach-offer reach.
+- `neg_attach_stub` (941 / 35) → **attach-stage negotiation /
+  ordering-rip-up**: the displacer already prices rip-up at commit
+  time; the residual argues for attach-stage negotiation —
+  `try_pin_paint` re-entry with foreign marks priced. The census
+  skip evidence says candidates die pre-consume on the hard
+  iteration: `foreign_gate_off` 1,821 + `not_in_tree` 5,707
+  candidate-skips against 941 pins (picorv32; gcd 70 + 210 vs 35),
+  `tried`/`immovable` both 0.
+- `geom_met3_bridge` (466 / 0) → **access/attach geometry**: the
+  met2–met3 transition domain — persisted exactly; no negotiation
+  mechanism reaches it.
+- `geom_pocket` (73 / 4) → **pocket-wall access geometry**.
+- `neg_wave_obs_frontier` (52 / 2) + `neg_wave_unattributed`
+  (39 / 0) → wave-cost subclasses; `obs_frontier`'s `Obs`-only
+  evidence leans access/geometry rather than negotiation.
+
+Where a class shrank to ~0 the mechanism already paid for it —
+`neg_wave_unattributed` and every zero class needed no new
+mechanism; the s4 posture itself is the evidence.
+
+**Output-invariant record**:
+
+- picorv32 s4: `unrouted=1452`, `guided=6744`, `iterations=8`;
+  emitted DEF sha256
+  `3804c7bf94a113a3a58192cd96a91ad7d3f1b653ccdfc2cde9594bf5ce46cb6c`
+  — `shasum -a 256` on the DEF the test leg emitted, byte-identical
+  to the CLI s4 leg's `--out-def`
+  (`runs/drt-res-hist-mem-fix2/picorv32.drt.s4.mem.def`); the in-test
+  `PICORV32_S4_DEF_XXH3` pin (`0xcb938b207fb15b4f`) now guards
+  byte-identity inside the suite. `route_digest=0xe876e6402a783c9e`.
+  `route_ms=1,595,259` on the in-process leg vs the CLI leg's
+  993,871 (`perf-drt-closure-pairs` entry) — wall variance under
+  ambient load; the digest and DEF sha256 are identical, so the
+  route itself is unchanged. `probe_ms=361,217` (~6.0 min, vs the
+  steered probe's 372,329).
+- gcd s4: `unrouted=53`, `guided=269`; DEF sha256
+  `facb82e310f0af4981d6d5bd0f5b61d8dd466979f2b9c9fdb84637e4f39e9f6c`
+  (`facb82e3…`, matching the CLI s4 leg); `route_digest=
+  0xec2067880faf3339`; `route_ms` 4,460–5,744 across the three runs
+  (wall variance; CLI recorded 3,172); `probe_ms`≈170.
+- The probe is post-pass only — `route_nets` never calls it; the s4
+  route is produced by `MazeConfig` alone, so "unchanged" means
+  unchanged vs the recorded CLI legs, proven by the digest/xxh3
+  pins above.
+- `unguided`=67 on picorv32 (name-equal to the golden
+  `ours_router.unguided`), 0 on gcd — join-derived, posture-free.
+- Anchors: picorv32 s4 bridged-union census 121 (steered 124),
+  `geom_met3_bridge`-carrying nets 32 (unchanged), rescued pins on
+  bridged nets 655 (steered 626); `region_escape ∩ u.failed` = 66
+  pins (geom_met3_bridge 10, geom_pocket 1, neg_attach_stub 3,
+  neg_wave 52). gcd s4: 3 bridged unions, 0 bridge pins, 5 rescued;
+  no `region_escape` pins.
+
+**What was run**: `cargo test --release -p grus-eda-core --test drt
+--no-run`; `test_unrouted_probe_gcd_s4` ×4 (measure, green tee'd to
+the committed `.log`, prove-red, restore-green) and
+`test_unrouted_probe_picorv32_s4` ×2 (measure + green, detached —
+~33 min each) with `-- --ignored --nocapture`; `shasum -a 256` on
+both emitted DEFs; `cargo test --workspace --profile verify`;
+`cargo clippy --workspace --all-targets -- -D warnings`. Prove-red:
+one gcd literal was broken on purpose and the leg went red naming
+the class count, then restored. Not run: the CLI s4 legs were not
+re-executed — the in-process route is the same `MazeConfig` on the
+same inputs and the digest/DEF-sha pins prove identity; the
+steered-default probe legs were not re-run (their committed logs
+carry the comparison numbers); no jpeg/other-design legs.
