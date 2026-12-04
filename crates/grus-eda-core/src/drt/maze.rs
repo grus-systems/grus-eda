@@ -5320,10 +5320,11 @@ struct AttachOffer {
     cls: u8,
 }
 
-/// `AttachOffer::cls` values. Precedence clean > foreign > immovable
-/// > none mirrors the pin-level dominant-class read: a node offering
-/// both a clean and a foreign candidate classifies clean (the clean
-/// attach is available if the node enters the tree).
+/// `AttachOffer::cls` values. Precedence clean, then foreign, then
+/// immovable, then none mirrors the pin-level dominant-class read:
+/// a node offering both a clean and a foreign candidate classifies
+/// clean, since the clean attach is available if the node enters
+/// the tree.
 const OFFER_CLEAN: u8 = 0;
 const OFFER_FOREIGN: u8 = 1;
 const OFFER_IMMOVABLE: u8 = 2;
