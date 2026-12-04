@@ -1398,8 +1398,8 @@ fn test_via_edge_fixture() {
 
 use grus_eda_core::drt::maze::{
     ATTACH_BLOCK_PRICE, AttachCensus, FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP,
-    RipupMode, RouteDb, RouteProgress, SteerSurcharge, overlap_census, route_digest, route_nets,
-    route_nets_with_progress,
+    RipupMode, RouteDb, RouteProgress, SteerSurcharge, WaveBlocker, overlap_census, route_digest,
+    route_nets, route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{
     AttachCrosstab, ProbeNet, ProbePin, ProbeReport, RootCause, attach_crosstab, probe_unrouted,
@@ -2418,9 +2418,18 @@ fn test_maze_pin_collision() {
         "{:?}",
         u.failed
     );
+    // io2's port band is the `Pin` mark — its owner is n2 (`MAZE_PIN_TAIL`).
+    let n2 = (0..db.net_names.len() as u32)
+        .map(NetId)
+        .find(|&n| net_name(&db, n) == "n2")
+        .expect("fixture net n2");
     assert!(
-        u.blockers.contains(&(0, 3)),
-        "expected (met1, Pin) blocker attribution, got {:?}",
+        u.blockers.contains(&WaveBlocker {
+            layer: 0,
+            kind: 3,
+            owner: Some(n2),
+        }),
+        "expected (met1, Pin) blocker attribution owned by n2, got {:?}",
         u.blockers
     );
     assert!(
@@ -2856,6 +2865,137 @@ fn attach_crosstab_lines(name: &str, rep: &ProbeReport, census: &AttachCensus) -
     xt
 }
 
+/// Wave-death blocker owner census (`drt-neg-wave-blockers` Phase A):
+/// joins each unrouted net's `u.blockers` records with the probe's
+/// per-pin `wave_evidence` and the attach census's blocker-owner
+/// universe — the attribution the ticket's acceptance names
+/// (owner-net identity of the wave-killing marks, committed-vs-soft
+/// split, overlap with the attach-blocker owner sets). Prints `WB|`
+/// lines and returns the aggregates the s4 legs pin as literals.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct WaveCensus {
+    /// Unrouted nets whose `blockers` paired 1:1 with their `NoPath`
+    /// pins vs those falling back to the net-level set.
+    paired_nets: usize,
+    unpaired_nets: usize,
+    /// `(cause, kind)` → pin count over PAIRED per-pin evidence only.
+    pin_kind: BTreeMap<(&'static str, u8), usize>,
+    /// `kind` → record count across every `u.blockers` entry.
+    rec_kind: [usize; 4],
+    rec_entries: usize,
+    /// The Phase-B extension's full input: distinct kind-2 (`Net`)
+    /// owners across all records, total kind-2 entries, how many
+    /// owners are committed routes (`r.nets`), and overlap with the
+    /// attach-census owner universe.
+    ext_owners: usize,
+    ext_entries: usize,
+    ext_committed: usize,
+    ext_overlap: usize,
+    /// Distinct kind-2 owners among paired `neg_wave` pin evidence +
+    /// attach-universe overlap; `attach_universe` is the census's
+    /// total foreign-`Net` owner count for scale.
+    nw_kind2_owners: usize,
+    nw_overlap: usize,
+    attach_universe: usize,
+    /// Paired `neg_wave` pins (per-pin evidence present) — the
+    /// unpaired remainder is `neg_wave` class count minus this.
+    nw_paired: usize,
+    /// Top kind-2 `neg_wave` owners by pinned-pin count, names
+    /// resolved — the heavy-hitter table.
+    top_owners: Vec<(String, usize)>,
+}
+
+fn wave_blocker_census(
+    name: &str,
+    db: &DesignDb,
+    rep: &ProbeReport,
+    r: &RouteDb,
+    census: &AttachCensus,
+) -> WaveCensus {
+    let attach_universe: BTreeSet<u32> = census
+        .blockers
+        .values()
+        .flat_map(|s| s.iter().copied())
+        .collect();
+    let routed: BTreeSet<u32> = r.nets.iter().map(|n| n.net.0).collect();
+    let mut cx = WaveCensus {
+        attach_universe: attach_universe.len(),
+        ..Default::default()
+    };
+    let mut ext_owners = BTreeSet::new();
+    let mut nw_owners = BTreeMap::<u32, usize>::new();
+    for (pn, u) in rep.nets.iter().zip(&r.unrouted) {
+        let nopath = u
+            .failed
+            .iter()
+            .filter(|(_, k)| *k == FailKind::NoPath)
+            .count();
+        if nopath > 0 && u.blockers.len() == nopath {
+            cx.paired_nets += 1;
+        } else {
+            cx.unpaired_nets += 1;
+        }
+        for b in &u.blockers {
+            cx.rec_kind[b.kind as usize] += 1;
+            cx.rec_entries += 1;
+            if b.kind == 2 {
+                cx.ext_entries += 1;
+                if let Some(o) = b.owner {
+                    ext_owners.insert(o.0);
+                }
+            }
+        }
+        for p in &pn.pins {
+            let Some(ev) = p.wave_evidence else {
+                continue;
+            };
+            *cx.pin_kind.entry((p.cause.name(), ev.kind)).or_default() += 1;
+            if p.cause == RootCause::NegWave {
+                cx.nw_paired += 1;
+                if ev.kind == 2 && let Some(o) = ev.owner {
+                    *nw_owners.entry(o.0).or_default() += 1;
+                }
+            }
+        }
+    }
+    cx.ext_owners = ext_owners.len();
+    cx.ext_committed = ext_owners.iter().filter(|o| routed.contains(o)).count();
+    cx.ext_overlap = ext_owners.iter().filter(|o| attach_universe.contains(o)).count();
+    cx.nw_kind2_owners = nw_owners.len();
+    cx.nw_overlap = nw_owners.keys().filter(|o| attach_universe.contains(o)).count();
+    let mut top: Vec<(u32, usize)> = nw_owners.into_iter().collect();
+    top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    cx.top_owners = top
+        .into_iter()
+        .take(8)
+        .map(|(o, n)| (net_name(db, NetId(o)), n))
+        .collect();
+
+    println!(
+        "{name}: WB| nets paired={} unpaired={}",
+        cx.paired_nets, cx.unpaired_nets
+    );
+    for ((cause, kind), n) in &cx.pin_kind {
+        println!("{name}: WB| pin {cause} k{kind}={n}");
+    }
+    println!(
+        "{name}: WB| records entries={} k0={} k1={} k2={} k3={}",
+        cx.rec_entries, cx.rec_kind[0], cx.rec_kind[1], cx.rec_kind[2], cx.rec_kind[3]
+    );
+    println!(
+        "{name}: WB| ext owners={} entries={} committed={} attach_overlap={} attach_universe={}",
+        cx.ext_owners, cx.ext_entries, cx.ext_committed, cx.ext_overlap, cx.attach_universe
+    );
+    println!(
+        "{name}: WB| neg_wave paired={} kind2_owners={} attach_overlap={}",
+        cx.nw_paired, cx.nw_kind2_owners, cx.nw_overlap
+    );
+    for (owner, n) in &cx.top_owners {
+        println!("{name}: WB| top {owner}={n}");
+    }
+    cx
+}
+
 fn probe_find<'a>(
     rep: &'a ProbeReport,
     db: &DesignDb,
@@ -3022,7 +3162,21 @@ fn test_unrouted_probe_pin_collision() {
     let p = probe_find(&rep, &db, "n1", "u0/A");
     assert_eq!(p.real_kind, FailKind::NoPath);
     assert_eq!(p.cause, RootCause::NegWave);
-    assert_eq!(p.wave_evidence, Some((0, 3)), "{:?}", p);
+    // io2's port band is the `Pin` mark — its owner is n2.
+    let n2 = (0..db.net_names.len() as u32)
+        .map(NetId)
+        .find(|&n| net_name(&db, n) == "n2")
+        .expect("fixture net n2");
+    assert_eq!(
+        p.wave_evidence,
+        Some(WaveBlocker {
+            layer: 0,
+            kind: 3,
+            owner: Some(n2),
+        }),
+        "{:?}",
+        p
+    );
     assert!(
         rep.nets.iter().all(|n| n.probe_routed),
         "the probe must route n1 once the foreign Pin band is gone"
@@ -3294,6 +3448,25 @@ fn test_unrouted_probe_gcd_s4() {
     probe_report_lines("gcd-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("gcd-s4", &rep, &leg.attach);
+    let wb = wave_blocker_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
+    // The Phase-A owner attribution (`drt-neg-wave-blockers`,
+    // planning-pass scratch numbers): 29 of 33 `neg_wave` pins pair
+    // with kind-2 `Net` evidence naming 21 distinct committed-route
+    // owners, only 4 of which sit in the attach-census owner
+    // universe (39 owners); the full kind-2 extension input across
+    // all 28 unrouted nets' records is 24 owners / 32 entries.
+    assert_eq!(wb.paired_nets, 20);
+    assert_eq!(wb.unpaired_nets, 8);
+    assert_eq!(wb.nw_paired, 29);
+    assert_eq!(wb.nw_kind2_owners, 21);
+    assert_eq!(wb.nw_overlap, 4);
+    assert_eq!(wb.ext_owners, 24);
+    assert_eq!(wb.ext_entries, 32);
+    assert_eq!(wb.ext_committed, 24);
+    assert_eq!(wb.ext_overlap, 4);
+    assert_eq!(wb.attach_universe, 39);
+    assert_eq!(wb.rec_entries, 37);
+    assert_eq!(wb.rec_kind, [5, 0, 32, 0]);
     // The measured s4 decomposition after the attach-blocker rip-up
     // extension (`drt-neg-attach-stub`) plus the wall-capable
     // scoping (`drt-attach-blocker-scope`): 28 unrouted nets / 45
@@ -3438,6 +3611,27 @@ fn test_unrouted_probe_picorv32_s4() {
     probe_report_lines("picorv32-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("picorv32-s4", &rep, &leg.attach);
+    let wb = wave_blocker_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
+    // The Phase-A owner attribution (`drt-neg-wave-blockers`,
+    // planning-pass scratch numbers): 749 of 1,499 `neg_wave` pins
+    // pair — 743 kind-2 + 6 kind-3 — naming 524 distinct
+    // committed-route owners, only 174 in the attach-census owner
+    // universe (915 owners); the full kind-2 extension input across
+    // all 1,091 unrouted nets' records is 953 owners / 1,417 entries,
+    // 246 overlapping. Post-change values re-pin in the Phase-B
+    // commit.
+    assert_eq!(wb.paired_nets, 503);
+    assert_eq!(wb.unpaired_nets, 588);
+    assert_eq!(wb.nw_paired, 749);
+    assert_eq!(wb.nw_kind2_owners, 524);
+    assert_eq!(wb.nw_overlap, 174);
+    assert_eq!(wb.ext_owners, 953);
+    assert_eq!(wb.ext_entries, 1417);
+    assert_eq!(wb.ext_committed, 953);
+    assert_eq!(wb.ext_overlap, 246);
+    assert_eq!(wb.attach_universe, 915);
+    assert_eq!(wb.rec_entries, 1896);
+    assert_eq!(wb.rec_kind, [442, 27, 1417, 10]);
     // The measured s4 decomposition after the attach-blocker rip-up
     // extension (`drt-neg-attach-stub`) plus the wall-capable
     // scoping (`drt-attach-blocker-scope`): 1,091 unrouted nets /

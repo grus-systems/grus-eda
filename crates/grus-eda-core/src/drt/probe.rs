@@ -25,7 +25,8 @@ use super::maze::{
     AttachAttemptCensus, AttachCensus, AttachPinOutcome, AttachPinRecord, AttachRefusal,
     AttachStats, FailKind,
     NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb, RoutePhases, SteerSurcharge,
-    UnroutedNet, covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
+    UnroutedNet, WaveBlocker, covered_range, fill_blocked, premark_marks, route_one_net,
+    scan_stub,
 };
 use super::pool::drt_pool;
 use super::tracks::LayerTracks;
@@ -166,8 +167,9 @@ pub struct ProbePin {
     pub probe_attached: bool,
     /// Per-pin wave-blocker evidence when `u.blockers` pairs 1:1 with
     /// the `NoPath` subsequence (`taxonomy.md` §4); `None` means
-    /// "net-level set only".
-    pub wave_evidence: Option<(u8, u8)>,
+    /// "net-level set only". Carries the occupying mark's owner net
+    /// (`drt-neg-wave-blockers`).
+    pub wave_evidence: Option<WaveBlocker>,
 }
 
 /// One unrouted net's probe verdict.
@@ -179,9 +181,9 @@ pub struct ProbeNet {
     /// Guide-union class: `Bridged` (`!conn(≤2) && conn(all)`),
     /// `Met2Connected`, `Disjoint`, `GuideAbsent` (defensive).
     pub union: GuideUnion,
-    /// Probe-side wave-death evidence (`u2.blockers`,
-    /// `(layer, kind)` — kinds ∈ {Obs, ObsPin} only).
-    pub probe_blockers: Vec<(u8, u8)>,
+    /// Probe-side wave-death evidence (`u2.blockers` — kinds ∈
+    /// {Obs, ObsPin} only under probe occupancy).
+    pub probe_blockers: Vec<WaveBlocker>,
     /// Same length and order as `u.failed`.
     pub pins: Vec<ProbePin>,
 }
@@ -553,7 +555,7 @@ fn probe_net(
                             .as_ref()
                             .map(std::slice::from_ref)
                             .unwrap_or(&u.blockers);
-                        if ev.iter().any(|&(_, k)| k == 2 || k == 3) {
+                        if ev.iter().any(|b| b.kind == 2 || b.kind == 3) {
                             RootCause::NegWave
                         } else if !ev.is_empty() {
                             RootCause::NegWaveObsFrontier

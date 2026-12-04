@@ -224,6 +224,19 @@ pub enum FailKind {
     NoPath,
 }
 
+/// Wave-death blocker record (`drt-neg-wave-blockers`):
+/// `(layer, kind)` plus the occupying mark's owner net.
+/// `kind`: 0=`Obs` 1=`ObsPin` 2=`Net` 3=`Pin` (unchanged).
+/// `owner`: `Some(NetId)` for kinds 1–3 — the mark's owning net
+/// (`ObsPin`/`Pin` carry their pin's net, `Net` the committed
+/// route's); `None` for `Obs` (cell blockage, no net owner).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WaveBlocker {
+    pub layer: u8,
+    pub kind: u8,
+    pub owner: Option<NetId>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnroutedNet {
     pub net: NetId,
@@ -235,12 +248,13 @@ pub struct UnroutedNet {
     /// including pins that later re-attached) is
     /// `RouteDb::stub_outside_cover`, not this field.
     pub failed: Vec<(PinId, FailKind)>,
-    /// Wave-death postmortem — `(layer, kind)` of the first blocking
-    /// mark found on each failed pin's pocket-reachable attach arcs,
-    /// where `kind` is 0=`Obs` 1=`ObsPin` 2=`Net` 3=`Pin`. Empty for
+    /// Wave-death postmortem — the first blocking mark found on each
+    /// failed pin's pocket-reachable attach arcs, where `kind` is
+    /// 0=`Obs` 1=`ObsPin` 2=`Net` 3=`Pin` and `owner` names the
+    /// occupying mark's net (`drt-neg-wave-blockers`). Empty for
     /// failures that never ran a wave (unattachable / empty region)
     /// or when no blocking mark attributed.
-    pub blockers: Vec<(u8, u8)>,
+    pub blockers: Vec<WaveBlocker>,
 }
 
 /// One recorded spacing collision between committed routes — a
@@ -4478,7 +4492,9 @@ pub(crate) fn route_one_net(
     }
     let debug = std::env::var_os("DRT_DEBUG_NET")
         .is_some_and(|v| v.to_string_lossy() == db.strings.resolve(db.net_names[g.net.0 as usize]));
-    let fail = |connected: Vec<PinId>, failed: Vec<(PinId, FailKind)>, blockers: Vec<(u8, u8)>| {
+    let fail = |connected: Vec<PinId>,
+                failed: Vec<(PinId, FailKind)>,
+                blockers: Vec<WaveBlocker>| {
         NetOutcome::Failed {
             unrouted: UnroutedNet {
                 net: g.net,
@@ -4834,15 +4850,21 @@ pub(crate) fn route_one_net(
                                 h.layer, h.line, h.lo, h.hi
                             );
                         }
-                        blockers.push((
-                            h.layer,
-                            match h.iv.who {
+                        blockers.push(WaveBlocker {
+                            layer: h.layer,
+                            kind: match h.iv.who {
                                 Occupant::Obs(_) => 0,
                                 Occupant::ObsPin(_) => 1,
                                 Occupant::Net(_) => 2,
                                 Occupant::Pin(_) => 3,
                             },
-                        ));
+                            owner: match h.iv.who {
+                                Occupant::Obs(_) => None,
+                                Occupant::ObsPin(m)
+                                | Occupant::Net(m)
+                                | Occupant::Pin(m) => Some(NetId(m)),
+                            },
+                        });
                         break 'nodes;
                     }
                 }
