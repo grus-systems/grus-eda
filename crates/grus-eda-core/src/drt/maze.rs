@@ -5741,11 +5741,30 @@ type PieceKey = (i32, i32, i32, i32, u64);
 /// pairs in pair order, and draining it reproduces the
 /// rescan-per-fill loop's `try_fill` call order without the
 /// O(fills × pieces²) re-walk (`drt-closure-cost`).
+///
+/// `cand` holds one pair per distinct rect pair — the `PieceKey`
+/// minimum — not one per piece pair (`perf-drt-closure-pairs`). All
+/// pieces sharing a rect raise pairs with identical rect-keys, and
+/// the `seen` adjudication mark keys on rects, so among the
+/// `|A|×|B|` piece pairs over rects `A`/`B` only the minimum
+/// `PieceKey` pair can ever pass `seen.insert`; every other pair was
+/// guaranteed a `continue` at pop. Enumerating just the
+/// `PieceKey`-minimum piece of each rect (`rect_min`, first
+/// committed — equal rects order by `next`) therefore preserves the
+/// adjudication-relevant pop stream exactly while removing the
+/// duplicate-rect pop churn the picorv32 s4 iter-6 leg measured at
+/// 2.8 G `cl_pairs`. Literal `cand` contents differ from the
+/// all-pairs frontier by exactly those guaranteed skips.
 struct LayerPieces {
     /// Pieces keyed by `PieceKey`; iteration order is pair-scan order.
     map: BTreeMap<PieceKey, (RectDbu, BTreeSet<PaintSrc>)>,
+    /// `PieceKey`-minimum piece per distinct rect — the first
+    /// committed, since equal rects order by `next`. Only these
+    /// representatives enumerate notch candidates.
+    rect_min: BTreeMap<RectDbu, PieceKey>,
     /// Unadjudicated notch pairs, `(earlier, later)` in `PieceKey`
-    /// order — the order the pairwise scan reached them.
+    /// order — the order the pairwise scan reached them. One entry
+    /// per distinct rect pair.
     cand: BTreeSet<(PieceKey, PieceKey)>,
     /// Adjudicated notch pairs by rect (`Ord`-min/max canonical
     /// order). `add` skips re-inserting pairs already here: without
@@ -5769,22 +5788,28 @@ impl LayerPieces {
     ) -> Self {
         let mut lp = Self {
             map: BTreeMap::new(),
+            rect_min: BTreeMap::new(),
             cand: BTreeSet::new(),
             seen: BTreeSet::new(),
             next: 0,
             s,
         };
-        let mut items: Vec<(PieceKey, RectDbu)> = Vec::with_capacity(ps.len());
         for (r, srcs) in ps {
             let k = (r.xl, r.yl, r.xh, r.yh, lp.next);
             lp.next += 1;
-            items.push((k, r));
             lp.map.insert(k, (r, srcs));
+            lp.rect_min.entry(r).or_insert(k);
         }
-        items.sort_by_key(|&(k, _)| k);
         // Every notch pair satisfies the scan's x-break window
         // (`q.xl < p.xh + s`), so `notch_axis` alone enumerates the
-        // candidate set.
+        // candidate set — over the rect-min representatives, which
+        // already cover every distinct rect pair once.
+        let mut items: Vec<(PieceKey, RectDbu)> = lp
+            .rect_min
+            .iter()
+            .map(|(&r, &k)| (k, r))
+            .collect();
+        items.sort_by_key(|&(k, _)| k);
         for a in 0..items.len() {
             for b in a + 1..items.len() {
                 let (ka, ra) = items[a];
@@ -5804,17 +5829,29 @@ impl LayerPieces {
         lp
     }
 
-    /// Commit piece `r`: register it and enumerate its notch pairs
-    /// against every existing piece — the only pairs an addition can
-    /// raise.
+    /// Commit piece `r`: register it and, when it is the rect's
+    /// `PieceKey` minimum, enumerate its notch pairs against every
+    /// existing rect-min piece — the only pairs an addition can
+    /// raise that are not guaranteed `seen`-skips.
     fn add(&mut self, r: RectDbu, srcs: BTreeSet<PaintSrc>, phases: &mut RoutePhases) {
         phases.cl_add_calls += 1;
         let k = (r.xl, r.yl, r.xh, r.yh, self.next);
         self.next += 1;
         self.map.insert(k, (r, srcs));
-        for (&rk, &(rr, _)) in &self.map {
-            if rk == k {
+        phases.cl_map_max = phases.cl_map_max.max(self.map.len() as u64);
+        if self.rect_min.contains_key(&r) {
+            return;
+        }
+        self.rect_min.insert(r, k);
+        // Same x-break window as `new`: `rr.xl >= r.xh + s` puts the
+        // partner a full spacing past `r`'s right edge, and `RectDbu`
+        // order is xl-primary so every later entry is past it too.
+        for (&rr, &rk) in &self.rect_min {
+            if rr == r {
                 continue;
+            }
+            if rr.xl >= r.xh + self.s {
+                break;
             }
             phases.cl_pair_tests += 1;
             if notch_axis(&r, &rr, self.s).is_some() {
@@ -5829,7 +5866,6 @@ impl LayerPieces {
                     .insert(if k < rk { (k, rk) } else { (rk, k) });
             }
         }
-        phases.cl_map_max = phases.cl_map_max.max(self.map.len() as u64);
         phases.cl_cand_max = phases.cl_cand_max.max(self.cand.len() as u64);
     }
 }
@@ -9207,6 +9243,210 @@ mod tests {
             "{:?} > {wall:?}",
             phases.cl_build_ns + phases.cl_fill_ns + phases.cl_void_ns
         );
+    }
+
+    /// Pre-`perf-drt-closure-pairs` `LayerPieces`: every piece pair
+    /// enumerated into `cand`. The rect-min frontier must reproduce
+    /// this implementation's *adjudication* stream — the pops that
+    /// pass `seen.insert` — exactly, while skipping the duplicate-rect
+    /// pairs that could only ever `seen`-skip.
+    struct OldPieces {
+        map: BTreeMap<PieceKey, (RectDbu, BTreeSet<PaintSrc>)>,
+        cand: BTreeSet<(PieceKey, PieceKey)>,
+        seen: BTreeSet<(RectDbu, RectDbu)>,
+        next: u64,
+        s: i32,
+    }
+
+    impl OldPieces {
+        fn new(ps: Vec<(RectDbu, BTreeSet<PaintSrc>)>, s: i32, phases: &mut RoutePhases) -> Self {
+            let mut lp = Self {
+                map: BTreeMap::new(),
+                cand: BTreeSet::new(),
+                seen: BTreeSet::new(),
+                next: 0,
+                s,
+            };
+            let mut items: Vec<(PieceKey, RectDbu)> = Vec::with_capacity(ps.len());
+            for (r, srcs) in ps {
+                let k = (r.xl, r.yl, r.xh, r.yh, lp.next);
+                lp.next += 1;
+                items.push((k, r));
+                lp.map.insert(k, (r, srcs));
+            }
+            items.sort_by_key(|&(k, _)| k);
+            for a in 0..items.len() {
+                for b in a + 1..items.len() {
+                    let (ka, ra) = items[a];
+                    let (kb, rb) = items[b];
+                    if rb.xl >= ra.xh + s {
+                        break;
+                    }
+                    phases.cl_pair_tests += 1;
+                    if notch_axis(&ra, &rb, s).is_some() {
+                        phases.cl_notch_pairs += 1;
+                        lp.cand.insert((ka, kb));
+                    }
+                }
+            }
+            lp
+        }
+
+        fn add(&mut self, r: RectDbu, srcs: BTreeSet<PaintSrc>, phases: &mut RoutePhases) {
+            phases.cl_add_calls += 1;
+            let k = (r.xl, r.yl, r.xh, r.yh, self.next);
+            self.next += 1;
+            self.map.insert(k, (r, srcs));
+            for (&rk, &(rr, _)) in &self.map {
+                if rk == k {
+                    continue;
+                }
+                phases.cl_pair_tests += 1;
+                if notch_axis(&r, &rr, self.s).is_some() {
+                    phases.cl_notch_pairs += 1;
+                    if self.seen.contains(&(r.min(rr), r.max(rr))) {
+                        continue;
+                    }
+                    self.cand
+                        .insert(if k < rk { (k, rk) } else { (rk, k) });
+                }
+            }
+        }
+    }
+
+    /// The pop-loop surface both piece-set implementations expose —
+    /// `LayerPieces` forwards its fields, `OldPieces` its own.
+    trait PieceSet {
+        fn pop_cand(&mut self) -> Option<(PieceKey, PieceKey)>;
+        fn piece_rect(&self, k: PieceKey) -> RectDbu;
+        fn mark_seen(&mut self, key: (RectDbu, RectDbu)) -> bool;
+        fn add_piece(&mut self, r: RectDbu, srcs: BTreeSet<PaintSrc>, phases: &mut RoutePhases);
+    }
+
+    impl PieceSet for LayerPieces {
+        fn pop_cand(&mut self) -> Option<(PieceKey, PieceKey)> {
+            self.cand.pop_first()
+        }
+        fn piece_rect(&self, k: PieceKey) -> RectDbu {
+            self.map[&k].0
+        }
+        fn mark_seen(&mut self, key: (RectDbu, RectDbu)) -> bool {
+            self.seen.insert(key)
+        }
+        fn add_piece(&mut self, r: RectDbu, srcs: BTreeSet<PaintSrc>, phases: &mut RoutePhases) {
+            self.add(r, srcs, phases);
+        }
+    }
+
+    impl PieceSet for OldPieces {
+        fn pop_cand(&mut self) -> Option<(PieceKey, PieceKey)> {
+            self.cand.pop_first()
+        }
+        fn piece_rect(&self, k: PieceKey) -> RectDbu {
+            self.map[&k].0
+        }
+        fn mark_seen(&mut self, key: (RectDbu, RectDbu)) -> bool {
+            self.seen.insert(key)
+        }
+        fn add_piece(&mut self, r: RectDbu, srcs: BTreeSet<PaintSrc>, phases: &mut RoutePhases) {
+            self.add(r, srcs, phases);
+        }
+    }
+
+    /// Drives the production pop-loop skeleton — pop, `notch_axis`
+    /// recheck, `seen` adjudication mark, deterministic fill
+    /// (`notch_gap` of the pair), `add` — and returns the adjudicated
+    /// rect-keys plus committed fills: the stream `close_self_spacing`
+    /// turns into DEF output.
+    fn adjudicate<P: PieceSet>(p: &mut P, s: i32, phases: &mut RoutePhases) -> (Vec<(RectDbu, RectDbu)>, Vec<RectDbu>) {
+        let mut keys = Vec::new();
+        let mut fills = Vec::new();
+        let mut pops = 0u64;
+        while let Some((ka, kb)) = p.pop_cand() {
+            pops += 1;
+            assert!(pops < 100_000, "scripted fixpoint did not converge");
+            phases.cl_pair_evals += 1;
+            let (pr, qr) = (p.piece_rect(ka), p.piece_rect(kb));
+            let Some(axis) = notch_axis(&pr, &qr, s) else {
+                continue;
+            };
+            let key = (pr.min(qr), pr.max(qr));
+            if !p.mark_seen(key) {
+                phases.cl_seen_skips += 1;
+                continue;
+            }
+            phases.cl_try_fills += 1;
+            phases.cl_fills += 1;
+            keys.push(key);
+            let f = notch_gap(&pr, &qr, axis);
+            fills.push(f);
+            p.add_piece(f, BTreeSet::from([PaintSrc::Tree]), phases);
+        }
+        (keys, fills)
+    }
+
+    /// `perf-drt-closure-pairs` — the rect-min frontier must reproduce
+    /// the all-pairs frontier's adjudication stream exactly while
+    /// removing the duplicate-rect pops. The fixture carries duplicate
+    /// rects (same `RectDbu`, distinct `next`), X- and Y-axis notches,
+    /// an isolated piece, and mid-stream `add`s of both fresh and
+    /// duplicate rects.
+    #[test]
+    fn test_layerpieces_rectmin_adjudication_identity() {
+        let s = 100i32;
+        let tree = || BTreeSet::from([PaintSrc::Tree]);
+        let rect_a = RectDbu::new(0, 0, 100, 100);
+        let rect_b = RectDbu::new(190, 0, 290, 100);
+        let rect_c = RectDbu::new(0, 190, 100, 290);
+        let ps = vec![
+            (rect_a, tree()),
+            (rect_a, tree()), // duplicate rect — non-min piece
+            (rect_b, tree()),
+            (rect_c, tree()),
+            (RectDbu::new(500, 500, 600, 600), tree()), // isolated
+        ];
+        let mut ph_new = RoutePhases::default();
+        let mut lp = LayerPieces::new(ps.clone(), s, &mut ph_new);
+        // `new` keeps one candidate per distinct rect pair: (A,B) X-notch
+        // and (A,C) Y-notch; the duplicate A contributes nothing.
+        assert_eq!(lp.cand.len(), 2, "{:?}", lp.cand);
+        assert_eq!(ph_new.cl_pair_tests, 3);
+        assert_eq!(ph_new.cl_notch_pairs, 2);
+
+        let mut ph_old = RoutePhases::default();
+        let mut old = OldPieces::new(ps, s, &mut ph_old);
+        assert_eq!(old.cand.len(), 4, "{:?}", old.cand);
+        assert_eq!(ph_old.cl_pair_tests, 6);
+        assert_eq!(ph_old.cl_notch_pairs, 4);
+
+        // Mid-stream adds before the drain: a duplicate rect (non-min,
+        // must not enumerate), a fresh rect notching B, another
+        // duplicate, and an isolated fresh rect.
+        let adds = [
+            rect_a,
+            RectDbu::new(300, 0, 400, 100),
+            rect_b,
+            RectDbu::new(1000, 0, 1100, 100),
+        ];
+        for r in adds {
+            lp.add(r, tree(), &mut ph_new);
+            old.add(r, tree(), &mut ph_old);
+        }
+
+        let (keys_new, fills_new) = adjudicate(&mut lp, s, &mut ph_new);
+        let (keys_old, fills_old) = adjudicate(&mut old, s, &mut ph_old);
+        assert_eq!(keys_new, keys_old, "adjudicated seen-key stream diverged");
+        assert_eq!(fills_new, fills_old, "committed fill stream diverged");
+        assert!(
+            ph_new.cl_pair_evals < ph_old.cl_pair_evals,
+            "dedup did not engage: {} vs {}",
+            ph_new.cl_pair_evals,
+            ph_old.cl_pair_evals
+        );
+        assert_eq!(ph_new.cl_seen_skips, 0, "rect-min cand keys are unique");
+        assert!(ph_old.cl_seen_skips > 0, "fixture must exercise seen-skips");
+        assert!(ph_new.cl_pair_tests <= ph_old.cl_pair_tests);
+        assert!(ph_new.cl_try_fills == ph_new.cl_pair_evals);
     }
 
     /// `self-spacing.md`'s Reject arm: an unfillable notch on a prong
