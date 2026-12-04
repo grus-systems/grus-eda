@@ -782,6 +782,43 @@ cross-net pair whose `R + s`-intersect rule violates — the exact
 wire×`Pin`/`ObsPin` pair the same rule violates — the directed
 `RouteDb.pin_collisions` list.
 
+**Attach-blocker rip-up extension** (`drt-neg-attach-stub`): the
+`neg_attach_stub` residual class was decomposed by Phase-A
+attribution — `attach_offer` now returns an `AttachOffer { price,
+cls }` whose `cls` bitflags classify each attach node's candidate
+pool (`OFFER_CLEAN`/`FOREIGN`/`IMMOVABLE`/`NONE`, clean taking
+precedence), and `AttachCensus` carries per-pin offer-class counts,
+foreign `Net`/`Pin` blocker owner sets (`AttachBlockers` collected
+in `try_pin_paint`'s `Foreign` arms), and per-class trajectory
+counters (`n_clean`/`n_prov`/`n_refused`/`n_notatt`). The table
+exists only under `wave_steer && OccMode::Enabled`; everything it
+feeds is observational. The attribution named one dominant
+mechanism on gcd and picorv32: every refused pin's offers were
+*clean* but sat on nodes the wave never grew into the tree
+(`clean_miss` dominant), while every in-tree candidate evaluated
+`Foreign` and named committed `Net` routes as blockers. Under
+`Displacer` those blockers are immortal — a cleanly-committed
+route never fails and never becomes a displacer, so its marks
+stand for the whole run while the provisional attacher re-queues
+into the same wall every soft iteration. When the hard iteration
+still refuses attachable pins whose blocker sets name committed
+`Net` routes, the loop converts that iteration into
+`ATTACH_EXT_SOFT_ITERS` (3) soft rip-up iterations plus one new
+hard one: the failed nets re-queue together with every named
+blocker net — marks unmarked, `routes[i]` cleared, `hist`
+escalated — giving the foreign marks one bounded negotiation
+window to move. The extension is one-shot (`attach_ext_done`),
+deterministic (blocker union is a `BTreeSet` in census order),
+and gated to `displacer` postures: under `BothParties` the same
+attach collisions already land in `prov` and re-queue both
+parties every soft iteration, so shipped-default routes stay
+byte-identical. Measured: picorv32 s4 unrouted 1,452 → 1,094
+nets with `neg_attach_stub` 941 → 588 pins (836 → 497 nets) —
+the extension fired once at iter 8 with 631 blocker nets; gcd s4
+unrouted 53 → 30 nets, `neg_attach_stub` 35 → 10; gcd
+steered-default and the picorv32 default/steer postures
+byte-identical (per-leg numbers in `docs/results.md`).
+
 **Per-resource congestion history** (Mechanism A,
 `docs/e6-negotiation.md` §2, `drt-res-hist`): alongside the
 per-net `hist` escalation, a `ResHist` store prices the *resources*
