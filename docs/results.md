@@ -17681,3 +17681,146 @@ re-executed — the in-process route is the same `MazeConfig` on the
 same inputs and the digest/DEF-sha pins prove identity; the
 steered-default probe legs were not re-run (their committed logs
 carry the comparison numbers); no jpeg/other-design legs.
+
+### 2026-12-04 — drt-neg-attach-stub: attach-offer attribution + attach-blocker rip-up extension
+
+`drt-neg-attach-stub` took the dominant `neg_attach_stub` residual
+class head-on in two phases. **Phase A (attribution,
+output-invariant)** extended `attach_offer` to return
+`AttachOffer { price, cls }` — per-node offer classes
+(`OFFER_CLEAN`/`FOREIGN`/`IMMOVABLE`/`NONE`, clean taking
+precedence) over the candidate pool the attach gate admits — and
+`AttachCensus`/`AttachPinTally`/`AttachPinRecord` to carry per-pin
+offer-class counts, foreign `Net`/`Pin` blocker owner sets
+(`AttachBlockers`, collected in `try_pin_paint`'s `Foreign` arms),
+and per-class trajectory counters (`n_clean`/`n_prov`/`n_refused`/
+`n_notatt`). The offer table exists only under
+`wave_steer && OccMode::Enabled`; everything it feeds is
+observational — Phase A moved no route (every pre-existing
+digest/xxh3 pin held). **Phase B (fix)** ships the bounded
+negotiation headroom the attribution named: when the hard
+iteration still refuses attachable pins whose blocker sets name
+committed `Net` routes, the rip-up loop converts that iteration
+into `ATTACH_EXT_SOFT_ITERS` (3) soft iterations plus one new
+hard one, re-queueing the failed nets *and* every named blocker
+net so the foreign marks get one bounded window to move.
+One-shot, `BTreeSet`-ordered, gated to `displacer` postures —
+under `BothParties` the same attach collisions already re-queue
+through `prov` every soft iteration, so shipped-default routes
+stay byte-identical. Committed extracts:
+`tests/designs/{gcd,picorv32}/*.drt.neg-attach-stub.*.log`.
+
+**Dominant mechanism (acceptance item 1).** Every measured
+`neg_attach_stub` pin on all four postures is `clean_miss`
+dominant: clean attach offers exist on nodes the wave never grew
+into the tree (`offer-nodes clean_tree = 0` everywhere), while
+every in-tree candidate evaluated `Foreign` and named committed
+`Net` routes as blockers (`blk_net` > 0, `blk_pin` = 0). Under
+`Displacer` those blockers are immortal — a cleanly-committed
+route never fails, never becomes a displacer, so its marks stand
+for the whole run while the provisional attacher re-queues into
+the same wall every soft iteration. Per-pin/per-iteration
+evidence (Phase-A legs, pre-fix routes):
+
+| leg | `neg_attach_stub` pins | offer-dominant `clean_miss` | offer-nodes clean_miss / foreign / clean_tree | blk_net | refusal-skip not_in_tree / foreign_gate_off |
+|---|---:|---:|---|---:|---|
+| gcd steer | 40 | 40 | 62 / 168 / 0 | 48 | 244 / 76 |
+| gcd s4 | 35 | 35 | 55 / 141 / 0 | 39 | 210 / 70 |
+| picorv32 default | 1,077 | 1,077 | 2,481 / 4,485 / 0 | 1,142 | 6,528 / 2,088 |
+| picorv32 s4 | 941 | 941 | 2,172 / 3,933 / 0 | 1,006 | 5,707 / 1,821 |
+
+Trajectory counters agree: `n_clean` dominates `n_refused` on
+every leg (e.g. picorv32 s4 `n_clean` = 4,535 / `n_prov` = 1,962 /
+`n_refused` = 1,031 across the pins' attempts — pins attach on
+soft iterations, then the hard gate refuses them).
+
+**Before/after — picorv32 s4 (the spec posture).** Phase-B leg
+(`test_unrouted_probe_picorv32_s4`, release, `--ignored
+--nocapture`; `attach-ext iter=8 blockers=631 failed=1452
+soft_iters=3` in the `GRUS_DRT_TIMING` record):
+
+| class | pins before | pins after | nets before | nets after |
+|---|---:|---:|---:|---:|
+| `neg_attach_stub` | 941 | **588** | 836 | **497** |
+| `neg_attach_port` | 0 | 0 | 0 | 0 |
+| `neg_wave` | 1,157 | 1,506 | 521 | 524 |
+| `neg_wave_obs_frontier` | 52 | 85 | 36 | 44 |
+| `neg_wave_unattributed` | 39 | 14 | 34 | 14 |
+| `geom_met3_bridge` | 466 | 466 | 32 | 32 |
+| `geom_pocket` | 73 | 73 | 30 | 30 |
+| `geom_disjoint`/`no_in_region`/`obs_sealed`/`off_track`/`residual_*` | 0 | 0 | 0 | 0 |
+| **total** | **2,728** | **2,732** | **1,452** | **1,094** |
+
+`neg_attach_stub` −37.5 % pins / −40.5 % nets; total unrouted nets
+−24.7 % (1,452 → 1,094) with pins +4 — 358 formerly-unrouted nets
+fully routed, and the attach-stage deaths that remain migrated
+class (`neg_wave` +349, `obs_frontier` +33) rather than
+persisting as stub refusals. The geometric floor held
+pin-for-pin. `route_ms` 1,644,174 → 2,088,337 (+27 % — the four
+extra rip-up iterations); `route_digest`
+`0xe876e6402a783c9e` → `0x2693c633c359b1f2`; DEF xxh3
+`0xcb938b207fb15b4f` → `0x353ecfe82b92c40f` (6,689,923 bytes,
+sha256 `7e6a74bb43036d0b474c8c0a76d413560fb480f74794bfddef7ac8776d5ef6d4`).
+
+**Before/after — gcd s4:** unrouted nets 53 → 30, pins 62 → 37;
+`neg_attach_stub` 35 → 10 pins (31 → 10 nets), `neg_wave` 21 → 22,
+`neg_wave_obs_frontier` 2 → 1, `geom_pocket` 4 exact;
+`route_digest` `0xec2067880faf3339` → `0xb6216427a729cd1a`; DEF
+xxh3 `0xb2b73ce2137e3b10` → `0xe163883be6b60dd9`.
+
+**Before/after — unchanged postures (acceptance item 3).**
+`BothParties` postures are byte-identical by the gate: gcd
+steered-default 70/84/40 and gcd default probe literals hold
+unmodified; picorv32 default + steer re-ran green in the Phase-B
+leg with every pre-existing literal untouched (1,814/3,188/67
+both). The shipped-default ours-reference DEFs needed no
+regeneration.
+
+**Determinism (acceptance item 4).** gcd s4 ran twice in separate
+processes on the gated build: identical `route_digest`
+`0xb6216427a729cd1a` and DEF xxh3 `0xe163883be6b60dd9` (the
+committed `gcd.drt.neg-attach-stub.s4.log` is the green tee).
+picorv32 s4 independently reproduced `route_digest`
+`0x2693c633c359b1f2` across the Phase-B measure leg and the
+literal re-pin run (two processes, ~24 min each).
+`test_unrouted_probe_deterministic_gcd`, `test_maze_determinism`,
+`test_emit_determinism` all green.
+
+**DRC/antenna (acceptance item 5).** `grus-eda drc` (50-rule
+lef_expressible subset + `check_antennas` surface) on the emitted
+DEFs: gcd s4 pre `0 findings / antenna 0 net 0 pin` → post `0 /
+0 / 0`. picorv32 s4 pre (committed `picorv32.drt.s4.mem.def`,
+sha256 `3804c7bf…`): `findings_total=1` (`met1.2` spacing) /
+antenna 116 net / 214 pin → post `findings_total=3` — all three
+`met1.2` spacing instances, the same pinned-residual rule that
+already fired pre-change (same-net U-turn pairs on `cpuregs` /
+`_02xxx_` nets; the count moved with the legitimately changed
+route, no new rule or family appeared) — and antenna **improved**
+to 111 net / 148 pin. The `met1.2` residual class is the named
+pinned residual in `docs/status.md` (ours=146 on the default
+posture); its instance count on the opt-in s4 posture is
+informational, not golden-gated.
+
+**Prove-red (AGENTS §7.7).** A temporary
+`GRUS_DRT_NO_ATTACH_EXT` env guard disabled the extension: the
+gcd s4 leg reverted to `route_digest=0xec2067880faf3339` and
+`unrouted_nets=53` — the pre-fix baseline — and the re-pinned
+test went red on the literals; the guard was then removed
+(uncommitted diff netted to zero).
+
+**What was run**: `cargo test --release -p grus-eda-core --test
+drt` legs — Phase A attribution (gcd steer+s4, picorv32
+all-three-postures, output-invariant green) and Phase B
+(picorv32 all-three-postures: default+steer green byte-identical,
+s4 re-pinned); gcd s4 ×3 (measure, green tee, prove-red/restore);
+picorv32 s4 ×3 (Phase-B all-postures measure, literal re-pin
+run, green tee to the committed `.log` — ~24 min each); `grus-eda
+drc` on pre/post s4 DEFs (gcd both, picorv32 pre + post);
+`cargo test --workspace --profile verify` (all green);
+`cargo clippy --workspace --all-targets -- -D warnings` (clean
+after a doc-comment reword). Not run: a second picorv32 s4
+process for byte-determinism (gcd s4 carries the repeated-run
+proof; the picorv32 digest/xxh3 pins guard identity inside the
+suite); jpeg/other-design legs; OpenROAD-side DRC (the
+lef_expressible subset + antenna surface is the committed
+comparison bar).

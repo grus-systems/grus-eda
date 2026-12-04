@@ -22,7 +22,8 @@ use super::graph::{
     GraphOpts, GuideJoin, GuideUnion, HullMask, NetGraph, PinCover, build_net_graph, guide_union,
 };
 use super::maze::{
-    AttachAttemptCensus, AttachCensus, AttachPinOutcome, AttachRefusal, AttachStats, FailKind,
+    AttachAttemptCensus, AttachCensus, AttachPinOutcome, AttachPinRecord, AttachRefusal,
+    AttachStats, FailKind,
     NetAdj, NetOutcome, NetTopo, OccMode, Occupancy, ResHist, RouteDb, RoutePhases, SteerSurcharge,
     UnroutedNet, covered_range, fill_blocked, premark_marks, route_one_net, scan_stub,
 };
@@ -624,6 +625,51 @@ pub struct AttachCrosstab {
     /// `u.failed` pins absent from `census` — the coverage
     /// invariant; expected 0, asserted by tests.
     pub census_missing: usize,
+    /// `(RootCause::name(), dominant offer class)` → pin count
+    /// (`drt-neg-attach-stub` Phase A). The class names the refusal
+    /// mechanism: `clean_miss` = clean offers on nodes the wave
+    /// never grew into the tree (retryable ordering), `foreign` =
+    /// offers walled by foreign `Net`/`Pin` marks, `immovable` =
+    /// `Obs`/foreign-`ObsPin` only, `none` = no admissible candidate
+    /// at any attach node (never reachable), `clean_tree` = clean
+    /// offers all in-tree yet attach still refused (tried/reject
+    /// exhausted), `no_offers` = no offer table (gate-off posture or
+    /// wave death before the table mattered).
+    pub offer_dominant: BTreeMap<(&'static str, &'static str), usize>,
+    /// `(RootCause::name(), offer class)` → summed attach-node
+    /// counts over the same pins — the magnitude behind
+    /// `offer_dominant`.
+    pub offer_node_counts: BTreeMap<(&'static str, &'static str), usize>,
+    /// `(RootCause::name(), "blk_net"|"blk_pin")` → summed distinct
+    /// foreign owners across the pins' `Foreign` verdicts — who walls
+    /// the attach region (`Net` = committed route, `Pin` = premark).
+    pub offer_blk: BTreeMap<(&'static str, &'static str), usize>,
+    /// `(RootCause::name(), trajectory token)` → summed per-pin
+    /// attempt counters (`n_clean`/`n_prov`/`n_refused`/`n_notatt`) —
+    /// the per-iteration read: how many attempts each pin attached,
+    /// attached provisionally, refused, or never reached extraction.
+    pub traj: BTreeMap<(&'static str, &'static str), usize>,
+}
+
+/// Dominant offer class for one census record — the mechanism
+/// attribution `drt-neg-attach-stub` Phase A reads. Precedence:
+/// a clean off-tree offer outranks every wall (ordering could have
+/// served it); walls outrank the in-tree-clean tail (attach was
+/// tried and refused).
+fn offer_dominant_class(rec: &AttachPinRecord) -> &'static str {
+    if rec.offer_clean_miss > 0 {
+        "clean_miss"
+    } else if rec.offer_foreign > 0 {
+        "foreign"
+    } else if rec.offer_immovable > 0 {
+        "immovable"
+    } else if rec.offer_none > 0 {
+        "none"
+    } else if rec.offer_clean_tree > 0 {
+        "clean_tree"
+    } else {
+        "no_offers"
+    }
 }
 
 /// Joins each `u.failed` pin's probe `RootCause` with its real-run
@@ -633,6 +679,10 @@ pub fn attach_crosstab(report: &ProbeReport, census: &AttachCensus) -> AttachCro
     let mut cells = BTreeMap::new();
     let mut refusal_skips = BTreeMap::new();
     let mut refusal_pin_skips = BTreeMap::new();
+    let mut offer_dominant = BTreeMap::new();
+    let mut offer_node_counts = BTreeMap::new();
+    let mut offer_blk = BTreeMap::new();
+    let mut traj = BTreeMap::new();
     let mut census_missing = 0usize;
     for pn in &report.nets {
         for pp in &pn.pins {
@@ -643,6 +693,34 @@ pub fn attach_crosstab(report: &ProbeReport, census: &AttachCensus) -> AttachCro
             *cells
                 .entry((pp.cause.name(), rec.outcome.name()))
                 .or_default() += 1;
+            *offer_dominant
+                .entry((pp.cause.name(), offer_dominant_class(rec)))
+                .or_default() += 1;
+            for (token, n) in [
+                ("clean_miss", rec.offer_clean_miss),
+                ("clean_tree", rec.offer_clean_tree),
+                ("foreign", rec.offer_foreign),
+                ("immovable", rec.offer_immovable),
+                ("none", rec.offer_none),
+            ] {
+                *offer_node_counts
+                    .entry((pp.cause.name(), token))
+                    .or_default() += n as usize;
+            }
+            *offer_blk
+                .entry((pp.cause.name(), "blk_net"))
+                .or_default() += rec.blk_net as usize;
+            *offer_blk
+                .entry((pp.cause.name(), "blk_pin"))
+                .or_default() += rec.blk_pin as usize;
+            for (token, n) in [
+                ("n_clean", rec.n_clean),
+                ("n_prov", rec.n_prov),
+                ("n_refused", rec.n_refused),
+                ("n_notatt", rec.n_notatt),
+            ] {
+                *traj.entry((pp.cause.name(), token)).or_default() += n as usize;
+            }
             if let AttachPinOutcome::Refused(refusal) = rec.outcome {
                 let skips = match refusal {
                     AttachRefusal::RejectExhausted { skips }
@@ -666,5 +744,9 @@ pub fn attach_crosstab(report: &ProbeReport, census: &AttachCensus) -> AttachCro
         refusal_skips,
         refusal_pin_skips,
         census_missing,
+        offer_dominant,
+        offer_node_counts,
+        offer_blk,
+        traj,
     }
 }
