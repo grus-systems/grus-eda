@@ -1,0 +1,240 @@
+   Compiling grus-eda-core v0.18.8 (/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/drt-neg-attach-stub/crates/grus-eda-core)
+    Finished `release` profile [optimized] target(s) in 18.40s
+     Running tests/drt.rs (target/release/build/grus-eda-core/ae408d0c48a2527f/out/drt-ae408d0c48a2527f)
+
+running 1 test
+drt: premark_obs 7.210541ms
+drt: topos 41.579708ms threads=10
+drt:   net[0/269] nodes=1529 edges=2816 pins=2 1.514208ms (interleaved) res pops=317 ecalls=1940 gets=0 att=0 phase w=0ms x=0ms a=0ms c=0ms t=0ms closure=22.167µs closure_calls=1 cl_fills=1 cl_rejects=0
+drt: phases iter=1 graph=177.087585ms adj=304.439005ms hop=185.902448ms wave=364.566631ms death=147.333µs extract=630.579µs attach=1.633458ms closure=12.296367ms geom=688.423µs route=577.197623ms commit_probe=13.447754ms commit_route=3.542745ms rounds=657 pq_pops=626519 deaths=4 paint=914 closure_calls=265 ec_memo_hit=3913967 ec_memo_miss=1109122 threads=10 cl_build=938.41µs cl_fill=4.971364ms cl_void=4.126232ms cl_pairs=1398 cl_fills=1398 cl_rejects=0 cl_fixr=2265 cl_fpr=867 cl_voids=867 cl_solid=5631 cl_tests=35918 cl_notch=1398 cl_skips=0 cl_trys=1398 cl_mapmax=335 cl_candmax=100 offers=7.264498ms surcharge=1.257663ms seeds=374.826µs seeds_max=609
+drt: iter 1 bad=181 failed=4 prov=7165 search=154.75225ms commit=17.315083ms threads=10 occ wire=1720998 rect=1421770 rect_lines=7947045 ivs=34054393 hits=1678811 marks+=105384 marks-=29485
+drt: attach iter=1 foreign_pooled=0 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=0 steer_blocked=0 cand_evals=1450 stub_scans=1450 verdicts=1450
+drt: res iter=1 pops=626519 ecalls=1109126 ecalls_res=0 edges_priced=0 cells_edge=0 keys_edge=0 gets=0 cells_attach=0 keys_attach=0 attach_cands=0 cells_write=15868 keys_write=534733 fhits=8052 demand_keys=7957 cost_calls=5023089 cost_hits=3913967 map_len=7957 map_est=763872
+drt: phase iter=1 wave=552.869658ms extract=637.297µs attach=1.661952ms close=12.303576ms tail=694.957µs (cpu sums across workers)
+drt: phases iter=2 graph=157.413536ms adj=265.339834ms hop=193.759789ms wave=2.059202151s death=128.666µs extract=779.09µs attach=2.102215ms closure=53.787632ms geom=671.504µs route=2.333123384s commit_probe=10.382499ms commit_route=2.891541ms rounds=548 pq_pops=2420256 deaths=4 paint=723 closure_calls=185 ec_memo_hit=14946527 ec_memo_miss=1735431 threads=10 cl_build=941.239µs cl_fill=5.969787ms cl_void=41.359359ms cl_pairs=7620 cl_fills=7612 cl_rejects=8 cl_fixr=8245 cl_fpr=641 cl_voids=633 cl_solid=12787 cl_tests=80417 cl_notch=7622 cl_skips=0 cl_trys=7620 cl_mapmax=4722 cl_candmax=1345 offers=18.579549ms surcharge=1.286336ms seeds=446.621µs seeds_max=786
+drt: iter 2 bad=135 failed=8 prov=4738 search=404.670958ms commit=13.534667ms threads=10 occ wire=4272586 rect=3470047 rect_lines=19422260 ivs=99391882 hits=4089711 marks+=136262 marks-=57055
+drt: attach iter=2 foreign_pooled=77 prov_painted=39 prov_rejected=8 prov_committed=23 steer_paid=3256 steer_blocked=0 cand_evals=923 stub_scans=923 verdicts=923
+drt: res iter=2 pops=2420256 ecalls=1735435 ecalls_res=1735435 edges_priced=1517118 cells_edge=4550544 keys_edge=1857728 gets=1320783 cells_attach=18824 keys_attach=61135 attach_cands=923 cells_write=11808 keys_write=420185 fhits=6417 demand_keys=5303 cost_calls=16681958 cost_hits=14946527 map_len=12940 map_est=1242240
+drt: phase iter=2 wave=2.255676409s extract=783.76µs attach=2.126084ms close=53.793669ms tail=675.42µs (cpu sums across workers)
+drt: phases iter=3 graph=133.227506ms adj=210.868588ms hop=166.965373ms wave=2.178439983s death=470.334µs extract=725.209µs attach=1.931019ms closure=14.229704ms geom=553.592µs route=2.375503502s commit_probe=7.419543ms commit_route=2.65279ms rounds=481 pq_pops=2867562 deaths=4 paint=614 closure_calls=143 ec_memo_hit=17824861 ec_memo_miss=1666257 threads=10 cl_build=778.04µs cl_fill=5.308866ms cl_void=4.978958ms cl_pairs=3374 cl_fills=3361 cl_rejects=12 cl_fixr=3858 cl_fpr=509 cl_voids=497 cl_solid=8590 cl_tests=64963 cl_notch=3380 cl_skips=0 cl_trys=3374 cl_mapmax=516 cl_candmax=100 offers=8.233246ms surcharge=1.295993ms seeds=492.548µs seeds_max=857
+drt: iter 3 bad=102 failed=10 prov=3416 search=353.129666ms commit=10.340666ms threads=10 occ wire=6705435 rect=5412381 rect_lines=30326347 ivs=171501521 hits=6604741 marks+=163195 marks-=81199
+drt: attach iter=3 foreign_pooled=112 prov_painted=55 prov_rejected=12 prov_committed=32 steer_paid=5584 steer_blocked=0 cand_evals=837 stub_scans=837 verdicts=837
+drt: res iter=3 pops=2867562 ecalls=1666261 ecalls_res=1666261 edges_priced=1452083 cells_edge=4338306 keys_edge=3063279 gets=2170745 cells_attach=16095 keys_attach=52915 attach_cands=837 cells_write=8272 keys_write=268898 fhits=3875 demand_keys=4211 cost_calls=19491118 cost_hits=17824861 map_len=16749 map_est=1607904
+drt: phase iter=3 wave=2.348455171s extract=728.293µs attach=1.95116ms close=14.234203ms tail=556.959µs (cpu sums across workers)
+drt: phases iter=4 graph=141.136126ms adj=187.91029ms hop=189.581503ms wave=2.230494331s death=145.668µs extract=793.298µs attach=1.756495ms closure=13.094167ms geom=550.755µs route=2.447341544s commit_probe=8.952786ms commit_route=2.545913ms rounds=432 pq_pops=2968224 deaths=4 paint=530 closure_calls=108 ec_memo_hit=18507848 ec_memo_miss=1529013 threads=10 cl_build=764.956µs cl_fill=4.851524ms cl_void=4.674947ms cl_pairs=2750 cl_fills=2739 cl_rejects=10 cl_fixr=3132 cl_fpr=403 cl_voids=393 cl_solid=8123 cl_tests=50192 cl_notch=2752 cl_skips=0 cl_trys=2750 cl_mapmax=553 cl_candmax=88 offers=7.154911ms surcharge=1.259257ms seeds=491.04µs seeds_max=884
+drt: iter 4 bad=94 failed=9 prov=4816 search=392.614209ms commit=11.705083ms threads=10 occ wire=8935596 rect=7190322 rect_lines=40310140 ivs=242417600 hits=9094672 marks+=189644 marks-=106946
+drt: attach iter=4 foreign_pooled=109 prov_painted=55 prov_rejected=10 prov_committed=44 steer_paid=6716 steer_blocked=0 cand_evals=694 stub_scans=694 verdicts=694
+drt: res iter=4 pops=2968224 ecalls=1529017 ecalls_res=1529017 edges_priced=1329767 cells_edge=3974560 keys_edge=3725201 gets=2630074 cells_attach=13858 keys_attach=46056 attach_cands=694 cells_write=11530 keys_write=355923 fhits=5769 demand_keys=4386 cost_calls=20036861 cost_hits=18507848 map_len=20617 map_est=1979232
+drt: phase iter=4 wave=2.422896581s extract=795.67µs attach=1.77533ms close=13.097753ms tail=553.292µs (cpu sums across workers)
+drt: phases iter=5 graph=124.48416ms adj=181.311127ms hop=172.658496ms wave=2.144430704s death=157.874µs extract=749.581µs attach=1.897743ms closure=13.677663ms geom=518.247µs route=2.344230587s commit_probe=7.605624ms commit_route=2.384374ms rounds=422 pq_pops=3029198 deaths=4 paint=516 closure_calls=104 ec_memo_hit=18557242 ec_memo_miss=1496024 threads=10 cl_build=738.578µs cl_fill=5.598795ms cl_void=4.665745ms cl_pairs=2342 cl_fills=2328 cl_rejects=14 cl_fixr=2695 cl_fpr=381 cl_voids=367 cl_solid=8279 cl_tests=66544 cl_notch=2352 cl_skips=0 cl_trys=2342 cl_mapmax=535 cl_candmax=104 offers=6.493378ms surcharge=1.309834ms seeds=589.422µs seeds_max=921
+drt: iter 5 bad=83 failed=11 prov=4387 search=354.500291ms commit=10.194458ms threads=10 occ wire=11116197 rect=8926061 rect_lines=50060414 ivs=313234883 hits=11617380 marks+=213218 marks-=127523
+drt: attach iter=5 foreign_pooled=105 prov_painted=54 prov_rejected=14 prov_committed=29 steer_paid=8344 steer_blocked=0 cand_evals=684 stub_scans=684 verdicts=684
+drt: res iter=5 pops=3029198 ecalls=1496028 ecalls_res=1496028 edges_priced=1300376 cells_edge=3884926 keys_edge=4428959 gets=3106723 cells_attach=13440 keys_attach=44864 attach_cands=684 cells_write=10080 keys_write=281427 fhits=5011 demand_keys=3626 cost_calls=20053266 cost_hits=18557242 map_len=23815 map_est=2286240
+drt: phase iter=5 wave=2.319992296s extract=752.086µs attach=1.915087ms close=13.680453ms tail=520.456µs (cpu sums across workers)
+drt: phases iter=6 graph=128.288ms adj=211.310124ms hop=158.901577ms wave=2.074365708s death=180.208µs extract=760.79µs attach=3.090705ms closure=14.34158ms geom=447.123µs route=2.261788664s commit_probe=4.379625ms commit_route=2.114499ms rounds=379 pq_pops=2744624 deaths=4 paint=462 closure_calls=93 ec_memo_hit=16698567 ec_memo_miss=1309415 threads=10 cl_build=720.458µs cl_fill=4.914168ms cl_void=5.636162ms cl_pairs=3304 cl_fills=3289 cl_rejects=14 cl_fixr=3614 cl_fpr=339 cl_voids=325 cl_solid=10059 cl_tests=74546 cl_notch=3317 cl_skips=0 cl_trys=3304 cl_mapmax=1193 cl_candmax=158 offers=6.386664ms surcharge=1.070875ms seeds=537.039µs seeds_max=995
+drt: iter 6 bad=75 failed=11 prov=2281 search=366.125125ms commit=6.675833ms threads=10 occ wire=13020897 rect=10445319 rect_lines=58597741 ivs=382244539 hits=14004297 marks+=234239 marks-=147100
+drt: attach iter=6 foreign_pooled=117 prov_painted=58 prov_rejected=14 prov_committed=33 steer_paid=9448 steer_blocked=0 cand_evals=636 stub_scans=636 verdicts=636
+drt: res iter=6 pops=2744624 ecalls=1309419 ecalls_res=1309419 edges_priced=1134641 cells_edge=3393185 keys_edge=4416897 gets=3078626 cells_attach=12161 keys_attach=40527 attach_cands=636 cells_write=5778 keys_write=121783 fhits=2494 demand_keys=2330 cost_calls=18007982 cost_hits=16698567 map_len=25762 map_est=2473152
+drt: phase iter=6 wave=2.235837415s extract=762.838µs attach=3.106593ms close=14.344872ms tail=449.129µs (cpu sums across workers)
+drt: phases iter=7 graph=109.952375ms adj=216.066252ms hop=151.895487ms wave=1.959378959s death=156.624µs extract=783.045µs attach=1.60155ms closure=12.431168ms geom=507.629µs route=2.136208784s commit_probe=4.610418ms commit_route=2.07467ms rounds=359 pq_pops=2711029 deaths=4 paint=434 closure_calls=85 ec_memo_hit=16513949 ec_memo_miss=1242645 threads=10 cl_build=716.543µs cl_fill=3.994306ms cl_void=5.188755ms cl_pairs=2545 cl_fills=2531 cl_rejects=14 cl_fixr=2824 cl_fpr=307 cl_voids=293 cl_solid=9352 cl_tests=59121 cl_notch=2556 cl_skips=0 cl_trys=2545 cl_mapmax=1175 cl_candmax=150 offers=6.052209ms surcharge=1.057997ms seeds=547.886µs seeds_max=972
+drt: iter 7 bad=72 failed=11 prov=2534 search=384.661458ms commit=6.858666ms threads=10 occ wire=14827536 rect=11884045 rect_lines=66684674 ivs=449252762 hits=16347286 marks+=254674 marks-=166776
+drt: attach iter=7 foreign_pooled=113 prov_painted=56 prov_rejected=14 prov_committed=31 steer_paid=9692 steer_blocked=0 cand_evals=617 stub_scans=617 verdicts=617
+drt: res iter=7 pops=2711029 ecalls=1242649 ecalls_res=1242649 edges_priced=1075552 cells_edge=3217160 keys_edge=4639723 gets=3225909 cells_attach=11511 keys_attach=38172 attach_cands=617 cells_write=6322 keys_write=142018 fhits=2799 demand_keys=2510 cost_calls=17756594 cost_hits=16513949 map_len=27838 map_est=2672448
+drt: phase iter=7 wave=2.113872374s extract=785.038µs attach=1.616713ms close=12.434043ms tail=509.501µs (cpu sums across workers)
+drt:   net[0/72] nodes=1382 edges=2545 pins=4 1.970041ms res pops=17371088 ecalls=10092545 gets=15532860 att=4391 phase w=14250ms x=5ms a=14ms c=133ms t=3ms closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0
+drt: phases iter=8 graph=73.219505ms adj=98.003253ms hop=143.006835ms wave=338.284241ms death=1.58829ms extract=276.923µs attach=525.41µs closure=3.524083ms geom=64.002µs route=495.430788ms commit_probe=0ns commit_route=479.623µs rounds=342 pq_pops=1444370 deaths=22 paint=270 closure_calls=50 ec_memo_hit=9175469 ec_memo_miss=1043707 threads=10 cl_build=274.537µs cl_fill=1.192575ms cl_void=1.404126ms cl_pairs=449 cl_fills=449 cl_rejects=0 cl_fixr=637 cl_fpr=188 cl_voids=188 cl_solid=3161 cl_tests=15178 cl_notch=449 cl_skips=0 cl_trys=449 cl_mapmax=213 cl_candmax=37 offers=2.576913ms surcharge=768.993µs seeds=338.8µs seeds_max=718
+drt: hard done bad=72 graph=73.219505ms adj=98.003253ms route=495.430788ms commit=479.623µs hop=143.006835ms wave=338.284241ms death=1.58829ms extract=276.923µs attach=525.41µs closure=3.524083ms geom=64.002µs rounds=342 pq_pops=1444370 deaths=22 paint=270 closure_calls=50 cl_build=274.537µs cl_fill=1.192575ms cl_void=1.404126ms cl_pairs=449 cl_fills=449 cl_rejects=0 cl_fixr=637 cl_fpr=188 cl_voids=188 cl_solid=3161 cl_tests=15178 cl_notch=449 cl_skips=0 cl_trys=449 cl_mapmax=213 cl_candmax=37 offers=2.576913ms surcharge=768.993µs seeds=338.8µs seeds_max=718 elapsed=667.948833ms
+drt: hard top bi=28 net=clk pins=36 nodes=35948 edges=67381 elapsed=117.000917ms graph=22.108959ms adj=10.450083ms pops=219849 hop=38.318455ms wave=44.931333ms death=0ns attach=84.626µs closure=324.208µs closure_calls=1 cl_fills=5 cl_rejects=0 cl_pair_evals=5 cl_skips=0 cl_trys=5
+drt: hard top bi=59 net=req_rdy pins=40 nodes=27913 edges=51643 elapsed=106.681916ms graph=7.044292ms adj=8.552291ms pops=345200 hop=34.906209ms wave=54.524705ms death=0ns attach=151.999µs closure=759.208µs closure_calls=1 cl_fills=108 cl_rejects=0 cl_pair_evals=108 cl_skips=0 cl_trys=108
+drt: hard top bi=21 net=_132_ pins=33 nodes=25442 edges=46823 elapsed=101.899916ms graph=10.132375ms adj=7.957708ms pops=468069 hop=25.496086ms wave=57.471666ms death=347.542µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=24 net=_155_ pins=19 nodes=19301 edges=35589 elapsed=41.178583ms graph=5.72175ms adj=5.751ms pops=76827 hop=9.62646ms wave=19.484126ms death=329.083µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=20 net=_131_ pins=15 nodes=17989 edges=33314 elapsed=33.508375ms graph=3.338125ms adj=5.463209ms pops=39045 hop=8.154875ms wave=16.0485ms death=0ns attach=32.25µs closure=122µs closure_calls=1 cl_fills=1 cl_rejects=0 cl_pair_evals=1 cl_skips=0 cl_trys=1
+drt: hard top bi=16 net=_126_ pins=15 nodes=13729 edges=25087 elapsed=22.453792ms graph=2.839042ms adj=4.114667ms pops=31489 hop=6.072457ms wave=8.908752ms death=0ns attach=23.082µs closure=188.875µs closure_calls=1 cl_fills=28 cl_rejects=0 cl_pair_evals=28 cl_skips=0 cl_trys=28
+drt: hard top bi=29 net=ctrl.state.out[2] pins=7 nodes=5856 edges=10853 elapsed=9.605084ms graph=744.709µs adj=1.795375ms pops=9871 hop=1.187583ms wave=5.694041ms death=81.292µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=51 net=dpath.a_lt_b$in1[9] pins=7 nodes=5650 edges=10514 elapsed=8.789875ms graph=674.792µs adj=1.66775ms pops=8559 hop=1.098417ms wave=5.183084ms death=79.292µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=44 net=dpath.a_lt_b$in1[2] pins=7 nodes=4833 edges=8933 elapsed=7.820126ms graph=591.709µs adj=1.456584ms pops=10195 hop=799.377µs wave=4.753456ms death=0ns attach=10.874µs closure=121.958µs closure_calls=1 cl_fills=23 cl_rejects=0 cl_pair_evals=23 cl_skips=0 cl_trys=23
+drt: hard top bi=39 net=dpath.a_lt_b$in1[10] pins=7 nodes=4726 edges=8774 elapsed=7.665542ms graph=626µs adj=1.44925ms pops=10712 hop=924.458µs wave=4.431001ms death=0ns attach=13.707µs closure=128.958µs closure_calls=1 cl_fills=32 cl_rejects=0 cl_pair_evals=32 cl_skips=0 cl_trys=32
+drt: hard top bi=48 net=dpath.a_lt_b$in1[6] pins=6 nodes=4664 edges=8563 elapsed=6.744708ms graph=612.75µs adj=1.301708ms pops=8957 hop=717.999µs wave=3.905917ms death=0ns attach=10.166µs closure=113.292µs closure_calls=1 cl_fills=20 cl_rejects=0 cl_pair_evals=20 cl_skips=0 cl_trys=20
+drt: hard top bi=47 net=dpath.a_lt_b$in1[5] pins=6 nodes=3167 edges=5806 elapsed=6.714583ms graph=1.005583ms adj=2.158959ms pops=4360 hop=518.625µs wave=2.819458ms death=0ns attach=9.499µs closure=110.875µs closure_calls=1 cl_fills=20 cl_rejects=0 cl_pair_evals=20 cl_skips=0 cl_trys=20
+drt: hard top bi=40 net=dpath.a_lt_b$in1[11] pins=6 nodes=4145 edges=7644 elapsed=6.681209ms graph=516.167µs adj=1.306ms pops=15481 hop=678.875µs wave=4.043709ms death=57.458µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=42 net=dpath.a_lt_b$in1[15] pins=7 nodes=4091 edges=7485 elapsed=6.50125ms graph=498.167µs adj=1.205ms pops=10210 hop=793.709µs wave=3.860334ms death=52.666µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=3 net=_057_ pins=5 nodes=4219 edges=7893 elapsed=5.932709ms graph=477.667µs adj=1.268083ms pops=6454 hop=414.792µs wave=3.654375ms death=55.292µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=46 net=dpath.a_lt_b$in1[4] pins=6 nodes=3482 edges=6423 elapsed=5.932292ms graph=457.625µs adj=1.078667ms pops=7826 hop=577.541µs wave=3.468791ms death=50.375µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=49 net=dpath.a_lt_b$in1[7] pins=7 nodes=3501 edges=6520 elapsed=5.918209ms graph=530.875µs adj=1.071917ms pops=8471 hop=676.956µs wave=3.506375ms death=53.625µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=36 net=dpath.a_lt_b$in0[7] pins=6 nodes=3558 edges=6571 elapsed=5.898459ms graph=481.667µs adj=1.098375ms pops=9292 hop=585.665µs wave=3.617125ms death=52.959µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=45 net=dpath.a_lt_b$in1[3] pins=7 nodes=3427 edges=6330 elapsed=5.83275ms graph=436.875µs adj=1.090875ms pops=9259 hop=674.875µs wave=3.504499ms death=46.666µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=32 net=dpath.a_lt_b$in0[11] pins=6 nodes=3733 edges=6885 elapsed=5.681708ms graph=495.542µs adj=1.149916ms pops=5829 hop=589µs wave=3.193958ms death=0ns attach=15.832µs closure=143.542µs closure_calls=1 cl_fills=28 cl_rejects=0 cl_pair_evals=28 cl_skips=0 cl_trys=28
+drt: hard top bi=43 net=dpath.a_lt_b$in1[1] pins=6 nodes=3537 edges=6594 elapsed=5.645041ms graph=531.208µs adj=1.055125ms pops=8922 hop=557.958µs wave=3.381665ms death=53.208µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=38 net=dpath.a_lt_b$in1[0] pins=6 nodes=3547 edges=6561 elapsed=5.525749ms graph=502.583µs adj=1.066625ms pops=6181 hop=572.333µs wave=3.256124ms death=56.083µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=41 net=dpath.a_lt_b$in1[13] pins=6 nodes=2474 edges=4618 elapsed=5.505209ms graph=724.75µs adj=1.784167ms pops=3620 hop=334.709µs wave=2.449917ms death=0ns attach=10.084µs closure=104.959µs closure_calls=1 cl_fills=18 cl_rejects=0 cl_pair_evals=18 cl_skips=0 cl_trys=18
+drt: hard top bi=37 net=dpath.a_lt_b$in0[8] pins=5 nodes=4109 edges=7618 elapsed=5.467916ms graph=436.958µs adj=1.222542ms pops=5086 hop=540.834µs wave=3.043375ms death=0ns attach=9.166µs closure=105.542µs closure_calls=1 cl_fills=19 cl_rejects=0 cl_pair_evals=19 cl_skips=0 cl_trys=19
+drt: attach iter=8 foreign_pooled=0 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=3604480 steer_blocked=55 cand_evals=416 stub_scans=500 verdicts=500
+drt: attach-ext iter=8 blockers=32 failed=53 soft_iters=3
+drt: phases iter=9 graph=117.058334ms adj=154.212244ms hop=163.131467ms wave=2.031931284s death=143.416µs extract=834.583µs attach=1.586792ms closure=69.000334ms geom=517.914µs route=2.277592673s commit_probe=6.35879ms commit_route=2.333829ms rounds=372 pq_pops=3065340 deaths=4 paint=449 closure_calls=87 ec_memo_hit=18619749 ec_memo_miss=1251523 threads=10 cl_build=691.499µs cl_fill=6.754178ms cl_void=55.032787ms cl_pairs=8029 cl_fills=8022 cl_rejects=6 cl_fixr=8324 cl_fpr=308 cl_voids=302 cl_solid=15250 cl_tests=71342 cl_notch=8037 cl_skips=0 cl_trys=8029 cl_mapmax=5148 cl_candmax=1391 offers=6.150419ms surcharge=1.966877ms seeds=574.544µs seeds_max=1033
+drt: iter 9 bad=66 failed=7 prov=3351 search=436.478917ms commit=8.870625ms threads=10 occ wire=18161812 rect=14559867 rect_lines=81724964 ivs=573002951 hits=20653104 marks+=282311 marks-=193628
+drt: attach iter=9 foreign_pooled=63 prov_painted=27 prov_rejected=6 prov_committed=10 steer_paid=10036 steer_blocked=0 cand_evals=614 stub_scans=614 verdicts=614
+drt: res iter=9 pops=4509710 ecalls=2295338 ecalls_res=1251527 edges_priced=1083249 cells_edge=3237877 keys_edge=5287035 gets=3695929 cells_attach=12198 keys_attach=40610 attach_cands=614 cells_write=8614 keys_write=245437 fhits=4086 demand_keys=3075 cost_calls=30090448 cost_hits=27795218 map_len=30595 map_est=2937120
+drt: phase iter=9 wave=2.682915251s extract=1.115134ms attach=2.13933ms close=72.528214ms tail=584.125µs (cpu sums across workers)
+drt: phases iter=10 graph=119.118708ms adj=179.079339ms hop=165.012665ms wave=1.99388855s death=128.668µs extract=799.711µs attach=1.40579ms closure=13.272457ms geom=509.752µs route=2.18369816s commit_probe=6.802708ms commit_route=2.515293ms rounds=346 pq_pops=3069057 deaths=4 paint=406 closure_calls=70 ec_memo_hit=18629374 ec_memo_miss=1201986 threads=10 cl_build=582.082µs cl_fill=3.771561ms cl_void=6.075208ms cl_pairs=3157 cl_fills=3149 cl_rejects=8 cl_fixr=3398 cl_fpr=257 cl_voids=249 cl_solid=10275 cl_tests=59695 cl_notch=3159 cl_skips=0 cl_trys=3157 cl_mapmax=927 cl_candmax=171 offers=5.468088ms surcharge=1.089752ms seeds=594.381µs seeds_max=1042
+drt: iter 10 bad=52 failed=8 prov=4011 search=397.57325ms commit=9.487292ms threads=10 occ wire=19910513 rect=15951838 rect_lines=89558148 ivs=638085199 hits=23041719 marks+=306455 marks-=216459
+drt: attach iter=10 foreign_pooled=72 prov_painted=33 prov_rejected=8 prov_committed=24 steer_paid=9836 steer_blocked=0 cand_evals=522 stub_scans=522 verdicts=522
+drt: res iter=10 pops=3069057 ecalls=1201990 ecalls_res=1201990 edges_priced=1038253 cells_edge=3110029 keys_edge=5640185 gets=3927513 cells_attach=10948 keys_attach=36714 attach_cands=522 cells_write=9632 keys_write=243206 fhits=4701 demand_keys=3639 cost_calls=19831360 cost_hits=18629374 map_len=33722 map_est=3237312
+drt: phase iter=10 wave=2.161510622s extract=801.422µs attach=1.418707ms close=13.274831ms tail=511.292µs (cpu sums across workers)
+drt: phases iter=11 graph=122.476663ms adj=150.680047ms hop=162.400506ms wave=1.98923275s death=143.251µs extract=880.166µs attach=1.515716ms closure=10.796583ms geom=565.122µs route=2.176308918s commit_probe=6.578916ms commit_route=2.560127ms rounds=327 pq_pops=2990293 deaths=4 paint=373 closure_calls=56 ec_memo_hit=18043735 ec_memo_miss=1127946 threads=10 cl_build=600.996µs cl_fill=3.428807ms cl_void=4.66633ms cl_pairs=1683 cl_fills=1675 cl_rejects=8 cl_fixr=1874 cl_fpr=207 cl_voids=199 cl_solid=9026 cl_tests=62786 cl_notch=1685 cl_skips=0 cl_trys=1683 cl_mapmax=890 cl_candmax=107 offers=7.367963ms surcharge=1.120253ms seeds=614.211µs seeds_max=1076
+drt: iter 11 bad=49 failed=8 prov=3716 search=386.54725ms commit=9.297459ms threads=10 occ wire=21552143 rect=17256634 rect_lines=96906858 ivs=700588628 hits=25362916 marks+=329555 marks-=239174
+drt: attach iter=11 foreign_pooled=74 prov_painted=35 prov_rejected=8 prov_committed=26 steer_paid=10724 steer_blocked=0 cand_evals=535 stub_scans=535 verdicts=535
+drt: res iter=11 pops=2990293 ecalls=1127950 ecalls_res=1127950 edges_priced=972062 cells_edge=2919933 keys_edge=5961515 gets=4141285 cells_attach=10306 keys_attach=34290 attach_cands=535 cells_write=9210 keys_write=236819 fhits=4463 demand_keys=3254 cost_calls=19171681 cost_hits=18043735 map_len=36449 map_est=3499104
+drt: phase iter=11 wave=2.154416671s extract=881.542µs attach=1.527707ms close=10.79875ms tail=566.374µs (cpu sums across workers)
+drt:   net[0/49] nodes=1382 edges=2545 pins=4 1.96475ms res pops=27940143 ecalls=14717803 gets=27297587 att=6062 phase w=21249ms x=8ms a=19ms c=230ms t=5ms closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0
+drt: phases iter=12 graph=72.958831ms adj=92.480541ms hop=150.479038ms wave=328.777177ms death=1.668709ms extract=288.584µs attach=488.709µs closure=3.040913ms geom=165µs route=491.079708ms commit_probe=0ns commit_route=1.346834ms rounds=315 pq_pops=1531242 deaths=20 paint=205 closure_calls=29 ec_memo_hit=9894114 ec_memo_miss=886251 threads=10 cl_build=245.001µs cl_fill=931.198µs cl_void=1.307873ms cl_pairs=349 cl_fills=349 cl_rejects=0 cl_fixr=465 cl_fpr=116 cl_voids=116 cl_solid=2271 cl_tests=11249 cl_notch=349 cl_skips=0 cl_trys=349 cl_mapmax=170 cl_candmax=18 offers=2.311167ms surcharge=825.752µs seeds=371.744µs seeds_max=834
+drt: hard done bad=49 graph=72.958831ms adj=92.480541ms route=491.079708ms commit=1.346834ms hop=150.479038ms wave=328.777177ms death=1.668709ms extract=288.584µs attach=488.709µs closure=3.040913ms geom=165µs rounds=315 pq_pops=1531242 deaths=20 paint=205 closure_calls=29 cl_build=245.001µs cl_fill=931.198µs cl_void=1.307873ms cl_pairs=349 cl_fills=349 cl_rejects=0 cl_fixr=465 cl_fpr=116 cl_voids=116 cl_solid=2271 cl_tests=11249 cl_notch=349 cl_skips=0 cl_trys=349 cl_mapmax=170 cl_candmax=18 offers=2.311167ms surcharge=825.752µs seeds=371.744µs seeds_max=834 elapsed=658.543041ms
+drt: hard top bi=22 net=clk pins=36 nodes=35948 edges=67381 elapsed=115.880624ms graph=22.132791ms adj=14.145917ms pops=186943 hop=37.988331ms wave=39.47346ms death=0ns attach=167.752µs closure=647.208µs closure_calls=1 cl_fills=15 cl_rejects=0 cl_pair_evals=15 cl_skips=0 cl_trys=15
+drt: hard top bi=17 net=_132_ pins=33 nodes=25442 edges=46823 elapsed=108.970001ms graph=10.123459ms adj=7.891959ms pops=485452 hop=25.378089ms wave=64.717002ms death=345.958µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=44 net=req_rdy pins=40 nodes=27913 edges=51643 elapsed=106.391209ms graph=7.062334ms adj=8.53675ms pops=386836 hop=34.219502ms wave=55.537331ms death=366.375µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=11 net=_122_ pins=19 nodes=22250 edges=41244 elapsed=48.293125ms graph=4.701125ms adj=6.853417ms pops=95654 hop=13.096666ms wave=22.842709ms death=0ns attach=51.125µs closure=242.834µs closure_calls=1 cl_fills=25 cl_rejects=0 cl_pair_evals=25 cl_skips=0 cl_trys=25
+drt: hard top bi=18 net=_155_ pins=19 nodes=19301 edges=35589 elapsed=43.389501ms graph=5.749042ms adj=5.758542ms pops=115504 hop=9.040791ms wave=22.281125ms death=293µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=16 net=_131_ pins=15 nodes=17989 edges=33314 elapsed=30.617207ms graph=3.355666ms adj=5.4895ms pops=40265 hop=8.053791ms wave=13.190544ms death=0ns attach=32.082µs closure=128.458µs closure_calls=1 cl_fills=1 cl_rejects=0 cl_pair_evals=1 cl_skips=0 cl_trys=1
+drt: hard top bi=13 net=_126_ pins=15 nodes=13729 edges=25087 elapsed=29.116667ms graph=2.836625ms adj=4.044917ms pops=42953 hop=5.949331ms wave=15.700627ms death=0ns attach=29.165µs closure=204.542µs closure_calls=1 cl_fills=38 cl_rejects=0 cl_pair_evals=38 cl_skips=0 cl_trys=38
+drt: hard top bi=34 net=dpath.a_lt_b$in1[15] pins=7 nodes=4091 edges=7485 elapsed=8.968417ms graph=1.112208ms adj=2.893375ms pops=9532 hop=790.833µs wave=3.91604ms death=0ns attach=14.958µs closure=124.125µs closure_calls=1 cl_fills=19 cl_rejects=0 cl_pair_evals=19 cl_skips=0 cl_trys=19
+drt: hard top bi=23 net=ctrl.state.out[2] pins=7 nodes=5856 edges=10853 elapsed=8.809291ms graph=1.683917ms adj=2.389083ms pops=6282 hop=1.169458ms wave=3.253333ms death=0ns attach=22.373µs closure=133.625µs closure_calls=1 cl_fills=21 cl_rejects=0 cl_pair_evals=21 cl_skips=0 cl_trys=21
+drt: hard top bi=2 net=_057_ pins=5 nodes=4219 edges=7893 elapsed=7.359584ms graph=477.625µs adj=1.213875ms pops=6523 hop=422.667µs wave=5.014458ms death=57.333µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=26 net=dpath.a_lt_b$in0[11] pins=6 nodes=3733 edges=6885 elapsed=7.232543ms graph=495.625µs adj=1.149959ms pops=8571 hop=654.418µs wave=4.403875ms death=0ns attach=18.501µs closure=146.625µs closure_calls=1 cl_fills=28 cl_rejects=0 cl_pair_evals=28 cl_skips=0 cl_trys=28
+drt: hard top bi=32 net=dpath.a_lt_b$in1[11] pins=6 nodes=4145 edges=7644 elapsed=6.848209ms graph=515.042µs adj=1.300417ms pops=14391 hop=685.708µs wave=4.213502ms death=58.708µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=36 net=dpath.a_lt_b$in1[2] pins=7 nodes=4833 edges=8933 elapsed=5.987542ms graph=592.875µs adj=1.445875ms pops=3804 hop=771.415µs wave=2.935499ms death=0ns attach=14.209µs closure=114.25µs closure_calls=1 cl_fills=19 cl_rejects=0 cl_pair_evals=19 cl_skips=0 cl_trys=19
+drt: hard top bi=31 net=dpath.a_lt_b$in1[10] pins=7 nodes=4726 edges=8774 elapsed=5.930459ms graph=620.375µs adj=1.449625ms pops=5549 hop=904.499µs wave=2.7035ms death=0ns attach=13.292µs closure=110.458µs closure_calls=1 cl_fills=19 cl_rejects=0 cl_pair_evals=19 cl_skips=0 cl_trys=19
+drt: hard top bi=42 net=dpath.a_lt_b$in1[9] pins=7 nodes=5650 edges=10514 elapsed=5.765041ms graph=680.625µs adj=1.672ms pops=2064 hop=1.112834ms wave=2.055709ms death=0ns attach=9.875µs closure=110.834µs closure_calls=1 cl_fills=19 cl_rejects=0 cl_pair_evals=19 cl_skips=0 cl_trys=19
+drt: hard top bi=37 net=dpath.a_lt_b$in1[3] pins=7 nodes=3427 edges=6330 elapsed=5.753832ms graph=435.666µs adj=1.084083ms pops=9746 hop=664.5µs wave=3.449374ms death=47.334µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=41 net=dpath.a_lt_b$in1[7] pins=7 nodes=3501 edges=6520 elapsed=5.753707ms graph=523.166µs adj=1.075333ms pops=7197 hop=682.083µs wave=3.349627ms death=53.167µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=29 net=dpath.a_lt_b$in0[7] pins=6 nodes=3558 edges=6571 elapsed=5.695334ms graph=482.292µs adj=1.084375ms pops=8827 hop=571.208µs wave=3.44525ms death=53.25µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=35 net=dpath.a_lt_b$in1[1] pins=6 nodes=3537 edges=6594 elapsed=5.598666ms graph=529.875µs adj=1.055833ms pops=8920 hop=556.332µs wave=3.31796ms death=51.375µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=30 net=dpath.a_lt_b$in1[0] pins=6 nodes=3547 edges=6561 elapsed=5.555458ms graph=499.167µs adj=1.055833ms pops=6003 hop=562.248µs wave=3.242917ms death=0ns attach=10.124µs closure=106.083µs closure_calls=1 cl_fills=19 cl_rejects=0 cl_pair_evals=19 cl_skips=0 cl_trys=19
+drt: hard top bi=38 net=dpath.a_lt_b$in1[4] pins=6 nodes=3482 edges=6423 elapsed=5.450165ms graph=452.166µs adj=1.061208ms pops=6840 hop=566µs wave=3.27025ms death=47.584µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: hard top bi=4 net=_080_ pins=5 nodes=3748 edges=6908 elapsed=5.300291ms graph=417.833µs adj=1.045375ms pops=6513 hop=469.665µs wave=3.225542ms death=0ns attach=9.001µs closure=61.916µs closure_calls=1 cl_fills=5 cl_rejects=0 cl_pair_evals=5 cl_skips=0 cl_trys=5
+drt: hard top bi=40 net=dpath.a_lt_b$in1[6] pins=6 nodes=4664 edges=8563 elapsed=4.8905ms graph=603.334µs adj=1.288166ms pops=3676 hop=718.167µs wave=2.056792ms death=0ns attach=9.708µs closure=106.125µs closure_calls=1 cl_fills=19 cl_rejects=0 cl_pair_evals=19 cl_skips=0 cl_trys=19
+drt: hard top bi=39 net=dpath.a_lt_b$in1[5] pins=6 nodes=3167 edges=5806 elapsed=4.614457ms graph=427.083µs adj=943.833µs pops=4738 hop=510.333µs wave=2.642541ms death=44.625µs attach=0ns closure=0ns closure_calls=0 cl_fills=0 cl_rejects=0 cl_pair_evals=0 cl_skips=0 cl_trys=0
+drt: attach iter=12 foreign_pooled=0 prov_painted=0 prov_rejected=0 prov_committed=0 steer_paid=2424832 steer_blocked=37 cand_evals=382 stub_scans=415 verdicts=415
+drt: attach-census pins=931 attached=752 refused=10 not_attempted=169
+drt: min-area patch patches=0 residuals=0 graph=72.58441ms net=14.737801ms 87.386375ms
+drt: occ-scan totals wire=22842344 rect=18298295 rect_lines=102774694 ivs=753492956 hits=27198586 marks+=338434 marks-=239174 | ivs/wire_call=33.0 lines/rect_call=5.6 hits/scan=0.66
+drt: res totals pops=29467714 ecalls=15599572 ecalls_res=12560276 edges_priced=10903101 cells_edge=32626520 keys_edge=39020522 gets=27297587 cells_attach=119341 keys_attach=395283 attach_cands=6062 cells_write=97114 keys_write=2850429 fhits=47667 demand_keys=40291 cost_calls=196924722 cost_hits=181325402 map_len=36449
+drt: phase totals wave=21.730911741s extract=8.332539ms attach=19.733536ms close=233.532529ms tail=5.786922ms (cpu sums across workers)
+drt: census overlap=2.014417ms pin=3.249ms
+gcd-s4: route_ms=5233
+gcd-s4: route_digest=0xb6216427a729cd1a
+== gcd-s4 unrouted probe ==
+gcd-s4: unrouted_nets=30 unrouted_pins=37 unguided_io_only=0 probe_ms=94
+gcd-s4: geom_disjoint=0 nets=0
+gcd-s4: geom_met3_bridge=0 nets=0
+gcd-s4: geom_no_in_region=0 nets=0
+gcd-s4: geom_obs_sealed=0 nets=0
+gcd-s4: geom_off_track=0 nets=0
+gcd-s4: geom_pocket=4 nets=4
+gcd-s4: neg_attach_port=0 nets=0
+gcd-s4: neg_attach_stub=10 nets=10
+gcd-s4: neg_wave=22 nets=17
+gcd-s4: neg_wave_obs_frontier=1 nets=1
+gcd-s4: neg_wave_unattributed=0 nets=0
+gcd-s4: residual_attach_inconsistent=0 nets=0
+gcd-s4: residual_missing_pin=0 nets=0
+  _043_ pins=["_190_/B:geom_pocket"]
+  _047_ pins=["_195_/B:geom_pocket", "_206_/A2:neg_wave"]
+  _057_ pins=["_208_/B:neg_wave", "_207_/B:neg_wave"]
+  _065_ pins=["_218_/A2:neg_wave"]
+  _080_ pins=["_245_/A2:neg_attach_stub"]
+  _087_ pins=["_243_/B:neg_attach_stub"]
+  _103_ pins=["_263_/A:neg_wave"]
+  _111_ pins=["_271_/B:geom_pocket", "_274_/A2:neg_wave"]
+  _124_ pins=["_288_/A2:neg_wave"]
+  _127_ pins=["_294_/A_N:neg_attach_stub"]
+  _130_ pins=["_332_/A2:neg_wave_obs_frontier"]
+  _132_ pins=["_356_/A2:neg_wave"]
+  _155_ pins=["_362_/B1:neg_wave", "_360_/B1:neg_wave", "_358_/B1:neg_wave", "_333_/A3:neg_wave"]
+  _160_ pins=["_340_/B1:neg_wave"]
+  _169_ pins=["_356_/C1:neg_wave"]
+  dpath.a_lt_b$in0[0] pins=["_300_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[11] pins=["_252_/A2:neg_attach_stub"]
+  dpath.a_lt_b$in0[5] pins=["_358_/A1:neg_attach_stub"]
+  dpath.a_lt_b$in0[7] pins=["_222_/B:geom_pocket"]
+  dpath.a_lt_b$in1[0] pins=["_299_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in1[11] pins=["_370_/B2:neg_wave"]
+  dpath.a_lt_b$in1[15] pins=["_295_/A1:neg_attach_stub"]
+  dpath.a_lt_b$in1[1] pins=["_302_/B2:neg_wave"]
+  dpath.a_lt_b$in1[3] pins=["_198_/A_N:neg_wave"]
+  dpath.a_lt_b$in1[4] pins=["_356_/B2:neg_wave"]
+  dpath.a_lt_b$in1[5] pins=["_358_/B2:neg_wave"]
+  dpath.a_lt_b$in1[7] pins=["_320_/B2:neg_wave"]
+  req_rdy pins=["_315_/A1:neg_wave", "_284_/A:neg_wave"]
+  resp_msg[5] pins=["_314_/A1:neg_attach_stub"]
+  resp_msg[7] pins=["_320_/A1:neg_attach_stub"]
+gcd-s4: bridged_union_nets=3 geom_met3_bridge_pins=0 rescued_pins=6
+== gcd-s4 attach crosstab ==
+gcd-s4: census_missing=0
+gcd-s4: geom_pocket × not_attempted_pre_attach = 4
+gcd-s4: neg_attach_stub × empty = 10
+gcd-s4: neg_wave × not_attempted_pre_attach = 22
+gcd-s4: neg_wave_obs_frontier × not_attempted_pre_attach = 1
+gcd-s4: neg_attach_stub refusal-skip foreign_gate_off = 19
+gcd-s4: neg_attach_stub refusal-skip immovable = 0
+gcd-s4: neg_attach_stub refusal-skip layer_mismatch = 0
+gcd-s4: neg_attach_stub refusal-skip mask_skip = 0
+gcd-s4: neg_attach_stub refusal-skip no_access = 0
+gcd-s4: neg_attach_stub refusal-skip no_arc = 0
+gcd-s4: neg_attach_stub refusal-skip no_proj_window = 0
+gcd-s4: neg_attach_stub refusal-skip nonadjacent = 0
+gcd-s4: neg_attach_stub refusal-skip not_in_tree = 61
+gcd-s4: neg_attach_stub refusal-skip tried = 0
+gcd-s4: neg_attach_stub refusal-pin-skip foreign_gate_off = 10
+gcd-s4: neg_attach_stub refusal-pin-skip not_in_tree = 10
+gcd-s4: geom_pocket offer-dominant no_offers = 4
+gcd-s4: neg_attach_stub offer-dominant clean_miss = 10
+gcd-s4: neg_wave offer-dominant no_offers = 22
+gcd-s4: neg_wave_obs_frontier offer-dominant no_offers = 1
+gcd-s4: geom_pocket offer-nodes clean_miss = 0
+gcd-s4: geom_pocket offer-nodes clean_tree = 0
+gcd-s4: geom_pocket offer-nodes foreign = 0
+gcd-s4: geom_pocket offer-nodes immovable = 0
+gcd-s4: geom_pocket offer-nodes none = 0
+gcd-s4: neg_attach_stub offer-nodes clean_miss = 16
+gcd-s4: neg_attach_stub offer-nodes clean_tree = 0
+gcd-s4: neg_attach_stub offer-nodes foreign = 44
+gcd-s4: neg_attach_stub offer-nodes immovable = 0
+gcd-s4: neg_attach_stub offer-nodes none = 0
+gcd-s4: neg_wave offer-nodes clean_miss = 0
+gcd-s4: neg_wave offer-nodes clean_tree = 0
+gcd-s4: neg_wave offer-nodes foreign = 0
+gcd-s4: neg_wave offer-nodes immovable = 0
+gcd-s4: neg_wave offer-nodes none = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes clean_miss = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes clean_tree = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes foreign = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes immovable = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes none = 0
+gcd-s4: geom_pocket offer-blk blk_net = 0
+gcd-s4: geom_pocket offer-blk blk_pin = 0
+gcd-s4: neg_attach_stub offer-blk blk_net = 10
+gcd-s4: neg_attach_stub offer-blk blk_pin = 0
+gcd-s4: neg_wave offer-blk blk_net = 0
+gcd-s4: neg_wave offer-blk blk_pin = 0
+gcd-s4: neg_wave_obs_frontier offer-blk blk_net = 0
+gcd-s4: neg_wave_obs_frontier offer-blk blk_pin = 0
+gcd-s4: geom_pocket traj n_clean = 0
+gcd-s4: geom_pocket traj n_notatt = 48
+gcd-s4: geom_pocket traj n_prov = 0
+gcd-s4: geom_pocket traj n_refused = 0
+gcd-s4: neg_attach_stub traj n_clean = 79
+gcd-s4: neg_attach_stub traj n_notatt = 3
+gcd-s4: neg_attach_stub traj n_prov = 22
+gcd-s4: neg_attach_stub traj n_refused = 16
+gcd-s4: neg_wave traj n_clean = 118
+gcd-s4: neg_wave traj n_notatt = 59
+gcd-s4: neg_wave traj n_prov = 57
+gcd-s4: neg_wave traj n_refused = 30
+gcd-s4: neg_wave_obs_frontier traj n_clean = 10
+gcd-s4: neg_wave_obs_frontier traj n_notatt = 2
+gcd-s4: neg_wave_obs_frontier traj n_prov = 0
+gcd-s4: neg_wave_obs_frontier traj n_refused = 0
+gcd-s4: def=/var/folders/5h/kx0r9mr51rgghtj3srsnb79c0000gn/T/grus-drt-emit-12694-gcd-s4.def bytes=282467 xxh3=0xe163883be6b60dd9
+test test_unrouted_probe_gcd_s4 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 5.34s
+
