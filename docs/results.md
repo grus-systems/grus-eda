@@ -17429,9 +17429,14 @@ phys_footprint 1.0 G.
   `tests/designs/gcd/gcd.drt.closure-pairs.{attr,fixed}.log`.
 - gcd default posture: DEF sha256 `ec48baaf…` byte-identical to
   the committed golden `gcd.drt.ours.routed.def`.
-- picorv32 steered-default (`test_unrouted_probe_picorv32`,
-  literal-pinned unrouted=1814 census): PENDING — running at
-  entry-write time.
+- picorv32 steered-default (`test_unrouted_probe_picorv32` +
+  `test_unrouted_probe_picorv32_steer`, release, both
+  `--ignored` legs): **PASS** — test binary finished in 555 s
+  wall with both legs run concurrently; `unrouted_nets=1814
+  unrouted_pins=3188` literal pin held on both postures; the
+  probe re-ran the full steered default route on the fixed
+  build (the pre-fix comment budgeted ~50 min for this host —
+  same order-of-magnitude win as the s4 leg's 7.5×).
 - jpeg spot leg: not run — the jpeg L3′ probe measured
   `route_ms`≈9.2 h; the `_40362_`-class single-net closures
   (140 M `cl_pair_evals`) are the same duplicate-rect mechanism
