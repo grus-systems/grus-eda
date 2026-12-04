@@ -818,6 +818,15 @@ into a per-iteration `BTreeSet` (with a scanned-line fallback when
 both intersections are empty), and `ResHist::apply` bumps each key
 once per soft iteration — the hard iteration neither reads nor
 updates, and `OccMode::Disabled` stays a no-op by emptiness.
+`perf-drt-res-hist-mem` (`v0.18.5`) replaced the write path's
+per-rect `BTreeSet` collects with sorted dedup `Vec`s
+(`cells_sorted`) plus a merge-join `intersect_sorted` and a reused
+per-call scratch — the picorv32 s4 M1 census measured 74–250 M
+`ResKey` pushes/iter through `cells_write` that ratcheted the
+malloc footprint past 31 GB phys_footprint by iter 5/6; the
+emitted demand set is identical by construction (gcd DEF sha256
+byte-identical, every `drt: res`/`drt: iter` non-time counter
+identical).
 `RES_HIST_STEP = 4` is the K2 sweep pick (`docs/results.md`),
 shipped **off** by default (`RES_HIST_STEP_DEFAULT = 0`) — opt in
 via `--res-hist-step N`; `RES_HIST_CAP = 1 << 20`. Post-fix
@@ -894,7 +903,17 @@ picorv32 OFF 106.7 s → 1.01 s; same-session steered/OFF
 `decision.md` gate rows green, so `wave_steer` default-on
 **shipped** (`drt-wave-steer-default`: `MazeConfig::default()`
 carries `wave_steer: true` with `RelativeMin`, `--no-wave-steer`
-is the byte-identical OFF opt-out).
+is the byte-identical OFF opt-out). `perf-drt-res-hist-mem`
+(`v0.18.5`) then found the frontier's remaining leak: `add`
+re-generated *every* historical notch pair into `cand` on each
+committed fill, so adjudicated pairs popped only to `seen`-skip —
+picorv32 s4 `cl_pairs` ran 51–169 M/iter against ~200–260 K
+`cl_fills`, the `sample`-named driver of the 53 GB footprint.
+`LayerPieces` now carries the adjudicated `seen` set itself and
+`add` skips re-inserting seen pairs — the same
+output-invariance argument (a seen pair's pop outcome was always
+`continue`; piece rects are immutable), gcd digest/counters
+byte-identical.
 
 **Min-area patch** (`patch_net_min_area`, once per committed net
 after the iteration loop — occupancy then holds the final foreign
@@ -1081,6 +1100,48 @@ linear in net count. Routed DEF stays byte-identical;
 `test_net_graph_rebuild_identity` pins rebuild ≡
 bulk per net plus the streamed census ≡ the bulk `RouteGraphs`
 fields.
+
+`perf-drt-res-hist-mem` (`v0.18.5`) extended the same census to
+the res-hist/displacer iteration state the picorv32 s4
+attribution leg needed (`docs/results.md` 2026-12-03/04). Each
+soft iteration prints `drt: mem iter=N` twice —
+`phase=search_end` right after the parallel `outcomes` collect
+and `phase=commit_end` after the serial commit loop — so the
+`rss=` delta across the pair is the commit path's own ratchet;
+`bad=` is the search cohort size. `outcomes=` splits into
+`outcomes_r=<n>/<bytes>` / `outcomes_f=<n>/<bytes>` (routed vs
+failed `NetOutcome` content — `net_outcome_bytes` walks the
+`NetRoute`/`UnroutedNet` vecs and adds `probes.len() ×
+size_of::<EdgeProbe>()`), `attempt_hi_run=` reports the largest
+per-attempt `netrun_bytes` + `attach_offers` estimate beside the
+all-time `attempt_hi=` pair hi-water, and `cache=` is the
+`AttemptCache` resident bytes. The commit-side sets print as
+`btree_est` estimates (`BTREE_NODE_EST` + the caller's inline
+`size_of` element bytes): `resmap=` is `ResHist.map` (`ResKey` +
+`u32` via `reskey_est`), and `demand=`/`prov=`/`prov_pins=`/
+`displacers=` are the per-iteration `BTreeSet`s — populated only
+at `commit_end`, zero at `search_end`. Resident accumulators
+print as len/`size_of` drift columns: `res_of`/`hist`/
+`unrouted`/`topos`/`attach_census`/`iter_stats`. Inside the
+commit loop a throttled `drt: mem commit i/N` row every
+`max(1, bad/16)` commits carries `rss=` plus the four set
+estimates for the within-iteration growth curve, and `drt: res
+iter=`/`totals` gained `map_est=` so the res line and mem line
+agree on `ResHist.map` sizing. The helpers live in `drt/mem.rs`
+(`btree_est`, `netrun_bytes`) with the per-structure walkers in
+`maze.rs` (`net_outcome_bytes`, `unrouted_bytes`,
+`attach_census_bytes`, `attempt_run_bytes`, `reskey_est`). These
+fields are what named the two churn terms fixed inline above —
+the `cells_sorted`/`intersect_sorted` write path and the
+`LayerPieces` adjudicated-pair `seen` gate — and they bound the
+residual: on picorv32 s4 the post-fix leg reached the iter-8
+census with `rss=` (`ru_maxrss` hi-water) flat at 11.9 GB while
+vmmap phys_footprint peaked at 43.9 GB transient — malloc
+retained-empty zones plus swap, not live routing state — and
+closed `unrouted=1452` vs the steered-default 1814. The
+remaining footprint driver (per-attempt `NetRun`/search
+transients and the closure pair frontier on monster nets) is a
+named residual, not fixed.
 
 **Phase instrumentation + hard probe** (perf-drt-jpeg): under
 `GRUS_DRT_TIMING`, every rip-up iteration prints a `drt: phases`

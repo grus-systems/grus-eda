@@ -1616,6 +1616,26 @@ impl ResHist {
             return;
         }
         let (w2, s) = (occ.halfw[l], occ.spc[l]);
+        // The emission count is known before the loops — reserve it so
+        // the write path's per-rect `Vec` does not pay ~log2(n)
+        // growth reallocs (capacity-only; contents unchanged).
+        let x_lines = occ.coords_x[l]
+            .partition_point(|&t| t < r.xh + w2 + s)
+            .saturating_sub(occ.coords_x[l].partition_point(|&t| t <= r.xl - w2 - s));
+        let x_segs = ((r.yh - 1).max(r.yl).div_euclid(self.quantum[l][1])
+            - r.yl.div_euclid(self.quantum[l][1])
+            + 1) as usize;
+        let y_lines = occ.coords_y[l]
+            .partition_point(|&t| t < r.yh + w2 + s)
+            .saturating_sub(occ.coords_y[l].partition_point(|&t| t <= r.yl - w2 - s));
+        let y_segs = ((r.xh - 1).max(r.xl).div_euclid(self.quantum[l][0])
+            - r.xl.div_euclid(self.quantum[l][0])
+            + 1) as usize;
+        out.reserve(
+            x_lines
+                .saturating_mul(x_segs)
+                .saturating_add(y_lines.saturating_mul(y_segs)),
+        );
         // x_axis = true: vertical lines (`lines_x`/`coords_x`), the
         // band predicate on x, buckets over the y extent at the
         // tracks_y-derived quantum — `rasterize`'s first arm verbatim
@@ -2283,13 +2303,39 @@ fn stub_committed_rect(
     ))
 }
 
-/// `ResHist::cells` collected into a `BTreeSet` — the set semantics
-/// `demand(h)`'s intersections need (~30 elements per call, trivial
-/// next to the scan itself).
-fn cells_sorted(hist: &ResHist, occ: &Occupancy, layer: u8, r: &RectDbu) -> BTreeSet<ResKey> {
+/// `ResHist::cells` collected into a sorted, deduped `Vec` — the set
+/// semantics `demand(h)`'s intersections need, without the per-call
+/// `BTreeSet` node churn: the M1 census measured ~140–250 M
+/// `ResKey` pushes/iter through this path on picorv32 s4, which is
+/// what ratcheted the malloc footprint to 53 GB. `sort_unstable` +
+/// `dedup` yields the identical key sequence a `BTreeSet` collect
+/// would iterate.
+fn cells_sorted(hist: &ResHist, occ: &Occupancy, layer: u8, r: &RectDbu) -> Vec<ResKey> {
     let mut v = Vec::new();
     hist.cells(occ, layer, r, &mut v, CellSite::Write);
-    v.into_iter().collect()
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// Sorted-merge intersection of two deduped `ResKey` slices appended
+/// to `out` — the `BTreeSet::intersection` + `extend` replacement on
+/// the `record_hits` demand path. Cross-stream duplicates are left
+/// for the `BTreeSet` demand out-set to dedup, exactly as the old
+/// per-hit `d` set's contents were deduped by `demand.extend`.
+fn intersect_sorted(out: &mut Vec<ResKey>, a: &[ResKey], b: &[ResKey]) {
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < a.len() && j < b.len() {
+        match a[i].cmp(&b[j]) {
+            std::cmp::Ordering::Less => i += 1,
+            std::cmp::Ordering::Greater => j += 1,
+            std::cmp::Ordering::Equal => {
+                out.push(a[i]);
+                i += 1;
+                j += 1;
+            }
+        }
+    }
 }
 
 /// `r` expanded by the layer spacing `s` on all four sides — the
@@ -2332,8 +2378,9 @@ fn fallback_line_keys(hist: &ResHist, occ: &Occupancy, h: &Hit) -> Vec<ResKey> {
 }
 
 /// A committed rect's projected cell set — plain and `⊕ s` expanded,
-/// the two terms `demand(h)` intersects on each side.
-type CellPair = (BTreeSet<ResKey>, BTreeSet<ResKey>);
+/// the two terms `demand(h)` intersects on each side. Sorted, deduped
+/// `Vec`s (`cells_sorted`) — merge-intersected, never `BTreeSet`.
+type CellPair = (Vec<ResKey>, Vec<ResKey>);
 
 /// `(layer, xl, yl, xh, yh)` of a foreign committed rect → its
 /// `CellPair` — the `record_hits` foreign-bbox cache (`measurement.md`
@@ -2383,6 +2430,10 @@ fn record_hits(
     // the call (`measurement.md` §5 fallback a: picorv32 `commit=`
     // measured >2× base without it).
     let mut fcache: CellPairCache = HashMap::new();
+    // Per-hit `demand(h)` scratch — reused across the hits of this
+    // call (`clear` keeps capacity); the old per-hit `BTreeSet` was
+    // ~400 K transient allocs/iter on picorv32 s4.
+    let mut d: Vec<ResKey> = Vec::new();
     let mut saw = false;
     for h in hits {
         let m = match h.iv.who {
@@ -2437,13 +2488,14 @@ fn record_hits(
         // symmetric pressure so a re-routed foreign net pays history
         // on its own track cells too; the fallback covers hits whose
         // line sits exactly at the strict window edge.
-        let mut d = BTreeSet::new();
-        d.extend(own_spc.intersection(f_plain).copied());
-        d.extend(own_plain.intersection(f_spc).copied());
+        d.clear();
+        intersect_sorted(&mut d, own_spc, f_plain);
+        intersect_sorted(&mut d, own_plain, f_spc);
         if d.is_empty() {
-            d.extend(fallback_line_keys(rctx.hist, rctx.occ, h));
+            rctx.demand.extend(fallback_line_keys(rctx.hist, rctx.occ, h));
+        } else {
+            rctx.demand.extend(d.drain(..));
         }
-        rctx.demand.extend(d);
     }
     saw
 }
@@ -3708,6 +3760,91 @@ fn net_outcome_bytes(o: &NetOutcome) -> usize {
                     + vec_bytes(stub_blocked)
             }
         }
+}
+
+/// `ResHist.map`'s inline entry bytes — `ResKey` plus its `u32`
+/// value — for the `btreemap_est`-style `resmap=`/`map_est=` census.
+fn reskey_est() -> usize {
+    std::mem::size_of::<ResKey>() + std::mem::size_of::<u32>()
+}
+
+/// `UnroutedNet` vec contents across the hard iteration's failure
+/// list — `len × size_of` outer slots (the census's len-based drift
+/// convention) plus each record's three inner vecs.
+fn unrouted_bytes(u: &[UnroutedNet]) -> usize {
+    use crate::drt::mem::vec_bytes;
+    std::mem::size_of_val(u)
+        + u.iter()
+            .map(|x| {
+                vec_bytes(&x.connected) + vec_bytes(&x.failed) + vec_bytes(&x.blockers)
+            })
+            .sum::<usize>()
+}
+
+/// `AttachCensus.pins` — a `BTreeMap<PinId, AttachPinRecord>`, so
+/// the node estimate plus the inline `(key, value)` pair bytes.
+fn attach_census_bytes(c: &AttachCensus) -> usize {
+    std::mem::size_of_val(c)
+        + crate::drt::mem::btree_est(
+            c.pins.len(),
+            std::mem::size_of::<(PinId, AttachPinRecord)>(),
+        )
+}
+
+/// The `attach_offers` table `route_one_net` builds when
+/// `wave_steer && mode == Enabled` — outer `Vec<Vec<u32>>` headers
+/// plus one `u32` per `topo.attach` entry. `0` under the gate-off
+/// postures (nothing is allocated there).
+fn attach_offers_bytes(topo: &NetTopo, wave_steer: bool, mode: OccMode) -> usize {
+    if !(wave_steer && mode == OccMode::Enabled) {
+        return 0;
+    }
+    topo.attach.len() * std::mem::size_of::<Vec<u32>>()
+        + topo
+            .attach
+            .iter()
+            .map(|ids| ids.len() * std::mem::size_of::<u32>())
+            .sum::<usize>()
+}
+
+/// `drt: mem` per-attempt transient estimate — `NetRun`'s analytic
+/// bound plus the `attach_offers` table, computed from the same
+/// arguments `NetRun::new`/the offers build see. The `attempt_hi_run`
+/// census column's per-attempt value (S6).
+fn attempt_run_bytes(
+    g: &NetGraph,
+    adj: &NetAdj,
+    topo: &NetTopo,
+    wave_steer: bool,
+    mode: OccMode,
+) -> usize {
+    crate::drt::mem::netrun_bytes(
+        g.nodes.len(),
+        g.pin_nodes.len(),
+        g.edges.len() + g.via_edges.len() + adj.relax.len(),
+    ) + attach_offers_bytes(topo, wave_steer, mode)
+}
+
+/// `drt: mem` outcomes split — `(routed_n, routed_b, failed_n,
+/// failed_b)` over the pre-commit `ArmOutcome`s. Bytes are
+/// `net_outcome_bytes` per outcome, so `routed_b + failed_b`
+/// equals the `outcomes=` column exactly.
+fn outcomes_split(outcomes: &[ArmOutcome]) -> (usize, usize, usize, usize) {
+    let (mut rn, mut rb, mut fn_, mut fb) = (0usize, 0usize, 0usize, 0usize);
+    for o in outcomes {
+        let b = net_outcome_bytes(&o.outcome);
+        match o.outcome {
+            NetOutcome::Routed(..) => {
+                rn += 1;
+                rb += b;
+            }
+            NetOutcome::Failed { .. } => {
+                fn_ += 1;
+                fb += b;
+            }
+        }
+    }
+    (rn, rb, fn_, fb)
 }
 
 /// Per-attempt routing state over a cached `NetTopo`/`NetAdj` pair:
@@ -5592,6 +5729,16 @@ struct LayerPieces {
     /// Unadjudicated notch pairs, `(earlier, later)` in `PieceKey`
     /// order — the order the pairwise scan reached them.
     cand: BTreeSet<(PieceKey, PieceKey)>,
+    /// Adjudicated notch pairs by rect (`Ord`-min/max canonical
+    /// order). `add` skips re-inserting pairs already here: without
+    /// the gate every committed fill re-generated *all* historical
+    /// pairs into `cand`, which then popped only to `seen`-skip —
+    /// the `_40362_`-class closure churn the picorv32 s4 leg
+    /// measured at 50–169 M `cl_pairs`/iter. Skipping is
+    /// output-invariant: a seen pair's pop outcome was always
+    /// `continue`, and piece rects are immutable so the verdict
+    /// can never change.
+    seen: BTreeSet<(RectDbu, RectDbu)>,
     next: u64,
     s: i32,
 }
@@ -5605,6 +5752,7 @@ impl LayerPieces {
         let mut lp = Self {
             map: BTreeMap::new(),
             cand: BTreeSet::new(),
+            seen: BTreeSet::new(),
             next: 0,
             s,
         };
@@ -5648,6 +5796,12 @@ impl LayerPieces {
             }
             if notch_axis(&r, &rr, self.s).is_some() {
                 phases.cl_notch_pairs += 1;
+                // Same canonical key the pop loop builds from the
+                // pair's rects — `Ord::min`/`max` is symmetric, so
+                // the PieceKey order of `p`/`q` does not matter.
+                if self.seen.contains(&(r.min(rr), r.max(rr))) {
+                    continue;
+                }
                 self.cand
                     .insert(if k < rk { (k, rk) } else { (rk, k) });
             }
@@ -5763,7 +5917,6 @@ fn close_self_spacing(
         // unadjudicated notch pairs in scan order — draining it visits
         // each pair once, in the same order the rescan reached it.
         let mut lp = LayerPieces::new(ps, s, phases);
-        let mut seen: BTreeSet<(RectDbu, RectDbu)> = BTreeSet::new();
         let mut seen_holes: BTreeSet<RectDbu> = BTreeSet::new();
         'fp: loop {
             phases.cl_fp_rounds += 1;
@@ -5774,7 +5927,7 @@ fn close_self_spacing(
                     continue;
                 };
                 let key = (p.min(q), p.max(q));
-                if !seen.insert(key) {
+                if !lp.seen.insert(key) {
                     phases.cl_seen_skips += 1;
                     continue;
                 }
@@ -6786,6 +6939,10 @@ struct SlowNet {
 struct ArmOutcome {
     outcome: NetOutcome,
     attempt_b: usize,
+    /// `attempt_run_bytes` estimate for this attempt — the
+    /// `attempt_hi_run` hi-water input (`0` when `GRUS_DRT_MEM` is
+    /// unset, like `attempt_b`'s non-gated arm).
+    run_b: usize,
     stats: AttachStats,
     census: AttachAttemptCensus,
     phases: RoutePhases,
@@ -6973,6 +7130,19 @@ fn route_prepared(
     let cap = cfg.max_iters.max(1);
     let mut it = 0u32;
     let mut stub_outside_cover: Vec<(NetId, PinId)> = Vec::new();
+    // `topos` is built once before the loop and never mutated — its
+    // census is a constant column on the per-iter `drt: mem` line,
+    // walked once here rather than per iteration (same quantity as
+    // `post_topos`' `topos=` + `cover_est=`).
+    let topos_b = if mem_on {
+        let mut tm = TopoMem::default();
+        for t in topos {
+            tm.add(&net_topo_mem(t));
+        }
+        tm.exact() + tm.cover_entries * crate::drt::mem::BTREE_NODE_EST
+    } else {
+        0
+    };
     while it < cap && !bad.is_empty() {
         it += 1;
         iterations = it;
@@ -7012,10 +7182,76 @@ fn route_prepared(
         // exists only in the snapshot arm; the hard arm commits inline
         // (outcomes stays 0). `attempt_hi` is measured in both arms.
         let mut outcomes_b = 0usize;
+        // `drt: mem` outcomes split — `(routed_n, routed_b)` /
+        // `(failed_n, failed_b)` snapshotted before the commit loop
+        // consumes `outcomes`; the byte halves sum to `outcomes_b`
+        // exactly (`net_outcome_bytes` per outcome).
+        let mut outcomes_r = (0usize, 0usize);
+        let mut outcomes_f = (0usize, 0usize);
         // `drt: mem` per-attempt hi-water — the biggest rebuilt
         // (NetGraph, NetAdj) pair this iteration; the transient bound
         // is `threads × attempt_hi`, not `nets × graphs+topos`.
         let mut attempt_hi = 0usize;
+        // Same hi-water for the `NetRun` + `attach_offers` transient
+        // (`attempt_run_bytes`) — the S6 bound beside `attempt_hi`.
+        let mut attempt_hi_run = 0usize;
+        // `drt: mem iter=` census line — printed twice per soft
+        // iteration: `phase=search_end` right after the parallel
+        // search collects `outcomes` (every transient input is live
+        // there), and `phase=commit_end` after the serial commit
+        // loop (`res_demand`/`prov`/`prov_pins`/`displacers` are
+        // populated by then; `outcomes` is consumed, so its split
+        // rides the `outcomes_r`/`outcomes_f` snapshot). The rss
+        // delta across the two phases is the commit path's own
+        // ratchet. Set/map fields are `btreemap_est`-style estimates
+        // (`BTREE_NODE_EST` + inline elem bytes); `outcomes_r/f` are
+        // `<count>/<bytes>`.
+        macro_rules! mem_iter {
+            ($phase:expr) => {
+                eprintln!(
+                    "drt: mem iter={it} phase={} rss={} occ={} marks={} routed={} \
+                     outcomes={outcomes_b} outcomes_r={}/{} outcomes_f={}/{} \
+                     attempt_hi={attempt_hi} attempt_hi_run={attempt_hi_run} \
+                     cache={} bad={} resmap={} demand={} prov={} prov_pins={} \
+                     displacers={} res_of={} hist={} unrouted={} topos={} \
+                     attach_census={} iter_stats={}",
+                    $phase,
+                    crate::drt::mem::peak_rss_bytes(),
+                    occupancy_bytes(&occ),
+                    marks_bytes(&marks),
+                    routes_bytes(&routes),
+                    outcomes_r.0,
+                    outcomes_r.1,
+                    outcomes_f.0,
+                    outcomes_f.1,
+                    attempt_cache.bytes(),
+                    bad.len(),
+                    crate::drt::mem::btree_est(res_hist.map.len(), reskey_est()),
+                    crate::drt::mem::btree_est(
+                        res_demand.len(),
+                        std::mem::size_of::<ResKey>()
+                    ),
+                    crate::drt::mem::btree_est(
+                        prov.len(),
+                        std::mem::size_of::<Collision>()
+                    ),
+                    crate::drt::mem::btree_est(
+                        prov_pins.len(),
+                        std::mem::size_of::<Collision>()
+                    ),
+                    crate::drt::mem::btree_est(
+                        displacers.len(),
+                        std::mem::size_of::<NetId>()
+                    ),
+                    residuals_bytes(&res_of),
+                    crate::drt::mem::vec_bytes(&hist),
+                    unrouted_bytes(&unrouted),
+                    topos_b,
+                    attach_census_bytes(&attach_census),
+                    crate::drt::mem::vec_bytes(&iter_stats),
+                )
+            };
+        }
         let commit_el = if hard && !hard_probe {
             // The hard iteration keeps the serial interleave: foreign
             // hits are blocks *during* search, which requires live
@@ -7056,6 +7292,13 @@ fn route_prepared(
                 let adj = &arc.adj;
                 if mem_on {
                     attempt_hi = attempt_hi.max(arc.bytes);
+                    attempt_hi_run = attempt_hi_run.max(attempt_run_bytes(
+                        g,
+                        adj,
+                        &topos[i],
+                        cfg.wave_steer,
+                        cfg.occ,
+                    ));
                 }
                 let mut ac = AttachAttemptCensus::new();
                 let tr = std::time::Instant::now();
@@ -7267,9 +7510,21 @@ fn route_prepared(
                             }
                         }
                         let attempt_b = if mem_on { arc.bytes } else { 0 };
+                        let run_b = if mem_on {
+                            attempt_run_bytes(
+                                g,
+                                adj,
+                                &topos[i],
+                                cfg.wave_steer,
+                                cfg.occ,
+                            )
+                        } else {
+                            0
+                        };
                         ArmOutcome {
                             outcome: out,
                             attempt_b,
+                            run_b,
                             stats: st,
                             census: ac,
                             phases: ph,
@@ -7283,11 +7538,45 @@ fn route_prepared(
             if mem_on {
                 outcomes_b = outcomes.iter().map(|o| net_outcome_bytes(&o.outcome)).sum();
                 attempt_hi = outcomes.iter().map(|o| o.attempt_b).max().unwrap_or(0);
+                attempt_hi_run = outcomes.iter().map(|o| o.run_b).max().unwrap_or(0);
+                let (rn, rb, fn_, fb) = outcomes_split(&outcomes);
+                outcomes_r = (rn, rb);
+                outcomes_f = (fn_, fb);
+                mem_iter!("search_end");
             }
             search_el = ti.elapsed();
             let tc = std::time::Instant::now();
+            // `drt: mem commit i/N` — throttled within-commit
+            // rss/set-lens samples (~bad.len()/16 lines): the
+            // commit path's own growth curve, separating retained
+            // churn from live-set growth on the serial tail.
+            let commit_every = (bad.len() / 16).max(1);
             let mut hits = Vec::new();
             for (bi, (ao, &i)) in outcomes.into_iter().zip(&bad).enumerate() {
+                if mem_on && bi % commit_every == 0 {
+                    eprintln!(
+                        "drt: mem commit {bi}/{} rss={} prov={} prov_pins={} \
+                         demand={} displacers={}",
+                        bad.len(),
+                        crate::drt::mem::peak_rss_bytes(),
+                        crate::drt::mem::btree_est(
+                            prov.len(),
+                            std::mem::size_of::<Collision>()
+                        ),
+                        crate::drt::mem::btree_est(
+                            prov_pins.len(),
+                            std::mem::size_of::<Collision>()
+                        ),
+                        crate::drt::mem::btree_est(
+                            res_demand.len(),
+                            std::mem::size_of::<ResKey>()
+                        ),
+                        crate::drt::mem::btree_est(
+                            displacers.len(),
+                            std::mem::size_of::<NetId>()
+                        ),
+                    );
+                }
                 attach_iter += ao.stats;
                 // Soft attempts fold with their own `prov_enabled`
                 // (`mode == Enabled` — `hard` is false on this arm;
@@ -7445,14 +7734,7 @@ fn route_prepared(
             prov_collisions: (prov.len() + prov_pins.len()) as u32,
         });
         if mem_on {
-            eprintln!(
-                "drt: mem iter={it} rss={} occ={} marks={} routed={} outcomes={outcomes_b} attempt_hi={attempt_hi} cache={}",
-                crate::drt::mem::peak_rss_bytes(),
-                occupancy_bytes(&occ),
-                marks_bytes(&marks),
-                routes_bytes(&routes),
-                attempt_cache.bytes(),
-            );
+            mem_iter!("commit_end");
         }
         if hard {
             if timing {
@@ -7640,7 +7922,7 @@ fn route_prepared(
                  edges_priced={} cells_edge={} keys_edge={} gets={} \
                  cells_attach={} keys_attach={} attach_cands={} \
                  cells_write={} keys_write={} fhits={} demand_keys={} \
-                 cost_calls={} cost_hits={} map_len={}",
+                 cost_calls={} cost_hits={} map_len={} map_est={}",
                 rt.pops - prev_res.pops,
                 rt.ecalls - prev_res.ecalls,
                 rt.ecalls_res - prev_res.ecalls_res,
@@ -7658,6 +7940,7 @@ fn route_prepared(
                 rt.cost_calls - prev_res.cost_calls,
                 rt.cost_hits - prev_res.cost_hits,
                 res_hist.map.len(),
+                crate::drt::mem::btree_est(res_hist.map.len(), reskey_est()),
             );
             prev_res = rt;
             let pt = res_hist.phase.totals();
@@ -12368,6 +12651,177 @@ mod tests {
             demand,
             BTreeSet::from([key(true, 2, 5), key(false, 1, 8)]),
             "fallback must emit exactly the scanned-line bucketed keys"
+        );
+    }
+
+    /// `perf-drt-res-hist-mem` closeout pin: the write path's
+    /// `cells_sorted`/`intersect_sorted` must reproduce the
+    /// `BTreeSet` semantics they replaced — sorted-deduped cell
+    /// enumeration and merge-join intersection — end to end through
+    /// `record_hits`' `demand(h)` accumulation.
+    #[test]
+    fn test_cells_sorted_intersect_demand_equality() {
+        let tech = toy_tech();
+        let tracks = toy_tracks();
+        let occ = Occupancy::new(&tech, &tracks);
+        let hist = ResHist::new(&tech, &tracks, RES_HIST_STEP);
+        let s = occ.spc[0];
+
+        // `cells_sorted` ≡ `cells` collected into a `BTreeSet` — same
+        // membership, sorted and deduped — over span rects, their `⊕ s`
+        // expansions, the other axis, and degenerate/off-grid rects.
+        let own = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        for r in [
+            own,
+            rect_expand_s(&own, s),
+            span_rect(Axis::X, 70, 3000, 0, 500),
+            span_rect(Axis::Y, 70, 2000, 500, 1500),
+            RectDbu::new(1000, 1000, 1000, 1000),
+            RectDbu::new(1234, 2345, 1234, 2345),
+            RectDbu::new(-500, -300, 2500, 1700),
+        ] {
+            let mut v = Vec::new();
+            hist.cells(&occ, 0, &r, &mut v, CellSite::Write);
+            let expect: Vec<ResKey> =
+                v.into_iter().collect::<BTreeSet<_>>().into_iter().collect();
+            let got = cells_sorted(&hist, &occ, 0, &r);
+            assert_eq!(got, expect, "cells_sorted divergence on {r:?}");
+            assert!(
+                got.windows(2).all(|w| w[0] < w[1]),
+                "cells_sorted must stay sorted+deduped on {r:?}"
+            );
+        }
+
+        // `intersect_sorted` ≡ `BTreeSet::intersection` — empty,
+        // disjoint, partial, equal, and nested inputs; every common
+        // key emitted exactly once, output in merge order.
+        let k = |layer: u8, x_axis: bool, line_idx: u32, seg: i32| ResKey {
+            layer,
+            x_axis,
+            line_idx,
+            seg,
+        };
+        let a = vec![
+            k(0, false, 0, 0),
+            k(0, false, 1, 0),
+            k(0, true, 0, 0),
+            k(0, true, 0, 1),
+            k(1, false, 0, 0),
+        ];
+        let cases: Vec<(Vec<ResKey>, Vec<ResKey>)> = vec![
+            (vec![], vec![]),
+            (vec![], a.clone()),
+            (a.clone(), vec![]),
+            (
+                vec![k(0, false, 0, 0), k(0, false, 0, 1)],
+                vec![k(0, true, 0, 0), k(1, false, 0, 0)],
+            ),
+            (
+                a.clone(),
+                vec![
+                    k(0, false, 0, 1),
+                    k(0, false, 1, 0),
+                    k(0, true, 0, 0),
+                    k(0, true, 1, 0),
+                    k(1, false, 0, 0),
+                ],
+            ),
+            (a.clone(), a.clone()),
+            (a.clone(), a[1..3].to_vec()),
+            (
+                vec![k(0, false, 0, 0), k(0, false, 0, 2)],
+                vec![k(0, false, 0, 1), k(0, false, 0, 3)],
+            ),
+        ];
+        for (x, y) in cases {
+            let xs: BTreeSet<ResKey> = x.iter().copied().collect();
+            let ys: BTreeSet<ResKey> = y.iter().copied().collect();
+            let expect: BTreeSet<ResKey> = xs.intersection(&ys).copied().collect();
+            let mut out = Vec::new();
+            intersect_sorted(&mut out, &x, &y);
+            let got: BTreeSet<ResKey> = out.iter().copied().collect();
+            assert_eq!(
+                got, expect,
+                "intersect_sorted divergence on {x:?} ∩ {y:?}"
+            );
+            assert_eq!(out.len(), expect.len(), "each common key once");
+            assert!(
+                out.windows(2).all(|w| w[0] < w[1]),
+                "merge output must stay sorted"
+            );
+        }
+
+        // `record_hits` end-to-end: `rctx.demand` must equal the
+        // `BTreeSet` formulation `demand(h)` had before the merge-join
+        // — `(own ⊕ s ∩ foreign) ∪ (own ∩ foreign ⊕ s)` per foreign
+        // hit, `fallback_line_keys` when both intersections are empty.
+        // The fixture is single-layer, so `occ.spc[h.layer]` is `s`
+        // for every hit and the lazily-cached own pair is exact.
+        let mut occ2 = Occupancy::new(&tech, &tracks);
+        commit_wire(&mut occ2, 2200, 2400, 1000);
+        commit_wire(&mut occ2, 2150, 2350, 1000);
+        let own_rect = span_rect(Axis::X, 70, 1000, 1000, 2000);
+        let mut hits = Vec::new();
+        occ2.scan_wire(Axis::X, 0, 1, 1000, 2000, &mut hits);
+        assert_eq!(hits.len(), 2, "both foreign wires must hit");
+        let mut out = BTreeSet::new();
+        let mut out_pins = BTreeSet::new();
+        let mut demand = BTreeSet::new();
+        {
+            let mut rctx = ResCtx {
+                occ: &occ2,
+                hist: &hist,
+                demand: &mut demand,
+            };
+            record_hits(
+                LayerId(0),
+                &hits,
+                NetId(9),
+                own_rect,
+                &mut out,
+                &mut out_pins,
+                &mut rctx,
+            );
+        }
+        let own_plain: BTreeSet<ResKey> =
+            cells_sorted(&hist, &occ2, 0, &own_rect).into_iter().collect();
+        let own_spc: BTreeSet<ResKey> = cells_sorted(
+            &hist,
+            &occ2,
+            0,
+            &rect_expand_s(&own_rect, s),
+        )
+        .into_iter()
+        .collect();
+        let mut expect = BTreeSet::new();
+        for h in &hits {
+            if !matches!(h.iv.who, Occupant::Net(m) | Occupant::Pin(m) if m != 9) {
+                continue;
+            }
+            let foreign = hit_bbox(h);
+            let f_plain: BTreeSet<ResKey> =
+                cells_sorted(&hist, &occ2, h.layer, &foreign).into_iter().collect();
+            let f_spc: BTreeSet<ResKey> = cells_sorted(
+                &hist,
+                &occ2,
+                h.layer,
+                &rect_expand_s(&foreign, s),
+            )
+            .into_iter()
+            .collect();
+            let mut d: BTreeSet<ResKey> =
+                own_spc.intersection(&f_plain).copied().collect();
+            d.extend(own_plain.intersection(&f_spc).copied());
+            if d.is_empty() {
+                expect.extend(fallback_line_keys(&hist, &occ2, h));
+            } else {
+                expect.extend(d);
+            }
+        }
+        assert!(!demand.is_empty(), "foreign hits must demand cells");
+        assert_eq!(
+            demand, expect,
+            "record_hits demand must match the BTreeSet reference"
         );
     }
 

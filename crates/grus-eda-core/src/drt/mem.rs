@@ -45,3 +45,24 @@ pub fn peak_rss_bytes() -> u64 {
 pub(crate) fn vec_bytes<T>(v: &Vec<T>) -> usize {
     v.capacity() * size_of::<T>()
 }
+
+/// `BTreeSet`/`BTreeMap` per-entry estimate for entries whose key
+/// and value are `elem` bytes inline: `BTREE_NODE_EST` covers the
+/// node-slot share — a set is a map with `()` values, same node
+/// layout — and `elem` is the caller's `size_of` of the stored
+/// key(+value) pair. Estimate only: BTree exposes no capacity API.
+pub(crate) fn btree_est(len: usize, elem: usize) -> usize {
+    len * (BTREE_NODE_EST + elem)
+}
+
+/// `NetRun`'s analytic heap bound at its `new` arguments — the
+/// per-attempt transient the `attempt_hi_run` census column bounds
+/// (`perf-drt-res-hist-mem` S6): six `n_nodes`-sized scratch vecs
+/// (`in_tree` bool, `dist`/`dstamp`/`parent`/`pstamp`/`hop` u32),
+/// the two grow-only vecs (`tree_nodes`/`used_edges`) at their
+/// `n_nodes` bound, `connected` at `n_pins`, and `ecost` at
+/// `edge_space × 8`. `~` estimate — grow-vec capacities are not
+/// knowable before the attempt runs.
+pub(crate) fn netrun_bytes(n_nodes: usize, n_pins: usize, edge_space: usize) -> usize {
+    n_nodes * 29 + n_pins + edge_space * 8
+}

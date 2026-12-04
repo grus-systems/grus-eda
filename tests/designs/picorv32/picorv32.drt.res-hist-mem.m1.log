@@ -1,0 +1,113 @@
+drt: mem post_premark rss=130072576 occ=82783876
+drt: mem post_graphs rss=295616512 graphs=1206577680
+drt: mem post_topos rss=295616512 graphs=1206577680 topos=7990400 attach=1997776 access=3959600 cover_entries=26492 cover_inner=2033024 cover_est=2119360 occ=82783876 rest=204842236
+drt: mem iter=1 phase=search_end rss=1136361472 occ=82783876 marks=161856 routed=863232 outcomes=27120984 outcomes_r=6682/27091032 outcomes_f=62/29952 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=6744 resmap=0 demand=0 prov=0 prov_pins=0 displacers=0 res_of=323712 hist=26976 unrouted=0 topos=10109760 attach_census=24 iter_stats=0
+drt: mem commit 0/6744 rss=1136361472 prov=0 prov_pins=0 demand=0 displacers=0
+drt: mem commit 421/6744 rss=1136361472 prov=85176 prov_pins=0 demand=582452 displacers=2772
+drt: mem commit 842/6744 rss=1136361472 prov=136864 prov_pins=0 demand=644736 displacers=6552
+drt: mem commit 1263/6744 rss=1136361472 prov=188448 prov_pins=0 demand=701592 displacers=9576
+drt: mem commit 1684/6744 rss=1136361472 prov=1386424 prov_pins=0 demand=5988464 displacers=20580
+drt: mem commit 2105/6744 rss=1136361472 prov=3055416 prov_pins=0 demand=7432588 displacers=50904
+drt: mem commit 2526/6744 rss=1136361472 prov=4287920 prov_pins=0 demand=8402820 displacers=80220
+drt: mem commit 2947/6744 rss=1136361472 prov=9897264 prov_pins=0 demand=23443072 displacers=110796
+drt: mem commit 3368/6744 rss=1136361472 prov=11569272 prov_pins=0 demand=24323512 displacers=142548
+drt: mem commit 3789/6744 rss=1136361472 prov=13745680 prov_pins=0 demand=26419916 displacers=173292
+drt: mem commit 4210/6744 rss=1136361472 prov=15707744 prov_pins=0 demand=27257852 displacers=204624
+drt: mem commit 4631/6744 rss=1136361472 prov=17379024 prov_pins=0 demand=28399664 displacers=235788
+drt: mem commit 5052/6744 rss=1136361472 prov=22171656 prov_pins=0 demand=31735308 displacers=267372
+drt: mem commit 5473/6744 rss=1136361472 prov=24855584 prov_pins=0 demand=33669608 displacers=302568
+drt: mem commit 5894/6744 rss=1136361472 prov=26799760 prov_pins=0 demand=34657412 displacers=337848
+drt: mem commit 6315/6744 rss=1136361472 prov=31834504 prov_pins=0 demand=38271448 displacers=368508
+drt: mem commit 6736/6744 rss=1136361472 prov=39326248 prov_pins=0 demand=44337652 displacers=395976
+drt: phases iter=1 graph=37.06483865s adj=11.067646534s hop=92.044229374s wave=33.545932588s death=45.697376ms extract=21.910889ms attach=82.695911ms closure=560.228266ms geom=21.025127ms route=127.397046199s commit_probe=2.678133534s commit_route=361.19918ms rounds=19575 pq_pops=158867798 deaths=62 paint=24657 closure_calls=6682 ec_memo_hit=1153748393 ec_memo_miss=45726498 threads=10 cl_build=29.030764ms cl_fill=227.104373ms cl_void=171.430672ms cl_pairs=307410 cl_fills=51358 cl_rejects=0 cl_fixr=73157 cl_fpr=21799 cl_voids=21799 cl_solid=151852 offers=339.233553ms surcharge=475.833202ms seeds=158.933498ms seeds_max=21131
+drt: mem iter=1 phase=commit_end rss=1136361472 occ=137190964 marks=69483840 routed=5752200 outcomes=27120984 outcomes_r=6682/27091032 outcomes_f=62/29952 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=6744 resmap=0 demand=44341332 prov=39337792 prov_pins=0 displacers=396144 res_of=323712 hist=26976 unrouted=0 topos=10109760 attach_census=3864120 iter_stats=48
+drt: iter 1 bad=4778 failed=62 prov=378248 search=58.64080125s commit=3.045951417s threads=10 occ wire=69840475 rect=54915734 rect_lines=305738561 ivs=2878656821 hits=73840257 marks+=3917288 marks-=1396354
+drt: res iter=1 pops=158867798 ecalls=45731911 ecalls_res=0 edges_priced=0 cells_edge=0 keys_edge=0 gets=0 cells_attach=0 keys_attach=0 attach_cands=0 cells_write=867804 keys_write=250434289 fhits=409147 demand_keys=481971 cost_calls=1199474891 cost_hits=1153748393 map_len=481971 map_est=46269216
+drt: mem iter=2 phase=search_end rss=1310507008 occ=137190964 marks=4675392 routed=1502740 outcomes=34133416 outcomes_r=4683/34093792 outcomes_f=95/39624 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=4778 resmap=46269216 demand=0 prov=0 prov_pins=0 displacers=0 res_of=323712 hist=26976 unrouted=0 topos=10109760 attach_census=3864120 iter_stats=48
+drt: mem commit 0/4778 rss=1310507008 prov=0 prov_pins=0 demand=0 displacers=0
+drt: mem commit 298/4778 rss=1310507008 prov=1070160 prov_pins=0 demand=3858388 displacers=11172
+drt: mem commit 596/4778 rss=1310507008 prov=2439112 prov_pins=0 demand=4666516 displacers=31584
+drt: mem commit 894/4778 rss=1310507008 prov=3266224 prov_pins=0 demand=5359276 displacers=51324
+drt: mem commit 1192/4778 rss=1310507008 prov=5180552 prov_pins=0 demand=7223288 displacers=71736
+drt: mem commit 1490/4778 rss=1310507008 prov=9630920 prov_pins=0 demand=15222504 displacers=90216
+drt: mem commit 1788/4778 rss=1310507008 prov=10927280 prov_pins=0 demand=15837524 displacers=111216
+drt: mem commit 2086/4778 rss=1310507008 prov=12735736 prov_pins=0 demand=17142360 displacers=132552
+drt: mem commit 2384/4778 rss=1310507008 prov=14397032 prov_pins=0 demand=17776792 displacers=154224
+drt: mem commit 2682/4778 rss=1310507008 prov=15722200 prov_pins=0 demand=18579400 displacers=174972
+drt: mem commit 2980/4778 rss=1310507008 prov=16931616 prov_pins=0 demand=19154952 displacers=195636
+drt: mem commit 3278/4778 rss=1310507008 prov=20339696 prov_pins=0 demand=21445660 displacers=218232
+drt: mem commit 3576/4778 rss=1310507008 prov=22193808 prov_pins=0 demand=22587196 displacers=241668
+drt: mem commit 3874/4778 rss=1310507008 prov=23354552 prov_pins=0 demand=23244812 displacers=265608
+drt: mem commit 4172/4778 rss=1310507008 prov=24510512 prov_pins=0 demand=23813464 displacers=288960
+drt: mem commit 4470/4778 rss=1310507008 prov=28988128 prov_pins=0 demand=26577696 displacers=312648
+drt: mem commit 4768/4778 rss=1310507008 prov=36460632 prov_pins=1040 demand=31157824 displacers=334824
+drt: phases iter=2 graph=7.456240952s adj=8.53092072s hop=53.333509259s wave=198.177043957s death=61.265168ms extract=29.190521ms attach=94.724721ms closure=17.262906139s geom=22.043785ms route=270.287848116s commit_probe=2.41015925s commit_route=296.451559ms rounds=17331 pq_pops=374358605 deaths=62 paint=20518 closure_calls=4794 ec_memo_hit=2547354151 ec_memo_miss=63163540 threads=10 cl_build=34.886577ms cl_fill=321.240334ms cl_void=1.357635581s cl_pairs=51018780 cl_fills=224570 cl_rejects=78 cl_fixr=241053 cl_fpr=16561 cl_voids=16483 cl_solid=384023 offers=427.232161ms surcharge=524.971354ms seeds=223.658513ms seeds_max=26758
+drt: mem iter=2 phase=commit_end rss=1310507008 occ=140983780 marks=65311552 routed=11346844 outcomes=34133416 outcomes_r=4683/34093792 outcomes_f=95/39624 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=4778 resmap=46269216 demand=31176500 prov=36504624 prov_pins=1040 displacers=335328 res_of=324672 hist=26976 unrouted=0 topos=10109760 attach_census=3864120 iter_stats=48
+drt: iter 2 bad=4087 failed=95 prov=351006 search=79.029449167s commit=2.713429541s threads=10 occ wire=162386909 rect=125335799 rect_lines=698309277 ivs=8021171070 hits=161250818 marks+=5215402 marks-=2639083
+drt: res iter=2 pops=374358605 ecalls=63168953 ecalls_res=63168953 edges_priced=55357427 cells_edge=161330168 keys_edge=452987989 gets=341696012 cells_attach=598482 keys_attach=1945345 attach_cands=26398 cells_write=849964 keys_write=219285337 fhits=394774 demand_keys=338875 cost_calls=2610517691 cost_hits=2547354151 map_len=811496 map_est=77903616
+drt: mem iter=3 phase=search_end rss=1968963584 occ=140983780 marks=7221568 routed=1986932 outcomes=36347016 outcomes_r=3977/36302828 outcomes_f=110/44188 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=4087 resmap=77903616 demand=0 prov=0 prov_pins=0 displacers=0 res_of=324672 hist=26976 unrouted=0 topos=10109760 attach_census=3864120 iter_stats=48
+drt: mem commit 0/4087 rss=1968963584 prov=0 prov_pins=0 demand=0 displacers=0
+drt: mem commit 255/4087 rss=1968963584 prov=1839448 prov_pins=0 demand=2265868 displacers=15876
+drt: mem commit 510/4087 rss=1968963584 prov=3311152 prov_pins=0 demand=3095616 displacers=34104
+drt: mem commit 765/4087 rss=1968963584 prov=4973904 prov_pins=0 demand=4138344 displacers=51576
+drt: mem commit 1020/4087 rss=1968963584 prov=10645648 prov_pins=0 demand=11107160 displacers=69132
+drt: mem commit 1275/4087 rss=1968963584 prov=11820224 prov_pins=0 demand=11703044 displacers=86688
+drt: mem commit 1530/4087 rss=1968963584 prov=13437632 prov_pins=0 demand=12918916 displacers=105336
+drt: mem commit 1785/4087 rss=1968963584 prov=15423720 prov_pins=0 demand=13618392 displacers=124908
+drt: mem commit 2040/4087 rss=1968963584 prov=16833544 prov_pins=0 demand=14387328 displacers=143724
+drt: mem commit 2295/4087 rss=1968963584 prov=18279976 prov_pins=0 demand=15170340 displacers=161952
+drt: mem commit 2550/4087 rss=1968963584 prov=21387808 prov_pins=0 demand=16982464 displacers=179928
+drt: mem commit 2805/4087 rss=1968963584 prov=23061168 prov_pins=0 demand=17852600 displacers=200424
+drt: mem commit 3060/4087 rss=1968963584 prov=24159200 prov_pins=0 demand=18410580 displacers=220836
+drt: mem commit 3315/4087 rss=1968963584 prov=25397008 prov_pins=0 demand=18968652 displacers=241080
+drt: mem commit 3570/4087 rss=1968963584 prov=26653328 prov_pins=0 demand=19507220 displacers=261492
+drt: mem commit 3825/4087 rss=1968963584 prov=32956456 prov_pins=0 demand=22163260 displacers=281568
+drt: mem commit 4080/4087 rss=1968963584 prov=41618824 prov_pins=0 demand=25875736 displacers=301056
+drt: phases iter=3 graph=7.528336403s adj=7.960129358s hop=57.626521558s wave=244.559648044s death=57.274709ms extract=31.750891ms attach=87.384635ms closure=49.810045266s geom=22.387947ms route=353.471437963s commit_probe=1.722681713s commit_route=264.64495ms rounds=16288 pq_pops=486897490 deaths=62 paint=18828 closure_calls=4145 ec_memo_hit=3201509239 ec_memo_miss=66244619 threads=10 cl_build=33.85895ms cl_fill=354.360081ms cl_void=2.218932956s cl_pairs=169063490 cl_fills=258250 cl_rejects=120 cl_fixr=272810 cl_fpr=14680 cl_voids=14560 cl_solid=443434 offers=395.865902ms surcharge=509.289648ms seeds=251.201742ms seeds_max=30243
+drt: mem iter=3 phase=commit_end rss=1968963584 occ=143144484 marks=61415744 routed=12672600 outcomes=36347016 outcomes_r=3977/36302828 outcomes_f=110/44188 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=4087 resmap=77903616 demand=25896620 prov=41645760 prov_pins=0 displacers=301560 res_of=324992 hist=26976 unrouted=0 topos=10109760 attach_census=3864120 iter_stats=48
+drt: iter 3 bad=3700 failed=110 prov=400440 search=113.455079625s commit=1.992507083s threads=10 occ wire=258898523 rect=198379692 rect_lines=1105572778 ivs=13797081908 hits=257674951 marks+=6383743 marks-=3770564
+drt: res iter=3 pops=486897490 ecalls=66250032 ecalls_res=66250032 edges_priced=58095266 cells_edge=167871409 keys_edge=685369265 gets=512105712 cells_attach=549798 keys_attach=1813872 attach_cands=23754 cells_write=962688 keys_write=137830875 fhits=447602 demand_keys=281485 cost_calls=3267753858 cost_hits=3201509239 map_len=1079129 map_est=103596384
+drt: mem iter=4 phase=search_end rss=2348187648 occ=143144484 marks=8990528 routed=2450432 outcomes=35060000 outcomes_r=3582/35006236 outcomes_f=118/53764 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=3700 resmap=103596384 demand=0 prov=0 prov_pins=0 displacers=0 res_of=324992 hist=26976 unrouted=0 topos=10109760 attach_census=3864120 iter_stats=48
+drt: mem commit 0/3700 rss=2348187648 prov=0 prov_pins=0 demand=0 displacers=0
+drt: mem commit 231/3700 rss=2348187648 prov=2273440 prov_pins=0 demand=2489888 displacers=15960
+drt: mem commit 462/3700 rss=2348187648 prov=4260256 prov_pins=0 demand=3400964 displacers=33684
+drt: mem commit 693/3700 rss=2348187648 prov=6640608 prov_pins=0 demand=4798628 displacers=50568
+drt: mem commit 924/3700 rss=2348187648 prov=13290264 prov_pins=0 demand=10860968 displacers=67368
+drt: mem commit 1155/3700 rss=2348187648 prov=15106312 prov_pins=0 demand=11575348 displacers=85008
+drt: mem commit 1386/3700 rss=2348187648 prov=17789720 prov_pins=0 demand=12810816 displacers=102312
+drt: mem commit 1617/3700 rss=2348187648 prov=20093528 prov_pins=0 demand=13518480 displacers=119952
+drt: mem commit 1848/3700 rss=2348187648 prov=21944208 prov_pins=0 demand=14416400 displacers=138348
+drt: mem commit 2079/3700 rss=2348187648 prov=23382528 prov_pins=0 demand=15071348 displacers=155820
+drt: mem commit 2310/3700 rss=2348187648 prov=25562888 prov_pins=0 demand=16094388 displacers=173208
+drt: mem commit 2541/3700 rss=2348187648 prov=27241864 prov_pins=0 demand=16710052 displacers=191016
+drt: mem commit 2772/3700 rss=2348187648 prov=28322528 prov_pins=0 demand=17211728 displacers=208908
+drt: mem commit 3003/3700 rss=2348187648 prov=29555968 prov_pins=0 demand=17720212 displacers=227136
+drt: mem commit 3234/3700 rss=2348187648 prov=30881032 prov_pins=0 demand=18288680 displacers=244860
+drt: mem commit 3465/3700 rss=2348187648 prov=39247416 prov_pins=0 demand=21335260 displacers=262836
+drt: mem commit 3696/3700 rss=2348187648 prov=50645296 prov_pins=0 demand=24749104 displacers=280308
+drt: phases iter=4 graph=7.3712164s adj=7.657189856s hop=58.164718449s wave=276.888224394s death=59.27975ms extract=35.938966ms attach=88.558362ms closure=17.533318906s geom=22.906356ms route=354.129406065s commit_probe=1.471837792s commit_route=242.474757ms rounds=15660 pq_pops=585635011 deaths=62 paint=17824 closure_calls=3773 ec_memo_hit=3762030846 ec_memo_miss=66508161 threads=10 cl_build=36.717329ms cl_fill=324.372485ms cl_void=1.348284271s cl_pairs=50416434 cl_fills=211120 cl_rejects=135 cl_fixr=224530 cl_fpr=13545 cl_voids=13410 cl_solid=430082 offers=397.26239ms surcharge=510.74495ms seeds=272.723553ms seeds_max=33126
+drt: mem iter=4 phase=commit_end rss=2348187648 occ=144654612 marks=59335488 routed=11732844 outcomes=35060000 outcomes_r=3582/35006236 outcomes_f=118/53764 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=3700 resmap=103596384 demand=24755544 prov=50683152 prov_pins=0 displacers=280476 res_of=325312 hist=26976 unrouted=0 topos=10109760 attach_census=3864120 iter_stats=48
+drt: iter 4 bad=3457 failed=118 prov=487338 search=110.848577333s commit=1.719337291s threads=10 occ wire=355544173 rect=271113042 rect_lines=1511279311 ivs=19784009423 hits=358317418 marks+=7471949 marks-=4831924
+drt: res iter=4 pops=585635011 ecalls=66513574 ecalls_res=66513574 edges_priced=58344749 cells_edge=167813492 keys_edge=867167578 gets=641927650 cells_attach=522396 keys_attach=1733745 attach_cands=22614 cells_write=1131760 keys_write=102668308 fhits=540552 demand_keys=269082 cost_calls=3828539007 cost_hits=3762030846 map_len=1328556 map_est=127541376
+drt: mem iter=5 phase=search_end rss=11788648448 occ=144654612 marks=10249024 routed=2681840 outcomes=38011580 outcomes_r=3333/37955868 outcomes_f=124/55712 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=3457 resmap=127541376 demand=0 prov=0 prov_pins=0 displacers=0 res_of=325312 hist=26976 unrouted=0 topos=10109760 attach_census=3864120 iter_stats=48
+drt: mem commit 0/3457 rss=11788648448 prov=0 prov_pins=0 demand=0 displacers=0
+drt: mem commit 216/3457 rss=11788648448 prov=2452008 prov_pins=0 demand=2329532 displacers=15204
+drt: mem commit 432/3457 rss=11788648448 prov=4213456 prov_pins=0 demand=3181820 displacers=31584
+drt: mem commit 648/3457 rss=11788648448 prov=7395856 prov_pins=0 demand=4736068 displacers=47292
+drt: mem commit 864/3457 rss=11788648448 prov=14295216 prov_pins=0 demand=10713308 displacers=62664
+drt: mem commit 1080/3457 rss=11788648448 prov=16089528 prov_pins=0 demand=11510764 displacers=78708
+drt: mem commit 1296/3457 rss=11788648448 prov=18822856 prov_pins=0 demand=12713388 displacers=95088
+drt: mem commit 1512/3457 rss=11788648448 prov=21240648 prov_pins=0 demand=13522252 displacers=112476
+drt: mem commit 1728/3457 rss=11788648448 prov=23253984 prov_pins=0 demand=14484848 displacers=129108
+drt: mem commit 1944/3457 rss=11788648448 prov=24762816 prov_pins=0 demand=15170248 displacers=145572
+drt: mem commit 2160/3457 rss=11788648448 prov=27058408 prov_pins=0 demand=16204880 displacers=162120
+drt: mem commit 2376/3457 rss=11788648448 prov=28910752 prov_pins=0 demand=16920640 displacers=179592
+drt: mem commit 2592/3457 rss=11788648448 prov=30054440 prov_pins=0 demand=17444304 displacers=196812
+drt: mem commit 2808/3457 rss=11788648448 prov=31479448 prov_pins=0 demand=17984988 displacers=214788
+drt: mem commit 3024/3457 rss=11788648448 prov=32961552 prov_pins=0 demand=18595500 displacers=232260
+drt: mem commit 3240/3457 rss=11788648448 prov=41973048 prov_pins=0 demand=21506196 displacers=249060
+drt: mem commit 3456/3457 rss=11788648448 prov=54697240 prov_pins=0 demand=24995020 displacers=265692
+drt: phases iter=5 graph=7.223500459s adj=7.465703632s hop=59.552506771s wave=311.788216998s death=65.966124ms extract=47.361048ms attach=99.970016ms closure=1123.213876016s geom=27.960776ms route=1496.343975155s commit_probe=1.486121642s commit_route=336.60279ms rounds=15206 pq_pops=636118402 deaths=62 paint=17132 closure_calls=3538 ec_memo_hit=4032966008 ec_memo_miss=66132515 threads=10 cl_build=41.197456ms cl_fill=497.054239ms cl_void=18.711219367s cl_pairs=2671759719 cl_fills=316592 cl_rejects=143 cl_fixr=329212 cl_fpr=12763 cl_voids=12620 cl_solid=557053 offers=453.293831ms surcharge=597.659025ms seeds=320.810365ms seeds_max=34725
+drt: mem iter=5 phase=commit_end rss=11788648448 occ=146592148 marks=61323072 routed=14233732 outcomes=38011580 outcomes_r=3333/37955868 outcomes_f=124/55712 attempt_hi=217516920 attempt_hi_run=70900833 cache=443951332 bad=3457 resmap=127541376 demand=24999160 prov=54727712 prov_pins=0 displacers=265776 res_of=325152 hist=26976 unrouted=0 topos=10109760 attach_census=3864120 iter_stats=96
+drt: iter 5 bad=3288 failed=124 prov=526228 search=1114.848343916s commit=1.855693292s threads=10 occ wire=451577896 rect=343453372 rect_lines=1914439026 ivs=25862742659 hits=461302133 marks+=8587515 marks-=5927478
+drt: res iter=5 pops=636118402 ecalls=66137928 ecalls_res=66137928 edges_priced=57995379 cells_edge=166594193 keys_edge=1024451633 gets=751370728 cells_attach=504052 keys_attach=1679952 attach_cands=21937 cells_write=1188080 keys_write=74329895 fhits=593173 demand_keys=271730 cost_calls=4099098523 cost_hits=4032966008 map_len=1565861 map_est=150322656

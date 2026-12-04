@@ -17071,3 +17071,245 @@ fail-proof mutation (red → restored → green). Untested: release-build
 wall times (all numbers are the debug regime the baseline was
 recorded in); O2/O3 were gated out by the pre-registered decision
 rules and were not implemented.
+
+### 2026-12-03 — drt-displacer s4 re-measurement on the post-`drt-closure-cost` build (manual legs, main checkout)
+
+The `drt-displacer-ripup` s4 legs (`--res-hist-step 4 --ripup-mode
+displacer`) launched inside `.kurena/wt/drt-displacer-ripup` on
+2026-12-01 were orphaned when the task merged and kurena removed the
+worktree (kurena#39): both processes kept running ~52 h/~63 h CPU
+against a deleted cwd, their logs and `--out-def` outputs
+unreachable, and their binary predated the `drt-closure-cost`
+`LayerPieces` fix whose absence was the documented cause of the
+step-4 wall-bound overrun. Both legs were killed on 2026-12-03
+after the loss was confirmed.
+
+Re-measured on `dev` @ `0804739` (v0.18.4 code, release binary,
+main checkout `tests/designs/*/runs/drt-displacer/` — survives
+merges):
+
+| leg | design | result |
+|---|---|---|
+| s4 | gcd | **unrouted 53** (`guided=269 routed=216`), `route_ms=4578`, wall ~20 s, 8 iters — vs steered-default recorded unrouted 70 / OFF 80 |
+| s4 | picorv32 | **killed at iter 6** (~1 h 42 m elapsed): physical footprint **53.0 GB** (peak 55.7 GB) on a 16 GB host, sustained swap (223k pageouts), rayon workers idle in `wait_until_cold` — memory-bound, not compute-bound. iters 1–5 completed (unrouted-per-iter 62→95→110→118→124); no census emitted |
+
+**Reading.** On gcd the s4 configuration is a clear win — unrouted
+−24 % vs the steered default at ~5 s route cost, so the earlier
+"step-4 exceeds the ~3× wall bound" rejection was an artifact of
+the pre-`drt-closure-cost` closure fixpoint, now ~380× cheaper.
+On picorv32-scale the same configuration does not fit in 16 GB —
+the binding constraint moved from wall time to **memory**, and the
+res-hist/displacer structures (or their interaction with the
+attempt-pair cache) are the suspects. Whether s4+displacer can
+become a default posture is therefore gated on a memory-attribution
+ticket, not on more wall-time legs.
+
+**What was run**: `cargo build --release -p grus-eda` on `dev`
+@ `0804739`; `grus-eda drt --res-hist-step 4 --ripup-mode
+displacer` on `gcd.placed.def`/`picorv32.placed.def` + guides,
+`--self-drc-tolerance` 0/3 matching the dead legs; `sample` +
+`vm_stat`/`memory_pressure` for the picorv32 stall diagnosis;
+`kill` on both orphaned PIDs (46930, 80724) and the picorv32
+re-leg (49550). Untested: picorv32 s4 completion (never reached a
+census); same-session steered-default baselines (recorded values
+carried over — the gcd delta is large enough that session noise
+does not explain it).
+
+### 2026-12-03 — perf-drt-res-hist-mem: `GRUS_DRT_MEM` census extension + gcd M0 smoke leg (v0.18.5)
+
+Step 1 of the picorv32 s4 memory-attribution ticket: the census now
+names the per-iteration suspects the 53 GB blow-up could not be
+attributed to from the existing rows. New/extended fields (all
+`GRUS_DRT_MEM`-gated, zero cost otherwise):
+
+- `drt: mem iter=N phase={search_end,commit_end}` rows now report
+  `outcomes=` total plus `outcomes_r=`/`outcomes_f=` (routed vs
+  failed `NetOutcome` byte split), `attempt_hi_run=` (largest
+  per-run `(NetGraph,NetAdj)` rebuild this iteration, vs the
+  all-time `attempt_hi=`), `cache=` (AttemptCache resident bytes),
+  and `map_est=`/`resmap=` BTreeMap node estimates for the
+  demand-provenance map.
+- `phase=commit_end` is emitted after each iteration's commit so
+  demand/prov/displacer/marks growth is visible per iteration;
+  `drt: mem commit i/N` rows are emitted every 16 committed nets
+  with the three set sizes.
+- `drt: mem post_route` rows report `occ/marks/routes/residuals`
+  byte estimates; `drt: mem post_emit` reports rss + `net_geoms`.
+
+**M0 gate — gcd s4 smoke leg** (main checkout,
+`tests/designs/gcd/runs/drt-res-hist-mem/`, release binary of this
+branch, `--no-self-drc --res-hist-step 4 --ripup-mode displacer`,
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`):
+
+- `guided=269 routed=216 unrouted=53 iterations=8 route_ms=3172`,
+  unrouted census identical to the 2026-12-03 baseline leg
+  (`unrouted=53`, `routed=216`); `route_ms` 3172 vs 4578 is wall
+  variance, not a regression — the emitted DEF sha256 is
+  **byte-identical** to `tests/designs/gcd/runs/drt-displacer/
+  gcd.drt.displacer.s4.def` (`facb82e3…`), i.e. the census
+  instrumentation is output-invariant.
+- New fields are sane: `outcomes_r`/`outcomes_f` sums equal `bad`
+  per iteration; `resmap` grows 0 → 763,872 → 1,242,240 → … →
+  2,672,448 bytes (map_len ≈ 28 k entries, ~96 B/entry estimate);
+  `demand`/`prov`/`displacers` peak ≈ 745 KB / 688 KB / 15 KB on
+  gcd; `attempt_hi=6,519,748` (6.5 MB largest graph+adj pair) is
+  stable across iterations; `cache=0` (below the 250 k-node gate).
+
+Extract committed as `tests/designs/gcd/gcd.drt.res-hist-mem.s4.log`.
+picorv32 M1 attribution leg launched detached in the main checkout
+(`tests/designs/picorv32/runs/drt-res-hist-mem/`, `GRUS_DRT_MEM=1`,
+`vmmap -summary` + `memory_pressure` samplers at 60 s and `sample`
+at each iter boundary); results pending (completed — see the
+2026-12-04 entry).
+
+**What was run**: `cargo check`, `cargo clippy --workspace
+--all-targets -- -D warnings`, `cargo test --workspace --profile
+verify` (all green); gcd s4 leg above. Untested: picorv32 leg
+(in flight); `--ripup-mode both-parties`/`res-hist` arms get the
+same fields but were not re-run for parity.
+
+### 2026-12-04 — perf-drt-res-hist-mem: M1 attribution, two output-invariant fixes, post-fix leg (v0.18.5)
+
+**M1 attribution leg** (pre-fix census build, main checkout
+`tests/designs/picorv32/runs/drt-res-hist-mem/`, pid 79416,
+`GRUS_DRT_MEM=1 GRUS_DRT_TIMING=1`, `vmmap -summary` +
+`memory_pressure` + `sample` samplers):
+
+- `footprint` peaked at **31.3 GB** phys_footprint during the
+  iter-5/6 search and the leg was killed ~iter 6 at ~53 GB
+  physical on the 16 GB host — reproducing the original blow-up.
+- `vmmap` discriminator: **Malloc Small zones dominate**
+  (19–31 GB) → transient churn hoarded by the allocator, not a
+  few live giants (decision-table row 1).
+- Every census-tracked field stayed small: `occ` ~144 MB,
+  `marks` ~69 MB, `outcomes=` ~35 MB, `attempt_hi=` 217.5 MB,
+  `cache=` 444 MB (of the 1.5 GiB cap), `resmap` 46→104→160 MB
+  slow growth, `demand`/`prov` ~25–50 MB, `topos` ~10 MB.
+- `drt: res iter=` counters named the write-path churn:
+  `keys_write` 74–250 M `ResKey`s/iter through
+  `record_hits`/`cells` per-hit `BTreeSet`s; `cl_pairs` exploded
+  to 50 M/169 M/50 M on iters 2–4 (gcd: thousands) —
+  `sample` stacks: `close_self_spacing` → `LayerPieces::add` →
+  `BTreeMap`/`BTreeSet` insert, which re-generated *all*
+  historical notch pairs into `cand` per committed fill
+  (O(fills × pieces²)); pops then `seen`-skipped them.
+
+**Fix A** (`0c39ffe`, maze.rs only): the res-hist write path no
+longer collects per-rect `BTreeSet`s — `cells_sorted` returns a
+sorted dedup `Vec<ResKey>`, new `intersect_sorted` merge-join,
+`CellPair`/`CellPairCache` are `Vec`-based, `record_hits` reuses
+a per-call `d: Vec<ResKey>` scratch, `ResHist::cells` pre-reserves
+its emission count. Demand set identical by construction (dedup
+delegated to the `BTreeSet` demand out-set).
+
+**Fix B** (`6d6a531`, maze.rs only): `seen` moved into
+`LayerPieces`; `add` skips `cand.insert` for already-adjudicated
+pairs — a seen pair's pop outcome was always `continue`, so the
+pop stream is unchanged.
+
+**M0 parity gate (gcd s4, both fixes)**: DEF sha256
+`facb82e3…` byte-identical to the pre-fix baseline,
+`unrouted=53`, `guided=269 routed=216`, `route_ms`≈3.2 s;
+`drt: res` counters identical; `drt: iter` lines differ only in
+timing fields and the expected `cl_pairs` observational counter.
+`cargo test --workspace --profile verify` + clippy `-D warnings`
+green.
+
+**Post-fix picorv32 s4 leg — COMPLETED** (both fixes `0c39ffe` +
+`6d6a531`, main checkout `tests/designs/picorv32/runs/
+drt-res-hist-mem-fix2/`, same flags/samplers as M1; census
+extracts committed as `tests/designs/picorv32/
+picorv32.drt.res-hist-mem.{m1,postfix}.log`):
+
+- Final: `guided=6744 routed=5292 unrouted=1452 projected=146
+  collisions=0 area_patches=15 area_residuals=0 iterations=8
+  route_ms=7475236`; `drt: total 7475.283627042s` ≈ 2 h 04 m.
+- DEF `picorv32.drt.s4.mem.def`: 6,075,754 B, sha256
+  `3804c7bf94a113a3a58192cd96a91ad7d3f1b653ccdfc2cde9594bf5ce46cb6c`
+  — over the 1 MB commit threshold, so the digest + extract are
+  the committed artifacts (AGENTS §2); the DEF stays in
+  gitignored `runs/`.
+- iter-6/7/8 `drt: mem` census rows (`search_end` +
+  `commit_end`; iter 8 is the hard arm — `commit_end` only, no
+  `search_end` row exists):
+  - iter 6: `rss=11856642048` both phases; `outcomes=40613068
+    outcomes_r=3164/40557100 outcomes_f=124/55968`;
+    commit_end `demand=25501296 prov=49745696 prov_pins=0
+    displacers=255528`; `resmap=150322656`; `bad=3288`.
+  - iter 7: `outcomes=42372188 outcomes_r=3032/42313804
+    outcomes_f=134/58384`; commit_end `demand=25356856
+    prov=42287024 displacers=242256`; `resmap=171691584`;
+    `bad=3166`.
+  - iter 8 (hard): `outcomes=0` (the hard arm records no
+    provisionals); `resmap=190868160`; `bad=3018`;
+    `post_route rss=11856642048 … routes=4781580
+    residuals=323712`; `post_emit rss=11856642048
+    net_geoms=5212976`.
+  - Reading: `rss=` is `ru_maxrss` hi-water — flat at
+    11,856,642,048 B (~11.9 GB) from iter-6 `search_end`
+    through `post_emit`; every tracked field stays small
+    (`resmap` ≤ 190 MB, `prov` ≤ ~50 MB, `outcomes` ≤ ~42 MB,
+    `cache=` 443,951,332 constant, `attempt_hi` 217,516,920).
+- Footprint-vs-RSS: vmmap `Physical footprint` peaked at
+  **43.9 GB** during the iter-6/7 searches, held ~20–40 GB
+  through iters 6–8, and read 9.3 GB at exit. The ~30 GB gap
+  between the footprint peak and the 11.9 GB RSS hi-water is
+  malloc retained-empty zones ("Malloc Small (empty)" ≈ 42 GB
+  virtual at the last sample) plus swap — allocator-hoarded
+  churn residue, not live routing state. **The leg completed on
+  the 16 GB host via swap** — the acceptance completion
+  branch, not a RAM floor. Residual driver (untracked by the
+  census): per-attempt `NetRun`/search transients and the
+  closure pair frontier on monster nets — iter-6 `drt: phases`
+  shows `closure=5757.7s` of `route=6146.4s` with
+  `cl_pairs=2838378295` pops (the seen-gate bounds
+  re-generation; genuine frontier volume on `net[4980]`-class
+  nets remains). Named residual, not a floor.
+- Comparison: steered-default leg CS
+  (`tests/designs/picorv32/picorv32.drt.closure-cost.cs.log`)
+  routed the same `guided=6744` with `unrouted=1814
+  iterations=8 route_ms=1140737` — this leg's unrouted 1452 is
+  **−19.9 %** (routed +362). Caveat: CS is the shipped default
+  posture (wave-steer on, default rip-up, res-hist off) vs this
+  leg's `--res-hist-step 4 --ripup-mode displacer` — the delta
+  prices the posture, not an isolated variable; `route_ms`
+  7,475,236 vs 1,140,737 (~6.6×) means s4+displacer is a
+  quality lever, not a wall-time win.
+- Intermediate leg: the post-fix-1 leg
+  (`runs/drt-res-hist-mem-postfix/`, `0c39ffe` only) completed
+  iters 1–4 and was killed in the iter-5 search — vmmap peak
+  31.3 GB — the measurement that named the `LayerPieces`
+  re-generation term and motivated `6d6a531`.
+- Counter semantics: "output-invariant / work counters
+  identical" means the routing-decision counters are identical
+  — DEF sha256, unrouted census, `drt: res iter=`/`drt: res
+  totals` (byte-identical on gcd across all three legs AND on
+  picorv32 iters 1–5 vs the M1 leg), `drt: iter` non-time
+  counters, and every `drt: phases` counter **except
+  `cl_pairs`**. `cl_pairs` (the printed name of the
+  `cl_pair_evals` field — pair pops evaluated) legitimately
+  dropped because it counts the churn fix B eliminated: gcd
+  iter-2 1,960,181→688,049; picorv32 iter-1 307,410→114,443,
+  iter-5 2,672,175,719→714,837,755. `cl_fills`/`cl_rejects`/
+  `cl_fixr`/`cl_fpr`/`cl_voids`/`cl_solid`,
+  `pq_pops`/`deaths`/`paint`/`rounds`, `ec_memo_*` are all
+  identical. `cl_seen_skips`/`cl_notch_pairs`/`cl_try_fills`/
+  `cl_pieces` are internal `PhaseStats` fields that are never
+  printed. The `6d6a531` commit message's gate claim ("every
+  `drt: res iter=` work counter and every `drt: iter` non-time
+  counter identical") is literally accurate — `cl_pairs` lives
+  on `drt: phases`/`drt: hard` lines — and its body already
+  discloses the observational counters; this paragraph is the
+  correction of record so the entry is not misread as "every
+  counter identical". No commit amendment — the history stays
+  as committed.
+
+**What was run**: legs above (detached, main checkout);
+census extracts committed as
+`tests/designs/picorv32/picorv32.drt.res-hist-mem.{m1,postfix}.log`;
+parity argument = gcd DEF sha256 + identical `drt: res`/`drt:
+iter`/`drt: phases` counters through picorv32 iter-5 — no
+pre-fix picorv32 DEF exists (the M1 leg was killed before
+emit), so picorv32 parity rests on the counter identity,
+stated honestly; `cargo test --workspace --profile verify` +
+clippy green on the final tree.
