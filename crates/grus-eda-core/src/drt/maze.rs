@@ -35,6 +35,17 @@ pub const VIA_COST: u32 = 4;
 pub const OCC_PENALTY: u32 = 8;
 pub const HIST_STEP: u32 = 8;
 pub const MAX_ITERS: u32 = 8;
+/// Soft rip-up iterations granted once, on top of `max_iters`, when
+/// the hard iteration still refuses attachable pins whose offer
+/// table named committed `Net` blockers (`drt-neg-attach-stub`):
+/// the refused nets re-queue together with every blocker net so the
+/// foreign marks walling their attach regions get one bounded
+/// negotiation window to move. One-shot — the extended hard
+/// iteration never re-extends. Displacer postures only: under
+/// `BothParties` the same blockers already re-queue through `prov`
+/// collisions every soft iteration, so the extra window would be
+/// redundant there.
+pub const ATTACH_EXT_SOFT_ITERS: u32 = 3;
 /// Per-resource congestion-history price: `edge_cost` adds
 /// `step · Σ res_hist[cell]` over an edge's committed cells on every
 /// non-blocked candidate in soft `OccMode::Enabled` iterations
@@ -380,6 +391,12 @@ pub struct AttachCensus {
     /// (`db.pin_nets` is single-valued), so `PinId` is a unique
     /// join key for the probe's `(net, pin)` iteration.
     pub pins: BTreeMap<PinId, AttachPinRecord>,
+    /// `PinId` → foreign `Net` owners (`NetId.0`) seen on the pin's
+    /// `Foreign` attach offers in its last attempt — last attempt
+    /// wins like `pins`. Read by the hard-iteration attach-blocker
+    /// rip-up extension (`drt-neg-attach-stub`): the committed routes
+    /// that wall refused pins' attach regions.
+    pub blockers: BTreeMap<PinId, BTreeSet<u32>>,
 }
 
 /// One pin's attach outcome in its last route attempt.
@@ -563,7 +580,7 @@ impl AttachSkips {
 /// order. Fresh per attempt by contract.
 pub(crate) type AttachAttemptCensus = BTreeMap<PinId, AttachPinTally>;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct AttachPinTally {
     /// `ClosureResult::Reject` consumes this attempt.
     pub reject: u32,
@@ -584,6 +601,10 @@ pub(crate) struct AttachPinTally {
     /// `Foreign` verdicts (set sizes at flush).
     pub blk_net: u32,
     pub blk_pin: u32,
+    /// The `blk_net` owners themselves (`NetId.0`) — moved into
+    /// `AttachCensus.blockers` at fold; empty when the attempt built
+    /// no offer table.
+    pub blk_nets: BTreeSet<u32>,
 }
 
 /// Fold one attempt's tally map into the run census — outcome and
@@ -597,7 +618,7 @@ fn fold_attach_census(
     prov_enabled: bool,
     iter: u32,
 ) {
-    for (pin, t) in attempt {
+    for (pin, mut t) in attempt {
         let outcome = t
             .outcome
             .expect("route_one_net marks every member pin");
@@ -644,6 +665,7 @@ fn fold_attach_census(
             AttachPinOutcome::NotAttempted(..) => rec.n_notatt += 1,
         }
         census.pins.insert(pin, rec);
+        census.blockers.insert(pin, std::mem::take(&mut t.blk_nets));
     }
 }
 
@@ -3883,6 +3905,12 @@ fn attach_census_bytes(c: &AttachCensus) -> usize {
             c.pins.len(),
             std::mem::size_of::<(PinId, AttachPinRecord)>(),
         )
+        + crate::drt::mem::btree_est(
+            c.blockers.len(),
+            std::mem::size_of::<(PinId, BTreeSet<u32>)>()
+                + c.blockers.values().map(|s| s.len()).sum::<usize>()
+                    * std::mem::size_of::<u32>(),
+        )
 }
 
 /// The `attach_offers` table `route_one_net` builds when
@@ -4843,6 +4871,7 @@ pub(crate) fn route_one_net(
                 t.offer_none = none;
                 t.blk_net = blk[pi].net.len() as u32;
                 t.blk_pin = blk[pi].pin.len() as u32;
+                t.blk_nets = blk[pi].net.clone();
             }
         }
     }
@@ -7402,7 +7431,11 @@ fn route_prepared(
     // Same for the `route_one_net` phase wall census (`drt: phase`).
     let mut prev_phase = PhaseTotals::default();
 
-    let cap = cfg.max_iters.max(1);
+    let mut cap = cfg.max_iters.max(1);
+    // One-shot attach-blocker extension flag — set when the first
+    // hard iteration converts into `ATTACH_EXT_SOFT_ITERS` soft
+    // iterations plus a new hard one.
+    let mut attach_ext_done = false;
     let mut it = 0u32;
     let mut stub_outside_cover: Vec<(NetId, PinId)> = Vec::new();
     // `topos` is built once before the loop and never mutated — its
@@ -8105,6 +8138,8 @@ fn route_prepared(
                     );
                 }
             }
+            let failed_idx: BTreeSet<usize> =
+                failed.iter().map(|(i, _)| *i).collect();
             unrouted = failed.into_iter().map(|(_, u)| u).collect();
             if timing {
                 // The hard iteration breaks before the shared timing
@@ -8124,6 +8159,61 @@ fn route_prepared(
                     attach_iter.stub_scans,
                     attach_iter.verdict_calls,
                 );
+            }
+            // Attach-blocker rip-up extension (`drt-neg-attach-stub`):
+            // the hard iteration's refused pins name the committed
+            // `Net` routes walling their attach offers. Under
+            // `Displacer` a cleanly-committed blocker is immortal —
+            // it never fails, never becomes a displacer, so its marks
+            // stand for the whole run while the provisional attacher
+            // re-queues into the same wall every soft iteration.
+            // Re-queue the blockers with the failed nets for a bounded
+            // soft window — the prior probe showed the pins route once
+            // the foreign marks move, so this is negotiation headroom,
+            // not a new mechanism. `BothParties` needs none of this:
+            // every `Net`-side attach collision already lands in `prov`
+            // and both parties re-queue, so the gate keeps the shipped
+            // default byte-identical. `unrouted` clears because a later
+            // hard iteration rewrites it; an early `bad`-empty exit
+            // then correctly reports zero unrouted.
+            if !attach_ext_done && displacer {
+                let mut ext: BTreeSet<usize> = BTreeSet::new();
+                for (pin, rec) in &attach_census.pins {
+                    if rec.iter == it
+                        && rec.hard
+                        && matches!(rec.outcome, AttachPinOutcome::Refused(_))
+                        && let Some(bs) = attach_census.blockers.get(pin)
+                    {
+                        ext.extend(bs.iter().filter_map(|&m| net_idx.get(&m).copied()));
+                    }
+                }
+                // Only committed routes can be ripped — a blocker that
+                // already failed this iteration rides `failed_idx`.
+                ext.retain(|&i| routes[i].is_some());
+                if !ext.is_empty() {
+                    attach_ext_done = true;
+                    cap += ATTACH_EXT_SOFT_ITERS + 1;
+                    if timing {
+                        eprintln!(
+                            "drt: attach-ext iter={it} blockers={} failed={} \
+                             soft_iters={ATTACH_EXT_SOFT_ITERS}",
+                            ext.len(),
+                            failed_idx.len(),
+                        );
+                    }
+                    unrouted.clear();
+                    let mut next = failed_idx;
+                    next.extend(ext);
+                    for &i in &next {
+                        for m in std::mem::take(&mut marks[i]) {
+                            occ.unmark(&m);
+                        }
+                        routes[i] = None;
+                        hist[i] = hist[i].saturating_add(1);
+                    }
+                    bad = next.into_iter().collect();
+                    continue;
+                }
             }
             break;
         }
