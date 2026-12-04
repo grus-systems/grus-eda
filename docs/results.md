@@ -17313,3 +17313,141 @@ pre-fix picorv32 DEF exists (the M1 leg was killed before
 emit), so picorv32 parity rests on the counter identity,
 stated honestly; `cargo test --workspace --profile verify` +
 clippy green on the final tree.
+
+### 2026-12-04 — perf-drt-closure-pairs: rect-min notch enumeration, picorv32 s4 iter-6 re-measured (v0.18.6)
+
+**Attribution leg** (pre-fix counters build `0ba10b6`, main checkout
+`tests/designs/picorv32/runs/drt-closure-pairs/route-attr.log`,
+`GRUS_DRT_TIMING=1`, same flags as the fix2 baseline; killed in
+iter-6 net processing, iters 1–5 complete — extract
+`tests/designs/picorv32/picorv32.drt.closure-pairs.attr.log`):
+
+- New observational counters on `drt: phases`:
+  `cl_tests` (pair tests run by `new`/`add` enumeration),
+  `cl_notch` (`notch_axis` `Some` generations),
+  `cl_skips` (`seen.insert` failures at pop), `cl_trys`
+  (`try_fill` adjudications), `cl_mapmax` (max `map` size),
+  `cl_candmax` (max `cand` frontier size); `SlowNet` gained
+  `cl_seen_skips`/`cl_try_fills` for the hard-top table.
+- The disease is **not** the O(N) `add` scan volume — it is what
+  the scan feeds `cand`. iter-5: `cl_tests`=8.56 G pair tests,
+  `cl_notch`=2.67 G generations, `cl_pairs`=714.8 M pops of which
+  `cl_skips`=714.5 M (**99.96 %**) against `cl_trys`=316,747
+  adjudications ≈ `cl_fills`=316,592; `cl_mapmax`=128,166 pieces,
+  `cl_candmax`=151.9 M pending pairs (~12 GB of `BTreeSet`
+  nodes). `cl_fill`=603 ms bounds generation; the pops were the
+  wall. Same shape every iter: iter-1 `cl_skips`=63,085/114,443
+  pops, iter-2 18.3 M/18.5 M.
+- Per-net SlowNet lines name the churn concentrators: tiny
+  `net[6264]` (2,072 nodes, 4 pins) spent `closure=`=33.0 s with
+  `cl_fills`=34,548 — a handful of pieces whose every fill
+  re-generated the whole duplicate-rect frontier; the clk monster
+  `net[4980]` (1.19 M nodes) spent only 1.75 s in closure
+  (`cl_fills`=9,761) — its cost is wave/hop, not pairs.
+
+**Fix** (`23c207d`, maze.rs only): `LayerPieces` gains
+`rect_min: BTreeMap<RectDbu, PieceKey>` — the first-committed
+(`PieceKey`-minimum) piece per distinct rect. Only rect-min
+pieces enumerate notch candidates, in `new` (over `rect_min`,
+same x-break window) and `add` (early-return when the rect is
+already represented; otherwise insert and scan `rect_min` with
+`rr.xl >= r.xh + s` break — `RectDbu` order is xl-primary and
+`notch_axis` needs `ov_x >= 0` or an x-gap `< s`, so the window
+is exact). `map` still holds every piece — pop lookups and the
+`close_voids` solid/component model are unchanged.
+
+Equivalence: `seen` adjudication keys on the rect pair
+(`(p.min(q), p.max(q))`), and among the `|A|×|B|` piece pairs
+over rects `A`/`B` the minimum `PieceKey` pair — always the two
+rect-min pieces — pops first and is the only one that can pass
+`seen.insert`; every other piece pair was a guaranteed
+`continue`. Each distinct rect pair now generates exactly one
+candidate, so `cand` *is* the adjudication frontier:
+`cl_seen_skips`≡0 by construction, the surviving pop order is
+the old stream minus guaranteed skips (BTreeSet order of
+survivors preserved), and the fill/`Reject`/residual sequence
+is identical. Pinned by
+`test_layerpieces_rectmin_adjudication_identity` — a test-local
+`OldPieces` all-pairs replica driven through the production pop
+loop asserts identical seen-key and fill streams; proven red by
+breaking enumeration (over-generation) and canonical ordering
+(under-generation) checks.
+
+This is the design doc's O2 invariant realized at generation
+side: instead of queueing the min `PieceKey` pair per pending
+seen-key (`cand_rep`), non-representative piece pairs are never
+generated — same adjudication stream, less bookkeeping.
+
+**picorv32 s4 post-fix leg** (main checkout
+`runs/drt-closure-pairs/route-fixed.log`, `GRUS_DRT_TIMING=1
+GRUS_DRT_MEM=1`, extract
+`tests/designs/picorv32/picorv32.drt.closure-pairs.fixed.log`)
+vs the res-hist-mem fix2 baseline
+(`picorv32.drt.res-hist-mem.postfix.log`, pre-rect-min build,
+full 8 iters):
+
+| iter | `closure=` before → after | `cl_pairs` before → after | `search=` before → after |
+|---|---|---|---|
+| 5  | 606.4 s → 30.9 s  | 714,837,755 → 316,747  | 600.5 s → 143.9 s |
+| 6 (straggler) | **5,757.7 s → 60.8 s** | **2,838,378,295 → 423,566** | **5,807.8 s → 159.8 s** |
+| 7  | 706.3 s → 30.2 s  | 899,924,403 → 396,211  | 677.8 s → 139.3 s |
+| 8  | 0.50 s → 0.20 s   | 972,465 → 35,734       | — |
+
+iter-6 `cl_skips`=0 (was ~2.84 G guaranteed skips),
+`cl_fills`=423,414 identical, `cl_candmax`=52,571 (the ~12 GB
+frontier is gone), `cl_mapmax`=239,024 pieces. `cl_void`=59.9 s
+is now the iter-6 closure residual — the void-fill pass, a
+different mechanism. Full leg `route_ms` **7,475,236 →
+993,871 (7.5×; ~2 h 04 m → ~16.6 min)**, `drt: total`
+7475.3 s → 993.9 s; `guided=6744 routed=5292 unrouted=1452
+projected=146` identical; DEF sha256
+`3804c7bf94a113a3a58192cd96a91ad7d3f1b653ccdfc2cde9594bf5ce46cb6c`
+**byte-identical** to the fix2 baseline DEF
+(`runs/drt-res-hist-mem-fix2/picorv32.drt.s4.mem.def`, same
+digest). Memory: `mem iter=7 search_end rss=` 11,856,642,048 →
+1,397,489,664 (~11.0 → ~1.3 GiB, 8.5×); sampler peak
+phys_footprint 1.0 G.
+
+**Parity legs**:
+
+- picorv32 s4 counter identity: every `drt: phases` and
+  `drt: iter` non-time counter identical between the fix2
+  baseline and the post-fix leg on **all 8 iters**
+  (`rounds`/`pq_pops`/`deaths`/`paint`/`closure_calls`/
+  `ec_memo_*`/`cl_fills`/`cl_rejects`/`cl_fixr`/`cl_fpr`/
+  `cl_voids`/`cl_solid`, `occ`/`rect`/`ivs`/`hits`/`marks`,
+  `bad`/`failed`/`prov`); the `drt: hard top` per-net table is
+  identical (`clk` net `pops=212853383`, same ordering — only
+  `elapsed=` noise differs).
+- gcd s4 (`--res-hist-step 4 --ripup-mode displacer`), attr
+  (`0ba10b6`) vs fixed (`23c207d`): DEF sha256 `facb82e3…`
+  byte-identical to the res-hist-mem baseline on BOTH builds;
+  `unrouted=53`, `guided=269 routed=216`; every `drt: res` /
+  `drt: iter` non-time counter and every `drt: phases`
+  routing-decision counter identical — only `cl_*`
+  observational counters and timing fields differ. Extracts:
+  `tests/designs/gcd/gcd.drt.closure-pairs.{attr,fixed}.log`.
+- gcd default posture: DEF sha256 `ec48baaf…` byte-identical to
+  the committed golden `gcd.drt.ours.routed.def`.
+- picorv32 steered-default (`test_unrouted_probe_picorv32`,
+  literal-pinned unrouted=1814 census): PENDING — running at
+  entry-write time.
+- jpeg spot leg: not run — the jpeg L3′ probe measured
+  `route_ms`≈9.2 h; the `_40362_`-class single-net closures
+  (140 M `cl_pair_evals`) are the same duplicate-rect mechanism
+  this fix removes, but a full jpeg leg is out of scope for a
+  ~40 min verification budget.
+
+**Counter semantics**: `cl_pairs` (pops), `cl_tests`,
+`cl_notch`, `cl_skips`, `cl_trys`, `cl_candmax` legitimately
+dropped — they count the duplicate-rect churn the fix removes;
+`cl_pairs` now equals `cl_trys` + in-flight frontier residue
+(`cl_skips`≡0). `cl_fills`/`cl_rejects`/`cl_fixr`/`cl_fpr`/
+`cl_voids`/`cl_solid`, `pq_pops`/`deaths`/`paint`/`rounds`,
+`ec_memo_*`, and every `drt: res`/`drt: iter` non-time counter
+are the routing-decision set and verified identical on gcd
+both postures and picorv32 all 8 iters.
+
+**What was run**: legs above (detached, main checkout);
+`cargo test --workspace --profile verify` + clippy
+`-D warnings` green on `23c207d`.
