@@ -2486,8 +2486,8 @@ const GCD_OCC_OFF_DIGEST: u64 = 0xb774792adf87d13e;
 /// guards byte-identity against the CLI s4 legs' `--out-def`
 /// (spec-named sha256 `3804c7bf…`/`facb82e3…` verified once by
 /// `shasum`, recorded in `docs/results.md`).
-const GCD_S4_ROUTE_DIGEST: u64 = 0xec2067880faf3339;
-const GCD_S4_DEF_XXH3: u64 = 0xb2b73ce2137e3b10;
+const GCD_S4_ROUTE_DIGEST: u64 = 0xb6216427a729cd1a;
+const GCD_S4_DEF_XXH3: u64 = 0xe163883be6b60dd9;
 const PICORV32_S4_ROUTE_DIGEST: u64 = 0xe876e6402a783c9e;
 const PICORV32_S4_DEF_XXH3: u64 = 0xcb938b207fb15b4f;
 
@@ -3294,24 +3294,27 @@ fn test_unrouted_probe_gcd_s4() {
     probe_report_lines("gcd-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("gcd-s4", &rep, &leg.attach);
-    // The measured s4 decomposition (`gcd.drt.unrouted-analysis.s4.log`,
-    // transcribed into `docs/results.md` `drt-unrouted-analysis-s4`):
-    // 53 unrouted nets / 62 failed pins — down from the steered
-    // default's 70 / 84. Every `neg_attach_stub` pin's last attempt
-    // is again the hard iteration: pooled candidates die on the
-    // foreign gate (`foreign_gate_off`) or never enter the tree
-    // (`not_in_tree`), zero `Reject`/`Immovable` consumes; the wave
-    // and geom deaths never reached extraction. `neg_wave_obs_frontier`
-    // (2) appears where the steered default carried none — `Obs`-only
-    // wave evidence — and the 3 bridged-union nets' 5 failed pins all
-    // probe-rescued to negotiation (`geom_met3_bridge` = 0).
-    assert_eq!(leg.route.unrouted.len(), 53);
+    // The measured s4 decomposition after the attach-blocker rip-up
+    // extension (`drt-neg-attach-stub`): 30 unrouted nets / 37 failed
+    // pins — down from the pre-fix 53 / 62 and the steered default's
+    // 70 / 84. `neg_attach_stub` collapses 35 -> 10 pins: the
+    // extension re-queues the committed `Net` routes the offer table
+    // named as attach walls for three bounded soft iterations plus a
+    // new hard one. Every surviving `neg_attach_stub` pin's last
+    // attempt is again the hard iteration (`foreign_gate_off` /
+    // `not_in_tree` only, zero `Reject`/`Immovable` consumes); the
+    // wave and geom deaths never reached extraction.
+    // `neg_wave_obs_frontier` (1) persists where the steered default
+    // carried none — `Obs`-only wave evidence — and the 3
+    // bridged-union nets' failed pins all probe-rescued to
+    // negotiation (`geom_met3_bridge` = 0).
+    assert_eq!(leg.route.unrouted.len(), 30);
     assert_eq!(xt.cells.len(), 4, "{:?}", xt.cells);
-    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 35);
-    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 21);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 10);
+    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 22);
     assert_eq!(
         xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
-        2
+        1
     );
     assert_eq!(
         xt.cells[&("geom_pocket", "not_attempted_pre_attach")],
@@ -3319,24 +3322,24 @@ fn test_unrouted_probe_gcd_s4() {
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
-        210
+        61
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
-        70
+        19
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
-        35
+        10
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
-        35
+        10
     );
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
-    assert_eq!(rep.nets.len(), 53);
-    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 62);
+    assert_eq!(rep.nets.len(), 30);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 37);
     assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
     // `unguided` joins the golden `ours_router.unguided` by name
     // (gcd's golden list is empty).
@@ -3360,10 +3363,10 @@ fn test_unrouted_probe_gcd_s4() {
     // The measured decomposition — every named class pinned, zeros
     // included (a named class at 0 is evidence).
     let class_counts = rep.class_counts();
-    assert_eq!(class_counts["neg_attach_stub"], 35);
-    assert_eq!(class_counts["neg_wave"], 21);
+    assert_eq!(class_counts["neg_attach_stub"], 10);
+    assert_eq!(class_counts["neg_wave"], 22);
     assert_eq!(class_counts["geom_pocket"], 4);
-    assert_eq!(class_counts["neg_wave_obs_frontier"], 2);
+    assert_eq!(class_counts["neg_wave_obs_frontier"], 1);
     assert_eq!(class_counts["neg_attach_port"], 0);
     assert_eq!(class_counts["neg_wave_unattributed"], 0);
     assert_eq!(class_counts["geom_met3_bridge"], 0);
