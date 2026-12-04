@@ -3946,7 +3946,9 @@ fn attach_offers_bytes(topo: &NetTopo, wave_steer: bool, mode: OccMode) -> usize
     if !(wave_steer && mode == OccMode::Enabled) {
         return 0;
     }
-    topo.attach.len() * std::mem::size_of::<Vec<AttachOffer>>()
+    topo.attach.len()
+        * (std::mem::size_of::<Vec<AttachOffer>>()
+            + std::mem::size_of::<Vec<AttachBlockers>>())
         + topo
             .attach
             .iter()
