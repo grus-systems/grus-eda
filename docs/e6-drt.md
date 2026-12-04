@@ -789,13 +789,23 @@ attribution — `attach_offer` now returns an `AttachOffer { price,
 cls }` whose `cls` classifies each attach node's candidate
 pool (`OFFER_CLEAN`/`FOREIGN`/`IMMOVABLE`/`NONE`, clean taking
 precedence), and `AttachCensus` carries per-pin offer-class counts,
-foreign `Net`/`Pin` blocker owner sets (`AttachBlockers` collected
-in `attach_offer`'s candidate scan), and per-class trajectory
+foreign `Net`/`Pin` blocker owner sets (`AttachBlockers` — one row
+per `(pin, node)` offer pair, collected in `attach_offer`'s
+candidate scan), and per-class trajectory
 counters (`n_clean`/`n_prov`/`n_refused`/`n_notatt`). The offer
 table exists only under `wave_steer && OccMode::Enabled`; the
 class counts and trajectory counters it feeds are observational,
 while `AttachCensus.blockers` feeds the re-queue set of the
-extension below. The attribution named one dominant
+extension below. `drt-attach-blocker-scope` narrowed that set to
+the measured wall: the post-wave fold — where `run.in_tree` and
+`cls` are both final — unions a node's foreign owners into the
+pin's `blk_*` fields only when the node is in-tree and its offer
+is not `OFFER_CLEAN`. Out-of-tree nodes are skipped `not_in_tree`
+by `try_pin_paint` before any occupancy scan, and an
+`OFFER_CLEAN` node always pools a clean candidate ahead of its
+foreign ones, so neither can wall a refused pin; owners seen only
+on such nodes stay census-display fields and never reach
+`AttachCensus.blockers`. The attribution named one dominant
 mechanism on gcd and picorv32: every refused pin's offers were
 *clean* but sat on nodes the wave never grew into the tree
 (`clean_miss` dominant), while every in-tree candidate evaluated
@@ -821,10 +831,14 @@ byte-identical. It is also inert without the offer table —
 OccMode::Enabled`, so `--no-wave-steer` and `OccMode::Disabled`
 runs name no blockers and never extend — and under every
 non-`displacer` `RipupMode` resolution (`BothParties`,
-`ResHistOnly` at step 0) by the same gate. Measured: picorv32 s4 unrouted 1,452 → 1,094
+`ResHistOnly` at step 0) by the same gate. Measured: the
+extension took picorv32 s4 unrouted 1,452 → 1,094
 nets with `neg_attach_stub` 941 → 588 pins (836 → 497 nets) —
-the extension fired once at iter 8 with 631 blocker nets; gcd s4
-unrouted 53 → 30 nets, `neg_attach_stub` 35 → 10; gcd
+fired once at iter 8 with 631 blocker nets — and blocker scoping
+then moved it to 1,091 nets / 2,726 pins (`blk_net` 638 → 610,
+`neg_attach_stub` 588 → 590 pins); gcd s4 went 53 → 30 → 28
+nets (`blk_net` 10 → 7, extension re-queue 32 → 30 blocker
+nets), `neg_attach_stub` 35 → 10 → 7; gcd
 steered-default and the picorv32 default/steer postures
 byte-identical (per-leg numbers in `docs/results.md`).
 
@@ -1121,7 +1135,8 @@ attempt's `hard`/`prov_enabled`/`iter` context.
 decomposition over the `u.failed` pin set. The `pins` records
 are observational only — written by the attach path, never
 serialized into `RouteDb`; `blockers` is the exception, read by
-the attach-blocker rip-up extension (`drt-neg-attach-stub`). The
+the attach-blocker rip-up extension (`drt-neg-attach-stub`,
+scoped to wall-capable offer nodes by `drt-attach-blocker-scope`). The
 census
 merge is serial in `bad` order so it is thread-count independent.
 Separately, `route_nets_with_progress` emits a `RouteProgress`

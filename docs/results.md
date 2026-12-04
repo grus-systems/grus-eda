@@ -17824,3 +17824,130 @@ proof; the picorv32 digest/xxh3 pins guard identity inside the
 suite); jpeg/other-design legs; OpenROAD-side DRC (the
 lef_expressible subset + antenna surface is the committed
 comparison bar).
+
+### 2026-12-05 — drt-attach-blocker-scope: attach-extension blocker sets narrowed to wall-capable offer nodes (v0.18.9)
+
+Post-merge review of `drt-neg-attach-stub` flagged that
+`AttachCensus.blockers` — the re-queue set of the hard-iteration
+attach-blocker rip-up extension — was over-inclusive:
+`collect_foreign_owners` recorded foreign `Net`/`Pin` owners on
+*every* `Foreign` verdict across a pin's entire offer row,
+including nodes that classify `OFFER_CLEAN` (a clean sibling
+pools ahead of every foreign candidate, so the node cannot be the
+wall a refused pin hit) and nodes the wave never grew into
+(`try_pin_paint` skips them `not_in_tree` before any occupancy
+scan). The extension therefore ripped up nets that wall nothing
+the refused pin evaluated — harmless on the measured postures but
+a rip-up enlargement on unmeasured displacer configurations.
+
+**Fix.** `AttachBlockers` is now one row per `(pin, node)` offer
+pair inside `attach_offers`, and the post-wave census fold — where
+`run.in_tree` and `cls` are both final — unions a node's foreign
+owners into the pin's `blk_net`/`blk_pin`/`blk_nets` only when the
+node is in-tree and its offer is not `OFFER_CLEAN`
+(`maze.rs` ~4908). `collect_foreign_owners` still records on every
+`Foreign` verdict (the hard-iteration gate-off population is
+load-bearing for last-attempt-wins); the narrowing is the
+documented equivalent at the fold, so offer prices are
+bit-identical and only the census/blocker attribution moved. The
+extension's gating, one-shot budget, and `BTreeSet` ordering are
+untouched; `blk_pin` remains census-display only.
+
+**Measured blocker counts before/after** (the `offer-blk blk_net`
+crosstab sums — distinct foreign `Net` owners over
+`neg_attach_stub` pins' wall-capable offers; gcd s4 also carries
+the extension's actual re-queue set via `attach-ext`):
+
+| posture | blk_net before | blk_net after | notes |
+|---|---:|---:|---|
+| gcd default/steer | 48 | 42 | BothParties — route byte-identical |
+| gcd s4 | 10 | 7 | attach-ext re-queue 32 → 30 blocker nets |
+| picorv32 default/steer | 1,142 | 1,109 | BothParties — route byte-identical |
+| picorv32 s4 | 638 | 610 | displacer route moved |
+
+**s4 re-measurement (acceptance: unrouted must not increase).**
+Both displacer postures improved on nets *and* pins:
+
+| leg | nets before → after | pins before → after | `neg_attach_stub` pins | digest | DEF xxh3 |
+|---|---|---|---|---|---|
+| gcd s4 | 30 → **28** | 37 → 45 | 10 → 7 | `0xb6216427a729cd1a` → `0x674eac9fcac02e5d` | `0xe163883be6b60dd9` → `0x3dba778538db0808` |
+| picorv32 s4 | 1,094 → **1,091** | 2,732 → 2,726 | 588 → 590 (497 → 498 nets) | `0x2693c633c359b1f2` → `0x12da3e5b071415cc` | `0x353ecfe82b92c40f` → `0xea2b2285fa449135` |
+
+picorv32 s4 class recount: `neg_wave` 1,506 → 1,499 pins
+(524 → 521 nets) absorbs the 3-net gain; `neg_wave_obs_frontier`
+85 → 84 (44 → 43 nets); `neg_wave_unattributed` 14 exact;
+`geom_met3_bridge` 466/32 and `geom_pocket` 73/30 pin- and
+net-identical; bridged unions 122, rescued pins 975 → 974.
+gcd s4: `neg_wave` 22 → 33 pins carries the moved deaths,
+`neg_wave_obs_frontier` 1 and `geom_pocket` 4 exact, bridged
+unions 3. gcd's pin count rises 37 → 45 because the two nets it
+rescued were narrow and the surviving unrouted set is wider on
+average — unrouted *nets*, the completeness metric, fell on both
+postures. DEF sizes: gcd 286,015 B both (sha256
+`086733f6ae49c43ca58a38ce447e9eebba64f0ac505be8489d0c3f1f7da2d93b`),
+picorv32 6,689,923 → 6,697,786 B (sha256
+`9ce2af869b68a608130d7c7519ad06fc17334f5a79bd246199f3cdcd4904f002`).
+`route_ms`: gcd s4 ~5.0–5.4 s (noise), picorv32 s4 1,415,907 →
+1,584,378 / 1,512,828 on the two uncontended-ish post-change legs
+(the middle re-pin leg read 2,035,586 under CPU contention with
+the default-steer leg — wall-time variance, not a mechanism
+change; the re-queue set only shrank).
+
+**BothParties non-regression (acceptance).** The extension is
+`displacer`-gated, so shipped-default routes cannot move: gcd
+steered-default re-ran green with every literal untouched
+(70 nets / 84 pins / `neg_attach_stub` 40); picorv32
+default+steer re-ran green in one process (1,814 / 3,188 /
+`neg_attach_stub` 1,077 — all pre-existing literals hold, route
+digests asserted inside the tests). Only the observational
+`offer-blk` sums narrowed (table above).
+
+**Determinism (acceptance).** gcd s4 ran four times in separate
+processes on the final build — identical `route_digest`
+`0x674eac9fcac02e5d` and DEF xxh3 `0x3dba778538db0808` (the
+committed `gcd.drt.neg-attach-stub.s4.log` is the green tee).
+picorv32 s4 ran three times — measure, literal re-pin, and the
+green tee — reproducing `route_digest` `0x12da3e5b071415cc` in
+all three processes and DEF xxh3 `0xea2b2285fa449135` in the two
+runs that reached emit (the measure leg stops at the first stale
+literal before the DEF write);
+the committed `picorv32.drt.neg-attach-stub.s4.log` is the
+final-green tee. `test_unrouted_probe_deterministic_gcd`,
+`test_maze_determinism`, `test_emit_determinism` green in the
+verify suite.
+
+**DRC/antenna (acceptance).** `grus-eda drc` (50-rule
+lef_expressible subset + `check_antennas`) on pre/post s4 DEFs
+(`tests/designs/<d>/runs/drt-attach-blocker-scope/`): gcd s4 `0
+findings / antenna 0 net 0 pin` → identical. picorv32 s4 `3
+findings` → `3 findings` — the *same three* `met1.2` spacing
+instances at identical coordinates on identical nets (`cpuregs`,
+`_02942_`, `_03041_` same-net U-turn pairs, the pinned residual
+class) — and antenna **identical** at 111 net / 148 pin. No new
+rule, family, or instance appeared.
+
+**Prove-red (AGENTS §7.7).** A temporary fold widening
+(unconditional per-node union = the pre-change semantics) sent
+gcd s4 back to `route_digest=0xb6216427a729cd1a`,
+`unrouted_nets=30`, `blk_net=10`, `attach-ext blockers=32` — the
+v0.18.8 baseline exactly — and the re-pinned test went red; the
+fold was then restored and the leg re-verified green
+(`gcd.s4.prove-red.log` in `runs/`).
+
+**What was run**: `cargo test --release -p grus-eda-core --test
+drt` legs — gcd s4 ×4 (measure, pin, prove-red/restore, final
+green), gcd default + steer (non-ignored + ignored exact legs,
+green), picorv32 s4 ×3 (~27–35 min each), picorv32
+default+steer (one process, 2 tests, green); `grus-eda drc` on
+pre/post s4 DEFs both designs; `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo test --workspace
+--profile verify` green. Committed extracts refreshed:
+`tests/designs/{gcd,picorv32}/*.drt.neg-attach-stub.{s4,
+default,default-steer}.log`; the two `.attribution.log` files
+stay frozen — they are Phase-A historical records of the
+attribution build, not living extracts. Not run: OpenROAD-side
+DRC (the lef_expressible subset + antenna surface is the
+committed comparison bar); jpeg/other-design legs; a
+`GRUS_DRT_TIMING` picorv32 s4 leg (the committed convention
+omits timing there; the `offer-blk` sums carry the blocker-count
+evidence and gcd s4 carries the `attach-ext` re-queue delta).
