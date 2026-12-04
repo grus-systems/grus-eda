@@ -38,14 +38,17 @@ pub const MAX_ITERS: u32 = 8;
 /// Soft rip-up iterations granted once, on top of `max_iters`, when
 /// the hard iteration still refuses attachable pins whose wall-capable
 /// offer nodes named committed `Net` blockers
-/// (`drt-neg-attach-stub`, scoped by `drt-attach-blocker-scope`):
-/// the refused nets re-queue together with every blocker net so the
-/// foreign marks walling their attach regions get one bounded
-/// negotiation window to move. One-shot — the extended hard
-/// iteration never re-extends. Displacer postures only: under
-/// `BothParties` the same blockers already re-queue through `prov`
-/// collisions every soft iteration, so the extra window would be
-/// redundant there.
+/// (`drt-neg-attach-stub`, scoped by `drt-attach-blocker-scope`)
+/// or whose wave-death postmortem named committed `Net` owners
+/// (`drt-neg-wave-blockers`): the failed nets re-queue together with
+/// every blocker net so the foreign marks walling their regions get
+/// one bounded negotiation window to move. One-shot — the extended
+/// hard iteration never re-extends. Displacer postures only: under
+/// `BothParties` the attach-side blockers already re-queue through
+/// `prov` collisions every soft iteration (the wave-death owners get
+/// no `prov` edge — the gate is a scope decision there, not a
+/// coverage claim), so the extra window would be redundant on the
+/// shipped default.
 pub const ATTACH_EXT_SOFT_ITERS: u32 = 3;
 /// Per-resource congestion-history price: `edge_cost` adds
 /// `step · Σ res_hist[cell]` over an edge's committed cells on every
@@ -117,10 +120,11 @@ pub struct MazeConfig {
     pub occ: OccMode,
     /// Iteration cap; the last iteration runs in hard mode (foreign
     /// hits are blocks, not costs). On `displacer` postures the
-    /// one-shot attach-blocker extension can raise the effective
+    /// one-shot blocker rip-up extension can raise the effective
     /// cap to `max_iters + ATTACH_EXT_SOFT_ITERS + 1` when the hard
     /// iteration still refuses pins walled by committed `Net`
-    /// routes (`drt-neg-attach-stub`).
+    /// routes — via attach-offer blockers (`drt-neg-attach-stub`)
+    /// or wave-death blocker owners (`drt-neg-wave-blockers`).
     pub max_iters: u32,
     /// Rayon pool size for the streamed attach pass and the rip-up
     /// search; `0` keeps rayon's default parallelism.
@@ -926,8 +930,8 @@ pub struct RouteDb {
     /// hidden.
     pub pin_collisions: Vec<Collision>,
     /// Iterations actually run — `max_iters`, extended once by
-    /// `ATTACH_EXT_SOFT_ITERS + 1` when the attach-blocker rip-up
-    /// extension fires on a `displacer` posture.
+    /// `ATTACH_EXT_SOFT_ITERS + 1` when the blocker rip-up extension
+    /// fires on a `displacer` posture.
     pub iterations: u32,
     /// Per-iteration convergence record — `iter_stats[i]` describes
     /// iteration `i + 1` (1-based like `iterations`); `len() ==
@@ -7516,7 +7520,7 @@ fn route_prepared(
     let mut prev_phase = PhaseTotals::default();
 
     let mut cap = cfg.max_iters.max(1);
-    // One-shot attach-blocker extension flag — set when the first
+    // One-shot blocker rip-up extension flag — set when the first
     // hard iteration converts into `ATTACH_EXT_SOFT_ITERS` soft
     // iterations plus a new hard one.
     let mut attach_ext_done = false;
@@ -8244,27 +8248,42 @@ fn route_prepared(
                     attach_iter.verdict_calls,
                 );
             }
-            // Attach-blocker rip-up extension (`drt-neg-attach-stub`):
-            // the hard iteration's refused pins name the committed
-            // `Net` routes walling their attach offers — the census
+            // Blocker rip-up extension (`drt-neg-attach-stub`,
+            // generalized by `drt-neg-wave-blockers`): the hard
+            // iteration's refused pins name the committed `Net`
+            // routes walling their attach offers — the census
             // blocker sets are already scoped to in-tree
             // `OFFER_FOREIGN`-class offer nodes
             // (`drt-attach-blocker-scope`), so every named owner can
             // wall a candidate `try_pin_paint` actually evaluated.
-            // Under `Displacer` a cleanly-committed blocker is
-            // immortal — it never fails, never becomes a displacer,
-            // so its marks stand for the whole run while the
-            // provisional attacher re-queues into the same wall every
-            // soft iteration.
+            // The wave-death postmortem names a second wall set:
+            // `unrouted[*].blockers` records the first blocking mark
+            // on each failed pin's pocket-reachable attach arcs, and
+            // its kind-2 (`Net`) owners are the committed routes
+            // that killed wave expansion — mostly owners the attach
+            // census never sees (wave-dead pins die before the
+            // post-wave offer fold). Under `Displacer` a
+            // cleanly-committed blocker is immortal — it never
+            // fails, never becomes a displacer, so its marks stand
+            // for the whole run while the failed nets re-queue into
+            // the same wall every soft iteration.
             // Re-queue the blockers with the failed nets for a bounded
             // soft window — the prior probe showed the pins route once
             // the foreign marks move, so this is negotiation headroom,
             // not a new mechanism. `BothParties` needs none of this:
             // every `Net`-side attach collision already lands in `prov`
             // and both parties re-queue, so the gate keeps the shipped
-            // default byte-identical. `unrouted` clears because a later
-            // hard iteration rewrites it; an early `bad`-empty exit
-            // then correctly reports zero unrouted.
+            // default byte-identical. The wave-death owners get no
+            // `prov` edge (the dead net never commits), so the gate is
+            // a scope decision there, not a coverage claim — a
+            // BothParties wave extension is a named follow-up. Only
+            // kind-2 owners are actionable: `Pin`/`ObsPin` marks are
+            // fixed premarks — the port cannot move, so re-queueing
+            // the owner net cannot remove the wall (the
+            // `prov_pins` wire-side-only rule encodes the same
+            // asymmetry). `unrouted` clears because a later hard
+            // iteration rewrites it; an early `bad`-empty exit then
+            // correctly reports zero unrouted.
             if !attach_ext_done && displacer {
                 let mut ext: BTreeSet<usize> = BTreeSet::new();
                 for (pin, rec) in &attach_census.pins {
@@ -8276,6 +8295,23 @@ fn route_prepared(
                         ext.extend(bs.iter().filter_map(|&m| net_idx.get(&m).copied()));
                     }
                 }
+                let attach_blk = ext.len();
+                // Wave-death `Net` owners on this hard iteration's
+                // unrouted nets — paired or not, `u.blockers` is the
+                // net-level record; the owner set is what re-queues.
+                let mut wave: BTreeSet<usize> = BTreeSet::new();
+                for u in &unrouted {
+                    for b in &u.blockers {
+                        if b.kind == 2
+                            && let Some(owner) = b.owner
+                            && let Some(&i) = net_idx.get(&owner.0)
+                        {
+                            wave.insert(i);
+                        }
+                    }
+                }
+                let wave_blk = wave.len();
+                ext.extend(wave);
                 // Only committed routes can be ripped — a blocker that
                 // already failed this iteration rides `failed_idx`.
                 ext.retain(|&i| routes[i].is_some());
@@ -8284,9 +8320,9 @@ fn route_prepared(
                     cap = cap.saturating_add(ATTACH_EXT_SOFT_ITERS + 1);
                     if timing {
                         eprintln!(
-                            "drt: attach-ext iter={it} blockers={} failed={} \
+                            "drt: blocker-ext iter={it} attach_blk={attach_blk} \
+                             wave_blk={wave_blk} failed={} \
                              soft_iters={ATTACH_EXT_SOFT_ITERS}",
-                            ext.len(),
                             failed_idx.len(),
                         );
                     }
