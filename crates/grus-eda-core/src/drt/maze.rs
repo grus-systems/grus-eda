@@ -384,11 +384,12 @@ impl std::ops::AddAssign for AttachStats {
     }
 }
 
-/// Per-pin attach census — observational only, the per-pin
-/// counterpart of `AttachStats`: each member pin's terminal
-/// `try_pin_paint` outcome of its LAST `route_one_net` attempt,
-/// last attempt wins. Never read by a routing decision, never
-/// serialized into `RouteDb`.
+/// Per-pin attach census — the per-pin counterpart of
+/// `AttachStats`: each member pin's terminal `try_pin_paint`
+/// outcome of its LAST `route_one_net` attempt, last attempt
+/// wins. `pins` is observational only, never serialized into
+/// `RouteDb`; `blockers` is read by the hard-iteration
+/// attach-blocker rip-up extension (`drt-neg-attach-stub`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AttachCensus {
     /// `PinId` → record. A DEF pin belongs to exactly one net

@@ -786,14 +786,16 @@ wire×`Pin`/`ObsPin` pair the same rule violates — the directed
 **Attach-blocker rip-up extension** (`drt-neg-attach-stub`): the
 `neg_attach_stub` residual class was decomposed by Phase-A
 attribution — `attach_offer` now returns an `AttachOffer { price,
-cls }` whose `cls` bitflags classify each attach node's candidate
+cls }` whose `cls` classifies each attach node's candidate
 pool (`OFFER_CLEAN`/`FOREIGN`/`IMMOVABLE`/`NONE`, clean taking
 precedence), and `AttachCensus` carries per-pin offer-class counts,
 foreign `Net`/`Pin` blocker owner sets (`AttachBlockers` collected
-in `try_pin_paint`'s `Foreign` arms), and per-class trajectory
-counters (`n_clean`/`n_prov`/`n_refused`/`n_notatt`). The table
-exists only under `wave_steer && OccMode::Enabled`; everything it
-feeds is observational. The attribution named one dominant
+in `attach_offer`'s candidate scan), and per-class trajectory
+counters (`n_clean`/`n_prov`/`n_refused`/`n_notatt`). The offer
+table exists only under `wave_steer && OccMode::Enabled`; the
+class counts and trajectory counters it feeds are observational,
+while `AttachCensus.blockers` feeds the re-queue set of the
+extension below. The attribution named one dominant
 mechanism on gcd and picorv32: every refused pin's offers were
 *clean* but sat on nodes the wave never grew into the tree
 (`clean_miss` dominant), while every in-tree candidate evaluated
@@ -1116,9 +1118,11 @@ route attempt — attached elem kind, `reject_exhausted`, `empty`
 with a skip-reason histogram, or `not_attempted` — with the
 attempt's `hard`/`prov_enabled`/`iter` context.
 `drt::probe::attach_crosstab` joins it with the `RootCause`
-decomposition over the `u.failed` pin set. Like `AttachStats` it
-is observational only — written by the attach path, never read by
-a routing decision, never serialized into `RouteDb`; the census
+decomposition over the `u.failed` pin set. The `pins` records
+are observational only — written by the attach path, never
+serialized into `RouteDb`; `blockers` is the exception, read by
+the attach-blocker rip-up extension (`drt-neg-attach-stub`). The
+census
 merge is serial in `bad` order so it is thread-count independent.
 Separately, `route_nets_with_progress` emits a `RouteProgress`
 snapshot per attempted net to an opt-in sink; `grus-eda drt` wires
