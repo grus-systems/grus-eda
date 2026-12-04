@@ -1034,7 +1034,17 @@ mechanism since the route digest did not move: 2,137 nets / 3,489
 pins = 2,950 negotiation vs 539 geometric, led by
 `neg_attach_stub` 1,539 and `neg_wave` 1,312 with
 `geom_met3_bridge` 466 pins / 32 nets the dominant geometry —
-union census 136 pinned separately).
+union census 136 pinned separately). The probe legs now cover two
+postures: the shipped steered-default and the opt-in s4+displacer
+config (`test_unrouted_probe_{gcd,picorv32}_s4`, ignored
+measurement legs; decompositions in `docs/results.md`
+`drt-unrouted-analysis-s4`). The probe is posture-agnostic: its
+`route_one_net` re-attempt carries `hist = 0` +
+`ResHist::default()` and no rip-up context — with no `Net`/`Pin`
+marks in the probe occupancy, res-hist demand cannot accumulate
+and the `ripup` bad-set rule never applies — so the same probe
+serves any `MazeConfig`, and class movement between postures
+reflects only the changed `u.failed` input set.
 
 **Instrumentation**: `GRUS_DRT_TIMING` (any value) makes `route_nets`
 print premark/topo/per-iteration/per-slow-net timings to stderr —
