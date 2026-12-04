@@ -14007,6 +14007,7 @@ mod tests {
         let topos = vec![topo(), topo()];
         let vias = ViaTable::default();
         let mask = HullMask::new(&db, &tech);
+        let max_iters = 3;
         let run = |ripup: RipupMode| {
             route_prepared(
                 &db,
@@ -14020,7 +14021,7 @@ mod tests {
                 &vias,
                 &MazeConfig {
                     ripup,
-                    max_iters: 3,
+                    max_iters,
                     threads: 1,
                     ..MazeConfig::default()
                 },
@@ -14042,14 +14043,30 @@ mod tests {
         assert_eq!(both.iter_stats[1].attempted, 2);
         assert_eq!(disp.iter_stats[1].attempted, 1);
         // `bad[i+1] ⊆ bad[i]` under Displacer — a kept net can never
-        // be pulled back in.
+        // be pulled back in. The one exception is the blocker rip-up
+        // extension's grant boundary (`drt-neg-attach-stub`,
+        // generalized by `drt-neg-wave-blockers`): it re-queues
+        // committed blocker-owner nets next to the failed set, so
+        // `attempted` may grow exactly once, between the hard
+        // iteration's stat and the first extension stat — here
+        // stats[2]→stats[3] when wave-dead net1's kind-2 blocker
+        // owner net0 joined the re-queue.
         assert!(
             disp
                 .iter_stats
                 .windows(2)
-                .all(|w| w[0].attempted >= w[1].attempted),
+                .enumerate()
+                .all(|(k, w)| {
+                    k + 1 == max_iters as usize || w[0].attempted >= w[1].attempted
+                }),
             "{:?}",
             disp.iter_stats
+        );
+        // The extension really fired — `max_iters` base iterations
+        // plus `ATTACH_EXT_SOFT_ITERS` soft + one new hard.
+        assert_eq!(
+            disp.iter_stats.len(),
+            max_iters as usize + ATTACH_EXT_SOFT_ITERS as usize + 1
         );
         // Same end state: net0 keeps its route, net1 cannot coexist
         // on the corridor and lands unrouted; the final occ is clean.
