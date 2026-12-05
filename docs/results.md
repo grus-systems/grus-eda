@@ -18476,3 +18476,152 @@ surface is the committed comparison bar); picorv32 =4 DRC
 (no DEF emitted — route unshipped); jpeg/other-design legs;
 `MAX_WINDOWS > 4` (a separate ticket per the gate's own
 rules).
+
+### 2026-12-06 — drt-neg-wave-frontier-clean: wave-death R/U partition census — `frontier_clean` was a 1-hop-horizon miscount (v0.18.13, branch C1)
+
+`drt-neg-wave-frontier-clean` Phase A added observational
+wave-death records — `RoundDiag`/`WaveDeath`/`PocketWall`,
+`UnroutedNet.wave_death`, the `WavePinDiag` pocket fields
+(`attach_unreached`/`attach_frontier`/`attach_reached`/
+`wall_hops`/`pocket`), `IterStat.wave`, and `last_round`
+capture on every `extend_once` exit — and proved them
+output-invariant. The census then re-bucketed `wave_pins`
+5 → 8 per `design/model.md` §8, added the §9 structural
+invariants (collected `WX| VIOLATION` lines, asserted empty
+after `WD|`/`WI|` run), the `WD|` death/partition/pocket
+census, per-iteration `WI|` lines, and the `pc_wall`
+pocket_clean → primary-wall join feeding the pre-registered
+C2 gate (`design/decision.md`). Phase B did not ship: the
+gate selected **C1 — census correction only**.
+
+**Baseline reconciliation.** The spec's `frontier_clean=344`
+is the pre-`drt-blocker-ext-w3` `drt.neg-wave-residual` log
+snapshot; the shipped w3-keep-3/w4-reverted posture pins
+**288** on the identical 790-net / 2,431-pin route — same
+`route_digest=0x563453930385593c`, same DEF xxh3
+`0x8e0e722dd396bd71`. 288 is the live baseline. (The
+per-iteration pocket counts on the final leg also pass
+through 344 — iter 16 of 20 — but only the last hard
+iteration's count is the residual.)
+
+**Phase-A record — observational by construction.** Every
+new field is write-only diagnostics: `route_digest` hashes
+only the three pre-existing `IterStat` fields (unit-proven:
+mutating `IterStat.wave` does not move the digest), the
+pocket-wall scan prices candidates through a throwaway
+`ResHist` so `ResStats`/`edge_cost` counters stay
+bit-identical, and no routing decision reads any record.
+The `fail` postmortem now partitions the wave-settled set
+`R` (`dstamp == stamp`) from the occupancy-blind `seen`
+tree component: `U = seen \ R` is the unreached pocket, and
+each `NoPath` pin's attach arcs are re-scanned against
+`comp[]` (pocket membership) and `pocket_dist[]` (BFS
+distance to the pocket boundary — `wall_hops` = min over
+unreached attach nodes of `pocket_dist + 1`, `pocket` =
+argmin component).
+
+**Death outcomes — budget/cap/round excluded by counter.**
+Every wave death on both s4 postures is `Exhausted` (PQ
+drained with no target settled): gcd s4 9/9, picorv32 s4
+430/430; `backtrack = 0` everywhere; `reached_attach = 0`
+on every pin and iteration; `reached_unseen = 0` (the
+`R ⊆ seen` invariant holds — no stamp/member-CSR anomaly);
+`attach_frontier > 0` occurs only on attributed pins.
+`WI|` shows the same shape per iteration: picorv32 soft
+iterations hold a steady 62 exhausted deaths / 99 pocket
+pins; the four hard iterations (8/12/16/20) spike to
+616/527/468/430 deaths with pocket pins 213/274/344/288 —
+the residual is the *last* hard iteration's 288. gcd
+mirrors it: 4 steady-state deaths on soft iters,
+22/12/9/9 on hard iters 8/12/16/20.
+
+**Bucket migration — the census correction.** picorv32 s4:
+old `frontier_clean = 288` → new `pocket_clean = 288`,
+redefined `frontier_clean = 0`. The migration is exact at
+cause level — `neg_wave` 245, `geom_met3_bridge` 23,
+`geom_pocket` 1, `neg_wave_unattributed` 19 — every old
+`frontier_clean` pin lands in `pocket_clean` with
+`attach_frontier == 0`, `wall_hops ≥ 2`, `attach_reached
+== 0`. gcd s4: `frontier_clean` 1 → `pocket_clean` 1
+(`neg_wave`), `attributed` 19 unchanged. All other buckets
+zero on both postures — `attach_unseen` 78 (picorv32)
+reproduces; `reached_attach`/`no_frontier_arc`/
+`blocked_nohit`/`other_clean` stay 0.
+
+**What the pins actually hit.** `WD| wall_hops` on
+picorv32 spans the full pocket depth — histogram over the
+1,895 wave-pin records `1=671 2=62 3=40 4=33 5_8=104
+9p=985 max=78`: the `9p`/`max` tail is direct evidence the
+1-hop attach horizon was blind to most pocket walls.
+`WD| pockets` — 684 pockets / 1,895 pin records / 941,964
+boundary nodes, wall kinds k0=552 (`Obs`) k1=3 (`ObsPin`)
+k2=129 (`Net`) k3=0 (`Pin`), zero unattributed.
+`WD| wall_owners` — 111 distinct committed-`Net` pocket
+walls, 37 already in the attach census universe, 56 in the
+ext inputs, all 111 routed. The `pc_wall` join on the 288
+`pocket_clean` pins' *primary* walls: k0=229 / k2=59 /
+none=0 — 79.5% immovable `Obs`, 20.5% `Net`; of the 59
+`Net`-primary pins only **14 (4.9%)** name an owner
+outside the attach+ext universe (8 distinct nets). gcd s4
+is the same shape at small scale: 9 pockets / 20 pin
+records, walls k0=8 k2=1, 1 wall owner already in both
+universes.
+
+**Decision: C1.** Every C0 anomaly trigger is clear (above).
+C2's pre-registered trigger — ≥10% of pocket-clean pins'
+primary wall an unattributed `Net` owner — measured
+**14/288 = 4.9% < 10%**: the pocket walls are either
+immovable (`Obs`-dominant, 229/288 primary) or already
+named by the existing rip-up inputs. No bounded routing
+change ships; the residual is named below and recorded in
+`docs/e6-negotiation.md` §2.4.
+
+**Before/after — all four postures, output-invariant.**
+
+| posture | unrouted nets/pins | route_digest | DEF xxh3 | census |
+|---|---|---|---|---|
+| gcd s4 | 12/23 → 12/23 | `0xb3ee…` identical | `0x98ec…` identical (321,558 B) | `frontier_clean` 1→0, `pocket_clean` 0→1 |
+| picorv32 s4 | 790/2,431 → same | `0x5634…` identical | `0x8e0e…` identical (7,439,901 B) | `frontier_clean` 288→0, `pocket_clean` 0→288 |
+| gcd default | 70/84 → same | leg literals reproduce | — | green |
+| picorv32 default+steer | 1,814/3,188 on both → same | leg literals reproduce | — | green, one `--exact` invocation |
+
+**Prove-red (AGENTS §7.7).** Dropping the `attach_frontier`
+increment in the pin postmortem moved `WD| pins
+frontier_attach` 8→0 and every `WI| frontier_attach` on
+gcd s4 while `route_digest`, DEF xxh3 and all route
+literals stayed green — the census provably reads the
+Phase-A records. Restored; the re-run reproduces
+`frontier_attach=8` and identical digests.
+
+**Named residual.** The wave deaths are `Exhausted` PQ
+drains whose true frontier is the `R→U` pocket boundary
+`wall_hops ≥ 2` arcs upstream of each failed pin's attach
+set — invisible to the attach-centric 1-hop postmortem
+that fed the old `frontier_clean` bucket. The walls
+themselves are mostly immovable (`Obs` 229/288 primary)
+or already inside the rip-up owner universe; the
+unattributed `Net`-owner sliver (14 pins / 8 nets) sits
+below the gate's 10% floor, so no extension-window change
+ships. Further progress on this population needs a
+mechanism that sees past the 1-hop horizon (pocket-
+interior rip-up candidates or guide-side relief), not
+another window.
+
+**What was run**: baselines in the main checkout (`dev`,
+v0.18.12 code): gcd s4 (~8 s route + probe), picorv32 s4
+(~62 min); post-change in the worktree: gcd s4 ×3 (~8 s
+each — measure, prove-red, restore), picorv32 s4 ×2
+(~46 min measure leg, ~46 min final leg after the
+literal pin), picorv32 default+steer one `--exact`
+invocation (~10 min, shared route), gcd default (fast,
+also inside verify); `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo test
+--workspace --profile verify` green on the committed
+tree (770 tests, 0 failures). Committed extracts:
+`tests/designs/gcd/gcd.drt.neg-wave-frontier-clean.{s4,
+default}.log`, `tests/designs/picorv32/
+picorv32.drt.neg-wave-frontier-clean.{s4,default-steer}.log`.
+Not run: OpenROAD-side DRC (no DEF/route change — digests
+and DEF xxh3 byte-identical make a same-posture comparison
+vacuous); jpeg/other-design legs; the C2 union (gate
+unmet).

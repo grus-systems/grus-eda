@@ -292,8 +292,12 @@ pub struct WavePinDiag {
     pub attach_unreached: u32,
     /// Unreached attach nodes sitting on the pocket boundary
     /// (`pocket_dist == 0`, adjacent to `R`). Expected 0 on
-    /// `frontier_clean` pins: frontier adjacency is a `seen→seen`
-    /// arc the scan must have priced `None` (`arcs_blocked > 0`).
+    /// `pocket_clean` pins — their wall sits `wall_hops ≥ 2`
+    /// arcs upstream; `> 0` on an unattributed
+    /// `arcs_blocked == 0` pin is the redefined `frontier_clean`
+    /// class (itself expected ≈0): frontier adjacency is a
+    /// `seen→seen` arc the scan must have priced `None`
+    /// (`arcs_blocked > 0`).
     pub attach_frontier: u32,
     /// `min(pocket_dist + 1)` over the pin's unreached attach
     /// nodes — arcs from the attach set to the wave frontier `R`.
