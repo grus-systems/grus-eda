@@ -18334,3 +18334,145 @@ s4 DEFs both designs; `cargo clippy --workspace
 default-steer}.log`. Not run: OpenROAD-side DRC (the
 lef_expressible subset + antenna surface is the committed
 comparison bar); jpeg/other-design legs.
+
+### 2026-12-05 — drt-blocker-ext-w4: measured fourth blocker rip-up extension window — reverted to 3 (no version bump)
+
+`drt-blocker-ext-w4` ran the pre-registered keep-4-vs-revert
+experiment on `ATTACH_EXT_MAX_WINDOWS` (`3 → 4`): the constant's
+only behavioral consumer is the extension fire gate, so windows
+1–3 fire at identical iterations with identical owner sets under
+both values; the first divergence is the hard iteration ending
+window 3 (`it == 20`). The decision rule (D0 vacuous / D1
+clauses K1–K5, including the K5 marginal-efficiency floor
+`G4_p ≥ G3_p/4` against the committed w3 same-session reference
+— picorv32-s4 ≈ 0.193, gcd-s4 ≈ 3.88 nets per added route-second)
+and the `route_ms` budget (`Δms ≤ 0.5 · ms^B` per s4 posture)
+were fixed in the ticket's `design/decision.md` before any
+measurement leg ran.
+
+**Measurement** (same-session pairs; baselines on the main
+checkout's v0.18.12 code, post legs in the worktree). Both s4
+postures fired a fourth window at `fired_iter=20` — windows at
+iters 8, 12, 16, 20; `iterations` 20 → 24, commits span 9..24:
+
+| posture | unrouted nets/pins | `route_ms` | `route_digest` | DEF xxh3 |
+|---|---|---|---|---|
+| gcd s4 | 12/23 → 11/22 | 7,636 → 9,058 (+18.6%; run 2: 8,950, +17.2%) | `0xb3ee…` → `0xf751…` | `0x98ec…` → `0x103c…` (CLI-emitted) |
+| picorv32 s4 | 790/2,431 → 706/2,300 | 2,773,460 → 3,729,412 (+34.5%) | `0x5634…` → `0xce90…` | `0x8e0e…` → not emitted (asserts precede `emit_leg`) |
+
+The =4 legs' pinned-literal asserts failed **by design** — the
+printed numbers are the measurement. The gcd =4 DEF was
+recovered via a `grus-eda drt` CLI leg on the =4 route
+(`gcd.s4.post.w4cli.def`, 323,443 bytes vs the =3 DEF's
+321,558, xxh3 `0x103c9c8a510193dd` — the test's
+`emit_leg`/`apply_routes` + `write_routed_def` path is the
+same one the CLI uses); the picorv32 =4 route was never
+emitted because the literal asserts precede `emit_leg` and
+the revert shipped.
+
+Window-4 fire outcomes: gcd 15 owners → 11 moved / 4
+recommitted / 0 failed; picorv32 939 owners → 630 moved / 264
+recommitted / 45 failed. Episode totals: gcd 106 owners → 97
+moved / 6 recommitted / 3 failed; picorv32 4,108 owners → 3,269
+moved / 670 recommitted / 169 failed. Windows 1–3 owner sets and
+fire iters are identical under both constants; their
+moved/recommitted/failed tallies are episode-final
+(`ExtOutcome` evaluates at loop exit) and shift under =4
+because the episode runs iters 21–24 — expected semantics.
+
+Marginal gain per added window time — the acceptance's required
+figure — per fired posture: gcd 1 net / 1.422 s ≈ **0.703
+nets/s** (run 2: 1 / 1.314 s ≈ 0.761); picorv32 84 nets /
+955.952 s ≈ **0.0879 nets/s**. Efficiency vs the w3 window-3
+reference: `G4/G3` gcd ≈ 0.181 (run 2: ≈ 0.196), picorv32 ≈
+0.456 — the fourth window converts at ~18–46% of each
+posture's window-3 per-second yield.
+
+**Gate: REVERT to `= 3` — K5 fails on gcd-s4.** K1 unrouted nets
+non-increasing on every measured posture (790→706, 12→11; pins
+also fell); K2 strictly below baseline on both fired postures;
+K3 per-posture Δ`route_ms` ≤ 50% of baseline (+34.5%
+picorv32, +18.6%/+17.2% gcd — inside the standing 1.5×
+same-session budget on both gcd runs); K4 DRC/antenna — gcd s4
+`grus-eda drc` (50-rule lef_expressible subset +
+`check_antennas`) on the =4 CLI DEF vs the =3 pre DEF: 0
+findings, antenna 0 violating nets/pins on both (picorv32 =4
+DEF not emitted — route unshipped; shipped DEFs are
+byte-identical, see below); **K5** `G4_p ≥ G3_p/4` on *every*
+firing posture — picorv32-s4 passes (0.0879 ≥ 0.0481) but
+gcd-s4 fails: 0.703 (run 2: 0.761) < 0.970. `MAX_WINDOWS` is a
+single global bound exported to every displacer posture —
+including unmeasured ones — so a posture where window 4 churns
+expensively is evidence the bound overshoots even though
+picorv32 converted at `G4/G3 ≈ 0.46`. First failing clause
+decides: revert.
+
+**Class recounts.** picorv32 s4: `neg_attach_stub` 458→372
+pins / 360→308 nets, `neg_wave` 1,325→1,286 pins / 359→322
+nets, `neg_wave_obs_frontier` 90→79 pins / 38→36 nets,
+`neg_wave_unattributed` 19→24 pins / 19→21 nets; the geometric
+floor held pin/net-exact (`geom_met3_bridge` 466/32,
+`geom_pocket` 73/30); bridged unions 121→120, rescued pins
+948→914. gcd s4: `neg_attach_stub` 3→2 pins / 3→2 nets,
+`neg_wave` 15→16 pins / 6→7 nets, `neg_wave_obs_frontier`
+1→0 pins / 1→0 nets — the last obs-frontier pin routed;
+`geom_pocket` 4/4 invariant; bridged unions 2→2, rescued pins
+5→6. Surviving kind-2 walls: picorv32 `standing` 34→80
+(`ext_moved` 453→383, `ext_recommitted` 203→140,
+`window_new` 54→59), gcd `standing` 2→0.
+
+**Posture non-regression.** gcd default green under the
+displacer gate (pinned literals reproduce — `blocker_ext`
+unreachable on `BothParties`); picorv32 default+steer green in
+one `--exact` invocation (shared OnceLock leg, both probes'
+pinned literals reproduce — unrouted 1,814 nets / 3,188 pins
+on each).
+
+**Prove-red / revert confirmation (AGENTS §7.7).** The =4 legs
+went red on their pinned literals — the asserts caught the
+moved routes, which is the sensitivity proof. On revert
+(`ATTACH_EXT_MAX_WINDOWS = 3`, commit `69c3dd6`): gcd s4
+reproduced `route_digest=0xb3eefae28e7839d1`, unrouted 12/23,
+`WE| windows=3` (fired iters 8, 12, 16) and DEF xxh3
+`0x98ecdd548d243e1f` — `cmp` byte-identical to the pre-change
+DEF. picorv32 s4 revert leg reproduced
+`route_digest=0x563453930385593c`, unrouted 790/2,431,
+`WE| windows=3` (fired iters 8, 12, 16) and DEF xxh3
+`0x8e0e722dd396bd71` — `cmp` byte-identical to the
+pre-change DEF (route_ms 2,577,999 this session).
+
+**Determinism / DRC.** gcd s4 =4 runs reproduce
+`0xf751b9ec1411f146` + identical `WE|` windows across two
+processes (route_ms 9,058 / 8,950 — session noise only);
+=3 revert legs reproduce the v0.18.12 literals. `git diff`
+of the shipped tree vs the w3-merge base under `crates/`,
+`Cargo.toml`, `Cargo.lock` is empty — the revert is
+byte-identical code, so the v0.18.12 pinned literals are the
+shipped literals by construction. `grus-eda drc` on the gcd
+=4 CLI DEF vs =3 pre DEF: 0 → 0 findings, antenna 0 → 0;
+shipped (=3) DEFs are byte-identical to the pre-change DEFs,
+so no new DRC/antenna surface exists to compare.
+
+**What was run**: baselines in the main checkout (`dev`,
+v0.18.12 code): gcd s4 (~9 s route + probe), picorv32 s4
+(~47 min); post-change in the worktree: gcd s4 ×2 (~9 s
+each), picorv32 s4 (~63 min), picorv32 default+steer one
+`--exact` invocation (~9 min, shared route), gcd default
+(fast, also inside verify); revert confirmation: gcd s4
+(~9 s), picorv32 s4 (~44 min, green); one
+`grus-eda drt` CLI leg on the gcd =4 route for its DEF +
+`grus-eda drc` pre/post on gcd s4 DEFs; `cargo clippy
+--workspace --all-targets -- -D warnings` clean; `cargo test
+--workspace --profile verify` green on the shipped =3 tree
+(incl. `test_unrouted_probe_gcd`,
+`test_displacer_ripup_occ_disabled` — `GCD_OCC_OFF_DIGEST`
+unmoved, `test_displacer_ripup_divergence` boundary
+predicates). Committed
+extracts: `tests/designs/gcd/gcd.drt.blocker-ext-w4.{s4,
+default}.log`, `tests/designs/picorv32/
+picorv32.drt.blocker-ext-w4.{s4,default-steer}.log`. Not run:
+OpenROAD-side DRC (the lef_expressible subset + antenna
+surface is the committed comparison bar); picorv32 =4 DRC
+(no DEF emitted — route unshipped); jpeg/other-design legs;
+`MAX_WINDOWS > 4` (a separate ticket per the gate's own
+rules).

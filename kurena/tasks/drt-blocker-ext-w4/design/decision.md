@@ -181,4 +181,66 @@ Per s4 posture, before → after:
 
 ## Outcome (filled after measurement)
 
-<!-- PLANNING: filled by the implement stage from measurement.md legs. -->
+**D1 fired on both s4 postures → K1–K5 evaluated → REVERT to
+`= 3` (K5 fails on gcd-s4).**
+
+| posture | nets^B → nets^N | pins^B → pins^N | ms^B → ms^N | Δms | `G4_p` | `G3_p` | `G3_p/4` | `G4/G3` |
+|---|---|---|---|---|---|---|---|---|
+| picorv32-s4 | 790 → 706 | 2,431 → 2,300 | 2,773,460 → 3,729,412 | +955.952 s (+34.5%) | 84/955.952 ≈ 0.0879 nets/s | ≈ 0.193 | ≈ 0.0481 | ≈ 0.456 |
+| gcd-s4 | 12 → 11 | 23 → 22 | 7,636 → 9,058 (run 2: 8,950) | +1.422 s (+18.6%) | 1/1.422 ≈ 0.703 nets/s (run 2: 1/1.314 ≈ 0.761) | ≈ 3.88 | ≈ 0.970 | ≈ 0.181 (run 2: ≈ 0.196) |
+
+Clause results:
+
+- **K1** pass — unrouted nets non-increasing on both postures
+  (790→706, 12→11; pins also fell 2,431→2,300 / 23→22).
+- **K2** pass — strictly below baseline on both fired
+  postures.
+- **K3** pass — per-posture Δ`route_ms` ≤ 50% of baseline
+  (+34.5% picorv32, +18.6%/+17.2% gcd — inside the standing
+  1.5× same-session budget on both runs).
+- **K4** pass — gcd s4 `grus-eda drc` on the =4 CLI-emitted
+  DEF vs the =3 pre DEF: 0 findings / antenna 0→0. picorv32
+  =4 DEF was not emitted (literal asserts fire before
+  `emit_leg`); its route was never shipped — the revert
+  leaves shipped DEFs byte-identical to v0.18.12.
+- **K5 FAIL on gcd-s4** — `G4 = 0.703` (run 2: `0.761`)
+  nets/s < `G3/4 = 0.970` nets/s. picorv32-s4 passes
+  (`0.0879 ≥ 0.0481`, `G4/G3 ≈ 0.456`), but K5 applies to
+  **every** firing posture: `MAX_WINDOWS` is one global
+  bound exported to all displacer postures, and gcd's
+  fourth window bought a single net for ~1.4 s of route
+  time — 18% of its own window-3 per-second yield.
+
+Fourth-window fires (both postures, `fired_iter=20` as
+predicted; `iterations` 20 → 24, `commit_iter` 9..24):
+
+- picorv32-s4: 939 owners → 630 moved / 264 recommitted /
+  45 failed; episode totals 4,108 owners → 3,269 moved /
+  670 recommitted / 169 failed.
+- gcd-s4: 15 owners → 11 moved / 4 recommitted / 0 failed;
+  episode totals 106 owners → 97 moved / 6 recommitted /
+  3 failed.
+
+Windows 1–3 fired at identical iters (8, 12, 16) with
+identical owner sets under both constants; their
+moved/recommitted/failed tallies are episode-final
+(`ExtOutcome` is evaluated at loop exit) and shift under
+=4 because the episode runs iters 21–24 — expected
+semantics, not a trajectory divergence through iter 20.
+
+**Shipped state: `ATTACH_EXT_MAX_WINDOWS = 3` — "3 is the
+measured sweet spot."** The fourth window still converted
+on picorv32-s4 (−84 nets, the largest absolute marginal of
+the series) but its per-second yield fell below the
+pre-registered floor on gcd-s4, and the bound is global.
+Reverting leaves the routing tree byte-identical to
+v0.18.12: gcd s4 revert leg reproduced
+`route_digest=0xb3eefae28e7839d1`, unrouted 12/23,
+`WE| windows=3` (iters 8, 12, 16) and DEF xxh3
+`0x98ecdd548d243e1f` byte-identical to the pre-change DEF;
+the picorv32 s4 revert leg reproduced
+`route_digest=0x563453930385593c`, unrouted 790/2,431,
+`WE| windows=3` (iters 8, 12, 16) and DEF xxh3
+`0x8e0e722dd396bd71` byte-identical to the pre-change DEF.
+No version bump — the shipped diff carries no functional
+change.

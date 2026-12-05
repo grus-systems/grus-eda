@@ -373,7 +373,13 @@ Mitigations, in order of preference:
   `ATTACH_EXT_MAX_WINDOWS` (= 3 since `drt-blocker-ext-w3`,
   measured: the third window fired on both s4 postures and
   still reduced unrouted nets — picorv32 s4 892→790 at
-  +23.5% `route_ms`, gcd s4 17→12 at +20%) windows, so
+  +23.5% `route_ms`, gcd s4 17→12 at +20%; `drt-blocker-ext-w4`
+  measured the fourth and reverted — it fired at
+  `fired_iter=20` on both s4 postures and still bought nets
+  (picorv32 790→706 at +34.5%, gcd 12→11 at +18.6%) but gcd's
+  marginal yield per added route-second fell to 0.70 nets/s,
+  below the pre-registered `G3/4` = 0.97 floor, so the
+  negotiation budget stays at 3 windows) windows, so
   `iterations ≤ max_iters + 12`. Each window's outcome is recorded
   observationally in `RouteDb.blocker_ext`: per window the owner
   nets' `Moved`/`Recommitted`/`FailedReroute` split against the
