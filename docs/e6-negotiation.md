@@ -370,8 +370,11 @@ Mitigations, in order of preference:
   routes re-queues the failed nets *and* every named blocker owner
   for `ATTACH_EXT_SOFT_ITERS` (3) soft iterations plus a new hard
   one — `cap += SOFT_ITERS + 1` per fire, at most
-  `ATTACH_EXT_MAX_WINDOWS` (= 2) windows, so `iterations ≤
-  max_iters + 8`. Each window's outcome is recorded
+  `ATTACH_EXT_MAX_WINDOWS` (= 3 since `drt-blocker-ext-w3`,
+  measured: the third window fired on both s4 postures and
+  still reduced unrouted nets — picorv32 s4 892→790 at
+  +23.5% `route_ms`, gcd s4 17→12 at +20%) windows, so
+  `iterations ≤ max_iters + 12`. Each window's outcome is recorded
   observationally in `RouteDb.blocker_ext`: per window the owner
   nets' `Moved`/`Recommitted`/`FailedReroute` split against the
   fire-time route hash, plus the surviving kind-2 walls classified

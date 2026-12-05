@@ -632,7 +632,7 @@ offer table; `Absolute` remains the reproduction escape.
 | `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` on, the shipped default; dead config under `--no-wave-steer`); the shipped steered mode normalizes it per round via `SteerSurcharge::RelativeMin` (`--steer-surcharge`), `Absolute` reproduces the unbounded route |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode — a `displacer` posture's blocker rip-up extension can add `ATTACH_EXT_MAX_WINDOWS · (ATTACH_EXT_SOFT_ITERS + 1)` more (`drt-neg-attach-stub`, generalized by `drt-neg-wave-blockers`, iterated by `drt-neg-wave-residual`) |
 | `ATTACH_EXT_SOFT_ITERS` | 3 | soft rip-up iterations granted per fired window, on top of the cap + one new hard iteration, when the hard iteration still refuses attachable pins whose blocker sets name committed `Net` routes — attach-offer blockers or wave-death blocker owners; `displacer` postures only |
-| `ATTACH_EXT_MAX_WINDOWS` | 2 | extension windows per run — each fire re-derives the owner union from that hard iteration's fresh failure census (`drt-neg-wave-residual` Phase B: the Phase-A census showed the single window's walls mostly moved, so a bounded second window keeps negotiating) |
+| `ATTACH_EXT_MAX_WINDOWS` | 3 | extension windows per run — each fire re-derives the owner union from that hard iteration's fresh failure census (`drt-neg-wave-residual` Phase B: the Phase-A census showed the single window's walls mostly moved, so a bounded second window keeps negotiating; `drt-blocker-ext-w3` measured the third: it fired on both s4 postures and still bought unrouted nets — picorv32 s4 892→790 nets / 2,563→2,431 pins at +23.5% `route_ms`, gcd s4 17→12 nets / 34→23 pins at +20%) |
 
 Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
 `OCC_PENALTY`, `HIST_STEP`, and `res_hist.step` through the same
@@ -871,17 +871,20 @@ decision (attach-side blockers already re-queue through `prov`),
 and a BothParties wave extension is a named follow-up, not a
 coverage claim. `drt-neg-wave-residual` Phase B then iterated
 the window: `attach_ext_done` became `ext_windows <
-ATTACH_EXT_MAX_WINDOWS` (= 2) — each fired window's final hard
+ATTACH_EXT_MAX_WINDOWS` (= 3 since `drt-blocker-ext-w3`) —
+each fired window's final hard
 iteration re-derives the same union from that iteration's fresh
 `unrouted`/`AttachCensus` records and fires again while the
 owner set stays non-empty, so `iterations` may reach
-`max_iters + 2 · (ATTACH_EXT_SOFT_ITERS + 1)`. The `drt:
+`max_iters + 3 · (ATTACH_EXT_SOFT_ITERS + 1)`. The `drt:
 blocker-ext` timing line reports the window index plus the
 attach- and wave-side contributions (`window=N attach_blk=A
-wave_blk=W`). Measured: gcd s4 unrouted 28 → 24 → 17
-nets (`neg_wave` 33 → 18 → 14 pins, `neg_attach_stub` 7 → 25 →
-15 as surviving pins die at the next wall); picorv32 s4 numbers
-in `docs/results.md`.
+wave_blk=W`). Measured: gcd s4 unrouted 28 → 24 → 17 → 12
+nets (`neg_wave` 33 → 18 → 14 → 15 pins, `neg_attach_stub`
+7 → 25 → 15 → 3 as surviving pins die at the next wall);
+picorv32 s4 1,051 → 892 → 790 nets / 2,674 → 2,563 → 2,431
+pins (`neg_wave` 1,406 → 1,410 → 1,325, `neg_attach_stub`
+626 → 511 → 458; per-leg numbers in `docs/results.md`).
 
 **Per-resource congestion history** (Mechanism A,
 `docs/e6-negotiation.md` §2, `drt-res-hist`): alongside the
