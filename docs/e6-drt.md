@@ -630,8 +630,8 @@ offer table; `Absolute` remains the reproduction escape.
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
 | `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
 | `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` on, the shipped default; dead config under `--no-wave-steer`); the shipped steered mode normalizes it per round via `SteerSurcharge::RelativeMin` (`--steer-surcharge`), `Absolute` reproduces the unbounded route |
-| `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode — a `displacer` posture's one-shot attach-blocker extension can add `ATTACH_EXT_SOFT_ITERS + 1` more (`drt-neg-attach-stub`) |
-| `ATTACH_EXT_SOFT_ITERS` | 3 | soft rip-up iterations granted once, on top of the cap + one new hard iteration, when the hard iteration still refuses attachable pins whose blocker sets name committed `Net` routes; `displacer` postures only |
+| `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode — a `displacer` posture's one-shot blocker rip-up extension can add `ATTACH_EXT_SOFT_ITERS + 1` more (`drt-neg-attach-stub`, generalized by `drt-neg-wave-blockers`) |
+| `ATTACH_EXT_SOFT_ITERS` | 3 | soft rip-up iterations granted once, on top of the cap + one new hard iteration, when the hard iteration still refuses attachable pins whose blocker sets name committed `Net` routes — attach-offer blockers or wave-death blocker owners; `displacer` postures only |
 
 Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
 `OCC_PENALTY`, `HIST_STEP`, and `res_hist.step` through the same
@@ -841,6 +841,37 @@ nets (`blk_net` 10 → 7, extension re-queue 32 → 30 blocker
 nets), `neg_attach_stub` 35 → 10 → 7; gcd
 steered-default and the picorv32 default/steer postures
 byte-identical (per-leg numbers in `docs/results.md`).
+
+**Wave-death blocker owners** (`drt-neg-wave-blockers`): the
+`neg_wave` residual got the same treatment. Phase A made the
+wave-death postmortem's `UnroutedNet.blockers` records carry the
+blocking mark's owner — `WaveBlocker { layer, kind, owner }`
+replaces the bare `(layer, kind)` pair, with `owner = Some(NetId)`
+on `ObsPin`/`Net`/`Pin` marks and `None` on `Obs` cell blockage —
+so the probe's pairing rule (`blockers.len() == #NoPath`) and its
+kind-2/3 → `neg_wave` classification read `.kind` only and every
+class count is preserved by construction. The `WB|` census lines
+in the s4 legs aggregate the owner sets: paired/unpaired nets,
+per-(cause × kind) evidence, the kind-2 owner universe, its
+committed split, and its overlap with `AttachCensus.blockers`'s
+owner universe. Phase B generalized the extension above: at the
+same one-shot decision point the kind-2 (`Net`) owners across the
+hard iteration's `unrouted[*].blockers` union into the re-queue
+set — `Pin`/`ObsPin` owners are excluded because a fixed premark
+cannot be ripped (the `prov_pins` wire-side-only rule encodes the
+same asymmetry), and owners absent from `net_idx` or already
+unrouted filter out with the attach side's `routes[i].is_some()`
+retain. The wave-dead net itself never commits, so its walls get
+no `prov` edge — under `BothParties` the gate stays a scope
+decision (attach-side blockers already re-queue through `prov`),
+and a BothParties wave extension is a named follow-up, not a
+coverage claim. The window, ordering, and one-shot budget are
+unchanged; the `drt: blocker-ext` timing line now reports the
+attach- and wave-side contributions separately
+(`attach_blk=`/`wave_blk=`). Measured: gcd s4 unrouted 28 → 24
+nets (`neg_wave` 33 → 18 pins, `neg_attach_stub` 7 → 25 as
+surviving pins die at the next wall); picorv32 s4 numbers in
+`docs/results.md`.
 
 **Per-resource congestion history** (Mechanism A,
 `docs/e6-negotiation.md` §2, `drt-res-hist`): alongside the
@@ -1071,7 +1102,9 @@ lands in exactly one `RootCause` by the fixed cascade
 negotiation — `neg_attach_stub` vs `neg_attach_port` on
 `stub_outside_cover` membership for `Unattachable`, and for `NoPath`
 the wave-death `blockers` census (paired per pin when it covers the
-`NoPath` set 1:1, else the net-level set) splits `neg_wave`
+`NoPath` set 1:1, else the net-level set — each `WaveBlocker`
+record carries the blocking mark's owner `NetId`, `None` on `Obs`
+cell blockage, since `drt-neg-wave-blockers`) splits `neg_wave`
 (`Net`/`Pin` evidence, kinds 2/3) from `neg_wave_obs_frontier`
 (`Obs`/`ObsPin` only — the mark drop was not the mechanism) and
 `neg_wave_unattributed` (empty census); probe-still-failed splits
@@ -1135,8 +1168,11 @@ attempt's `hard`/`prov_enabled`/`iter` context.
 decomposition over the `u.failed` pin set. The `pins` records
 are observational only — written by the attach path, never
 serialized into `RouteDb`; `blockers` is the exception, read by
-the attach-blocker rip-up extension (`drt-neg-attach-stub`,
-scoped to wall-capable offer nodes by `drt-attach-blocker-scope`). The
+the blocker rip-up extension (`drt-neg-attach-stub`,
+scoped to wall-capable offer nodes by `drt-attach-blocker-scope`,
+generalized to wave-death owners by `drt-neg-wave-blockers` —
+the extension also reads the serialized `UnroutedNet.blockers`
+kind-2 owner sets). The
 census
 merge is serial in `bad` order so it is thread-count independent.
 Separately, `route_nets_with_progress` emits a `RouteProgress`
