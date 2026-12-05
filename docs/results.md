@@ -18625,3 +18625,59 @@ Not run: OpenROAD-side DRC (no DEF/route change — digests
 and DEF xxh3 byte-identical make a same-posture comparison
 vacuous); jpeg/other-design legs; the C2 union (gate
 unmet).
+
+### 2026-12-06 — drt-s4-posture-eval: gcd posture pair
+
+First design pair of the cross-design s4+displacer posture
+measurement — measurement only, no routing-code changes; leg
+commands per the ticket's `design/measurement.md` templates.
+Legs ran serially in the **main checkout** on `dev` @
+`5f572a0` (v0.18.13) so `route_ms` is uncontended; raw logs, DEFs
+and DRC JSON live in `tests/designs/gcd/runs/drt-s4-posture-eval/`
+(gitignored). Route argv per
+`measurement.md` §route-leg template — `GRUS_DRT_TIMING=1
+target/release/grus-eda drt --tlef <nom.tlef> --lef
+<sky130_fd_sc_hd.lef> --def tests/designs/gcd/gcd.placed.def
+--guide tests/designs/gcd/gcd.guide --out-def <leg>.def
+--no-self-drc`, plus `--res-hist-step 4 --ripup-mode displacer`
+on the s4 legs; DRC argv per §drc-leg template with
+`--reference tests/designs/gcd/gcd.drc.reference.json`.
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default` | 269 | 199 | 70 | 84 (`NoPath`=44 + `Unattachable`=40) | 8 | — | 2,216 | `ec48baaf…` |
+| `s4` | 269 | 257 | 12 | 23 (`NoPath`=20 + `Unattachable`=3) | 20 | 3 fired at iters 8/12/16 | 8,058 | `1fce1316…` |
+| `s4-det` | 269 | 257 | 12 | 23 | 20 | 3 fired at iters 8/12/16 | 8,267 | `1fce1316…` (byte-identical) |
+
+`unrouted_blockers`: default `l1Obs=4 l1Net=37 l2Net=1`; s4
+`l0Obs=1 l1Obs=4 l1Net=12 l2Net=2` — the s4 route's residual
+shifts off `l1Net` toward `l2Net`/obs classes. `iter_progress`
+default `269,250×7`; s4 `269,181,135,102,94,83,75,72,92,67,51,
+46,58,40,28,26,35,26,23,21` — the three extension windows each
+re-open the bad set (iters 9, 13, 17 climb back before the next
+hard iteration).
+
+**DRC** (`grus-eda drc`, 50-rule lef_expressible subset +
+antenna, `--reference` deltas vs `gcd.drc.reference.json`):
+default **0 findings / antenna 0 net, 0 pin violations**; s4
+**identical** — every per-rule `ours`/`magic` delta cell is 0 on
+both postures (candidate counts differ — the routes are
+different shapes — but no rule fires on either). No new rule
+family, no antenna movement.
+
+**Sanity anchors — all reproduce.** default 70 nets / 84 pins
+and s4 12 / 23 match the `test_unrouted_probe_{gcd,gcd_s4}`
+pinned literals; s4 `iterations`=20 with windows at 8/12/16
+matches the ≈20 anchor. `gcd.default.def` sha256
+`ec48baaf68881b1fdcbdb601b5223b33209de9d2b66062c9d844a1b19b88714b`
+equals the committed `gcd.drt.ours.routed.def` byte-for-byte —
+the CLI default leg re-proves emit determinism on this HEAD.
+
+**Determinism spot-check (acceptance).** `cmp`
+`gcd.s4.def` vs `gcd.s4-det.def`: **byte-identical**, sha256
+`1fce13162d3253867d680cc402cadac1b91307823e540ee5ba6bfc09cf3a5b61`
+on both — the s4 posture is deterministic on this design.
+
+Extracts: `tests/designs/gcd/gcd.drt.s4-posture-eval.{default,
+s4,s4-det}.log`, `tests/designs/gcd/gcd.drc.s4-posture-eval.{
+default,s4}.log` (filtered verbatim per the extract contract).
