@@ -1,0 +1,145 @@
+   Compiling grus-eda-core v0.18.11 (/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/drt-neg-wave-residual/crates/grus-eda-core)
+    Finished `release` profile [optimized] target(s) in 6.79s
+     Running tests/drt.rs (target/release/build/grus-eda-core/5e8dd8aac76fea51/out/drt-5e8dd8aac76fea51)
+
+running 1 test
+gcd-s4: route_ms=12195
+gcd-s4: route_digest=0xbf6fb55ad20e38f6
+== gcd-s4 unrouted probe ==
+gcd-s4: unrouted_nets=17 unrouted_pins=34 unguided_io_only=0 probe_ms=119
+gcd-s4: geom_disjoint=0 nets=0
+gcd-s4: geom_met3_bridge=0 nets=0
+gcd-s4: geom_no_in_region=0 nets=0
+gcd-s4: geom_obs_sealed=0 nets=0
+gcd-s4: geom_off_track=0 nets=0
+gcd-s4: geom_pocket=4 nets=4
+gcd-s4: neg_attach_port=0 nets=0
+gcd-s4: neg_attach_stub=15 nets=8
+gcd-s4: neg_wave=14 nets=6
+gcd-s4: neg_wave_obs_frontier=1 nets=1
+gcd-s4: neg_wave_unattributed=0 nets=0
+gcd-s4: residual_attach_inconsistent=0 nets=0
+gcd-s4: residual_missing_pin=0 nets=0
+  _043_ pins=["_190_/B:geom_pocket"]
+  _047_ pins=["_195_/B:geom_pocket", "_206_/A2:neg_wave"]
+  _111_ pins=["_271_/B:geom_pocket"]
+  _124_ pins=["_288_/A2:neg_attach_stub"]
+  _132_ pins=["_370_/A2:neg_attach_stub", "_358_/A2:neg_attach_stub", "_335_/B1:neg_attach_stub", "_317_/B1:neg_attach_stub", "_308_/B1:neg_attach_stub", "_305_/B1:neg_attach_stub", "_302_/B1:neg_attach_stub", "_299_/B1:neg_attach_stub"]
+  _155_ pins=["_362_/B1:neg_wave", "_360_/B1:neg_wave", "_358_/B1:neg_wave"]
+  ctrl.state.out[2] pins=["_295_/C1:neg_attach_stub"]
+  dpath.a_lt_b$in0[13] pins=["_374_/A1:neg_wave", "_260_/B:neg_wave_obs_frontier", "_259_/A_N:neg_wave"]
+  dpath.a_lt_b$in0[6] pins=["_215_/B:neg_wave"]
+  dpath.a_lt_b$in0[7] pins=["_222_/B:geom_pocket"]
+  dpath.a_lt_b$in1[15] pins=["_295_/A1:neg_attach_stub"]
+  dpath.a_lt_b$in1[1] pins=["_277_/A:neg_attach_stub"]
+  dpath.a_lt_b$in1[7] pins=["_320_/B2:neg_wave"]
+  req_rdy pins=["_361_/A:neg_wave", "_359_/A:neg_wave", "_357_/A:neg_wave", "_339_/A1:neg_wave", "_321_/A1:neg_wave", "_318_/A1:neg_wave"]
+  resp_msg[5] pins=["_314_/A1:neg_attach_stub"]
+  resp_msg[7] pins=["_320_/A1:neg_attach_stub"]
+  resp_msg[9] pins=["_326_/A1:neg_attach_stub"]
+gcd-s4: bridged_union_nets=3 geom_met3_bridge_pins=0 rescued_pins=12
+== gcd-s4 attach crosstab ==
+gcd-s4: census_missing=0
+gcd-s4: geom_pocket × not_attempted_pre_attach = 4
+gcd-s4: neg_attach_stub × empty = 15
+gcd-s4: neg_wave × not_attempted_pre_attach = 14
+gcd-s4: neg_wave_obs_frontier × not_attempted_pre_attach = 1
+gcd-s4: neg_attach_stub refusal-skip foreign_gate_off = 30
+gcd-s4: neg_attach_stub refusal-skip immovable = 0
+gcd-s4: neg_attach_stub refusal-skip layer_mismatch = 0
+gcd-s4: neg_attach_stub refusal-skip mask_skip = 0
+gcd-s4: neg_attach_stub refusal-skip no_access = 0
+gcd-s4: neg_attach_stub refusal-skip no_arc = 0
+gcd-s4: neg_attach_stub refusal-skip no_proj_window = 0
+gcd-s4: neg_attach_stub refusal-skip nonadjacent = 0
+gcd-s4: neg_attach_stub refusal-skip not_in_tree = 90
+gcd-s4: neg_attach_stub refusal-skip tried = 0
+gcd-s4: neg_attach_stub refusal-pin-skip foreign_gate_off = 15
+gcd-s4: neg_attach_stub refusal-pin-skip not_in_tree = 15
+gcd-s4: geom_pocket offer-dominant no_offers = 4
+gcd-s4: neg_attach_stub offer-dominant clean_miss = 15
+gcd-s4: neg_wave offer-dominant no_offers = 14
+gcd-s4: neg_wave_obs_frontier offer-dominant no_offers = 1
+gcd-s4: geom_pocket offer-nodes clean_miss = 0
+gcd-s4: geom_pocket offer-nodes clean_tree = 0
+gcd-s4: geom_pocket offer-nodes foreign = 0
+gcd-s4: geom_pocket offer-nodes immovable = 0
+gcd-s4: geom_pocket offer-nodes none = 0
+gcd-s4: neg_attach_stub offer-nodes clean_miss = 27
+gcd-s4: neg_attach_stub offer-nodes clean_tree = 0
+gcd-s4: neg_attach_stub offer-nodes foreign = 61
+gcd-s4: neg_attach_stub offer-nodes immovable = 0
+gcd-s4: neg_attach_stub offer-nodes none = 0
+gcd-s4: neg_wave offer-nodes clean_miss = 0
+gcd-s4: neg_wave offer-nodes clean_tree = 0
+gcd-s4: neg_wave offer-nodes foreign = 0
+gcd-s4: neg_wave offer-nodes immovable = 0
+gcd-s4: neg_wave offer-nodes none = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes clean_miss = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes clean_tree = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes foreign = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes immovable = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes none = 0
+gcd-s4: geom_pocket offer-blk blk_net = 0
+gcd-s4: geom_pocket offer-blk blk_pin = 0
+gcd-s4: neg_attach_stub offer-blk blk_net = 16
+gcd-s4: neg_attach_stub offer-blk blk_pin = 0
+gcd-s4: neg_wave offer-blk blk_net = 0
+gcd-s4: neg_wave offer-blk blk_pin = 0
+gcd-s4: neg_wave_obs_frontier offer-blk blk_net = 0
+gcd-s4: neg_wave_obs_frontier offer-blk blk_pin = 0
+gcd-s4: geom_pocket traj n_clean = 0
+gcd-s4: geom_pocket traj n_notatt = 64
+gcd-s4: geom_pocket traj n_prov = 0
+gcd-s4: geom_pocket traj n_refused = 0
+gcd-s4: neg_attach_stub traj n_clean = 139
+gcd-s4: neg_attach_stub traj n_notatt = 13
+gcd-s4: neg_attach_stub traj n_prov = 53
+gcd-s4: neg_attach_stub traj n_refused = 31
+gcd-s4: neg_wave traj n_clean = 163
+gcd-s4: neg_wave traj n_notatt = 43
+gcd-s4: neg_wave traj n_prov = 12
+gcd-s4: neg_wave traj n_refused = 3
+gcd-s4: neg_wave_obs_frontier traj n_clean = 15
+gcd-s4: neg_wave_obs_frontier traj n_notatt = 1
+gcd-s4: neg_wave_obs_frontier traj n_prov = 0
+gcd-s4: neg_wave_obs_frontier traj n_refused = 0
+gcd-s4: WB| nets paired=9 unpaired=8
+gcd-s4: WB| pin geom_pocket k0=4
+gcd-s4: WB| pin neg_wave k2=14
+gcd-s4: WB| pin neg_wave_obs_frontier k0=1
+gcd-s4: WB| records entries=19 k0=5 k1=0 k2=14 k3=0
+gcd-s4: WB| ext owners=12 entries=14 committed=12 attach_overlap=4 attach_universe=50
+gcd-s4: WB| neg_wave paired=14 kind2_owners=12 attach_overlap=4
+gcd-s4: WB| top clk=2
+gcd-s4: WB| top dpath.a_lt_b$in1[6]=2
+gcd-s4: WB| top _051_=1
+gcd-s4: WB| top _122_=1
+gcd-s4: WB| top _131_=1
+gcd-s4: WB| top dpath.a_lt_b$in0[5]=1
+gcd-s4: WB| top dpath.a_lt_b$in1[13]=1
+gcd-s4: WB| top req_msg[23]=1
+gcd-s4: WX| unpaired nopath0=8 all_unattr=0 partial=0 unattributed_pins=0
+gcd-s4: WX| bucket attributed=19
+gcd-s4: WX| bucket attach_unseen=0
+gcd-s4: WX| bucket no_frontier_arc=0
+gcd-s4: WX| bucket frontier_clean=0
+gcd-s4: WX| bucket blocked_nohit=0
+gcd-s4: WX| cause geom_pocket attr=4 unseen=0 nofrontier=0 clean=0 nohito=0
+gcd-s4: WX| cause neg_wave attr=14 unseen=0 nofrontier=0 clean=0 nohito=0
+gcd-s4: WX| cause neg_wave_obs_frontier attr=1 unseen=0 nofrontier=0 clean=0 nohito=0
+gcd-s4: WE| windows=2
+gcd-s4: WE| window fired_iter=8 soft_iters=3 owners=39 moved=37 recommitted=0 failed=2
+gcd-s4: WE| window fired_iter=12 soft_iters=3 owners=34 moved=31 recommitted=1 failed=2
+gcd-s4: WE| owners=73 moved=68 recommitted=1 failed=4 commit_iter=9..16
+gcd-s4: WE| walls ext_moved=8 nw=8
+gcd-s4: WE| walls ext_recommitted=1 nw=1
+gcd-s4: WE| walls ext_failed=0 nw=0
+gcd-s4: WE| walls window_new=3 nw=3
+gcd-s4: WE| walls window_recommit=0 nw=0
+gcd-s4: WE| walls standing=0 nw=0
+gcd-s4: def=/var/folders/5h/kx0r9mr51rgghtj3srsnb79c0000gn/T/grus-drt-emit-49316-gcd-s4.def bytes=306815 xxh3=0xc969eb9e5131cf57
+test test_unrouted_probe_gcd_s4 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 12.34s
+
