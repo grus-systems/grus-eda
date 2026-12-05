@@ -57,7 +57,7 @@ pub const ATTACH_EXT_SOFT_ITERS: u32 = 3;
 /// Extension windows per run — each fire grants
 /// `ATTACH_EXT_SOFT_ITERS` soft iterations plus one new hard one,
 /// so `iterations ≤ max_iters + MAX_WINDOWS · (SOFT_ITERS + 1)`.
-pub const ATTACH_EXT_MAX_WINDOWS: u32 = 3;
+pub const ATTACH_EXT_MAX_WINDOWS: u32 = 4;
 /// Per-resource congestion-history price: `edge_cost` adds
 /// `step · Σ res_hist[cell]` over an edge's committed cells on every
 /// non-blocked candidate in soft `OccMode::Enabled` iterations
