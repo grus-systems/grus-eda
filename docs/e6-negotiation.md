@@ -363,6 +363,24 @@ Mitigations, in order of preference:
   typical detour costs is exactly what K2 measures; if not,
   `MAX_ITERS` is a config constant and can be raised (runtime cost
   roughly linear in soft iterations) — K4, not assumed.
+- **Blocker rip-up extension windows** (`drt-neg-attach-stub`,
+  generalized by `drt-neg-wave-blockers`, iterated by
+  `drt-neg-wave-residual`): on a `displacer` posture, a hard
+  iteration that still refuses pins walled by committed `Net`
+  routes re-queues the failed nets *and* every named blocker owner
+  for `ATTACH_EXT_SOFT_ITERS` (3) soft iterations plus a new hard
+  one — `cap += SOFT_ITERS + 1` per fire, at most
+  `ATTACH_EXT_MAX_WINDOWS` (= 2) windows, so `iterations ≤
+  max_iters + 8`. Each window's outcome is recorded
+  observationally in `RouteDb.blocker_ext`: per window the owner
+  nets' `Moved`/`Recommitted`/`FailedReroute` split against the
+  fire-time route hash, plus the surviving kind-2 walls classified
+  `Ext*`/`Window*`/`Standing`. The Phase-A census on that report
+  is what justified the second window — the first window's walls
+  mostly *moved* (picorv32 s4: 290 `ExtMoved` + 45 `WindowNew` vs
+  81 `ExtRecommitted`), i.e. rip-up worked but ran out of
+  iterations. The records are attribution-only: no routing
+  decision reads them and `route_digest` does not hash them.
 - `route_digest` will move; goldens regenerate via the committed
   scripts per AGENTS.md §2.
 

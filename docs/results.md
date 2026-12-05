@@ -18114,3 +18114,130 @@ lef_expressible subset + antenna surface is the committed
 comparison bar); jpeg/other-design legs; a `GRUS_DRT_TIMING`
 picorv32 s4 leg (the committed convention omits timing there;
 the `blocker-ext`/`WB|` lines carry the evidence).
+
+### 2026-12-05 — drt-neg-wave-residual: post-extension wave-wall census + bounded second rip-up window (v0.18.11)
+
+`drt-neg-wave-residual` audited the `neg_wave` wall that
+`drt-neg-wave-blockers` (v0.18.10) left standing, then shipped
+the pre-registered B1 branch from `design/decision.md`: bound
+the blocker rip-up extension to at most two windows
+(`ATTACH_EXT_MAX_WINDOWS = 2`).
+
+**Phase A (observational, output-invariant).** `UnroutedNet`
+gained `wave_pins` (per-pin `WavePinDiag` records from the
+wave-death postmortem), `blockers` records carry owner
+attribution, `RouteDb.blocker_ext` records every extension
+fire (`ExtFire` + per-window `ExtWindowReport` wall classes +
+`last_commit` route hashes via `put_net_route` /
+`net_route_hash`), and `route_digest` deliberately excludes all
+diagnostic fields — the Phase-A legs reproduced the v0.18.10
+`route_digest` and DEF xxh3 byte-identically on both s4
+postures.
+
+Phase-A census (v0.18.10 route state): on picorv32 s4 the single
+window fired at iter 8 over 1,128 owners — 921 moved, 163
+recommitted, 44 failed — yet 416 kind-2 walls still classified
+`standing` (their routes never changed during the window) and
+637/1,051 unrouted nets were unpaired in the blocker census.
+Wall movement dominated recommit, so the decision gate selected
+**B1 — a second bounded window**. The unpaired-net gap
+decomposed as 524 zero-`NoPath`-pin nets + 31 all-unattributed
++ 82 partial (352 unattributed pins).
+
+**Phase B (B1).** The extension arm now gates on
+`ext_windows < ATTACH_EXT_MAX_WINDOWS` beside the `displacer`
+posture; each fire still buys `ATTACH_EXT_SOFT_ITERS` = 3 soft
++ 1 hard (`cap += 4`), and a second fire at the next hard
+iteration is permitted. `BlockerExtReport` generalizes to
+`windows: Vec<ExtWindowReport>` + `surviving_walls`.
+
+Measured (v0.18.11 vs v0.18.10):
+
+| posture | unrouted nets/pins | `neg_wave` pins (nets) | `neg_attach_stub` pins (nets) | `route_digest` |
+|---|---|---|---|---|
+| gcd s4 | 24/48 → 17/34 | 18 (8) → 14 (6) | 25 (12) → 15 (8) | `0x7ebd…` → `0xbf6f…` |
+| picorv32 s4 | 1,051/2,674 → 892/2,563 | 1,406 (442) → 1,410 (388) | 626 (524) → 511 (424) | `0xf963…` → `0x6c6e…` |
+
+gcd s4 fired both windows (iters 8, 12): 73 owner-window
+entries, 68 moved / 1 recommitted / 4 failed; surviving walls
+8 `ext_moved` + 1 `ext_recommitted` + 3 `window_new` + 0
+`standing` — the second window cleared every standing wall.
+picorv32 s4 likewise fired twice (iters 8, 12): 2,257 entries,
+1,789 moved / 366 recommitted / 102 failed; surviving walls 371
+`ext_moved` + 105 `ext_recommitted` + 83 `window_new` + 138
+`standing` (the single-window `standing` class collapsed
+416 → 138). `route_ms` picorv32 s4 2,256,051 → 3,080,895
+(+37% — two extra hard iterations on the largest posture).
+
+**Gate assessment (honest).** The pre-registered target was
+`neg_wave` pins < 1,406 with unrouted nets ≤ 1,051. Unrouted
+nets fell 15% (892) — the hard "must not increase" constraint
+is strongly satisfied — and `neg_wave` *nets* fell 12% (442 →
+388), but `neg_wave` *pins* landed at 1,410 (+4, +0.3%): the
+wave-dead nets that survived are pin-denser, so the pin-level
+class count is flat while every net-level and total count
+improved. `neg_attach_stub` fell 626 → 511 pins,
+`neg_wave_obs_frontier` 80 → 75, `neg_wave_unattributed` 23 →
+28, and the geometric floor held pin/net-exact
+(`geom_met3_bridge` 466/32, `geom_pocket` 73/30); bridged
+unions 124 → 125. Recorded as a partial gate: the fix ships on
+the unrouted-net evidence; the pin-level `neg_wave` target
+missed by 4 pins and is disclosed rather than claimed.
+
+**Posture non-regression.** gcd default + picorv32 default and
+steer legs green/byte-identical under the displacer gate;
+`blocker_ext` stays `None` on `BothParties` postures — the
+window bound only constrains the already-gated path.
+
+**Prove-red (AGENTS §7.7).** Two breaks, both restored:
+dropping `diag.arcs_blocked += 1` sent gcd s4 red at the census
+("attributed pin … with empty counters") while `route_digest`
+stayed `0xbf6f…` — Phase-A records are observational-only;
+`ATTACH_EXT_MAX_WINDOWS = 1` reverted gcd s4 to
+`route_digest=0x7ebd959b7e9a788a`, `unrouted=24/48`,
+`WE| windows=1` — the v0.18.10 route exactly — proving the
+second window is what moves the route.
+
+**Determinism / DRC.** gcd s4 three runs reproduce
+`0xbf6fb55ad20e38f6` + DEF xxh3 `0xc969eb9e5131cf57`;
+picorv32 s4 two runs reproduce `0x6c6e0093b0d4849f` + DEF
+xxh3 `0x0e8709d559019274` (measure → re-pin → final green).
+`grus-eda drc` (50-rule lef_expressible subset +
+`check_antennas`) on pre/post s4 DEFs
+(`tests/designs/<d>/runs/drt-neg-wave-residual/`): gcd s4 `0
+findings / antenna 0` → identical. picorv32 s4 `2 findings` →
+`2 findings` — the same pinned `met1.2` same-net U-turn
+residual instances at identical coordinates on identical nets
+(`cpuregs[26][20]`, `_03041_`); no new rule or instance.
+Antenna moved on the legitimately changed route: violating
+nets 115 → 116, pins 151 → 151 — disclosed per the
+card-#135 precedent: 10 nets newly violate (`_02208_`,
+`_02477_`, `_02555_`, `_03027_`, `_04520_`,
+`decoded_imm[28]`, `mem_la_wdata[5]`, `mem_rdata[7]`,
+`pcpi_rs2[11]`, `pcpi_rs2[15]`), 9 resolved (`_01933_`,
+`_02356_`, `_02537_`, `_02552_`, `_02793_`, `_03456_`,
+`_03875_`, `mem_la_wdata[7]`, `pcpi_rs2[13]`) — antenna
+ratios follow the metal that moved, not a new violation
+class.
+
+**What was run**: baselines in the main checkout (`dev` @
+`58f557b`, v0.18.10 code): gcd s4, gcd default, picorv32 s4,
+picorv32 default+steer; post-change in the worktree: Phase A
+gcd s4 + picorv32 s4 (digest + DEF xxh3 byte-identical —
+output-invariant proof), Phase B gcd s4 ×3 (green,
+prove-red/restore, final green), gcd default + steer (green,
+literals untouched), picorv32 default+steer (green,
+byte-identical modulo `ms=` fields), picorv32 s4 measure →
+re-pin → final green (~52 min per leg); `grus-eda drc` on
+pre/post s4 DEFs both designs; `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo test --workspace
+--profile verify` green (VERIFY_B1B_EXIT=0 — one unit-test
+update along the way: `test_displacer_ripup_divergence` +
+the maze fixture now prove `attempted` may rise only at window
+grant boundaries). Committed extracts:
+`tests/designs/gcd/gcd.drt.neg-wave-residual.{s4,default}.log`,
+`tests/designs/picorv32/picorv32.drt.neg-wave-residual.{s4,
+default-steer}.log`. Not run: OpenROAD-side DRC (the
+lef_expressible subset + antenna surface is the committed
+comparison bar); jpeg/other-design legs; a `GRUS_DRT_TIMING`
+picorv32 s4 leg.
