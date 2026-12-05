@@ -44,9 +44,10 @@ pub const MAX_ITERS: u32 = 8;
 /// every blocker net so the foreign marks walling their regions get
 /// one bounded negotiation window to move. Bounded — at most
 /// `ATTACH_EXT_MAX_WINDOWS` windows per run
-/// (`drt-neg-wave-residual` Phase B: the Phase-A census showed the
-/// surviving walls mostly *moved* during the single window, so a
-/// second window keeps negotiating instead of stopping early).
+/// (`drt-neg-wave-residual` Phase B iterated the Phase-A window:
+/// each further window keeps negotiating the walls the previous
+/// ones moved but could not finish placing, until the failure
+/// census stops re-arming).
 /// Displacer postures only: under `BothParties` the attach-side
 /// blockers already re-queue through `prov` collisions every soft
 /// iteration (the wave-death owners get no `prov` edge — the gate
@@ -56,7 +57,7 @@ pub const ATTACH_EXT_SOFT_ITERS: u32 = 3;
 /// Extension windows per run — each fire grants
 /// `ATTACH_EXT_SOFT_ITERS` soft iterations plus one new hard one,
 /// so `iterations ≤ max_iters + MAX_WINDOWS · (SOFT_ITERS + 1)`.
-pub const ATTACH_EXT_MAX_WINDOWS: u32 = 2;
+pub const ATTACH_EXT_MAX_WINDOWS: u32 = 3;
 /// Per-resource congestion-history price: `edge_cost` adds
 /// `step · Σ res_hist[cell]` over an edge's committed cells on every
 /// non-blocked candidate in soft `OccMode::Enabled` iterations
@@ -987,7 +988,7 @@ pub struct ExtWindowReport {
     /// Soft iterations granted — `ATTACH_EXT_SOFT_ITERS`.
     pub soft_iters: u32,
     /// Per re-queued owner, `ext` (BTreeSet → join-index)
-    /// order — deterministic. An owner named by two windows
+    /// order — deterministic. An owner named by multiple windows
     /// appears once per window with that window's fire-time
     /// `pre_hash`, but `outcome` is evaluated at loop exit —
     /// episode-final semantics: a route that recommitted during
@@ -7739,8 +7740,8 @@ fn route_prepared(
     // converts the hard iteration's failure census into
     // `ATTACH_EXT_SOFT_ITERS` soft iterations plus a new hard one;
     // capped at `ATTACH_EXT_MAX_WINDOWS` (`drt-neg-wave-residual`
-    // Phase B — the Phase-A census showed the single window's
-    // walls mostly moved, so a second window keeps negotiating).
+    // Phase B — each window keeps negotiating the walls the
+    // previous ones moved but could not finish placing).
     let mut ext_windows = 0u32;
     // `drt-neg-wave-residual` Phase A — write-only census state:
     // `last_commit[i]` is the rip-up iteration of net `i`'s most
@@ -14416,25 +14417,28 @@ mod tests {
         // generalized by `drt-neg-wave-blockers`, iterated by
         // `drt-neg-wave-residual` Phase B): each window re-queues
         // committed blocker-owner nets next to the failed set, so
-        // `attempted` may grow exactly once per window boundary —
-        // here stats[2]→stats[3] (window 1) and stats[6]→stats[7]
-        // (window 2) when wave-dead net1's kind-2 blocker owner
-        // net0 joined the re-queue.
+        // `attempted` may grow once per window boundary — at
+        // iteration `max_iters + j · (SOFT_ITERS + 1)` for each
+        // fired window j — here when wave-dead net1's kind-2
+        // blocker owner net0 joined the re-queue.
+        let grant = ATTACH_EXT_SOFT_ITERS as usize + 1;
+        let base = max_iters as usize;
         assert!(
             disp
                 .iter_stats
                 .windows(2)
                 .enumerate()
                 .all(|(k, w)| {
-                    k + 1 == max_iters as usize
-                        || k + 1
-                            == (max_iters + ATTACH_EXT_SOFT_ITERS + 1) as usize
-                        || w[0].attempted >= w[1].attempted
+                    let it = k + 1;
+                    let window_boundary = it >= base
+                        && (it - base).is_multiple_of(grant)
+                        && (it - base) / grant < ATTACH_EXT_MAX_WINDOWS as usize;
+                    window_boundary || w[0].attempted >= w[1].attempted
                 }),
             "{:?}",
             disp.iter_stats
         );
-        // Both extension windows really fired — `max_iters` base
+        // Every extension window really fired — `max_iters` base
         // iterations plus `ATTACH_EXT_MAX_WINDOWS` grants of
         // `ATTACH_EXT_SOFT_ITERS` soft + one new hard each.
         assert_eq!(

@@ -1397,9 +1397,9 @@ fn test_via_edge_fixture() {
 // ---------------------------------------------------------------------------
 
 use grus_eda_core::drt::maze::{
-    ATTACH_BLOCK_PRICE, ATTACH_EXT_SOFT_ITERS, AttachCensus, ExtOutcome, FailKind, IterStat,
-    MazeConfig, OccMode, RES_HIST_STEP, RipupMode, RouteDb, RouteProgress, SteerSurcharge,
-    WallClass, WaveBlocker, WavePinDiag, overlap_census, route_digest, route_nets,
+    ATTACH_BLOCK_PRICE, ATTACH_EXT_MAX_WINDOWS, ATTACH_EXT_SOFT_ITERS, AttachCensus, ExtOutcome,
+    FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP, RipupMode, RouteDb, RouteProgress,
+    SteerSurcharge, WallClass, WaveBlocker, WavePinDiag, overlap_census, route_digest, route_nets,
     route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{
@@ -4486,18 +4486,20 @@ fn test_displacer_ripup_divergence() {
     // extension window's grant boundary (`drt-neg-wave-residual`
     // Phase B): the window re-queues committed blocker-owner nets
     // next to the failed set, so `attempted` may rise once per
-    // window — here between the hard iteration's stat and the
-    // first window soft stat (`max_iters`, then
-    // `max_iters + ATTACH_EXT_SOFT_ITERS + 1` for the second).
+    // window — at iteration `max_iters + j · (SOFT_ITERS + 1)`
+    // for each fired window j.
     let max_iters = leg.cfg.max_iters as usize;
+    let grant = ATTACH_EXT_SOFT_ITERS as usize + 1;
     assert!(
         disp.iter_stats
             .windows(2)
             .enumerate()
             .all(|(k, w)| {
-                k + 1 == max_iters
-                    || k + 1 == max_iters + ATTACH_EXT_SOFT_ITERS as usize + 1
-                    || w[0].attempted >= w[1].attempted
+                let it = k + 1;
+                let window_boundary = it >= max_iters
+                    && (it - max_iters).is_multiple_of(grant)
+                    && (it - max_iters) / grant < ATTACH_EXT_MAX_WINDOWS as usize;
+                window_boundary || w[0].attempted >= w[1].attempted
             }),
         "displacer attempted sequence rose — a kept net was pulled back into bad: {:?}",
         disp.iter_stats

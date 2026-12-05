@@ -1025,8 +1025,9 @@ struct DrtArgs {
         long,
         default_value_t = 8,
         help = "Maze rip-up iteration cap — a displacer posture may add \
-                one bounded blocker rip-up extension window \
-                (ATTACH_EXT_SOFT_ITERS + 1) on top"
+                bounded blocker rip-up extension windows \
+                (ATTACH_EXT_MAX_WINDOWS · (ATTACH_EXT_SOFT_ITERS + 1) \
+                iterations) on top"
     )]
     max_iters: u32,
 
