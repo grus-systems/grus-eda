@@ -18731,3 +18731,64 @@ Extracts: `tests/designs/picorv32/picorv32.drt.s4-posture-eval.{
 default,s4}.log`, `tests/designs/picorv32/picorv32.drc.
 s4-posture-eval.{default,s4}.log`. Raw artifacts:
 `tests/designs/picorv32/runs/drt-s4-posture-eval/` (gitignored).
+
+### 2026-12-06 — drt-s4-posture-eval: aes posture pair
+
+Same-session pair, same argv templates as the gcd/picorv32
+entries (`--no-self-drc` on both route legs; **no**
+`--reference` on the DRC legs — aes has no
+`aes.drc.reference.json`). Serial legs in the main checkout on
+`dev` @ `5f572a0` (v0.18.13).
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default` | 9,039 | 5,917 | 3,122 | 4,505 (`NoPath`=3,236 + `Unattachable`=1,269) | 8 | — | 246,208 | `cb8629c5…` |
+| `s4` | 9,039 | 7,011 | 2,028 | 4,366 (`NoPath`=3,706 + `Unattachable`=660) | 20 | 3 fired at iters 8/12/16 | 1,789,413 | `987e072d…` |
+
+`route_ms` ratio s4/default = **7.27×** this session — the
+largest ratio so far (gcd 3.6×, picorv32 5.4×): the s4 route's
+res-hist read cost compounds with three extension windows on a
+design whose bad set stays ~3.2 K nets deep through iter 20.
+`iter_progress` default `9039,8682×7` (fixed point from iter 2);
+s4 `9039,7883,7215,6864,6681,6535,6397,6231,4386,3962,3774,
+3633,4201,3886,3758,3651,3709,3427,3309,3215` — each window
+re-opens the bad set (iters 9, 13, 17 climb). Window fires: w1
+`attach_blk=800 wave_blk=1036 failed=2827`, w2 `651/1406/2354`,
+w3 `587/1169/2155`.
+
+Net-vs-pin split is notable: unrouted **nets** fall 3,122 →
+2,028 (−35.1%) but unrouted **pins** only 4,505 → 4,366 (−3.1%)
+— the s4 posture converts whole unrouted nets into partially
+routed ones (`Unattachable` 1,269 → 660 while `NoPath` rises
+3,236 → 3,706). `unrouted_blockers`: default `l0Obs=49
+l0ObsPin=62 l1Obs=309 l1ObsPin=59 l1Net=1774 l2Obs=3 l2Net=320
+l3Pin=5`; s4 `l0Obs=54 l0ObsPin=71 l1Obs=621 l1ObsPin=76
+l1Net=1816 l2Obs=2 l2Net=415 l3Pin=4` — the `l1Net`/`l1Obs`
+share grows on s4 (blocked attach attempts land on observed
+geometry rather than absent nets).
+
+**DRC** (no `--reference`; 50-rule lef_expressible subset +
+antenna): default **3 findings** — `met1.2` spacing ×2,
+`met3.6` area ×1 — antenna **205 net / 214 pin violations**.
+s4 **9 findings** — `met1.2` spacing ×5, `met1.6` area ×1,
+`met3.6` area ×3 — antenna **235 net / 266 pin violations**.
+The s4 posture is **worse on every DRC axis here**: +6 findings
+(all three classes grow), +30 antenna net violations, +52 pin
+violations. Unlike picorv32 (where s4 resolved `met3.6`), aes's
+larger routed fraction (7,011 vs 5,917 nets) puts more wire on
+the die and the extra area/spacing residuals track it. One
+`area_residual` on default (`_04487_` met3) vs four on s4 —
+consistent direction.
+
+**Sanity anchors.** aes has no same-head pinned literal
+(`measurement.md` §sanity anchors: the 2026-11-28 figure of
+3,267 unrouted is pre-steer-default context only). This
+session's default 3,122 sits below it, consistent with the
+steered-default improvements since; s4 2,028 is a new
+same-head data point. `iterations` actuals: default 8 (cap),
+s4 20 (cap 8 + 3 windows × 4) as designed.
+
+Extracts: `tests/designs/aes/aes.drt.s4-posture-eval.{default,
+s4}.log`, `tests/designs/aes/aes.drc.s4-posture-eval.{default,
+s4}.log`. Raw artifacts:
+`tests/designs/aes/runs/drt-s4-posture-eval/` (gitignored).

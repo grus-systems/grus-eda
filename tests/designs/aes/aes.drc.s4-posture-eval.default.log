@@ -1,0 +1,264 @@
+Loading technology from "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef" and "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef"
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+Loading DEF from "tests/designs/aes/runs/drt-s4-posture-eval/aes.default.def"
+DRC aes_cipher_top: 50 rules, 3 findings (assemble=8.58ms, check=17184.30ms)
+  rule     family    layer bound candidates findings
+  li.c1    width     li1   170        12277        0
+  li.1     width     li1   170        12277        0
+  li.7     width     li1   170        12277        0
+  mcon.1   width     mcon  170        13094        0
+  met1.1   width     met1  140        24665        0
+  met2.1   width     met2  140        19067        0
+  met3.1   width     met3  300         8410        0
+  met4.1   width     met4  300          773        0
+  met5.1   width     met5  1600         874        0
+  via.1a   width     via   150        23809        0
+  via2.1a  width     via2  200        12176        0
+  via3.1   width     via3  200         3673        0
+  via4.1   width     via4  800          522        0
+  li.3     spacing   li1   170            0        0
+  li.c2    spacing   li1   170            0        0
+  mcon.2   spacing   mcon  190            0        0
+  via.2    spacing   via   170            0        0
+  via2.2   spacing   via2  200            0        0
+  via3.2   spacing   via3  200            0        0
+  via4.2   spacing   via4  800            0        0
+  met1.2   spacing   met1  140            2        2
+  met2.2   spacing   met2  140            0        0
+  met3.2   spacing   met3  300            0        0
+  met4.2   spacing   met4  300            0        0
+  met5.2   spacing   met5  1600           0        0
+  met1.3a  spacing   met1  280        26487        0
+  met1.3b  spacing   met1  280        26487        0
+  met2.3a  spacing   met2  280        27301        0
+  met2.3b  spacing   met2  280        27301        0
+  met3.3c  spacing   met3  400        11874        0
+  met3.3d  spacing   met3  400        11874        0
+  met4.5a  spacing   met4  400           16        0
+  met4.5b  spacing   met4  400           16        0
+  met1.4   enclosure met1  30         13094        0
+  met1.5   enclosure met1  60         13094        0
+  via.5a   enclosure met1  85         23809        0
+  met2.5   enclosure met2  85         23809        0
+  via2.4a  enclosure met2  85         12176        0
+  met3.4   enclosure met3  65         12176        0
+  via3.5   enclosure met3  90          3673        0
+  met4.3   enclosure met4  65          3673        0
+  met5.3   enclosure met5  310          522        0
+  li.6     area      li1   56100      13948        0
+  met1.6   area      met1  83000      18584        0
+  met2.6   area      met2  67600      13861        0
+  met3.6   area      met3  240000       5071        1
+  met4.4a  area      met4  240000        572        0
+  met5.4   area      met5  4000000        245        0
+  met1.7   hole      met1  140000          0        0
+  met2.7   hole      met2  140000          0        0
+claim boundary: 55 of 278 Magic drc(full) statements implemented (50 unique rules); 223 magic_only statements (wells, diffusion, taps, poly, FETs, caps, angle rules) are not checkable from LEF+DEF and are not claimed — 3 findings is not a full-deck clean result
+antenna aes_cipher_top: 205 net violations, 214 pin violations
+  Net: _00009_
+  Net: _00010_
+  Net: _00011_
+  Net: _00014_
+  Net: _00019_
+  Net: _00026_
+  Net: _00027_
+  Net: _00028_
+  Net: _00029_
+  Net: _00037_
+  Net: _00048_
+  Net: _00051_
+  Net: _00060_
+  Net: _00068_
+  Net: _00069_
+  Net: _00080_
+  Net: _00083_
+  Net: _00087_
+  Net: _00088_
+  Net: _00090_
+  Net: _00091_
+  Net: _00092_
+  Net: _00093_
+  Net: _00094_
+  Net: _00095_
+  Net: _00101_
+  Net: _00105_
+  Net: _00121_
+  Net: _00125_
+  Net: _00127_
+  Net: _00129_
+  Net: _00131_
+  Net: _00133_
+  Net: _00141_
+  Net: _00143_
+  Net: _00146_
+  Net: _00149_
+  Net: _00155_
+  Net: _00156_
+  Net: _00157_
+  Net: _00161_
+  Net: _00169_
+  Net: _00170_
+  Net: _00171_
+  Net: _00172_
+  Net: _00174_
+  Net: _00175_
+  Net: _00176_
+  Net: _00179_
+  Net: _00180_
+  Net: _00182_
+  Net: _00183_
+  Net: _00185_
+  Net: _00186_
+  Net: _00188_
+  Net: _00205_
+  Net: _00219_
+  Net: _00222_
+  Net: _00226_
+  Net: _00227_
+  Net: _00230_
+  Net: _00233_
+  Net: _00234_
+  Net: _00236_
+  Net: _00239_
+  Net: _00240_
+  Net: _00241_
+  Net: _00245_
+  Net: _00247_
+  Net: _00250_
+  Net: _00252_
+  Net: _00253_
+  Net: _00254_
+  Net: _00255_
+  Net: _00256_
+  Net: _00257_
+  Net: _00258_
+  Net: _00259_
+  Net: _00261_
+  Net: _00262_
+  Net: _00264_
+  Net: _00266_
+  Net: _00267_
+  Net: _00273_
+  Net: _00274_
+  Net: _00275_
+  Net: _00276_
+  Net: _00277_
+  Net: _00278_
+  Net: _00279_
+  Net: _00281_
+  Net: _00282_
+  Net: _00283_
+  Net: _00285_
+  Net: _00286_
+  Net: _00632_
+  Net: _00666_
+  Net: _00783_
+  Net: _00791_
+  Net: _00798_
+  Net: _00806_
+  Net: _00818_
+  Net: _00822_
+  Net: _00838_
+  Net: _00839_
+  Net: _00843_
+  Net: _00844_
+  Net: _00848_
+  Net: _01359_
+  Net: _01835_
+  Net: _01895_
+  Net: _01932_
+  Net: _02546_
+  Net: _02554_
+  Net: _03176_
+  Net: _03306_
+  Net: _03397_
+  Net: _03711_
+  Net: _03717_
+  Net: _03724_
+  Net: _03844_
+  Net: _03933_
+  Net: _04122_
+  Net: _04127_
+  Net: _04195_
+  Net: _04201_
+  Net: _05392_
+  Net: _05596_
+  Net: _05617_
+  Net: _05667_
+  Net: _05964_
+  Net: _05992_
+  Net: _06055_
+  Net: _06242_
+  Net: _06830_
+  Net: _07058_
+  Net: _07080_
+  Net: _07139_
+  Net: _07172_
+  Net: _07304_
+  Net: _07830_
+  Net: _07833_
+  Net: _07909_
+  Net: key[0]
+  Net: key[100]
+  Net: key[104]
+  Net: key[109]
+  Net: key[10]
+  Net: key[11]
+  Net: key[120]
+  Net: key[123]
+  Net: key[19]
+  Net: key[1]
+  Net: key[20]
+  Net: key[21]
+  Net: key[22]
+  Net: key[28]
+  Net: key[2]
+  Net: key[30]
+  Net: key[31]
+  Net: key[32]
+  Net: key[33]
+  Net: key[34]
+  Net: key[35]
+  Net: key[36]
+  Net: key[38]
+  Net: key[39]
+  Net: key[3]
+  Net: key[40]
+  Net: key[42]
+  Net: key[43]
+  Net: key[46]
+  Net: key[4]
+  Net: key[51]
+  Net: key[54]
+  Net: key[57]
+  Net: key[59]
+  Net: key[5]
+  Net: key[60]
+  Net: key[61]
+  Net: key[62]
+  Net: key[63]
+  Net: key[6]
+  Net: key[72]
+  Net: key[7]
+  Net: key[84]
+  Net: key[86]
+  Net: key[98]
+  Net: key[9]
+  Net: text_in[122]
+  Net: text_in[123]
+  Net: text_in[125]
+  Net: text_in[25]
+  Net: text_in[26]
+  Net: text_in[2]
+  Net: text_in[3]
+  Net: text_in[40]
+  Net: text_in[46]
+  Net: text_in[47]
+  Net: text_in[56]
+  Net: text_in[58]
+  Net: text_in[61]
+  Net: text_in[9]
+  Net: text_in_r[27]
+  Net: text_in_r[91]
+Wrote DRC report JSON to "tests/designs/aes/runs/drt-s4-posture-eval/aes.default.drc.json"
+Runtime: load=34.36ms assemble=8.58ms check=17184.30ms antenna=58.78ms
