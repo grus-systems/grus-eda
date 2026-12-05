@@ -4603,6 +4603,7 @@ fn test_route_digest_covers_iter_stats() {
             attempted: 3,
             routed: 3,
             prov_collisions: 0,
+            wave: Default::default(),
         }],
         ..RouteDb::default()
     };
