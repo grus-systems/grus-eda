@@ -988,8 +988,12 @@ pub struct ExtWindowReport {
     pub soft_iters: u32,
     /// Per re-queued owner, `ext` (BTreeSet → join-index)
     /// order — deterministic. An owner named by two windows
-    /// appears once per window, each outcome vs that window's
-    /// fire-time route.
+    /// appears once per window with that window's fire-time
+    /// `pre_hash`, but `outcome` is evaluated at loop exit —
+    /// episode-final semantics: a route that recommitted during
+    /// this window but moved in a later one reports `Moved`
+    /// here. `surviving_walls` (last-window membership) is the
+    /// per-owner classification that stays exact.
     pub owners: Vec<ExtOwnerOutcome>,
 }
 
@@ -1011,7 +1015,8 @@ pub struct ExtOwnerOutcome {
     /// commit (usually pre-window, but a mid-window commit that
     /// later failed again still shows its own iter).
     pub commit_iter: u32,
-    /// Window outcome.
+    /// Outcome vs this window's fire-time route, evaluated at
+    /// loop exit (episode-final — see `ExtWindowReport::owners`).
     pub outcome: ExtOutcome,
 }
 
@@ -1019,12 +1024,13 @@ pub struct ExtOwnerOutcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExtOutcome {
     /// Final committed route's hash differs from fire-time —
-    /// the wall moved.
+    /// the wall moved at some point in the remaining episode.
     Moved,
     /// Final route hash equals fire-time — the wall stood
-    /// despite the rip-up. (A move-and-return within the
-    /// 4-iteration window is indistinguishable — documented
-    /// limitation, bounded by the window size.)
+    /// despite the rip-up. (A move-and-return anywhere in the
+    /// remaining episode — up to `ATTACH_EXT_MAX_WINDOWS` windows
+    /// plus interleaved commits — is indistinguishable;
+    /// documented limitation.)
     Recommitted,
     /// `routes[i]` is `None` at loop exit — the owner itself
     /// failed to re-route and now sits in `unrouted`.
