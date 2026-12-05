@@ -23,5 +23,6 @@ pub mod via;
 pub use maze::{
     AreaResidual, AttachAbsent, AttachCensus, AttachElemKind, AttachPinOutcome, AttachPinRecord,
     AttachRefusal, AttachSkips, Collision, FailKind, IterStat, MazeConfig, NetRoute, OccMode,
-    RipupMode, RouteDb, RouteProgress, SteerSurcharge, UnroutedNet, ViaPlace, WireSeg,
+    RipupMode, RouteDb, RouteProgress, SteerSurcharge, UnroutedNet, ViaPlace, WaveBlocker,
+    WireSeg,
 };

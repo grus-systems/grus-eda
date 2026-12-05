@@ -17951,3 +17951,166 @@ committed comparison bar); jpeg/other-design legs; a
 `GRUS_DRT_TIMING` picorv32 s4 leg (the committed convention
 omits timing there; the `offer-blk` sums carry the blocker-count
 evidence and gcd s4 carries the `attach-ext` re-queue delta).
+
+### 2026-12-05 — drt-neg-wave-blockers: wave-death blocker owner attribution + blocker rip-up extension union (v0.18.10)
+
+`drt-neg-wave-blockers` took the dominant `neg_wave` residual —
+the largest unrouted class on picorv32 s4 (1,499 pins / 521 nets
+at v0.18.9) — through the same attribute-then-attack arc as
+`drt-neg-attach-stub`. Phase A made the wave-death postmortem's
+`UnroutedNet.blockers` records carry the blocking mark's owner:
+`WaveBlocker { layer, kind, owner }` replaces the bare
+`(layer, kind)` pair (`owner = Some(NetId)` on `ObsPin`/`Net`/`Pin`
+marks — all three `Occupant` payloads are `NetId.0` — `None` on
+`Obs` cell blockage). The probe's pairing rule
+(`blockers.len() == #NoPath`) and its kind-2/3 → `neg_wave`
+classification read `.kind` only, so every class count is
+preserved by construction; the CLI `unrouted_blockers` census
+still aggregates `(layer, kind)` — output byte-identical. A `WB|`
+census in the s4 probe legs aggregates the owner sets: paired/
+unpaired nets, per-(cause × kind) evidence, the kind-2 owner
+universe, its committed split, and its overlap with the
+`AttachCensus.blockers` owner universe.
+
+**Phase-A attribution (the named mechanism).** On both s4
+postures the wave walls are committed routes the attach-blocker
+extension never re-queued: every attributed `neg_wave` blocker
+is a kind-2 `Net` mark whose owner resolves `routed=true`, and
+only a minority of those owners sit in the attach-census
+universe — wave-dead pins die before the post-wave offer fold,
+so their walls were invisible to `AttachCensus.blockers`.
+Committed `WB|` census lines (pre-change route state, v0.18.9
+literals):
+
+| posture | paired `neg_wave` pins | kind census | distinct k2 owners | attach-universe overlap | full k2 ext input |
+|---|---:|---|---:|---:|---:|
+| gcd s4 | 29/33 (all k2) | k0=5 k2=32 | 21 | 4 / 39 | 24 owners / 32 entries |
+| picorv32 s4 | 749/1,499 (743 k2 + 6 k3) | k0=442 k1=27 k2=1,417 k3=10 | 524 | 174 / 915 | 953 owners / 1,417 entries, 246 overlap |
+
+On picorv32 s4 the paired/unpaired split reconciles exactly with
+the pinned class counts (1,499 = 749 paired + 750 unpaired;
+588 of 1,091 unrouted nets unpaired), and the kind-2 owner set is
+a heavy-hitter distribution (`_01632_` walls 14 pins, five more
+owners 7–10) — ~67% of the 524 paired-`neg_wave` owners (350
+nets) and ~72% of the 953 full-input owners were walls the
+extension never saw. `Pin`/`ObsPin` owners are excluded from the
+fix by construction: a fixed premark cannot be ripped — the
+`prov_pins` wire-side-only rule encodes the same asymmetry.
+
+**Fix.** At the same one-shot decision point — the first hard
+iteration still refusing attachable pins on a `displacer`
+posture — the kind-2 (`Net`) owners across that iteration's
+`unrouted[*].blockers` now union into the re-queue set beside
+the `AttachCensus.blockers` owners (BTreeSet, census order,
+`routes[i].is_some()` retain unchanged). The window
+(`ATTACH_EXT_SOFT_ITERS` = 3 soft + one new hard), the
+one-shot budget, and the `displacer` gate are untouched; the
+timing line is now `drt: blocker-ext iter=N attach_blk=A
+wave_blk=W failed=F`. Under `BothParties` the gate stays a
+scope decision, not a coverage claim: the wave-dead net never
+commits, so its walls get no `prov` edge — a BothParties wave
+extension is a named follow-up.
+
+**s4 re-measurement (acceptance: unrouted nets must not
+increase).** Both displacer postures improved; pin counts churn
+through the same reclassification seen under
+`drt-neg-attach-stub` (surviving pins whose wave now reaches the
+attach stage die there as `neg_attach_stub`):
+
+| leg | nets before → after | pins before → after | `neg_wave` pins | `neg_attach_stub` pins | digest | DEF xxh3 |
+|---|---|---|---|---|---|---|
+| gcd s4 | 28 → **24** | 45 → 48 | 33 → 18 | 7 → 25 | `0x674eac9fcac02e5d` → `0x7ebd959b7e9a788a` | `0x3dba778538db0808` → `0x9ea5a0c4ff22d598` |
+| picorv32 s4 | 1,091 → **1,051** | 2,726 → 2,674 | 1,499 → **1,406** (521 → 442 nets) | 590 → 626 (498 → 524 nets) | `0x12da3e5b071415cc` → `0xf9634357b651dc19` | `0xea2b2285fa449135` → `0x8eed11822fdd0cf0` |
+
+picorv32 s4 class recount: `neg_wave_obs_frontier` 84 → 80 pins
+(43 → 44 nets), `neg_wave_unattributed` 14 → 23 (pins whose
+blocker census no longer pairs 1:1 with `NoPath` — route churn,
+named not hidden), `geom_met3_bridge` 466/32 and `geom_pocket`
+73/30 pin- and net-identical, bridged unions 122 → 124,
+probe-rescued pins on bridged nets 975 → 936. Post-change `WB|`
+census: gcd s4 — 11 paired / 13 unpaired nets, records 21
+(k0=5 k2=16), ext input 14 owners / 16 entries (3 attach
+overlap, universe 57), `neg_wave` paired 14 / 12 kind-2 owners;
+picorv32 s4 — 414 paired / 637 unpaired, records 1,696
+(k0=443 k1=22 k2=1,220 k3=11), ext input 832 owners / 1,220
+entries (222 attach overlap, universe 1,012), `neg_wave` paired
+536 (531 k2 + 5 k3) / 371 kind-2 owners (135 overlap). DEF
+sizes: gcd 290,594 B (sha256 `2d5b0088…`), picorv32 6,705,665 B
+(sha256 `9306eea7…`; pre 6,697,786 B `9ce2af86…`).
+`route_ms`: gcd s4 ~5.6–7.5 s (noise), picorv32 s4 2,774,791 →
+2,381,283 wall under leg contention (route-time variance, not a
+mechanism claim — the window budget is unchanged).
+
+**BothParties non-regression (acceptance).** The union is
+`displacer`-gated, so shipped-default routes cannot move: gcd
+default + steer re-ran green with every literal untouched
+(70 nets / 84 pins, byte-identical logs modulo timing);
+picorv32 default+steer re-ran green in one process (1,814 /
+3,188 / `neg_attach_stub` 1,077 / `neg_wave` 1,477 — all
+pre-existing literals hold; the post log diffs clean against
+the pre-change baseline modulo `ms=` fields and a cargo
+file-lock line).
+
+**Determinism (acceptance).** picorv32 s4 ran three times in
+separate processes on the final build — measure (stale-literal
+leg, stops before emit), literal re-pin, and the green tee —
+reproducing `route_digest` `0xf9634357b651dc19` in all three and
+DEF xxh3 `0x8eed11822fdd0cf0` in the two runs that reached emit
+(the committed `picorv32.drt.neg-wave-blockers.s4.log` is the
+final-green tee). gcd s4 ran twice post-change (green +
+prove-red/restore) reproducing `0x7ebd959b7e9a788a` /
+`0x9ea5a0c4ff22d598`. `test_unrouted_probe_deterministic_gcd`,
+`test_maze_determinism`, `test_emit_determinism` green in the
+verify suite.
+
+**DRC/antenna (acceptance).** `grus-eda drc` (50-rule
+lef_expressible subset + `check_antennas`) on pre/post s4 DEFs
+(`tests/designs/<d>/runs/drt-neg-wave-blockers/`): gcd s4 `0
+findings / antenna 0 net 0 pin` → identical. picorv32 s4 `3
+findings` → `2 findings` — both surviving instances are the
+*pinned* `met1.2` same-net U-turn residual class at identical
+coordinates on identical nets (`cpuregs[26][20]`, `_03041_`);
+the third pre-change instance (`_02942_`, gap 130 DBU) is
+resolved by the reroute — no new rule, family, or instance
+appeared. Antenna moved on the legitimately changed route:
+violating nets 111 → 115, pins 148 → 151 — disclosed per the
+card-#135 precedent: 11 nets newly violate (`_01570_`,
+`_01622_`, `_01624_`, `_01632_`, `_02182_`, `_02552_`,
+`_02793_`, `_02807_`, `_03456_`, `pcpi_rs2[9]`,
+`pcpi_rs2[10]`), 7 resolved (`_02553_`, `_02801_`, `_02808_`,
+`mem_la_wdata[5]`, `mem_rdata[1]`, `mem_rdata[7]`,
+`pcpi_rs2[12]`), 2 shared nets gained/lost individual pins —
+antenna ratios follow the metal that moved, not a new
+violation class.
+
+**Prove-red (AGENTS §7.7).** Dropping the wave-owner union
+(the pre-change extension input) sent gcd s4 back to
+`route_digest=0x674eac9fcac02e5d`, `unrouted_nets=28`,
+`neg_wave=33`, `neg_attach_stub=7` — the v0.18.9 baseline
+exactly — and the re-pinned test went red at the `WB|`
+asserts; the union was then restored (`gcd.s4.prove-red.log`
+in `runs/`).
+
+**What was run**: `cargo test --release -p grus-eda-core --test
+drt` legs — baselines in the main checkout (`dev` @ `fe76f26`,
+v0.18.9 code): gcd s4, gcd default, picorv32 s4, picorv32
+default+steer (all green, reproducing the pinned literals);
+post-change in the worktree: Phase A gcd s4 (digest + DEF
+xxh3 byte-identical — output-invariant proof), Phase B gcd s4 ×3
+(green, prove-red/restore, final green), gcd default + steer
+(green, literals untouched), picorv32 s4 ×3 (measure → re-pin →
+final green, ~12–40 min each under leg contention), picorv32
+default+steer (one process, 2 tests, green — byte-identical
+modulo `ms=` fields); `grus-eda drc` on pre/post s4 DEFs both
+designs; `cargo clippy --workspace --all-targets -- -D warnings`
+clean; `cargo test --workspace --profile verify` green (one
+unit-test update along the way — `test_displacer_ripup_bad_set`
+now proves the extension fires instead of tripping on the
+grant-boundary `attempted` growth). Committed extracts:
+`tests/designs/gcd/gcd.drt.neg-wave-blockers.{s4,default}.log`,
+`tests/designs/picorv32/picorv32.drt.neg-wave-blockers.{s4,
+default-steer}.log`. Not run: OpenROAD-side DRC (the
+lef_expressible subset + antenna surface is the committed
+comparison bar); jpeg/other-design legs; a `GRUS_DRT_TIMING`
+picorv32 s4 leg (the committed convention omits timing there;
+the `blocker-ext`/`WB|` lines carry the evidence).

@@ -1025,7 +1025,7 @@ struct DrtArgs {
         long,
         default_value_t = 8,
         help = "Maze rip-up iteration cap — a displacer posture may add \
-                one bounded attach-blocker extension window \
+                one bounded blocker rip-up extension window \
                 (ATTACH_EXT_SOFT_ITERS + 1) on top"
     )]
     max_iters: u32,
@@ -3079,8 +3079,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 let mut blk: std::collections::BTreeMap<(u8, u8), usize> =
                     std::collections::BTreeMap::new();
                 for u in &route_db.unrouted {
-                    for &(l, k) in &u.blockers {
-                        *blk.entry((l, k)).or_default() += 1;
+                    for b in &u.blockers {
+                        *blk.entry((b.layer, b.kind)).or_default() += 1;
                     }
                 }
                 if !blk.is_empty() {
