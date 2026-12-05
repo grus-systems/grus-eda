@@ -1397,9 +1397,10 @@ fn test_via_edge_fixture() {
 // ---------------------------------------------------------------------------
 
 use grus_eda_core::drt::maze::{
-    ATTACH_BLOCK_PRICE, AttachCensus, ExtOutcome, FailKind, IterStat, MazeConfig, OccMode,
-    RES_HIST_STEP, RipupMode, RouteDb, RouteProgress, SteerSurcharge, WallClass, WaveBlocker,
-    WavePinDiag, overlap_census, route_digest, route_nets, route_nets_with_progress,
+    ATTACH_BLOCK_PRICE, ATTACH_EXT_SOFT_ITERS, AttachCensus, ExtOutcome, FailKind, IterStat,
+    MazeConfig, OccMode, RES_HIST_STEP, RipupMode, RouteDb, RouteProgress, SteerSurcharge,
+    WallClass, WaveBlocker, WavePinDiag, overlap_census, route_digest, route_nets,
+    route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{
     AttachCrosstab, ProbeNet, ProbePin, ProbeReport, RootCause, attach_crosstab, probe_unrouted,
@@ -3047,7 +3048,7 @@ fn wall_class_idx(c: WallClass) -> usize {
 /// probe's per-pin `RootCause` and the `blocker_ext` window
 /// report — the attribution the ticket names (why `NoPath` pins
 /// yield zero `blockers` rows on unpaired nets, and what the
-/// one-shot extension window did to its owner walls). Prints
+/// bounded extension windows did to their owner walls). Prints
 /// `WX|`/`WE|` lines; the `WB|` census is unchanged. The
 /// structural invariants assert on every leg; the aggregate
 /// literals are pinned by the s4 tests after measurement.
@@ -3065,8 +3066,11 @@ struct WaveResidual {
     /// `RootCause`.
     buckets: [usize; 5],
     cause_buckets: BTreeMap<&'static str, [usize; 5]>,
-    /// `blocker_ext` presence + owner window outcomes.
+    /// `blocker_ext` presence + fired-window count.
     ext_present: bool,
+    ext_windows: usize,
+    /// Owner window outcomes aggregated across all fired windows
+    /// (an owner named twice counts twice — once per window).
     ext_owners: usize,
     ext_moved: usize,
     ext_recommitted: usize,
@@ -3182,16 +3186,19 @@ fn wave_residual_census(
         "{name}: blocker_ext presence (expect_ext={expect_ext})"
     );
     if let Some(ext) = &r.blocker_ext {
-        cx.ext_owners = ext.owners.len();
+        cx.ext_windows = ext.windows.len();
         let (mut lo, mut hi) = (u32::MAX, 0u32);
-        for o in &ext.owners {
-            match o.outcome {
-                ExtOutcome::Moved => cx.ext_moved += 1,
-                ExtOutcome::Recommitted => cx.ext_recommitted += 1,
-                ExtOutcome::FailedReroute => cx.ext_failed += 1,
+        for w in &ext.windows {
+            cx.ext_owners += w.owners.len();
+            for o in &w.owners {
+                match o.outcome {
+                    ExtOutcome::Moved => cx.ext_moved += 1,
+                    ExtOutcome::Recommitted => cx.ext_recommitted += 1,
+                    ExtOutcome::FailedReroute => cx.ext_failed += 1,
+                }
+                lo = lo.min(o.commit_iter);
+                hi = hi.max(o.commit_iter);
             }
-            lo = lo.min(o.commit_iter);
-            hi = hi.max(o.commit_iter);
         }
         cx.ext_commit_lo = lo;
         cx.ext_commit_hi = hi;
@@ -3218,12 +3225,32 @@ fn wave_residual_census(
         );
     }
     if let Some(ext) = &r.blocker_ext {
+        println!("{name}: WE| windows={}", cx.ext_windows);
+        for w in &ext.windows {
+            println!(
+                "{name}: WE| window fired_iter={} soft_iters={} owners={} moved={} \
+                 recommitted={} failed={}",
+                w.fired_iter,
+                w.soft_iters,
+                w.owners.len(),
+                w.owners
+                    .iter()
+                    .filter(|o| o.outcome == ExtOutcome::Moved)
+                    .count(),
+                w.owners
+                    .iter()
+                    .filter(|o| o.outcome == ExtOutcome::Recommitted)
+                    .count(),
+                w.owners
+                    .iter()
+                    .filter(|o| o.outcome == ExtOutcome::FailedReroute)
+                    .count(),
+            );
+        }
         println!(
-            "{name}: WE| fired_iter={} soft_iters={} owners={} moved={} recommitted={} \
-             failed={} commit_iter={}..{}",
-            ext.fired_iter,
-            ext.soft_iters,
-            ext.owners.len(),
+            "{name}: WE| owners={} moved={} recommitted={} failed={} \
+             commit_iter={}..{}",
+            cx.ext_owners,
             cx.ext_moved,
             cx.ext_recommitted,
             cx.ext_failed,
@@ -3271,7 +3298,7 @@ fn test_unrouted_probe_gcd() {
     let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0, leg.cfg.wave_steer, leg.cfg.attach_block_price, leg.cfg.steer_surcharge);
     probe_report_lines("gcd", &rep, db);
     assert_probe_coverage(&rep, db, r);
-    // `drt-neg-wave-residual`: the one-shot blocker extension is
+    // `drt-neg-wave-residual`: the blocker extension is
     // displacer-only — the default rip-up posture never fires it.
     assert!(leg.route.blocker_ext.is_none());
     let xt = attach_crosstab_lines("gcd", &rep, &leg.attach);
@@ -3551,7 +3578,7 @@ fn test_unrouted_probe_picorv32() {
     );
     probe_report_lines("picorv32", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
-    // `drt-neg-wave-residual`: the one-shot blocker extension is
+    // `drt-neg-wave-residual`: the blocker extension is
     // displacer-only — the default rip-up posture never fires it.
     assert!(leg.route.blocker_ext.is_none());
     let xt = attach_crosstab_lines("picorv32", &rep, &leg.attach);
@@ -3703,7 +3730,7 @@ fn test_unrouted_probe_gcd_s4() {
     let wb = wave_blocker_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let _wr = wave_residual_census("gcd-s4", &rep, &leg.route, true);
     // The Phase-B owner attribution (`drt-neg-wave-blockers`): the
-    // wave-death blocker owners now ride the same one-shot
+    // wave-death blocker owners now ride the same bounded
     // rip-up-extension input as the attach-census blockers, so the
     // surviving 24 unrouted nets' records show 11 paired / 13
     // unpaired, 21 record entries (5 kind-0 + 16 kind-2), and the
@@ -3870,7 +3897,7 @@ fn test_unrouted_probe_picorv32_s4() {
     let wb = wave_blocker_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let _wr = wave_residual_census("picorv32-s4", &rep, &leg.route, true);
     // The Phase-B owner attribution (`drt-neg-wave-blockers`): the
-    // wave-death blocker owners now ride the same one-shot
+    // wave-death blocker owners now ride the same bounded
     // rip-up-extension input as the attach-census blockers, so the
     // surviving 1,051 unrouted nets' records show 414 paired / 637
     // unpaired, 1,696 record entries (443 kind-0 + 22 kind-1 +
@@ -4416,10 +4443,23 @@ fn test_displacer_ripup_divergence() {
         route_digest(&both),
         "displacer rip-up produced an identical route on gcd — the bad-set difference was never exercised"
     );
+    // `bad[i+1] ⊆ bad[i]` holds except at each blocker rip-up
+    // extension window's grant boundary (`drt-neg-wave-residual`
+    // Phase B): the window re-queues committed blocker-owner nets
+    // next to the failed set, so `attempted` may rise once per
+    // window — here between the hard iteration's stat and the
+    // first window soft stat (`max_iters`, then
+    // `max_iters + ATTACH_EXT_SOFT_ITERS + 1` for the second).
+    let max_iters = leg.cfg.max_iters as usize;
     assert!(
         disp.iter_stats
             .windows(2)
-            .all(|w| w[0].attempted >= w[1].attempted),
+            .enumerate()
+            .all(|(k, w)| {
+                k + 1 == max_iters
+                    || k + 1 == max_iters + ATTACH_EXT_SOFT_ITERS as usize + 1
+                    || w[0].attempted >= w[1].attempted
+            }),
         "displacer attempted sequence rose — a kept net was pulled back into bad: {:?}",
         disp.iter_stats
     );

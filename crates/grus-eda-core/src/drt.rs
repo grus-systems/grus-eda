@@ -21,8 +21,9 @@ pub mod tracks;
 pub mod via;
 
 pub use maze::{
-    AreaResidual, AttachAbsent, AttachCensus, AttachElemKind, AttachPinOutcome, AttachPinRecord,
-    AttachRefusal, AttachSkips, BlockerExtReport, Collision, ExtOutcome, ExtOwnerOutcome, FailKind,
-    IterStat, MazeConfig, NetRoute, OccMode, RipupMode, RouteDb, RouteProgress, SteerSurcharge,
+    ATTACH_EXT_MAX_WINDOWS, ATTACH_EXT_SOFT_ITERS, AreaResidual, AttachAbsent, AttachCensus,
+    AttachElemKind, AttachPinOutcome, AttachPinRecord, AttachRefusal, AttachSkips,
+    BlockerExtReport, Collision, ExtOutcome, ExtOwnerOutcome, ExtWindowReport, FailKind, IterStat,
+    MazeConfig, NetRoute, OccMode, RipupMode, RouteDb, RouteProgress, SteerSurcharge,
     UnroutedNet, ViaPlace, WallClass, WaveBlocker, WavePinDiag, WireSeg,
 };

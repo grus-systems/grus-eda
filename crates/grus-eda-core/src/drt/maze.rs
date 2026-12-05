@@ -42,14 +42,21 @@ pub const MAX_ITERS: u32 = 8;
 /// or whose wave-death postmortem named committed `Net` owners
 /// (`drt-neg-wave-blockers`): the failed nets re-queue together with
 /// every blocker net so the foreign marks walling their regions get
-/// one bounded negotiation window to move. One-shot — the extended
-/// hard iteration never re-extends. Displacer postures only: under
-/// `BothParties` the attach-side blockers already re-queue through
-/// `prov` collisions every soft iteration (the wave-death owners get
-/// no `prov` edge — the gate is a scope decision there, not a
-/// coverage claim), so the extra window would be redundant on the
-/// shipped default.
+/// one bounded negotiation window to move. Bounded — at most
+/// `ATTACH_EXT_MAX_WINDOWS` windows per run
+/// (`drt-neg-wave-residual` Phase B: the Phase-A census showed the
+/// surviving walls mostly *moved* during the single window, so a
+/// second window keeps negotiating instead of stopping early).
+/// Displacer postures only: under `BothParties` the attach-side
+/// blockers already re-queue through `prov` collisions every soft
+/// iteration (the wave-death owners get no `prov` edge — the gate
+/// is a scope decision there, not a coverage claim), so the extra
+/// windows would be redundant on the shipped default.
 pub const ATTACH_EXT_SOFT_ITERS: u32 = 3;
+/// Extension windows per run — each fire grants
+/// `ATTACH_EXT_SOFT_ITERS` soft iterations plus one new hard one,
+/// so `iterations ≤ max_iters + MAX_WINDOWS · (SOFT_ITERS + 1)`.
+pub const ATTACH_EXT_MAX_WINDOWS: u32 = 2;
 /// Per-resource congestion-history price: `edge_cost` adds
 /// `step · Σ res_hist[cell]` over an edge's committed cells on every
 /// non-blocked candidate in soft `OccMode::Enabled` iterations
@@ -120,9 +127,9 @@ pub struct MazeConfig {
     pub occ: OccMode,
     /// Iteration cap; the last iteration runs in hard mode (foreign
     /// hits are blocks, not costs). On `displacer` postures the
-    /// one-shot blocker rip-up extension can raise the effective
-    /// cap to `max_iters + ATTACH_EXT_SOFT_ITERS + 1` when the hard
-    /// iteration still refuses pins walled by committed `Net`
+    /// blocker rip-up extension can raise the effective cap by
+    /// `ATTACH_EXT_MAX_WINDOWS · (ATTACH_EXT_SOFT_ITERS + 1)` when a
+    /// hard iteration still refuses pins walled by committed `Net`
     /// routes — via attach-offer blockers (`drt-neg-attach-stub`)
     /// or wave-death blocker owners (`drt-neg-wave-blockers`).
     pub max_iters: u32,
@@ -951,28 +958,39 @@ pub struct RouteProgress {
     pub elapsed: std::time::Duration,
 }
 
-/// One-shot blocker rip-up extension outcome
-/// (`drt-neg-wave-residual` Phase A): per re-queued owner net,
-/// whether its committed route changed during the window, plus
-/// the surviving wave-wall census. Written once at rip-up-loop
-/// exit, before the min-area patch — observational only, never
-/// read by a routing decision, never hashed into
-/// `route_digest`.
+/// Blocker rip-up extension outcome
+/// (`drt-neg-wave-residual` Phase A, generalized to bounded windows
+/// by Phase B): per fired window its re-queued owner nets' window
+/// outcomes, plus the surviving wave-wall census classified against
+/// the whole extension episode. Written once at rip-up-loop exit,
+/// before the min-area patch — observational only, never read by a
+/// routing decision, never hashed into `route_digest`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BlockerExtReport {
-    /// Rip-up iteration (1-based `it`) the extension fired on —
+    /// One entry per fired window, in fire order — at most
+    /// `ATTACH_EXT_MAX_WINDOWS`.
+    pub windows: Vec<ExtWindowReport>,
+    /// Kind-2 (`Net`) owners named by the FINAL unrouted
+    /// iteration's blocker records, classified against the
+    /// extension episode (first fire → loop exit) — `NetId`-keyed,
+    /// deduplicated (one class per owner; pin/net multiplicity
+    /// stays with the records).
+    pub surviving_walls: BTreeMap<NetId, WallClass>,
+}
+
+/// One extension window's fire record and owner outcomes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ExtWindowReport {
+    /// Rip-up iteration (1-based `it`) the window fired on —
     /// the hard iteration whose failure census fed `ext`.
     pub fired_iter: u32,
     /// Soft iterations granted — `ATTACH_EXT_SOFT_ITERS`.
     pub soft_iters: u32,
     /// Per re-queued owner, `ext` (BTreeSet → join-index)
-    /// order — deterministic.
+    /// order — deterministic. An owner named by two windows
+    /// appears once per window, each outcome vs that window's
+    /// fire-time route.
     pub owners: Vec<ExtOwnerOutcome>,
-    /// Kind-2 (`Net`) owners named by the FINAL unrouted
-    /// iteration's blocker records, classified against the
-    /// window — `NetId`-keyed, deduplicated (one class per
-    /// owner; pin/net multiplicity stays with the records).
-    pub surviving_walls: BTreeMap<NetId, WallClass>,
 }
 
 /// One extension-input owner net's window outcome.
@@ -1014,27 +1032,30 @@ pub enum ExtOutcome {
 }
 
 /// How a surviving kind-2 wall owner's standing route relates
-/// to the extension window.
+/// to the extension episode (first fire → loop exit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WallClass {
-    /// Ext input; outcome `Moved`.
+    /// Ext input in its last fired window; outcome `Moved`.
     ExtMoved,
-    /// Ext input; outcome `Recommitted`.
+    /// Ext input in its last fired window; outcome `Recommitted`.
     ExtRecommitted,
-    /// Ext input; outcome `FailedReroute` — defensive: a failed
-    /// owner holds no marks and cannot wall anything.
+    /// Ext input in its last fired window; outcome `FailedReroute`
+    /// — defensive: a failed owner holds no marks and cannot wall
+    /// anything.
     ExtFailed,
-    /// Not ext input; committed during the window
-    /// (`last_commit > fired_iter`) and its route differs from
-    /// fire-time — a wall that formed or moved during
+    /// Not ext input in any window; committed during the episode
+    /// (`last_commit > first fired_iter`) and its route differs
+    /// from episode-start — a wall that formed or moved during
     /// negotiation.
     WindowNew,
-    /// Not ext input; ripped during the window but recommitted
-    /// the identical route — displaced, yet the wall stood.
+    /// Not ext input in any window; ripped during the episode but
+    /// recommitted the identical route — displaced, yet the wall
+    /// stood.
     WindowRecommit,
-    /// Not ext input; `last_commit <= fired_iter` — untouched
-    /// since before the window; its `NetRoute` is literally the
-    /// same object, so the wall never moved.
+    /// Not ext input in any window; `last_commit <= first
+    /// fired_iter` — untouched since before the episode; its
+    /// `NetRoute` is literally the same object, so the wall never
+    /// moved.
     Standing,
 }
 
@@ -1054,14 +1075,15 @@ pub struct RouteDb {
     /// `Pin` verdict change; an entry is a named residual, never
     /// hidden.
     pub pin_collisions: Vec<Collision>,
-    /// Iterations actually run — `max_iters`, extended once by
-    /// `ATTACH_EXT_SOFT_ITERS + 1` when the blocker rip-up extension
-    /// fires on a `displacer` posture.
+    /// Iterations actually run — `max_iters`, extended by
+    /// `ATTACH_EXT_MAX_WINDOWS · (ATTACH_EXT_SOFT_ITERS + 1)` at
+    /// most when the blocker rip-up extension keeps firing on a
+    /// `displacer` posture.
     pub iterations: u32,
     /// Per-iteration convergence record — `iter_stats[i]` describes
     /// iteration `i + 1` (1-based like `iterations`); `len() ==
-    /// iterations`, bounded by `max_iters` plus the same one-shot
-    /// attach-blocker extension window.
+    /// iterations`, bounded by `max_iters` plus the same bounded
+    /// blocker rip-up extension windows.
     pub iter_stats: Vec<IterStat>,
     /// Components the min-area patch brought to bound.
     pub area_patches: usize,
@@ -1084,11 +1106,12 @@ pub struct RouteDb {
     /// an `unrouted` net appears here, alongside pins of nets that
     /// re-attached on a later pass.
     pub stub_outside_cover: Vec<(NetId, PinId)>,
-    /// One-shot blocker rip-up extension outcome
-    /// (`drt-neg-wave-residual` Phase A) — `Some` iff the extension
-    /// fired (displacer posture + non-empty owner input). Written
-    /// once at rip-up-loop exit; observational only — no routing
-    /// decision reads it and `route_digest` does not hash it.
+    /// Blocker rip-up extension outcome
+    /// (`drt-neg-wave-residual` Phase A/B) — `Some` iff at least
+    /// one window fired (displacer posture + non-empty owner
+    /// input). Written once at rip-up-loop exit; observational
+    /// only — no routing decision reads it and `route_digest`
+    /// does not hash it.
     pub blocker_ext: Option<BlockerExtReport>,
 }
 
@@ -7600,8 +7623,9 @@ impl AttemptCache {
     }
 }
 
-/// Fire-time snapshot of the one-shot blocker rip-up extension
-/// (`drt-neg-wave-residual` Phase A) — everything the exit-time
+/// Fire-time snapshot of one blocker rip-up extension window
+/// (`drt-neg-wave-residual` Phase A records, generalized to the
+/// bounded multi-window Phase B fix) — everything the exit-time
 /// `BlockerExtReport` classification needs, captured inside the
 /// extension arm before `unrouted` clears and the re-queue
 /// unmarks the owner routes. Transient: never leaves
@@ -7705,17 +7729,20 @@ fn route_prepared(
     let mut prev_phase = PhaseTotals::default();
 
     let mut cap = cfg.max_iters.max(1);
-    // One-shot blocker rip-up extension flag — set when the first
-    // hard iteration converts into `ATTACH_EXT_SOFT_ITERS` soft
-    // iterations plus a new hard one.
-    let mut attach_ext_done = false;
+    // Blocker rip-up extension window count — each fired window
+    // converts the hard iteration's failure census into
+    // `ATTACH_EXT_SOFT_ITERS` soft iterations plus a new hard one;
+    // capped at `ATTACH_EXT_MAX_WINDOWS` (`drt-neg-wave-residual`
+    // Phase B — the Phase-A census showed the single window's
+    // walls mostly moved, so a second window keeps negotiating).
+    let mut ext_windows = 0u32;
     // `drt-neg-wave-residual` Phase A — write-only census state:
     // `last_commit[i]` is the rip-up iteration of net `i`'s most
-    // recent commit (0 = never committed); `ext_fire` snapshots
-    // the extension input when the one-shot window fires. Neither
-    // is read by any routing decision.
+    // recent commit (0 = never committed); `ext_fires` snapshots
+    // each window's input at fire time. Neither is read by any
+    // routing decision.
     let mut last_commit = vec![0u32; n];
-    let mut ext_fire: Option<ExtFire> = None;
+    let mut ext_fires: Vec<ExtFire> = Vec::new();
     let mut it = 0u32;
     let mut stub_outside_cover: Vec<(NetId, PinId)> = Vec::new();
     // `topos` is built once before the loop and never mutated — its
@@ -8478,7 +8505,7 @@ fn route_prepared(
             // asymmetry). `unrouted` clears because a later hard
             // iteration rewrites it; an early `bad`-empty exit then
             // correctly reports zero unrouted.
-            if !attach_ext_done && displacer {
+            if ext_windows < ATTACH_EXT_MAX_WINDOWS && displacer {
                 let mut ext: BTreeSet<usize> = BTreeSet::new();
                 for (pin, rec) in &attach_census.pins {
                     if rec.iter == it
@@ -8514,13 +8541,13 @@ fn route_prepared(
                 // already failed this iteration rides `failed_idx`.
                 ext.retain(|&i| routes[i].is_some());
                 if !ext.is_empty() {
-                    attach_ext_done = true;
+                    ext_windows += 1;
                     cap = cap.saturating_add(ATTACH_EXT_SOFT_ITERS + 1);
                     // Phase-A fire record — hash every committed
                     // route BEFORE the re-queue below clears the
                     // owner marks; the window's moved/recommitted
                     // split compares against these identities.
-                    ext_fire = Some(ExtFire {
+                    ext_fires.push(ExtFire {
                         iter: it,
                         owners: ext.clone(),
                         attach: attach_set,
@@ -8532,9 +8559,10 @@ fn route_prepared(
                     });
                     if timing {
                         eprintln!(
-                            "drt: blocker-ext iter={it} attach_blk={attach_blk} \
+                            "drt: blocker-ext window={} iter={it} attach_blk={attach_blk} \
                              wave_blk={wave_blk} failed={} \
                              soft_iters={ATTACH_EXT_SOFT_ITERS}",
+                            ext_windows,
                             failed_idx.len(),
                         );
                     }
@@ -8697,42 +8725,56 @@ fn route_prepared(
         );
     }
 
-    // `drt-neg-wave-residual` Phase A — extension-window census.
+    // `drt-neg-wave-residual` Phase A/B — extension-episode census.
     // Runs before the min-area patch, which mutates `route.wires`:
     // `net_route_hash` here is pre-patch route identity. Written
     // once, observational only — no routing decision reads it and
     // `route_digest` does not hash it.
-    let blocker_ext = ext_fire.map(|f| {
-        // Owner side: every ext member's window outcome, in
-        // `ext` (BTreeSet → join-index) order.
-        let mut owner_out = Vec::with_capacity(f.owners.len());
-        let mut outcome_of = vec![None::<ExtOutcome>; n];
-        for &i in &f.owners {
-            let outcome = match &routes[i] {
-                None => ExtOutcome::FailedReroute,
-                Some(r) => {
-                    if net_route_hash(r) == f.pre_hash[i] {
-                        ExtOutcome::Recommitted
-                    } else {
-                        ExtOutcome::Moved
+    let blocker_ext = (!ext_fires.is_empty()).then(|| {
+        // Per-window owner side: every ext member's outcome vs
+        // that window's fire-time route, in `ext` (BTreeSet →
+        // join-index) order. `last_ext`/`last_outcome` track each
+        // net's LAST window membership for the wall census.
+        let mut windows = Vec::with_capacity(ext_fires.len());
+        let mut last_ext: Vec<Option<ExtOutcome>> = vec![None; n];
+        for f in &ext_fires {
+            let mut owner_out = Vec::with_capacity(f.owners.len());
+            for &i in &f.owners {
+                let outcome = match &routes[i] {
+                    None => ExtOutcome::FailedReroute,
+                    Some(r) => {
+                        if net_route_hash(r) == f.pre_hash[i] {
+                            ExtOutcome::Recommitted
+                        } else {
+                            ExtOutcome::Moved
+                        }
                     }
-                }
-            };
-            outcome_of[i] = Some(outcome);
-            owner_out.push(ExtOwnerOutcome {
-                net: join.nets[i].0,
-                attach_src: f.attach.contains(&i),
-                wave_src: f.wave.contains(&i),
-                pre_hash: f.pre_hash[i],
-                commit_iter: last_commit[i],
-                outcome,
+                };
+                last_ext[i] = Some(outcome);
+                owner_out.push(ExtOwnerOutcome {
+                    net: join.nets[i].0,
+                    attach_src: f.attach.contains(&i),
+                    wave_src: f.wave.contains(&i),
+                    pre_hash: f.pre_hash[i],
+                    commit_iter: last_commit[i],
+                    outcome,
+                });
+            }
+            windows.push(ExtWindowReport {
+                fired_iter: f.iter,
+                soft_iters: ATTACH_EXT_SOFT_ITERS,
+                owners: owner_out,
             });
         }
         // Output side: kind-2 (`Net`) owners still walling the
         // FINAL unrouted iteration's records — the walls that
         // actually killed the last hard iteration. Kind-3 `Pin`
         // owners are fixed premarks and cannot move; they pad
-        // nothing here (same cut the ext input makes).
+        // nothing here (same cut the ext input makes). Ext
+        // members classify by their LAST fired window's outcome;
+        // everyone else against the episode boundary (first
+        // fire).
+        let first = &ext_fires[0];
         let mut walls: BTreeMap<NetId, WallClass> = BTreeMap::new();
         for u in &unrouted {
             for b in &u.blockers {
@@ -8745,7 +8787,7 @@ fn route_prepared(
                 let Some(&i) = net_idx.get(&owner.0) else {
                     continue;
                 };
-                let class = if let Some(o) = outcome_of[i] {
+                let class = if let Some(o) = last_ext[i] {
                     match o {
                         ExtOutcome::Moved => WallClass::ExtMoved,
                         ExtOutcome::Recommitted => WallClass::ExtRecommitted,
@@ -8755,14 +8797,14 @@ fn route_prepared(
                     let Some(r) = &routes[i] else {
                         continue;
                     };
-                    if last_commit[i] <= f.iter {
-                        // Committed at or before fire and never
-                        // re-committed since — `routes[i]` is the
-                        // same `NetRoute` object the fire-time
-                        // hash saw.
-                        debug_assert_eq!(net_route_hash(r), f.pre_hash[i]);
+                    if last_commit[i] <= first.iter {
+                        // Committed at or before the first fire
+                        // and never re-committed since —
+                        // `routes[i]` is the same `NetRoute`
+                        // object the fire-time hash saw.
+                        debug_assert_eq!(net_route_hash(r), first.pre_hash[i]);
                         WallClass::Standing
-                    } else if net_route_hash(r) == f.pre_hash[i] {
+                    } else if net_route_hash(r) == first.pre_hash[i] {
                         WallClass::WindowRecommit
                     } else {
                         WallClass::WindowNew
@@ -8779,9 +8821,7 @@ fn route_prepared(
             }
         }
         BlockerExtReport {
-            fired_iter: f.iter,
-            soft_iters: ATTACH_EXT_SOFT_ITERS,
-            owners: owner_out,
+            windows,
             surviving_walls: walls,
         }
     });
@@ -14365,30 +14405,36 @@ mod tests {
         assert_eq!(both.iter_stats[1].attempted, 2);
         assert_eq!(disp.iter_stats[1].attempted, 1);
         // `bad[i+1] ⊆ bad[i]` under Displacer — a kept net can never
-        // be pulled back in. The one exception is the blocker rip-up
-        // extension's grant boundary (`drt-neg-attach-stub`,
-        // generalized by `drt-neg-wave-blockers`): it re-queues
+        // be pulled back in. The exceptions are the blocker rip-up
+        // extension's grant boundaries (`drt-neg-attach-stub`,
+        // generalized by `drt-neg-wave-blockers`, iterated by
+        // `drt-neg-wave-residual` Phase B): each window re-queues
         // committed blocker-owner nets next to the failed set, so
-        // `attempted` may grow exactly once, between the hard
-        // iteration's stat and the first extension stat — here
-        // stats[2]→stats[3] when wave-dead net1's kind-2 blocker
-        // owner net0 joined the re-queue.
+        // `attempted` may grow exactly once per window boundary —
+        // here stats[2]→stats[3] (window 1) and stats[6]→stats[7]
+        // (window 2) when wave-dead net1's kind-2 blocker owner
+        // net0 joined the re-queue.
         assert!(
             disp
                 .iter_stats
                 .windows(2)
                 .enumerate()
                 .all(|(k, w)| {
-                    k + 1 == max_iters as usize || w[0].attempted >= w[1].attempted
+                    k + 1 == max_iters as usize
+                        || k + 1
+                            == (max_iters + ATTACH_EXT_SOFT_ITERS + 1) as usize
+                        || w[0].attempted >= w[1].attempted
                 }),
             "{:?}",
             disp.iter_stats
         );
-        // The extension really fired — `max_iters` base iterations
-        // plus `ATTACH_EXT_SOFT_ITERS` soft + one new hard.
+        // Both extension windows really fired — `max_iters` base
+        // iterations plus `ATTACH_EXT_MAX_WINDOWS` grants of
+        // `ATTACH_EXT_SOFT_ITERS` soft + one new hard each.
         assert_eq!(
             disp.iter_stats.len(),
-            max_iters as usize + ATTACH_EXT_SOFT_ITERS as usize + 1
+            max_iters as usize
+                + ATTACH_EXT_MAX_WINDOWS as usize * (ATTACH_EXT_SOFT_ITERS as usize + 1)
         );
         // Same end state: net0 keeps its route, net1 cannot coexist
         // on the corridor and lands unrouted; the final occ is clean.
