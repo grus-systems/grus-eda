@@ -38,14 +38,17 @@ pub const MAX_ITERS: u32 = 8;
 /// Soft rip-up iterations granted once, on top of `max_iters`, when
 /// the hard iteration still refuses attachable pins whose wall-capable
 /// offer nodes named committed `Net` blockers
-/// (`drt-neg-attach-stub`, scoped by `drt-attach-blocker-scope`):
-/// the refused nets re-queue together with every blocker net so the
-/// foreign marks walling their attach regions get one bounded
-/// negotiation window to move. One-shot — the extended hard
-/// iteration never re-extends. Displacer postures only: under
-/// `BothParties` the same blockers already re-queue through `prov`
-/// collisions every soft iteration, so the extra window would be
-/// redundant there.
+/// (`drt-neg-attach-stub`, scoped by `drt-attach-blocker-scope`)
+/// or whose wave-death postmortem named committed `Net` owners
+/// (`drt-neg-wave-blockers`): the failed nets re-queue together with
+/// every blocker net so the foreign marks walling their regions get
+/// one bounded negotiation window to move. One-shot — the extended
+/// hard iteration never re-extends. Displacer postures only: under
+/// `BothParties` the attach-side blockers already re-queue through
+/// `prov` collisions every soft iteration (the wave-death owners get
+/// no `prov` edge — the gate is a scope decision there, not a
+/// coverage claim), so the extra window would be redundant on the
+/// shipped default.
 pub const ATTACH_EXT_SOFT_ITERS: u32 = 3;
 /// Per-resource congestion-history price: `edge_cost` adds
 /// `step · Σ res_hist[cell]` over an edge's committed cells on every
@@ -117,10 +120,11 @@ pub struct MazeConfig {
     pub occ: OccMode,
     /// Iteration cap; the last iteration runs in hard mode (foreign
     /// hits are blocks, not costs). On `displacer` postures the
-    /// one-shot attach-blocker extension can raise the effective
+    /// one-shot blocker rip-up extension can raise the effective
     /// cap to `max_iters + ATTACH_EXT_SOFT_ITERS + 1` when the hard
     /// iteration still refuses pins walled by committed `Net`
-    /// routes (`drt-neg-attach-stub`).
+    /// routes — via attach-offer blockers (`drt-neg-attach-stub`)
+    /// or wave-death blocker owners (`drt-neg-wave-blockers`).
     pub max_iters: u32,
     /// Rayon pool size for the streamed attach pass and the rip-up
     /// search; `0` keeps rayon's default parallelism.
@@ -224,6 +228,19 @@ pub enum FailKind {
     NoPath,
 }
 
+/// Wave-death blocker record (`drt-neg-wave-blockers`):
+/// `(layer, kind)` plus the occupying mark's owner net.
+/// `kind`: 0=`Obs` 1=`ObsPin` 2=`Net` 3=`Pin` (unchanged).
+/// `owner`: `Some(NetId)` for kinds 1–3 — the mark's owning net
+/// (`ObsPin`/`Pin` carry their pin's net, `Net` the committed
+/// route's); `None` for `Obs` (cell blockage, no net owner).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WaveBlocker {
+    pub layer: u8,
+    pub kind: u8,
+    pub owner: Option<NetId>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnroutedNet {
     pub net: NetId,
@@ -235,12 +252,13 @@ pub struct UnroutedNet {
     /// including pins that later re-attached) is
     /// `RouteDb::stub_outside_cover`, not this field.
     pub failed: Vec<(PinId, FailKind)>,
-    /// Wave-death postmortem — `(layer, kind)` of the first blocking
-    /// mark found on each failed pin's pocket-reachable attach arcs,
-    /// where `kind` is 0=`Obs` 1=`ObsPin` 2=`Net` 3=`Pin`. Empty for
+    /// Wave-death postmortem — the first blocking mark found on each
+    /// failed pin's pocket-reachable attach arcs, where `kind` is
+    /// 0=`Obs` 1=`ObsPin` 2=`Net` 3=`Pin` and `owner` names the
+    /// occupying mark's net (`drt-neg-wave-blockers`). Empty for
     /// failures that never ran a wave (unattachable / empty region)
     /// or when no blocking mark attributed.
-    pub blockers: Vec<(u8, u8)>,
+    pub blockers: Vec<WaveBlocker>,
 }
 
 /// One recorded spacing collision between committed routes — a
@@ -912,8 +930,8 @@ pub struct RouteDb {
     /// hidden.
     pub pin_collisions: Vec<Collision>,
     /// Iterations actually run — `max_iters`, extended once by
-    /// `ATTACH_EXT_SOFT_ITERS + 1` when the attach-blocker rip-up
-    /// extension fires on a `displacer` posture.
+    /// `ATTACH_EXT_SOFT_ITERS + 1` when the blocker rip-up extension
+    /// fires on a `displacer` posture.
     pub iterations: u32,
     /// Per-iteration convergence record — `iter_stats[i]` describes
     /// iteration `i + 1` (1-based like `iterations`); `len() ==
@@ -4478,7 +4496,9 @@ pub(crate) fn route_one_net(
     }
     let debug = std::env::var_os("DRT_DEBUG_NET")
         .is_some_and(|v| v.to_string_lossy() == db.strings.resolve(db.net_names[g.net.0 as usize]));
-    let fail = |connected: Vec<PinId>, failed: Vec<(PinId, FailKind)>, blockers: Vec<(u8, u8)>| {
+    let fail = |connected: Vec<PinId>,
+                failed: Vec<(PinId, FailKind)>,
+                blockers: Vec<WaveBlocker>| {
         NetOutcome::Failed {
             unrouted: UnroutedNet {
                 net: g.net,
@@ -4834,15 +4854,21 @@ pub(crate) fn route_one_net(
                                 h.layer, h.line, h.lo, h.hi
                             );
                         }
-                        blockers.push((
-                            h.layer,
-                            match h.iv.who {
+                        blockers.push(WaveBlocker {
+                            layer: h.layer,
+                            kind: match h.iv.who {
                                 Occupant::Obs(_) => 0,
                                 Occupant::ObsPin(_) => 1,
                                 Occupant::Net(_) => 2,
                                 Occupant::Pin(_) => 3,
                             },
-                        ));
+                            owner: match h.iv.who {
+                                Occupant::Obs(_) => None,
+                                Occupant::ObsPin(m)
+                                | Occupant::Net(m)
+                                | Occupant::Pin(m) => Some(NetId(m)),
+                            },
+                        });
                         break 'nodes;
                     }
                 }
@@ -7494,7 +7520,7 @@ fn route_prepared(
     let mut prev_phase = PhaseTotals::default();
 
     let mut cap = cfg.max_iters.max(1);
-    // One-shot attach-blocker extension flag — set when the first
+    // One-shot blocker rip-up extension flag — set when the first
     // hard iteration converts into `ATTACH_EXT_SOFT_ITERS` soft
     // iterations plus a new hard one.
     let mut attach_ext_done = false;
@@ -8222,27 +8248,42 @@ fn route_prepared(
                     attach_iter.verdict_calls,
                 );
             }
-            // Attach-blocker rip-up extension (`drt-neg-attach-stub`):
-            // the hard iteration's refused pins name the committed
-            // `Net` routes walling their attach offers — the census
+            // Blocker rip-up extension (`drt-neg-attach-stub`,
+            // generalized by `drt-neg-wave-blockers`): the hard
+            // iteration's refused pins name the committed `Net`
+            // routes walling their attach offers — the census
             // blocker sets are already scoped to in-tree
             // `OFFER_FOREIGN`-class offer nodes
             // (`drt-attach-blocker-scope`), so every named owner can
             // wall a candidate `try_pin_paint` actually evaluated.
-            // Under `Displacer` a cleanly-committed blocker is
-            // immortal — it never fails, never becomes a displacer,
-            // so its marks stand for the whole run while the
-            // provisional attacher re-queues into the same wall every
-            // soft iteration.
+            // The wave-death postmortem names a second wall set:
+            // `unrouted[*].blockers` records the first blocking mark
+            // on each failed pin's pocket-reachable attach arcs, and
+            // its kind-2 (`Net`) owners are the committed routes
+            // that killed wave expansion — mostly owners the attach
+            // census never sees (wave-dead pins die before the
+            // post-wave offer fold). Under `Displacer` a
+            // cleanly-committed blocker is immortal — it never
+            // fails, never becomes a displacer, so its marks stand
+            // for the whole run while the failed nets re-queue into
+            // the same wall every soft iteration.
             // Re-queue the blockers with the failed nets for a bounded
             // soft window — the prior probe showed the pins route once
             // the foreign marks move, so this is negotiation headroom,
             // not a new mechanism. `BothParties` needs none of this:
             // every `Net`-side attach collision already lands in `prov`
             // and both parties re-queue, so the gate keeps the shipped
-            // default byte-identical. `unrouted` clears because a later
-            // hard iteration rewrites it; an early `bad`-empty exit
-            // then correctly reports zero unrouted.
+            // default byte-identical. The wave-death owners get no
+            // `prov` edge (the dead net never commits), so the gate is
+            // a scope decision there, not a coverage claim — a
+            // BothParties wave extension is a named follow-up. Only
+            // kind-2 owners are actionable: `Pin`/`ObsPin` marks are
+            // fixed premarks — the port cannot move, so re-queueing
+            // the owner net cannot remove the wall (the
+            // `prov_pins` wire-side-only rule encodes the same
+            // asymmetry). `unrouted` clears because a later hard
+            // iteration rewrites it; an early `bad`-empty exit then
+            // correctly reports zero unrouted.
             if !attach_ext_done && displacer {
                 let mut ext: BTreeSet<usize> = BTreeSet::new();
                 for (pin, rec) in &attach_census.pins {
@@ -8254,6 +8295,23 @@ fn route_prepared(
                         ext.extend(bs.iter().filter_map(|&m| net_idx.get(&m).copied()));
                     }
                 }
+                let attach_blk = ext.len();
+                // Wave-death `Net` owners on this hard iteration's
+                // unrouted nets — paired or not, `u.blockers` is the
+                // net-level record; the owner set is what re-queues.
+                let mut wave: BTreeSet<usize> = BTreeSet::new();
+                for u in &unrouted {
+                    for b in &u.blockers {
+                        if b.kind == 2
+                            && let Some(owner) = b.owner
+                            && let Some(&i) = net_idx.get(&owner.0)
+                        {
+                            wave.insert(i);
+                        }
+                    }
+                }
+                let wave_blk = wave.len();
+                ext.extend(wave);
                 // Only committed routes can be ripped — a blocker that
                 // already failed this iteration rides `failed_idx`.
                 ext.retain(|&i| routes[i].is_some());
@@ -8262,9 +8320,9 @@ fn route_prepared(
                     cap = cap.saturating_add(ATTACH_EXT_SOFT_ITERS + 1);
                     if timing {
                         eprintln!(
-                            "drt: attach-ext iter={it} blockers={} failed={} \
+                            "drt: blocker-ext iter={it} attach_blk={attach_blk} \
+                             wave_blk={wave_blk} failed={} \
                              soft_iters={ATTACH_EXT_SOFT_ITERS}",
-                            ext.len(),
                             failed_idx.len(),
                         );
                     }
@@ -13949,6 +14007,7 @@ mod tests {
         let topos = vec![topo(), topo()];
         let vias = ViaTable::default();
         let mask = HullMask::new(&db, &tech);
+        let max_iters = 3;
         let run = |ripup: RipupMode| {
             route_prepared(
                 &db,
@@ -13962,7 +14021,7 @@ mod tests {
                 &vias,
                 &MazeConfig {
                     ripup,
-                    max_iters: 3,
+                    max_iters,
                     threads: 1,
                     ..MazeConfig::default()
                 },
@@ -13984,14 +14043,30 @@ mod tests {
         assert_eq!(both.iter_stats[1].attempted, 2);
         assert_eq!(disp.iter_stats[1].attempted, 1);
         // `bad[i+1] ⊆ bad[i]` under Displacer — a kept net can never
-        // be pulled back in.
+        // be pulled back in. The one exception is the blocker rip-up
+        // extension's grant boundary (`drt-neg-attach-stub`,
+        // generalized by `drt-neg-wave-blockers`): it re-queues
+        // committed blocker-owner nets next to the failed set, so
+        // `attempted` may grow exactly once, between the hard
+        // iteration's stat and the first extension stat — here
+        // stats[2]→stats[3] when wave-dead net1's kind-2 blocker
+        // owner net0 joined the re-queue.
         assert!(
             disp
                 .iter_stats
                 .windows(2)
-                .all(|w| w[0].attempted >= w[1].attempted),
+                .enumerate()
+                .all(|(k, w)| {
+                    k + 1 == max_iters as usize || w[0].attempted >= w[1].attempted
+                }),
             "{:?}",
             disp.iter_stats
+        );
+        // The extension really fired — `max_iters` base iterations
+        // plus `ATTACH_EXT_SOFT_ITERS` soft + one new hard.
+        assert_eq!(
+            disp.iter_stats.len(),
+            max_iters as usize + ATTACH_EXT_SOFT_ITERS as usize + 1
         );
         // Same end state: net0 keeps its route, net1 cannot coexist
         // on the corridor and lands unrouted; the final occ is clean.

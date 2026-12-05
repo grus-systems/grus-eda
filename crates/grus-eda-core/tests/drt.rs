@@ -1398,8 +1398,8 @@ fn test_via_edge_fixture() {
 
 use grus_eda_core::drt::maze::{
     ATTACH_BLOCK_PRICE, AttachCensus, FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP,
-    RipupMode, RouteDb, RouteProgress, SteerSurcharge, overlap_census, route_digest, route_nets,
-    route_nets_with_progress,
+    RipupMode, RouteDb, RouteProgress, SteerSurcharge, WaveBlocker, overlap_census, route_digest,
+    route_nets, route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{
     AttachCrosstab, ProbeNet, ProbePin, ProbeReport, RootCause, attach_crosstab, probe_unrouted,
@@ -2418,9 +2418,18 @@ fn test_maze_pin_collision() {
         "{:?}",
         u.failed
     );
+    // io2's port band is the `Pin` mark — its owner is n2 (`MAZE_PIN_TAIL`).
+    let n2 = (0..db.net_names.len() as u32)
+        .map(NetId)
+        .find(|&n| net_name(&db, n) == "n2")
+        .expect("fixture net n2");
     assert!(
-        u.blockers.contains(&(0, 3)),
-        "expected (met1, Pin) blocker attribution, got {:?}",
+        u.blockers.contains(&WaveBlocker {
+            layer: 0,
+            kind: 3,
+            owner: Some(n2),
+        }),
+        "expected (met1, Pin) blocker attribution owned by n2, got {:?}",
         u.blockers
     );
     assert!(
@@ -2484,12 +2493,12 @@ const GCD_OCC_OFF_DIGEST: u64 = 0xb774792adf87d13e;
 /// ripup: RipupMode::Displacer }` — the `--res-hist-step 4
 /// --ripup-mode displacer` quality-frontier posture. The DEF xxh3
 /// guards byte-identity against the CLI s4 legs' `--out-def`
-/// (DEF sha256 `086733f6…` gcd / `9ce2af86…` picorv32 verified
+/// (DEF sha256 `2d5b0088…` gcd / `9306eea7…` picorv32 verified
 /// once by `shasum`, recorded in `docs/results.md`).
-const GCD_S4_ROUTE_DIGEST: u64 = 0x674eac9fcac02e5d;
-const GCD_S4_DEF_XXH3: u64 = 0x3dba778538db0808;
-const PICORV32_S4_ROUTE_DIGEST: u64 = 0x12da3e5b071415cc;
-const PICORV32_S4_DEF_XXH3: u64 = 0xea2b2285fa449135;
+const GCD_S4_ROUTE_DIGEST: u64 = 0x7ebd959b7e9a788a;
+const GCD_S4_DEF_XXH3: u64 = 0x9ea5a0c4ff22d598;
+const PICORV32_S4_ROUTE_DIGEST: u64 = 0xf9634357b651dc19;
+const PICORV32_S4_DEF_XXH3: u64 = 0x8eed11822fdd0cf0;
 
 /// The connectivity census: every guided signal net either routes all
 /// member pins or lands in the unrouted report with every failed pin
@@ -2856,6 +2865,137 @@ fn attach_crosstab_lines(name: &str, rep: &ProbeReport, census: &AttachCensus) -
     xt
 }
 
+/// Wave-death blocker owner census (`drt-neg-wave-blockers` Phase A):
+/// joins each unrouted net's `u.blockers` records with the probe's
+/// per-pin `wave_evidence` and the attach census's blocker-owner
+/// universe — the attribution the ticket's acceptance names
+/// (owner-net identity of the wave-killing marks, committed-vs-soft
+/// split, overlap with the attach-blocker owner sets). Prints `WB|`
+/// lines and returns the aggregates the s4 legs pin as literals.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct WaveCensus {
+    /// Unrouted nets whose `blockers` paired 1:1 with their `NoPath`
+    /// pins vs those falling back to the net-level set.
+    paired_nets: usize,
+    unpaired_nets: usize,
+    /// `(cause, kind)` → pin count over PAIRED per-pin evidence only.
+    pin_kind: BTreeMap<(&'static str, u8), usize>,
+    /// `kind` → record count across every `u.blockers` entry.
+    rec_kind: [usize; 4],
+    rec_entries: usize,
+    /// The Phase-B extension's full input: distinct kind-2 (`Net`)
+    /// owners across all records, total kind-2 entries, how many
+    /// owners are committed routes (`r.nets`), and overlap with the
+    /// attach-census owner universe.
+    ext_owners: usize,
+    ext_entries: usize,
+    ext_committed: usize,
+    ext_overlap: usize,
+    /// Distinct kind-2 owners among paired `neg_wave` pin evidence +
+    /// attach-universe overlap; `attach_universe` is the census's
+    /// total foreign-`Net` owner count for scale.
+    nw_kind2_owners: usize,
+    nw_overlap: usize,
+    attach_universe: usize,
+    /// Paired `neg_wave` pins (per-pin evidence present) — the
+    /// unpaired remainder is `neg_wave` class count minus this.
+    nw_paired: usize,
+    /// Top kind-2 `neg_wave` owners by pinned-pin count, names
+    /// resolved — the heavy-hitter table.
+    top_owners: Vec<(String, usize)>,
+}
+
+fn wave_blocker_census(
+    name: &str,
+    db: &DesignDb,
+    rep: &ProbeReport,
+    r: &RouteDb,
+    census: &AttachCensus,
+) -> WaveCensus {
+    let attach_universe: BTreeSet<u32> = census
+        .blockers
+        .values()
+        .flat_map(|s| s.iter().copied())
+        .collect();
+    let routed: BTreeSet<u32> = r.nets.iter().map(|n| n.net.0).collect();
+    let mut cx = WaveCensus {
+        attach_universe: attach_universe.len(),
+        ..Default::default()
+    };
+    let mut ext_owners = BTreeSet::new();
+    let mut nw_owners = BTreeMap::<u32, usize>::new();
+    for (pn, u) in rep.nets.iter().zip(&r.unrouted) {
+        let nopath = u
+            .failed
+            .iter()
+            .filter(|(_, k)| *k == FailKind::NoPath)
+            .count();
+        if nopath > 0 && u.blockers.len() == nopath {
+            cx.paired_nets += 1;
+        } else {
+            cx.unpaired_nets += 1;
+        }
+        for b in &u.blockers {
+            cx.rec_kind[b.kind as usize] += 1;
+            cx.rec_entries += 1;
+            if b.kind == 2 {
+                cx.ext_entries += 1;
+                if let Some(o) = b.owner {
+                    ext_owners.insert(o.0);
+                }
+            }
+        }
+        for p in &pn.pins {
+            let Some(ev) = p.wave_evidence else {
+                continue;
+            };
+            *cx.pin_kind.entry((p.cause.name(), ev.kind)).or_default() += 1;
+            if p.cause == RootCause::NegWave {
+                cx.nw_paired += 1;
+                if ev.kind == 2 && let Some(o) = ev.owner {
+                    *nw_owners.entry(o.0).or_default() += 1;
+                }
+            }
+        }
+    }
+    cx.ext_owners = ext_owners.len();
+    cx.ext_committed = ext_owners.iter().filter(|o| routed.contains(o)).count();
+    cx.ext_overlap = ext_owners.iter().filter(|o| attach_universe.contains(o)).count();
+    cx.nw_kind2_owners = nw_owners.len();
+    cx.nw_overlap = nw_owners.keys().filter(|o| attach_universe.contains(o)).count();
+    let mut top: Vec<(u32, usize)> = nw_owners.into_iter().collect();
+    top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    cx.top_owners = top
+        .into_iter()
+        .take(8)
+        .map(|(o, n)| (net_name(db, NetId(o)), n))
+        .collect();
+
+    println!(
+        "{name}: WB| nets paired={} unpaired={}",
+        cx.paired_nets, cx.unpaired_nets
+    );
+    for ((cause, kind), n) in &cx.pin_kind {
+        println!("{name}: WB| pin {cause} k{kind}={n}");
+    }
+    println!(
+        "{name}: WB| records entries={} k0={} k1={} k2={} k3={}",
+        cx.rec_entries, cx.rec_kind[0], cx.rec_kind[1], cx.rec_kind[2], cx.rec_kind[3]
+    );
+    println!(
+        "{name}: WB| ext owners={} entries={} committed={} attach_overlap={} attach_universe={}",
+        cx.ext_owners, cx.ext_entries, cx.ext_committed, cx.ext_overlap, cx.attach_universe
+    );
+    println!(
+        "{name}: WB| neg_wave paired={} kind2_owners={} attach_overlap={}",
+        cx.nw_paired, cx.nw_kind2_owners, cx.nw_overlap
+    );
+    for (owner, n) in &cx.top_owners {
+        println!("{name}: WB| top {owner}={n}");
+    }
+    cx
+}
+
 fn probe_find<'a>(
     rep: &'a ProbeReport,
     db: &DesignDb,
@@ -3022,7 +3162,21 @@ fn test_unrouted_probe_pin_collision() {
     let p = probe_find(&rep, &db, "n1", "u0/A");
     assert_eq!(p.real_kind, FailKind::NoPath);
     assert_eq!(p.cause, RootCause::NegWave);
-    assert_eq!(p.wave_evidence, Some((0, 3)), "{:?}", p);
+    // io2's port band is the `Pin` mark — its owner is n2.
+    let n2 = (0..db.net_names.len() as u32)
+        .map(NetId)
+        .find(|&n| net_name(&db, n) == "n2")
+        .expect("fixture net n2");
+    assert_eq!(
+        p.wave_evidence,
+        Some(WaveBlocker {
+            layer: 0,
+            kind: 3,
+            owner: Some(n2),
+        }),
+        "{:?}",
+        p
+    );
     assert!(
         rep.nets.iter().all(|n| n.probe_routed),
         "the probe must route n1 once the foreign Pin band is gone"
@@ -3294,28 +3448,51 @@ fn test_unrouted_probe_gcd_s4() {
     probe_report_lines("gcd-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("gcd-s4", &rep, &leg.attach);
+    let wb = wave_blocker_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
+    // The Phase-B owner attribution (`drt-neg-wave-blockers`): the
+    // wave-death blocker owners now ride the same one-shot
+    // rip-up-extension input as the attach-census blockers, so the
+    // surviving 24 unrouted nets' records show 11 paired / 13
+    // unpaired, 21 record entries (5 kind-0 + 16 kind-2), and the
+    // kind-2 extension input is 14 distinct committed owners over
+    // 16 entries — 3 of them also named by the attach census (57
+    // owners). Of the 18 surviving `neg_wave` pins, 14 pair with
+    // kind-2 evidence naming 12 distinct owners (3 attach-overlap).
+    assert_eq!(wb.paired_nets, 11);
+    assert_eq!(wb.unpaired_nets, 13);
+    assert_eq!(wb.nw_paired, 14);
+    assert_eq!(wb.nw_kind2_owners, 12);
+    assert_eq!(wb.nw_overlap, 3);
+    assert_eq!(wb.ext_owners, 14);
+    assert_eq!(wb.ext_entries, 16);
+    assert_eq!(wb.ext_committed, 14);
+    assert_eq!(wb.ext_overlap, 3);
+    assert_eq!(wb.attach_universe, 57);
+    assert_eq!(wb.rec_entries, 21);
+    assert_eq!(wb.rec_kind, [5, 0, 16, 0]);
     // The measured s4 decomposition after the attach-blocker rip-up
-    // extension (`drt-neg-attach-stub`) plus the wall-capable
-    // scoping (`drt-attach-blocker-scope`): 28 unrouted nets / 45
-    // failed pins — down from the pre-fix 53 / 62, the steered
-    // default's 70 / 84, and the pre-scope s4's 30 nets (the pin
-    // count rises because the surviving unrouted nets carry more
-    // member pins). `neg_attach_stub` collapses 35 -> 7 pins: the
-    // extension re-queues the committed `Net` routes the offer
-    // table named as attach walls for three bounded soft
-    // iterations plus a new hard one, now scoped to wall-capable
-    // offer nodes only. Every surviving `neg_attach_stub` pin's
-    // last attempt is again the hard iteration (`foreign_gate_off`
-    // / `not_in_tree` only, zero `Reject`/`Immovable` consumes);
-    // the wave and geom deaths never reached extraction.
-    // `neg_wave_obs_frontier` (1) persists where the steered
-    // default carried none — `Obs`-only wave evidence — and the 3
-    // bridged-union nets' failed pins all probe-rescued to
-    // negotiation (`geom_met3_bridge` = 0).
-    assert_eq!(leg.route.unrouted.len(), 28);
+    // extension (`drt-neg-attach-stub`), the wall-capable scoping
+    // (`drt-attach-blocker-scope`), and the wave-death owner union
+    // (`drt-neg-wave-blockers`): 24 unrouted nets / 48 failed pins
+    // — down from the pre-wave-union 28 / 45 in nets, up 3 in pins
+    // as the surviving nets carry more member pins. `neg_wave`
+    // collapses 33 -> 18 pins: the extension now also re-queues the
+    // committed `Net` owners the wave-death postmortem named, for
+    // the same three bounded soft iterations plus a new hard one.
+    // `neg_attach_stub` rises 7 -> 25 pins — pins whose wave now
+    // reaches the attach stage die there instead (wave expansion
+    // improved; the attach wall is the next frontier). Every
+    // surviving `neg_attach_stub` pin's last attempt is again the
+    // hard iteration (`foreign_gate_off` / `not_in_tree` only,
+    // zero `Reject`/`Immovable` consumes); the geom deaths never
+    // reached extraction. `neg_wave_obs_frontier` (1) persists
+    // where the steered default carried none — `Obs`-only wave
+    // evidence — and the 3 bridged-union nets' failed pins all
+    // probe-rescued to negotiation (`geom_met3_bridge` = 0).
+    assert_eq!(leg.route.unrouted.len(), 24);
     assert_eq!(xt.cells.len(), 4, "{:?}", xt.cells);
-    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 7);
-    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 33);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 25);
+    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 18);
     assert_eq!(
         xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
         1
@@ -3326,28 +3503,27 @@ fn test_unrouted_probe_gcd_s4() {
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
-        43
+        153
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
-        13
+        47
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
-        7
+        25
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
-        7
+        25
     );
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
-    // The pinned narrowing evidence (`drt-attach-blocker-scope`):
-    // summed distinct foreign `Net` owners on wall-capable offer
-    // nodes — 10 -> 7 vs the pre-scope s4.
-    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 7);
-    assert_eq!(rep.nets.len(), 28);
-    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 45);
+    // Summed distinct foreign `Net` owners on wall-capable offer
+    // nodes — 7 -> 28 vs the pre-wave-union s4.
+    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 28);
+    assert_eq!(rep.nets.len(), 24);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 48);
     assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
     // `unguided` joins the golden `ours_router.unguided` by name
     // (gcd's golden list is empty).
@@ -3371,8 +3547,8 @@ fn test_unrouted_probe_gcd_s4() {
     // The measured decomposition — every named class pinned, zeros
     // included (a named class at 0 is evidence).
     let class_counts = rep.class_counts();
-    assert_eq!(class_counts["neg_attach_stub"], 7);
-    assert_eq!(class_counts["neg_wave"], 33);
+    assert_eq!(class_counts["neg_attach_stub"], 25);
+    assert_eq!(class_counts["neg_wave"], 18);
     assert_eq!(class_counts["geom_pocket"], 4);
     assert_eq!(class_counts["neg_wave_obs_frontier"], 1);
     assert_eq!(class_counts["neg_attach_port"], 0);
@@ -3438,31 +3614,57 @@ fn test_unrouted_probe_picorv32_s4() {
     probe_report_lines("picorv32-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("picorv32-s4", &rep, &leg.attach);
+    let wb = wave_blocker_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
+    // The Phase-B owner attribution (`drt-neg-wave-blockers`): the
+    // wave-death blocker owners now ride the same one-shot
+    // rip-up-extension input as the attach-census blockers, so the
+    // surviving 1,051 unrouted nets' records show 414 paired / 637
+    // unpaired, 1,696 record entries (443 kind-0 + 22 kind-1 +
+    // 1,220 kind-2 + 11 kind-3), and the kind-2 extension input is
+    // 832 distinct committed owners over 1,220 entries — 222 of
+    // them also named by the attach census (1,012 owners). Of the
+    // 1,406 surviving `neg_wave` pins, 536 pair — 531 kind-2 +
+    // 5 kind-3 — naming 371 distinct kind-2 owners (135
+    // attach-overlap).
+    assert_eq!(wb.paired_nets, 414);
+    assert_eq!(wb.unpaired_nets, 637);
+    assert_eq!(wb.nw_paired, 536);
+    assert_eq!(wb.nw_kind2_owners, 371);
+    assert_eq!(wb.nw_overlap, 135);
+    assert_eq!(wb.ext_owners, 832);
+    assert_eq!(wb.ext_entries, 1220);
+    assert_eq!(wb.ext_committed, 832);
+    assert_eq!(wb.ext_overlap, 222);
+    assert_eq!(wb.attach_universe, 1012);
+    assert_eq!(wb.rec_entries, 1696);
+    assert_eq!(wb.rec_kind, [443, 22, 1220, 11]);
     // The measured s4 decomposition after the attach-blocker rip-up
-    // extension (`drt-neg-attach-stub`) plus the wall-capable
-    // scoping (`drt-attach-blocker-scope`): 1,091 unrouted nets /
-    // 2,726 failed pins — down from the pre-fix 1,452 / 2,728 and
-    // the pre-scope s4's 1,094 / 2,732. The extension still fired
-    // once at the hard iteration; narrowing the blocker sets to
-    // in-tree non-`OFFER_CLEAN` offer nodes (recorded `blk_net`
-    // 638 -> 610) moved `neg_attach_stub` 588 -> 590 pins (497 ->
-    // 498 nets) — the three-net improvement lands on `neg_wave`
-    // (1,506 -> 1,499 pins, 524 -> 521 nets). The geometric floor
+    // extension (`drt-neg-attach-stub`), the wall-capable scoping
+    // (`drt-attach-blocker-scope`), and the wave-death owner union
+    // (`drt-neg-wave-blockers`): 1,051 unrouted nets / 2,674 failed
+    // pins — down from the pre-wave-union 1,091 / 2,726. The
+    // extension still fired once at the hard iteration; unioning
+    // the wave-death kind-2 `Net` owners into the re-queue set cut
+    // `neg_wave` 1,499 -> 1,406 pins (521 -> 442 nets) and
+    // `neg_wave_obs_frontier` 84 -> 80, while `neg_attach_stub`
+    // rose 590 -> 626 pins (498 -> 524 nets) — pins whose wave now
+    // reaches the attach stage die there instead — and
+    // `neg_wave_unattributed` 14 -> 23 (pins whose blocker census
+    // no longer pairs 1:1 with `NoPath`). The geometric floor
     // persisted exactly (`geom_met3_bridge` / `geom_pocket`
-    // pin- and net-identical); `neg_wave_obs_frontier` 85 -> 84,
-    // `neg_wave_unattributed` 14 exact.
-    assert_eq!(leg.route.unrouted.len(), 1091);
-    assert_eq!(rep.nets.len(), 1091);
+    // pin- and net-identical); bridged unions 122 -> 124.
+    assert_eq!(leg.route.unrouted.len(), 1051);
+    assert_eq!(rep.nets.len(), 1051);
     assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
-    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 590);
-    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 1499);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 626);
+    assert_eq!(xt.cells[&("neg_wave", "not_attempted_pre_attach")], 1406);
     assert_eq!(
         xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
-        84
+        80
     );
     assert_eq!(
         xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
-        14
+        23
     );
     assert_eq!(
         xt.cells[&("geom_met3_bridge", "not_attempted_pre_attach")],
@@ -3474,27 +3676,26 @@ fn test_unrouted_probe_picorv32_s4() {
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
-        3591
+        3806
     );
     assert_eq!(
         xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
-        1129
+        1202
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
-        589
+        625
     );
     assert_eq!(
         xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
-        590
+        626
     );
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
     assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
-    // The pinned narrowing evidence (`drt-attach-blocker-scope`):
-    // summed distinct foreign `Net` owners on wall-capable offer
-    // nodes — 638 -> 610 vs the pre-scope s4.
-    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 610);
-    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 2726);
+    // Summed distinct foreign `Net` owners on wall-capable offer
+    // nodes — 610 -> 652 vs the pre-wave-union s4.
+    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 652);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 2674);
     // Output invariant, known pre-measurement: the s4 posture routed
     // picorv32 to `unrouted=1452` before the attach-blocker extension
     // (`docs/results.md` 2026-12-04 `perf-drt-closure-pairs`), 1091
@@ -3514,25 +3715,25 @@ fn test_unrouted_probe_picorv32_s4() {
         rep.unguided.iter().map(|&n| net_name(&leg.db, n)).collect::<BTreeSet<String>>(),
         golden_unguided
     );
-    // The met3-bridge anchor: 122 bridged unions over the s4 unrouted
-    // set (pre-extension: 121), 32 nets still carry
+    // The met3-bridge anchor: 124 bridged unions over the s4 unrouted
+    // set (pre-wave-union: 122), 32 nets still carry
     // `geom_met3_bridge` pins — the geometric class held exact while
-    // 975 failed pins on bridged nets probe-rescued to negotiation
-    // (pre-extension: 655).
+    // 936 failed pins on bridged nets probe-rescued to negotiation
+    // (pre-wave-union: 975).
     assert_eq!(
         rep.nets.iter().filter(|n| n.union == GuideUnion::Bridged).count(),
-        122
+        124
     );
     assert_eq!(rep.net_counts()["geom_met3_bridge"], 32);
     // The measured decomposition — every named class pinned, zeros
     // included (a named class at 0 is evidence).
     let class_counts = rep.class_counts();
-    assert_eq!(class_counts["neg_attach_stub"], 590);
-    assert_eq!(class_counts["neg_wave"], 1499);
+    assert_eq!(class_counts["neg_attach_stub"], 626);
+    assert_eq!(class_counts["neg_wave"], 1406);
     assert_eq!(class_counts["geom_met3_bridge"], 466);
     assert_eq!(class_counts["geom_pocket"], 73);
-    assert_eq!(class_counts["neg_wave_obs_frontier"], 84);
-    assert_eq!(class_counts["neg_wave_unattributed"], 14);
+    assert_eq!(class_counts["neg_wave_obs_frontier"], 80);
+    assert_eq!(class_counts["neg_wave_unattributed"], 23);
     assert_eq!(class_counts["neg_attach_port"], 0);
     assert_eq!(class_counts["geom_disjoint"], 0);
     assert_eq!(class_counts["geom_no_in_region"], 0);
