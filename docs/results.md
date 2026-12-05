@@ -18681,3 +18681,53 @@ on both — the s4 posture is deterministic on this design.
 Extracts: `tests/designs/gcd/gcd.drt.s4-posture-eval.{default,
 s4,s4-det}.log`, `tests/designs/gcd/gcd.drc.s4-posture-eval.{
 default,s4}.log` (filtered verbatim per the extract contract).
+
+### 2026-12-06 — drt-s4-posture-eval: picorv32 posture pair
+
+Same-session pair, same argv templates as the gcd entry
+(`--no-self-drc` on both route legs; `--reference
+picorv32.drc.reference.json` on both DRC legs). Serial legs in
+the main checkout on `dev` @ `5f572a0`.
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default` | 6,744 | 4,930 | 1,814 | 3,188 (`NoPath`=2,111 + `Unattachable`=1,077) | 8 | — | 562,273 | `cc96fe38…` |
+| `s4` | 6,744 | 5,954 | 790 | 2,431 (`NoPath`=1,973 + `Unattachable`=458) | 20 | 3 fired at iters 8/12/16 | 3,028,504 | `0b9d6ccd…` |
+
+`route_ms` ratio s4/default = **5.39×** this session — the s4
+posture's res-hist read cost plus three extension windows
+(soft_iters=3 each) vs the steered default's single 8-iteration
+cap. `iter_progress` default `6744,6261×7` (fixed point from
+iter 2); s4 `6744,4778,4087,3700,3457,3288,3166,3018,2580,
+2143,1909,1758,2180,1906,1769,1641,1804,1561,1420,1317` —
+each window re-opens the bad set (iters 9, 13, 17 climb). Window
+fires: w1 `attach_blk=600 wave_blk=647 failed=1452`, w2
+`400/832/1051`, w3 `309/697/892`.
+
+`unrouted_blockers`: default `l0Obs=8 l0ObsPin=30 l1Obs=420
+l1ObsPin=2 l1Net=929 l2Obs=2 l2Net=340 l3Pin=11`; s4 `l0Obs=10
+l0ObsPin=22 l1Obs=458 l1ObsPin=3 l1Net=890 l2Obs=2 l2Net=212
+l3Net=1 l3Pin=9` — same `l1Net`-dominated shape, smaller counts.
+
+**DRC**: default **4 findings** — `met1.2` spacing ×3 (the
+pinned same-net U-turn residual class), `met3.6` area ×1 —
+antenna **119 net / 236 pin violations**. s4 **3 findings** —
+`met1.2` ×3 only (`met3.6` resolved on the changed route) —
+antenna **122 net / 156 pin violations**. `deltas vs
+picorv32.drc.reference.json`: default `met1.2`=3, `met3.6`=1 vs
+magic 0; s4 `met1.2`=3 vs magic 0. Antenna net violations moved
+119→122 (+3) while pin violations fell 236→156 — the w3 K4
+precedent (s4 antenna nets 116→122 on a legitimately changed
+route) holds: same rule family, route-churn movement, disclosed
+not gated; no new rule or family appears on either posture.
+
+**Sanity anchors — all reproduce.** default 1,814 nets / 3,188
+pins matches `picorv32.drt.blocker-ext-w4.default-steer.log` +
+`docs/status.md` E6 row; s4 790 / 2,431 matches the w3/w4 s4
+literals and `iterations`=20 with windows at 8/12/16 — the
+negotiation-arc numbers reproduce byte-for-byte on census.
+
+Extracts: `tests/designs/picorv32/picorv32.drt.s4-posture-eval.{
+default,s4}.log`, `tests/designs/picorv32/picorv32.drc.
+s4-posture-eval.{default,s4}.log`. Raw artifacts:
+`tests/designs/picorv32/runs/drt-s4-posture-eval/` (gitignored).
