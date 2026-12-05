@@ -1101,7 +1101,28 @@ blockage) and `wave_pins` (`Vec<WavePinDiag>` — one record per
 `NoPath` pin, aligned to the `NoPath` subsequence of `failed`,
 with `attach_nodes`/`attach_seen`/`arcs_eval`/`arcs_blocked`
 postmortem counters explaining why the pin's attach arcs all
-priced blocked). `RouteDb.blocker_ext`
+priced blocked, plus the `drt-neg-wave-frontier-clean` pocket
+fields `attach_unreached`/`attach_frontier`/`attach_reached`/
+`wall_hops`/`pocket`). `drt-neg-wave-frontier-clean` Phase A
+added the death-level records on the same observational footing
+— `UnroutedNet.wave_death` (`Option<WaveDeath>`: the `R`/`seen`/`U`
+partition — `R` the `dstamp == stamp` wave-settled set, `seen` the
+occupancy-blind tree component grown from the seeds, `U = seen \ R`
+the unreached pocket — live-wave counters, the `wall_hops`
+histogram, and `pocket_walls` (`Vec<PocketWall>` — per pocket the
+boundary wall's `(layer, kind, owner)` census)), `WavePinDiag`'s
+pocket fields above, and `IterStat.wave` (`Option<WaveIterStat>`
+per-iteration accumulation). The wave-death postmortem's
+frontier is the `R→U` cut, not the pin's own attach arcs: the
+attach-centric 1-hop horizon sees only arcs adjacent to attach
+nodes, so a pin whose pocket wall sits `wall_hops ≥ 2` arcs
+upstream reads as "clean" to it — the corrected `frontier_clean`
+bucket (`attach_frontier > 0`, i.e. an attach node on the pocket
+boundary, `wall_hops == 1`) vs `pocket_clean` (`wall_hops ≥ 2`)
+split in `wave_residual_census`'s eight-bucket taxonomy is what
+`drt-neg-wave-frontier-clean` measured (picorv32 s4's old
+`frontier_clean = 288` recounts entirely as `pocket_clean`;
+`docs/results.md` 2026-12-06). `RouteDb.blocker_ext`
 (`Option<BlockerExtReport>`) records the rip-up extension
 episode: per fired window its re-queued owner nets' outcomes
 (`Moved`/`Recommitted`/`FailedReroute` vs the fire-time

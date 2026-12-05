@@ -390,6 +390,23 @@ Mitigations, in order of preference:
   81 `ExtRecommitted`), i.e. rip-up worked but ran out of
   iterations. The records are attribution-only: no routing
   decision reads them and `route_digest` does not hash them.
+- **Pocket-interior wave walls** (`drt-neg-wave-frontier-clean`,
+  measured, **not shipped** — named residual): the wave-death
+  postmortem's `blockers`/`wave_pins` records see only the
+  attach-centric 1-hop horizon, so pins walled `wall_hops ≥ 2`
+  arcs upstream miscounted as `frontier_clean`. Phase-A
+  `WaveDeath`/`PocketWall` records corrected the census
+  (picorv32 s4's 288 `frontier_clean` pins are all
+  `pocket_clean`; the deaths are `Exhausted` PQ drains, never
+  backtrack/budget) and the pre-registered C2 gate measured the
+  rip-up case: only **14/288 (4.9%)** of pocket-clean pins'
+  primary walls are `Net` owners outside the attach+ext
+  universe (8 distinct nets; 229/288 primaries are immovable
+  `Obs`) — below the 10% floor, so no pocket-wall owner union
+  was added to the extension inputs. The residual mechanism
+  and numbers are in `docs/results.md` 2026-12-06; progress
+  needs a mechanism that sees past the 1-hop horizon, not
+  another window.
 - `route_digest` will move; goldens regenerate via the committed
   scripts per AGENTS.md §2.
 

@@ -24,6 +24,7 @@ pub use maze::{
     ATTACH_EXT_MAX_WINDOWS, ATTACH_EXT_SOFT_ITERS, AreaResidual, AttachAbsent, AttachCensus,
     AttachElemKind, AttachPinOutcome, AttachPinRecord, AttachRefusal, AttachSkips,
     BlockerExtReport, Collision, ExtOutcome, ExtOwnerOutcome, ExtWindowReport, FailKind, IterStat,
-    MazeConfig, NetRoute, OccMode, RipupMode, RouteDb, RouteProgress, SteerSurcharge,
-    UnroutedNet, ViaPlace, WallClass, WaveBlocker, WavePinDiag, WireSeg,
+    MazeConfig, NetRoute, OccMode, PocketWall, RipupMode, RouteDb, RouteProgress, SteerSurcharge,
+    UnroutedNet, ViaPlace, WallClass, WaveBlocker, WaveDeath, WaveDeathKind, WaveIterStat,
+    WavePinDiag, WireSeg,
 };
