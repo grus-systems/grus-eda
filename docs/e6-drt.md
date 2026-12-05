@@ -632,7 +632,7 @@ offer table; `Absolute` remains the reproduction escape.
 | `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` on, the shipped default; dead config under `--no-wave-steer`); the shipped steered mode normalizes it per round via `SteerSurcharge::RelativeMin` (`--steer-surcharge`), `Absolute` reproduces the unbounded route |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode — a `displacer` posture's blocker rip-up extension can add `ATTACH_EXT_MAX_WINDOWS · (ATTACH_EXT_SOFT_ITERS + 1)` more (`drt-neg-attach-stub`, generalized by `drt-neg-wave-blockers`, iterated by `drt-neg-wave-residual`) |
 | `ATTACH_EXT_SOFT_ITERS` | 3 | soft rip-up iterations granted per fired window, on top of the cap + one new hard iteration, when the hard iteration still refuses attachable pins whose blocker sets name committed `Net` routes — attach-offer blockers or wave-death blocker owners; `displacer` postures only |
-| `ATTACH_EXT_MAX_WINDOWS` | 3 | extension windows per run — each fire re-derives the owner union from that hard iteration's fresh failure census (`drt-neg-wave-residual` Phase B: the Phase-A census showed the single window's walls mostly moved, so a bounded second window keeps negotiating; `drt-blocker-ext-w3` measured the third: it fired on both s4 postures and still bought unrouted nets — picorv32 s4 892→790 nets / 2,563→2,431 pins at +23.5% `route_ms`, gcd s4 17→12 nets / 34→23 pins at +20%) |
+| `ATTACH_EXT_MAX_WINDOWS` | 3 | extension windows per run — each fire re-derives the owner union from that hard iteration's fresh failure census (`drt-neg-wave-residual` Phase B: the Phase-A census showed the single window's walls mostly moved, so a bounded second window keeps negotiating; `drt-blocker-ext-w3` measured the third: it fired on both s4 postures and still bought unrouted nets — picorv32 s4 892→790 nets / 2,563→2,431 pins at +23.5% `route_ms`, gcd s4 17→12 nets / 34→23 pins at +20%; `drt-blocker-ext-w4` measured the fourth and reverted: it fired on both s4 postures at `fired_iter=20` and still bought nets — picorv32 s4 790→706 / gcd s4 12→11 — but gcd's marginal yield fell below the pre-registered floor (0.70 nets/s < `G3/4` 0.97), so 3 is the measured sweet spot) |
 
 Mechanism B's attach-candidate scoring (`try_pin_paint`) reuses
 `OCC_PENALTY`, `HIST_STEP`, and `res_hist.step` through the same
@@ -871,7 +871,8 @@ decision (attach-side blockers already re-queue through `prov`),
 and a BothParties wave extension is a named follow-up, not a
 coverage claim. `drt-neg-wave-residual` Phase B then iterated
 the window: `attach_ext_done` became `ext_windows <
-ATTACH_EXT_MAX_WINDOWS` (= 3 since `drt-blocker-ext-w3`) —
+ATTACH_EXT_MAX_WINDOWS` (= 3 since `drt-blocker-ext-w3`,
+re-confirmed as the measured bound by `drt-blocker-ext-w4`) —
 each fired window's final hard
 iteration re-derives the same union from that iteration's fresh
 `unrouted`/`AttachCensus` records and fires again while the
@@ -885,6 +886,13 @@ nets (`neg_wave` 33 → 18 → 14 → 15 pins, `neg_attach_stub`
 picorv32 s4 1,051 → 892 → 790 nets / 2,674 → 2,563 → 2,431
 pins (`neg_wave` 1,406 → 1,410 → 1,325, `neg_attach_stub`
 626 → 511 → 458; per-leg numbers in `docs/results.md`).
+`drt-blocker-ext-w4` measured a fourth window on both s4
+postures — it fired at `fired_iter=20` (`iterations` 20 → 24)
+and still bought unrouted nets (picorv32 s4 790 → 706 at
++34.5% `route_ms`, gcd s4 12 → 11 at +18.6%) — but the
+pre-registered marginal-efficiency clause failed on gcd
+(0.70 nets/s < `G3/4` 0.97), so the bound reverted to 3:
+the measured sweet spot.
 
 **Per-resource congestion history** (Mechanism A,
 `docs/e6-negotiation.md` §2, `drt-res-hist`): alongside the
@@ -1093,7 +1101,28 @@ blockage) and `wave_pins` (`Vec<WavePinDiag>` — one record per
 `NoPath` pin, aligned to the `NoPath` subsequence of `failed`,
 with `attach_nodes`/`attach_seen`/`arcs_eval`/`arcs_blocked`
 postmortem counters explaining why the pin's attach arcs all
-priced blocked). `RouteDb.blocker_ext`
+priced blocked, plus the `drt-neg-wave-frontier-clean` pocket
+fields `attach_unreached`/`attach_frontier`/`attach_reached`/
+`wall_hops`/`pocket`). `drt-neg-wave-frontier-clean` Phase A
+added the death-level records on the same observational footing
+— `UnroutedNet.wave_death` (`Option<WaveDeath>`: the `R`/`seen`/`U`
+partition — `R` the `dstamp == stamp` wave-settled set, `seen` the
+occupancy-blind tree component grown from the seeds, `U = seen \ R`
+the unreached pocket — live-wave counters, the `wall_hops`
+histogram, and `pocket_walls` (`Vec<PocketWall>` — per pocket the
+boundary wall's `(layer, kind, owner)` census)), `WavePinDiag`'s
+pocket fields above, and `IterStat.wave` (`Option<WaveIterStat>`
+per-iteration accumulation). The wave-death postmortem's
+frontier is the `R→U` cut, not the pin's own attach arcs: the
+attach-centric 1-hop horizon sees only arcs adjacent to attach
+nodes, so a pin whose pocket wall sits `wall_hops ≥ 2` arcs
+upstream reads as "clean" to it — the corrected `frontier_clean`
+bucket (`attach_frontier > 0`, i.e. an attach node on the pocket
+boundary, `wall_hops == 1`) vs `pocket_clean` (`wall_hops ≥ 2`)
+split in `wave_residual_census`'s eight-bucket taxonomy is what
+`drt-neg-wave-frontier-clean` measured (picorv32 s4's old
+`frontier_clean = 288` recounts entirely as `pocket_clean`;
+`docs/results.md` 2026-12-06). `RouteDb.blocker_ext`
 (`Option<BlockerExtReport>`) records the rip-up extension
 episode: per fired window its re-queued owner nets' outcomes
 (`Moved`/`Recommitted`/`FailedReroute` vs the fire-time

@@ -18334,3 +18334,294 @@ s4 DEFs both designs; `cargo clippy --workspace
 default-steer}.log`. Not run: OpenROAD-side DRC (the
 lef_expressible subset + antenna surface is the committed
 comparison bar); jpeg/other-design legs.
+
+### 2026-12-05 — drt-blocker-ext-w4: measured fourth blocker rip-up extension window — reverted to 3 (no version bump)
+
+`drt-blocker-ext-w4` ran the pre-registered keep-4-vs-revert
+experiment on `ATTACH_EXT_MAX_WINDOWS` (`3 → 4`): the constant's
+only behavioral consumer is the extension fire gate, so windows
+1–3 fire at identical iterations with identical owner sets under
+both values; the first divergence is the hard iteration ending
+window 3 (`it == 20`). The decision rule (D0 vacuous / D1
+clauses K1–K5, including the K5 marginal-efficiency floor
+`G4_p ≥ G3_p/4` against the committed w3 same-session reference
+— picorv32-s4 ≈ 0.193, gcd-s4 ≈ 3.88 nets per added route-second)
+and the `route_ms` budget (`Δms ≤ 0.5 · ms^B` per s4 posture)
+were fixed in the ticket's `design/decision.md` before any
+measurement leg ran.
+
+**Measurement** (same-session pairs; baselines on the main
+checkout's v0.18.12 code, post legs in the worktree). Both s4
+postures fired a fourth window at `fired_iter=20` — windows at
+iters 8, 12, 16, 20; `iterations` 20 → 24, commits span 9..24:
+
+| posture | unrouted nets/pins | `route_ms` | `route_digest` | DEF xxh3 |
+|---|---|---|---|---|
+| gcd s4 | 12/23 → 11/22 | 7,636 → 9,058 (+18.6%; run 2: 8,950, +17.2%) | `0xb3ee…` → `0xf751…` | `0x98ec…` → `0x103c…` (CLI-emitted) |
+| picorv32 s4 | 790/2,431 → 706/2,300 | 2,773,460 → 3,729,412 (+34.5%) | `0x5634…` → `0xce90…` | `0x8e0e…` → not emitted (asserts precede `emit_leg`) |
+
+The =4 legs' pinned-literal asserts failed **by design** — the
+printed numbers are the measurement. The gcd =4 DEF was
+recovered via a `grus-eda drt` CLI leg on the =4 route
+(`gcd.s4.post.w4cli.def`, 323,443 bytes vs the =3 DEF's
+321,558, xxh3 `0x103c9c8a510193dd` — the test's
+`emit_leg`/`apply_routes` + `write_routed_def` path is the
+same one the CLI uses); the picorv32 =4 route was never
+emitted because the literal asserts precede `emit_leg` and
+the revert shipped.
+
+Window-4 fire outcomes: gcd 15 owners → 11 moved / 4
+recommitted / 0 failed; picorv32 939 owners → 630 moved / 264
+recommitted / 45 failed. Episode totals: gcd 106 owners → 97
+moved / 6 recommitted / 3 failed; picorv32 4,108 owners → 3,269
+moved / 670 recommitted / 169 failed. Windows 1–3 owner sets and
+fire iters are identical under both constants; their
+moved/recommitted/failed tallies are episode-final
+(`ExtOutcome` evaluates at loop exit) and shift under =4
+because the episode runs iters 21–24 — expected semantics.
+
+Marginal gain per added window time — the acceptance's required
+figure — per fired posture: gcd 1 net / 1.422 s ≈ **0.703
+nets/s** (run 2: 1 / 1.314 s ≈ 0.761); picorv32 84 nets /
+955.952 s ≈ **0.0879 nets/s**. Efficiency vs the w3 window-3
+reference: `G4/G3` gcd ≈ 0.181 (run 2: ≈ 0.196), picorv32 ≈
+0.456 — the fourth window converts at ~18–46% of each
+posture's window-3 per-second yield.
+
+**Gate: REVERT to `= 3` — K5 fails on gcd-s4.** K1 unrouted nets
+non-increasing on every measured posture (790→706, 12→11; pins
+also fell); K2 strictly below baseline on both fired postures;
+K3 per-posture Δ`route_ms` ≤ 50% of baseline (+34.5%
+picorv32, +18.6%/+17.2% gcd — inside the standing 1.5×
+same-session budget on both gcd runs); K4 DRC/antenna — gcd s4
+`grus-eda drc` (50-rule lef_expressible subset +
+`check_antennas`) on the =4 CLI DEF vs the =3 pre DEF: 0
+findings, antenna 0 violating nets/pins on both (picorv32 =4
+DEF not emitted — route unshipped; shipped DEFs are
+byte-identical, see below); **K5** `G4_p ≥ G3_p/4` on *every*
+firing posture — picorv32-s4 passes (0.0879 ≥ 0.0481) but
+gcd-s4 fails: 0.703 (run 2: 0.761) < 0.970. `MAX_WINDOWS` is a
+single global bound exported to every displacer posture —
+including unmeasured ones — so a posture where window 4 churns
+expensively is evidence the bound overshoots even though
+picorv32 converted at `G4/G3 ≈ 0.46`. First failing clause
+decides: revert.
+
+**Class recounts.** picorv32 s4: `neg_attach_stub` 458→372
+pins / 360→308 nets, `neg_wave` 1,325→1,286 pins / 359→322
+nets, `neg_wave_obs_frontier` 90→79 pins / 38→36 nets,
+`neg_wave_unattributed` 19→24 pins / 19→21 nets; the geometric
+floor held pin/net-exact (`geom_met3_bridge` 466/32,
+`geom_pocket` 73/30); bridged unions 121→120, rescued pins
+948→914. gcd s4: `neg_attach_stub` 3→2 pins / 3→2 nets,
+`neg_wave` 15→16 pins / 6→7 nets, `neg_wave_obs_frontier`
+1→0 pins / 1→0 nets — the last obs-frontier pin routed;
+`geom_pocket` 4/4 invariant; bridged unions 2→2, rescued pins
+5→6. Surviving kind-2 walls: picorv32 `standing` 34→80
+(`ext_moved` 453→383, `ext_recommitted` 203→140,
+`window_new` 54→59), gcd `standing` 2→0.
+
+**Posture non-regression.** gcd default green under the
+displacer gate (pinned literals reproduce — `blocker_ext`
+unreachable on `BothParties`); picorv32 default+steer green in
+one `--exact` invocation (shared OnceLock leg, both probes'
+pinned literals reproduce — unrouted 1,814 nets / 3,188 pins
+on each).
+
+**Prove-red / revert confirmation (AGENTS §7.7).** The =4 legs
+went red on their pinned literals — the asserts caught the
+moved routes, which is the sensitivity proof. On revert
+(`ATTACH_EXT_MAX_WINDOWS = 3`, commit `69c3dd6`): gcd s4
+reproduced `route_digest=0xb3eefae28e7839d1`, unrouted 12/23,
+`WE| windows=3` (fired iters 8, 12, 16) and DEF xxh3
+`0x98ecdd548d243e1f` — `cmp` byte-identical to the pre-change
+DEF. picorv32 s4 revert leg reproduced
+`route_digest=0x563453930385593c`, unrouted 790/2,431,
+`WE| windows=3` (fired iters 8, 12, 16) and DEF xxh3
+`0x8e0e722dd396bd71` — `cmp` byte-identical to the
+pre-change DEF (route_ms 2,577,999 this session).
+
+**Determinism / DRC.** gcd s4 =4 runs reproduce
+`0xf751b9ec1411f146` + identical `WE|` windows across two
+processes (route_ms 9,058 / 8,950 — session noise only);
+=3 revert legs reproduce the v0.18.12 literals. `git diff`
+of the shipped tree vs the w3-merge base under `crates/`,
+`Cargo.toml`, `Cargo.lock` is empty — the revert is
+byte-identical code, so the v0.18.12 pinned literals are the
+shipped literals by construction. `grus-eda drc` on the gcd
+=4 CLI DEF vs =3 pre DEF: 0 → 0 findings, antenna 0 → 0;
+shipped (=3) DEFs are byte-identical to the pre-change DEFs,
+so no new DRC/antenna surface exists to compare.
+
+**What was run**: baselines in the main checkout (`dev`,
+v0.18.12 code): gcd s4 (~9 s route + probe), picorv32 s4
+(~47 min); post-change in the worktree: gcd s4 ×2 (~9 s
+each), picorv32 s4 (~63 min), picorv32 default+steer one
+`--exact` invocation (~9 min, shared route), gcd default
+(fast, also inside verify); revert confirmation: gcd s4
+(~9 s), picorv32 s4 (~44 min, green); one
+`grus-eda drt` CLI leg on the gcd =4 route for its DEF +
+`grus-eda drc` pre/post on gcd s4 DEFs; `cargo clippy
+--workspace --all-targets -- -D warnings` clean; `cargo test
+--workspace --profile verify` green on the shipped =3 tree
+(incl. `test_unrouted_probe_gcd`,
+`test_displacer_ripup_occ_disabled` — `GCD_OCC_OFF_DIGEST`
+unmoved, `test_displacer_ripup_divergence` boundary
+predicates). Committed
+extracts: `tests/designs/gcd/gcd.drt.blocker-ext-w4.{s4,
+default}.log`, `tests/designs/picorv32/
+picorv32.drt.blocker-ext-w4.{s4,default-steer}.log`. Not run:
+OpenROAD-side DRC (the lef_expressible subset + antenna
+surface is the committed comparison bar); picorv32 =4 DRC
+(no DEF emitted — route unshipped); jpeg/other-design legs;
+`MAX_WINDOWS > 4` (a separate ticket per the gate's own
+rules).
+
+### 2026-12-06 — drt-neg-wave-frontier-clean: wave-death R/U partition census — `frontier_clean` was a 1-hop-horizon miscount (v0.18.13, branch C1)
+
+`drt-neg-wave-frontier-clean` Phase A added observational
+wave-death records — `RoundDiag`/`WaveDeath`/`PocketWall`,
+`UnroutedNet.wave_death`, the `WavePinDiag` pocket fields
+(`attach_unreached`/`attach_frontier`/`attach_reached`/
+`wall_hops`/`pocket`), `IterStat.wave`, and `last_round`
+capture on every `extend_once` exit — and proved them
+output-invariant. The census then re-bucketed `wave_pins`
+5 → 8 per `design/model.md` §8, added the §9 structural
+invariants (collected `WX| VIOLATION` lines, asserted empty
+after `WD|`/`WI|` run), the `WD|` death/partition/pocket
+census, per-iteration `WI|` lines, and the `pc_wall`
+pocket_clean → primary-wall join feeding the pre-registered
+C2 gate (`design/decision.md`). Phase B did not ship: the
+gate selected **C1 — census correction only**.
+
+**Baseline reconciliation.** The spec's `frontier_clean=344`
+is the pre-`drt-blocker-ext-w3` `drt.neg-wave-residual` log
+snapshot; the shipped w3-keep-3/w4-reverted posture pins
+**288** on the identical 790-net / 2,431-pin route — same
+`route_digest=0x563453930385593c`, same DEF xxh3
+`0x8e0e722dd396bd71`. 288 is the live baseline. (The
+per-iteration pocket counts on the final leg also pass
+through 344 — iter 16 of 20 — but only the last hard
+iteration's count is the residual.)
+
+**Phase-A record — observational by construction.** Every
+new field is write-only diagnostics: `route_digest` hashes
+only the three pre-existing `IterStat` fields (unit-proven:
+mutating `IterStat.wave` does not move the digest), the
+pocket-wall scan prices candidates through a throwaway
+`ResHist` so `ResStats`/`edge_cost` counters stay
+bit-identical, and no routing decision reads any record.
+The `fail` postmortem now partitions the wave-settled set
+`R` (`dstamp == stamp`) from the occupancy-blind `seen`
+tree component: `U = seen \ R` is the unreached pocket, and
+each `NoPath` pin's attach arcs are re-scanned against
+`comp[]` (pocket membership) and `pocket_dist[]` (BFS
+distance to the pocket boundary — `wall_hops` = min over
+unreached attach nodes of `pocket_dist + 1`, `pocket` =
+argmin component).
+
+**Death outcomes — budget/cap/round excluded by counter.**
+Every wave death on both s4 postures is `Exhausted` (PQ
+drained with no target settled): gcd s4 9/9, picorv32 s4
+430/430; `backtrack = 0` everywhere; `reached_attach = 0`
+on every pin and iteration; `reached_unseen = 0` (the
+`R ⊆ seen` invariant holds — no stamp/member-CSR anomaly);
+`attach_frontier > 0` occurs only on attributed pins.
+`WI|` shows the same shape per iteration: picorv32 soft
+iterations hold a steady 62 exhausted deaths / 99 pocket
+pins; the four hard iterations (8/12/16/20) spike to
+616/527/468/430 deaths with pocket pins 213/274/344/288 —
+the residual is the *last* hard iteration's 288. gcd
+mirrors it: 4 steady-state deaths on soft iters,
+22/12/9/9 on hard iters 8/12/16/20.
+
+**Bucket migration — the census correction.** picorv32 s4:
+old `frontier_clean = 288` → new `pocket_clean = 288`,
+redefined `frontier_clean = 0`. The migration is exact at
+cause level — `neg_wave` 245, `geom_met3_bridge` 23,
+`geom_pocket` 1, `neg_wave_unattributed` 19 — every old
+`frontier_clean` pin lands in `pocket_clean` with
+`attach_frontier == 0`, `wall_hops ≥ 2`, `attach_reached
+== 0`. gcd s4: `frontier_clean` 1 → `pocket_clean` 1
+(`neg_wave`), `attributed` 19 unchanged. All other buckets
+zero on both postures — `attach_unseen` 78 (picorv32)
+reproduces; `reached_attach`/`no_frontier_arc`/
+`blocked_nohit`/`other_clean` stay 0.
+
+**What the pins actually hit.** `WD| wall_hops` on
+picorv32 spans the full pocket depth — histogram over the
+1,895 wave-pin records `1=671 2=62 3=40 4=33 5_8=104
+9p=985 max=78`: the `9p`/`max` tail is direct evidence the
+1-hop attach horizon was blind to most pocket walls.
+`WD| pockets` — 684 pockets / 1,895 pin records / 941,964
+boundary nodes, wall kinds k0=552 (`Obs`) k1=3 (`ObsPin`)
+k2=129 (`Net`) k3=0 (`Pin`), zero unattributed.
+`WD| wall_owners` — 111 distinct committed-`Net` pocket
+walls, 37 already in the attach census universe, 56 in the
+ext inputs, all 111 routed. The `pc_wall` join on the 288
+`pocket_clean` pins' *primary* walls: k0=229 / k2=59 /
+none=0 — 79.5% immovable `Obs`, 20.5% `Net`; of the 59
+`Net`-primary pins only **14 (4.9%)** name an owner
+outside the attach+ext universe (8 distinct nets). gcd s4
+is the same shape at small scale: 9 pockets / 20 pin
+records, walls k0=8 k2=1, 1 wall owner already in both
+universes.
+
+**Decision: C1.** Every C0 anomaly trigger is clear (above).
+C2's pre-registered trigger — ≥10% of pocket-clean pins'
+primary wall an unattributed `Net` owner — measured
+**14/288 = 4.9% < 10%**: the pocket walls are either
+immovable (`Obs`-dominant, 229/288 primary) or already
+named by the existing rip-up inputs. No bounded routing
+change ships; the residual is named below and recorded in
+`docs/e6-negotiation.md` §2.4.
+
+**Before/after — all four postures, output-invariant.**
+
+| posture | unrouted nets/pins | route_digest | DEF xxh3 | census |
+|---|---|---|---|---|
+| gcd s4 | 12/23 → 12/23 | `0xb3ee…` identical | `0x98ec…` identical (321,558 B) | `frontier_clean` 1→0, `pocket_clean` 0→1 |
+| picorv32 s4 | 790/2,431 → same | `0x5634…` identical | `0x8e0e…` identical (7,439,901 B) | `frontier_clean` 288→0, `pocket_clean` 0→288 |
+| gcd default | 70/84 → same | leg literals reproduce | — | green |
+| picorv32 default+steer | 1,814/3,188 on both → same | leg literals reproduce | — | green, one `--exact` invocation |
+
+**Prove-red (AGENTS §7.7).** Dropping the `attach_frontier`
+increment in the pin postmortem moved `WD| pins
+frontier_attach` 8→0 and every `WI| frontier_attach` on
+gcd s4 while `route_digest`, DEF xxh3 and all route
+literals stayed green — the census provably reads the
+Phase-A records. Restored; the re-run reproduces
+`frontier_attach=8` and identical digests.
+
+**Named residual.** The wave deaths are `Exhausted` PQ
+drains whose true frontier is the `R→U` pocket boundary
+`wall_hops ≥ 2` arcs upstream of each failed pin's attach
+set — invisible to the attach-centric 1-hop postmortem
+that fed the old `frontier_clean` bucket. The walls
+themselves are mostly immovable (`Obs` 229/288 primary)
+or already inside the rip-up owner universe; the
+unattributed `Net`-owner sliver (14 pins / 8 nets) sits
+below the gate's 10% floor, so no extension-window change
+ships. Further progress on this population needs a
+mechanism that sees past the 1-hop horizon (pocket-
+interior rip-up candidates or guide-side relief), not
+another window.
+
+**What was run**: baselines in the main checkout (`dev`,
+v0.18.12 code): gcd s4 (~8 s route + probe), picorv32 s4
+(~62 min); post-change in the worktree: gcd s4 ×3 (~8 s
+each — measure, prove-red, restore), picorv32 s4 ×2
+(~46 min measure leg, ~46 min final leg after the
+literal pin), picorv32 default+steer one `--exact`
+invocation (~10 min, shared route), gcd default (fast,
+also inside verify); `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo test
+--workspace --profile verify` green on the committed
+tree (770 tests, 0 failures). Committed extracts:
+`tests/designs/gcd/gcd.drt.neg-wave-frontier-clean.{s4,
+default}.log`, `tests/designs/picorv32/
+picorv32.drt.neg-wave-frontier-clean.{s4,default-steer}.log`.
+Not run: OpenROAD-side DRC (no DEF/route change — digests
+and DEF xxh3 byte-identical make a same-posture comparison
+vacuous); jpeg/other-design legs; the C2 union (gate
+unmet).

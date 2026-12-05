@@ -373,7 +373,13 @@ Mitigations, in order of preference:
   `ATTACH_EXT_MAX_WINDOWS` (= 3 since `drt-blocker-ext-w3`,
   measured: the third window fired on both s4 postures and
   still reduced unrouted nets — picorv32 s4 892→790 at
-  +23.5% `route_ms`, gcd s4 17→12 at +20%) windows, so
+  +23.5% `route_ms`, gcd s4 17→12 at +20%; `drt-blocker-ext-w4`
+  measured the fourth and reverted — it fired at
+  `fired_iter=20` on both s4 postures and still bought nets
+  (picorv32 790→706 at +34.5%, gcd 12→11 at +18.6%) but gcd's
+  marginal yield per added route-second fell to 0.70 nets/s,
+  below the pre-registered `G3/4` = 0.97 floor, so the
+  negotiation budget stays at 3 windows) windows, so
   `iterations ≤ max_iters + 12`. Each window's outcome is recorded
   observationally in `RouteDb.blocker_ext`: per window the owner
   nets' `Moved`/`Recommitted`/`FailedReroute` split against the
@@ -384,6 +390,23 @@ Mitigations, in order of preference:
   81 `ExtRecommitted`), i.e. rip-up worked but ran out of
   iterations. The records are attribution-only: no routing
   decision reads them and `route_digest` does not hash them.
+- **Pocket-interior wave walls** (`drt-neg-wave-frontier-clean`,
+  measured, **not shipped** — named residual): the wave-death
+  postmortem's `blockers`/`wave_pins` records see only the
+  attach-centric 1-hop horizon, so pins walled `wall_hops ≥ 2`
+  arcs upstream miscounted as `frontier_clean`. Phase-A
+  `WaveDeath`/`PocketWall` records corrected the census
+  (picorv32 s4's 288 `frontier_clean` pins are all
+  `pocket_clean`; the deaths are `Exhausted` PQ drains, never
+  backtrack/budget) and the pre-registered C2 gate measured the
+  rip-up case: only **14/288 (4.9%)** of pocket-clean pins'
+  primary walls are `Net` owners outside the attach+ext
+  universe (8 distinct nets; 229/288 primaries are immovable
+  `Obs`) — below the 10% floor, so no pocket-wall owner union
+  was added to the extension inputs. The residual mechanism
+  and numbers are in `docs/results.md` 2026-12-06; progress
+  needs a mechanism that sees past the 1-hop horizon, not
+  another window.
 - `route_digest` will move; goldens regenerate via the committed
   scripts per AGENTS.md §2.
 

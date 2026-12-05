@@ -278,6 +278,146 @@ pub struct WavePinDiag {
     /// contributed a `blockers` record. Count of `true` equals
     /// `blockers.len()`; probe `paired` holds iff all are true.
     pub attributed: bool,
+    /// Attach nodes inside the wave-settled set `R`
+    /// (`dstamp == stamp` at death) — `drt-neg-wave-frontier-clean`
+    /// Phase A. Expected 0 on every `NoPath` pin: a reached attach
+    /// node would have been popped and `member_pin`-matched (or
+    /// `in_tree`-absorbed), so nonzero is a member-CSR anomaly.
+    /// `u32::MAX`-class sentinel unused — counts are always real.
+    pub attach_reached: u32,
+    /// Attach nodes inside the unreached pocket `U = seen \ R`.
+    /// `attach_reached + attach_unreached` counts the pin's *seen*
+    /// attach nodes completely (not the examined prefix) — it can
+    /// exceed `attach_seen` on attributed pins.
+    pub attach_unreached: u32,
+    /// Unreached attach nodes sitting on the pocket boundary
+    /// (`pocket_dist == 0`, adjacent to `R`). Expected 0 on
+    /// `pocket_clean` pins — their wall sits `wall_hops ≥ 2`
+    /// arcs upstream; `> 0` on an unattributed
+    /// `arcs_blocked == 0` pin is the redefined `frontier_clean`
+    /// class (itself expected ≈0): frontier adjacency is a
+    /// `seen→seen` arc the scan must have priced `None`
+    /// (`arcs_blocked > 0`).
+    pub attach_frontier: u32,
+    /// `min(pocket_dist + 1)` over the pin's unreached attach
+    /// nodes — arcs from the attach set to the wave frontier `R`.
+    /// `u32::MAX` when the pin has no unreached attach node (or the
+    /// death was not `Exhausted` — the partition is skipped there).
+    pub wall_hops: u32,
+    /// `component` id of the `wall_hops` argmin node (`BFS` order,
+    /// ties → first in `topo.attach[pi]` order); `u32::MAX` when
+    /// `wall_hops` is.
+    pub pocket: u32,
+}
+
+/// How the final `extend_once` round of a wave death ended
+/// (`drt-neg-wave-frontier-clean` Phase A): `Exhausted` is the PQ
+/// draining with targets left — every `R→U` boundary arc priced
+/// `None`; `BacktrackOverflow` is the parent-chain invariant
+/// guard tripping after a `found` — the tree may have grown
+/// mid-backtrack, so `R` is a touched set, not a settled
+/// frontier, and the partition records stay empty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaveDeathKind {
+    Exhausted,
+    BacktrackOverflow,
+}
+
+/// Per-pocket wall record (`drt-neg-wave-frontier-clean` Phase A):
+/// what actually blocks one unreached `U`-component's boundary —
+/// the `R→U` cut the pin-centric postmortem cannot see. One entry
+/// per pocket component touched by ≥1 failed pin, in component
+/// order; the arc scan is capped (`POCKET_WALL_ARC_CAP`) so
+/// owner attribution stays bounded on pathological pockets.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PocketWall {
+    /// `U`-component id (BFS first-touch order over node ids).
+    pub component: u32,
+    /// Distinct failed pins whose `wall_hops` argmin landed in
+    /// this component.
+    pub attach_pins: u32,
+    /// Boundary nodes of the component (`in_u` nodes adjacent to
+    /// `R`) — the scan's source set.
+    pub boundary_nodes: u32,
+    /// Boundary arcs `edge_cost` priced, in boundary-node then adj
+    /// order, up to the first qualifying hit or the arc cap.
+    pub arcs_eval: u32,
+    /// Of `arcs_eval`, arcs priced `None`. On `Exhausted` deaths
+    /// every `R→U` boundary arc priced `None` during the wave, so
+    /// `arcs_blocked == arcs_eval` is expected (the scan re-prices
+    /// the same direction-independent `eidx` the wave saw).
+    pub arcs_blocked: u32,
+    /// The per-component arc cap fired — the wall exists but
+    /// owner attribution may be incomplete.
+    pub truncated: bool,
+    /// First `None`-priced boundary arc carrying a qualifying hit
+    /// (same predicate as the pin scan: `Obs`, foreign `ObsPin`,
+    /// or hard-mode foreign `Net`/`Pin`). `None` when no examined
+    /// arc produced a qualifying hit.
+    pub wall: Option<WaveBlocker>,
+}
+
+/// Net-level wave-death record (`drt-neg-wave-frontier-clean`
+/// Phase A) — `Some` iff the wave-death postmortem ran (⇔
+/// `!wave_pins.is_empty()`). Carries the final round's live-wave
+/// counters plus the death-time `R`/`seen`/`U` partition: the
+/// evidence that names *why* the wave stopped despite clean
+/// pin-centric frontier arcs. Observational only — no routing
+/// decision reads it and `route_digest` does not hash it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WaveDeath {
+    pub kind: WaveDeathKind,
+    // — live-wave counters (copied from the round's `RoundDiag`) —
+    /// PQ pops including stale-skipped entries.
+    pub pq_pops: u64,
+    /// Pops skipped on the `dist + hop < f` staleness check.
+    pub stale_pops: u64,
+    /// Non-stale pops processed — expected to equal
+    /// `reached_nodes` on `Exhausted` deaths.
+    pub settled: u64,
+    /// `edge_cost` evaluations (memo hit + miss).
+    pub cost_calls: u64,
+    /// Of `cost_calls`, arcs priced `None`.
+    pub cost_blocked: u64,
+    /// Of `cost_calls`, arcs priced `Some`.
+    pub cost_clean: u64,
+    /// `nd < cur` relaxations pushed.
+    pub relaxed: u64,
+    /// Arcs skipped because the target sits `in_tree`.
+    pub skipped_tree: u64,
+    /// `tree_nodes.len()` at round start.
+    pub seed_nodes: u64,
+    /// `pq.len()` when the round ended — `0` on `Exhausted`.
+    pub pq_remaining: u32,
+    /// `BacktrackOverflow`'s `found` node; `u32::MAX` on
+    /// `Exhausted` (no target was ever found).
+    pub found_node: u32,
+    /// `BacktrackOverflow`'s `found` pin index; `u32::MAX` on
+    /// `Exhausted`.
+    pub found_pin: u32,
+    /// Backtrack iterations executed — `g.nodes.len()` exactly on
+    /// `BacktrackOverflow` (the guard tripped), the successful
+    /// step count on `Connected`, `0` on `Exhausted`.
+    pub backtrack_steps: u32,
+    // — death-time partition —
+    /// `|R|` — nodes with `dstamp == stamp` at death. Counted on
+    /// both kinds (cheap; on `BacktrackOverflow` `R` is the
+    /// mid-search touched set, not a settled frontier).
+    pub reached_nodes: u32,
+    /// `|seen|` — the occupancy-blind graph component.
+    pub seen_nodes: u32,
+    /// `|U| = |seen \ R|` — the unreached pocket. `Exhausted`
+    /// only; `0` on `BacktrackOverflow`.
+    pub unreached_seen: u32,
+    /// `in_u` nodes adjacent to `R` — the wave's true frontier
+    /// width. `Exhausted` only.
+    pub boundary_nodes: u32,
+    /// Reached nodes outside `seen` — the `reached ⇒ seen`
+    /// invariant's violation count (expected 0; nonzero is the
+    /// partition-model anomaly `decision.md` C0 names).
+    pub reached_unseen: u32,
+    /// Per-pocket wall census — `Exhausted` only, component order.
+    pub pocket_walls: Vec<PocketWall>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -305,6 +445,13 @@ pub struct UnroutedNet {
     /// explain *why* (`drt-neg-wave-residual` Phase A). Empty on
     /// every non-wave-death failure path.
     pub wave_pins: Vec<WavePinDiag>,
+    /// Net-level wave-death record (`WaveDeath`) — `Some` iff the
+    /// wave-death postmortem ran, i.e. iff `wave_pins` is nonempty
+    /// (`drt-neg-wave-frontier-clean` Phase A). Carries the final
+    /// round's live counters and the `R`/`seen`/`U` partition the
+    /// pin-centric scan cannot see. `None` on every
+    /// non-wave-death failure path.
+    pub wave_death: Option<WaveDeath>,
 }
 
 /// One recorded spacing collision between committed routes — a
@@ -369,6 +516,47 @@ pub struct ClosureResiduals {
     pub holes: Vec<HoleResidual>,
 }
 
+/// Per-iteration wave-death census (`drt-neg-wave-frontier-clean`
+/// Phase A) — accumulated from each failed attempt's `wave_death`/
+/// `wave_pins` records. Evidence only: `route_digest` hashes the
+/// same three convergence fields as before and excludes `wave`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WaveIterStat {
+    /// Failed attempts that ran the wave-death postmortem
+    /// (`wave_death.is_some()`).
+    pub deaths: u32,
+    /// Of `deaths`, `WaveDeathKind::Exhausted` — PQ drained.
+    pub exhausted: u32,
+    /// Of `deaths`, `WaveDeathKind::BacktrackOverflow` — the
+    /// parent-chain guard tripped (expected 0; nonzero is the
+    /// "other" mechanism `decision.md` C0 names).
+    pub backtrack: u32,
+    /// Σ `wave_pins.len()` over the iteration's failed nets —
+    /// `NoPath` pins on wave-death nets.
+    pub nopath_pins: u32,
+    /// Pins with `attach_frontier > 0` — an unreached attach node
+    /// on the pocket boundary (`pocket_dist == 0`). Informational:
+    /// the pin's pocket touches the wave frontier directly, and the
+    /// frontier arc priced `None` during the wave (else the node
+    /// would be in `R`). Nonzero is expected on pocket-adjacent
+    /// pins; the anomaly class is `frontier_true_pins` below.
+    pub attach_frontier_pins: u32,
+    /// Pins with `attach_reached > 0` — the wave reached an attach
+    /// node yet the pin stayed `NoPath`. Expected 0; nonzero is a
+    /// member-CSR/target-check anomaly.
+    pub reached_attach_pins: u32,
+    /// Pins meeting the `pocket_clean` class condition:
+    /// `arcs_eval > 0 && arcs_blocked == 0 && attach_frontier == 0
+    /// && wall_hops >= 2 && wall_hops != u32::MAX` — attach set
+    /// strictly inside an unreached pocket, wall `wall_hops` arcs
+    /// upstream.
+    pub pocket_pins: u32,
+    /// Pins meeting the redefined `frontier_clean` class
+    /// condition: `arcs_eval > 0 && arcs_blocked == 0 &&
+    /// attach_frontier > 0` — expected ≈0.
+    pub frontier_true_pins: u32,
+}
+
 /// One iteration of the `route_nets` rip-up loop — the convergence
 /// record behind the census `iter_progress`/`iter_prov` lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -392,6 +580,10 @@ pub struct IterStat {
     /// reporting, and on every iteration under `OccMode::Disabled`,
     /// where recording is skipped.
     pub prov_collisions: u32,
+    /// Wave-death census for this iteration's failed attempts
+    /// (`drt-neg-wave-frontier-clean` Phase A) — evidence record,
+    /// excluded from `route_digest` like `blockers`.
+    pub wave: WaveIterStat,
 }
 
 /// Attach-pool census — observational only: counted per
@@ -4047,6 +4239,24 @@ fn residuals_bytes(r: &[ClosureResiduals]) -> usize {
         .sum()
 }
 
+/// One `WaveDeath` record's live bytes — the struct plus its
+/// `pocket_walls` vec (`drt-neg-wave-frontier-clean` Phase A).
+fn wave_death_bytes(w: &WaveDeath) -> usize {
+    use crate::drt::mem::vec_bytes;
+    std::mem::size_of::<WaveDeath>() + vec_bytes(&w.pocket_walls)
+}
+
+/// One `UnroutedNet`'s inner-vec bytes — shared by
+/// `net_outcome_bytes`'s `Failed` arm and `unrouted_bytes`.
+fn unrouted_net_bytes(u: &UnroutedNet) -> usize {
+    use crate::drt::mem::vec_bytes;
+    vec_bytes(&u.connected)
+        + vec_bytes(&u.failed)
+        + vec_bytes(&u.blockers)
+        + vec_bytes(&u.wave_pins)
+        + u.wave_death.as_ref().map_or(0, wave_death_bytes)
+}
+
 /// One outcome's live bytes — the `drt: mem` "outcomes" hi-water row.
 fn net_outcome_bytes(o: &NetOutcome) -> usize {
     use crate::drt::mem::vec_bytes;
@@ -4061,13 +4271,7 @@ fn net_outcome_bytes(o: &NetOutcome) -> usize {
             NetOutcome::Failed {
                 unrouted,
                 stub_blocked,
-            } => {
-                vec_bytes(&unrouted.connected)
-                    + vec_bytes(&unrouted.failed)
-                    + vec_bytes(&unrouted.blockers)
-                    + vec_bytes(&unrouted.wave_pins)
-                    + vec_bytes(stub_blocked)
-            }
+            } => unrouted_net_bytes(unrouted) + vec_bytes(stub_blocked),
         }
 }
 
@@ -4079,18 +4283,9 @@ fn reskey_est() -> usize {
 
 /// `UnroutedNet` vec contents across the hard iteration's failure
 /// list — `len × size_of` outer slots (the census's len-based drift
-/// convention) plus each record's four inner vecs.
+/// convention) plus each record's inner vecs.
 fn unrouted_bytes(u: &[UnroutedNet]) -> usize {
-    use crate::drt::mem::vec_bytes;
-    std::mem::size_of_val(u)
-        + u.iter()
-            .map(|x| {
-                vec_bytes(&x.connected)
-                    + vec_bytes(&x.failed)
-                    + vec_bytes(&x.blockers)
-                    + vec_bytes(&x.wave_pins)
-            })
-            .sum::<usize>()
+    std::mem::size_of_val(u) + u.iter().map(unrouted_net_bytes).sum::<usize>()
 }
 
 /// `AttachCensus` — `pins`/`blockers` are `BTreeMap`s, so each gets
@@ -4185,6 +4380,60 @@ fn outcomes_split(outcomes: &[ArmOutcome]) -> (usize, usize, usize, usize) {
     (rn, rb, fn_, fb)
 }
 
+/// How the most recent `extend_once` round ended
+/// (`drt-neg-wave-frontier-clean` Phase A). `Exhausted` is the
+/// default only because `RoundDiag::default()` must name some
+/// variant — `last_round` is written on every `extend_once`
+/// return path and read only after a `None` return, so the
+/// initial value is never observed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum RoundOutcome {
+    /// `found` target's parent chain reached `in_tree`.
+    Connected,
+    /// PQ drained with targets left — the wave-settled frontier.
+    #[default]
+    Exhausted,
+    /// The parent-chain invariant guard exhausted its
+    /// `g.nodes.len()` bound — the tree may have grown
+    /// mid-backtrack, so `R` is not a settled frontier.
+    BacktrackOverflow,
+}
+
+/// Per-`extend_once`-round diagnostic (`drt-neg-wave-frontier-clean`
+/// Phase A) — written by `extend_once` on every return path into
+/// `NetRun::last_round`, read only by the wave-death postmortem on
+/// the `None` branch. Observational: no routing decision reads it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct RoundDiag {
+    outcome: RoundOutcome,
+    /// PQ pops including stale-skipped entries.
+    pops: u64,
+    /// Pops skipped on the `dist + hop < f` staleness check.
+    stale: u64,
+    /// Non-stale pops processed (member-pin check included).
+    settled: u64,
+    /// `edge_cost` evaluations — memo hit + miss.
+    cost_calls: u64,
+    /// Of `cost_calls`, arcs priced `None`.
+    cost_blocked: u64,
+    /// Of `cost_calls`, arcs priced `Some`.
+    cost_clean: u64,
+    /// `nd < cur` relaxations pushed.
+    relaxed: u64,
+    /// Arcs skipped because the target sits `in_tree`.
+    skipped_tree: u64,
+    /// `tree_nodes.len()` at round start.
+    seed_nodes: u64,
+    /// `pq.len()` when the round ended.
+    pq_remaining: u32,
+    /// `found` node (`u32::MAX` when the wave exhausted).
+    found_node: u32,
+    /// `found` pin index (`u32::MAX` when the wave exhausted).
+    found_pin: u32,
+    /// Backtrack iterations executed.
+    backtrack_steps: u32,
+}
+
 /// Per-attempt routing state over a cached `NetTopo`/`NetAdj` pair:
 /// the grown tree, the committed edge list, and the wave scratch.
 struct NetRun<'t> {
@@ -4216,6 +4465,10 @@ struct NetRun<'t> {
     /// shared across attempts: `occ`/`res_hist` change between them.
     ecost: Vec<u64>,
     stamp: u32,
+    /// Diagnostics of the most recent `extend_once` round —
+    /// written on every return path, read only by the wave-death
+    /// postmortem (`drt-neg-wave-frontier-clean` Phase A).
+    last_round: RoundDiag,
 }
 
 /// Per-round attach surcharge table (`drt-wave-steer-bounded`,
@@ -4362,6 +4615,7 @@ impl<'t> NetRun<'t> {
             hop: (0..n_nodes).map(|_| AtomicU32::new(u32::MAX)).collect(),
             ecost: vec![u64::MAX; edge_space],
             stamp: 0,
+            last_round: RoundDiag::default(),
         }
     }
 
@@ -4453,6 +4707,10 @@ impl<'t> NetRun<'t> {
 
         self.stamp += 1;
         let stamp = self.stamp;
+        // `RoundDiag` inputs (`drt-neg-wave-frontier-clean` Phase A) —
+        // observational only; `tree_nodes` cannot grow before the
+        // backtrack, so this is also the seed count.
+        let seed_nodes = self.tree_nodes.len() as u64;
         // Seed phase (`perf-drt-jpeg-2` S6a): heapify the seed set in
         // O(tree) instead of n·log(n) pushes — `(f, v)` keys are
         // unique, so the pop sequence is identical. MAX-hop seeds
@@ -4486,6 +4744,15 @@ impl<'t> NetRun<'t> {
         let mut pops = 0u64;
         let mut cost_calls = 0u64;
         let mut cost_hits = 0u64;
+        // `RoundDiag` counters — plain locals folded into
+        // `last_round` once per round, same discipline as the
+        // `res_hist.stats` bumps below.
+        let mut stale = 0u64;
+        let mut settled = 0u64;
+        let mut cost_blocked = 0u64;
+        let mut cost_clean = 0u64;
+        let mut relaxed = 0u64;
+        let mut skipped_tree = 0u64;
         let tw = std::time::Instant::now();
         while let Some(Reverse((f, v))) = pq.pop() {
             pops += 1;
@@ -4494,8 +4761,10 @@ impl<'t> NetRun<'t> {
             if self.dstamp[vi] == stamp
                 && self.dist[vi].saturating_add(self.hop[vi].load(Ordering::Relaxed)) < f
             {
+                stale += 1;
                 continue; // a better `g + hop` was pushed after this entry
             }
+            settled += 1;
             let mrange = adj.member_start[vi] as usize..adj.member_start[vi + 1] as usize;
             if let Some(&pi) = adj.member_pin[mrange]
                 .iter()
@@ -4508,6 +4777,7 @@ impl<'t> NetRun<'t> {
             for pos in adj.adj_start[vi] as usize..adj.adj_start[vi + 1] as usize {
                 let to = adj.adj_to[pos];
                 if self.in_tree[to as usize] {
+                    skipped_tree += 1;
                     continue; // tree nodes sit at dist 0 and cannot improve
                 }
                 let eidx = adj.adj_eidx[pos];
@@ -4552,8 +4822,10 @@ impl<'t> NetRun<'t> {
                     }
                 };
                 let Some(ec) = ec else {
+                    cost_blocked += 1;
                     continue;
                 };
+                cost_clean += 1;
                 let surcharge = attach_table
                     .as_ref()
                     .map_or(0, |(w, _)| w[to as usize]);
@@ -4565,6 +4837,7 @@ impl<'t> NetRun<'t> {
                     u32::MAX
                 };
                 if nd < cur {
+                    relaxed += 1;
                     self.dist[ti] = nd;
                     self.dstamp[ti] = stamp;
                     self.parent[ti] = eidx;
@@ -4580,7 +4853,31 @@ impl<'t> NetRun<'t> {
         res_hist.stats.bump(|s| &s.cost_calls, cost_calls);
         res_hist.stats.bump(|s| &s.cost_hits, cost_hits);
         phases.wave += tw.elapsed();
-        let (mut v, pi) = found?;
+        // `RoundDiag` snapshot — outcome is finalized at each exit
+        // below; `pq_remaining` is read while `pq` still holds the
+        // round's leftovers (`0` on `Exhausted` by construction).
+        let mut rd = RoundDiag {
+            outcome: RoundOutcome::Exhausted,
+            pops,
+            stale,
+            settled,
+            cost_calls,
+            cost_blocked,
+            cost_clean,
+            relaxed,
+            skipped_tree,
+            seed_nodes,
+            pq_remaining: pq.len() as u32,
+            found_node: found.map_or(u32::MAX, |(v, _)| v),
+            found_pin: found.map_or(u32::MAX, |(_, pi)| pi as u32),
+            backtrack_steps: 0,
+        };
+        let Some((mut v, pi)) = found else {
+            debug_assert_eq!(rd.pq_remaining, 0);
+            self.last_round = rd;
+            return None;
+        };
+        rd.outcome = RoundOutcome::Connected;
         if let Some((w, base)) = &attach_table {
             // `w[v] + base` is exactly the raw charge `dist[v]`
             // carried — the wave's actual attach spend this round,
@@ -4597,9 +4894,11 @@ impl<'t> NetRun<'t> {
         // tree; the tree only grows (nodes are added, never removed).
         // The bound is an invariant guard, not a heuristic — a broken
         // parent chain must surface as a named `NoPath`, never a hang.
-        for _ in 0..g.nodes.len() {
+        for step in 0..g.nodes.len() {
+            rd.backtrack_steps = step as u32 + 1;
             if self.in_tree[v as usize] {
                 self.connected[pi] = true;
+                self.last_round = rd;
                 return Some(pi);
             }
             self.in_tree[v as usize] = true;
@@ -4608,6 +4907,8 @@ impl<'t> NetRun<'t> {
             self.used_edges.push(e);
             v = other_end(g, &adj.relax, e, v);
         }
+        rd.outcome = RoundOutcome::BacktrackOverflow;
+        self.last_round = rd;
         None
     }
 }
@@ -4664,7 +4965,8 @@ pub(crate) fn route_one_net(
     let fail = |connected: Vec<PinId>,
                 failed: Vec<(PinId, FailKind)>,
                 blockers: Vec<WaveBlocker>,
-                wave_pins: Vec<WavePinDiag>| {
+                wave_pins: Vec<WavePinDiag>,
+                wave_death: Option<WaveDeath>| {
         NetOutcome::Failed {
             unrouted: UnroutedNet {
                 net: g.net,
@@ -4672,6 +4974,7 @@ pub(crate) fn route_one_net(
                 failed,
                 blockers,
                 wave_pins,
+                wave_death,
             },
             stub_blocked: Vec::new(),
         }
@@ -4688,6 +4991,7 @@ pub(crate) fn route_one_net(
                 .collect(),
             Vec::new(),
             Vec::new(),
+            None,
         );
     }
 
@@ -4723,6 +5027,7 @@ pub(crate) fn route_one_net(
             ordered_failed(&vec![false; m], &topo.attachable),
             Vec::new(),
             Vec::new(),
+            None,
         );
     }
 
@@ -4749,6 +5054,7 @@ pub(crate) fn route_one_net(
             ordered_failed(&run.connected, &topo.attachable),
             Vec::new(),
             Vec::new(),
+            None,
         );
     };
     for &v in &topo.attach[seed] {
@@ -4862,6 +5168,122 @@ pub(crate) fn route_one_net(
                     }
                 }
             }
+            // `drt-neg-wave-frontier-clean` Phase A — the
+            // wave-settled / graph-seen partition. On an
+            // `Exhausted` death `R = {v : dstamp[v] == stamp}` is
+            // exactly the set the final round settled and `U =
+            // seen \ R` is the unreached pocket behind the wave's
+            // true frontier — the `R→U` cut whose arcs all priced
+            // `None`, which the pin-centric 1-hop scan below
+            // cannot see. `BacktrackOverflow` skips the partition
+            // (`R` is a mid-search touched set, not a settled
+            // frontier). Observational only: the records feed
+            // `wave_death`/`WavePinDiag` and no routing decision
+            // reads them.
+            let last = run.last_round;
+            let exhausted = last.outcome == RoundOutcome::Exhausted;
+            let n_nodes = g.nodes.len();
+            let mut reached_nodes = 0u32;
+            let mut seen_nodes = 0u32;
+            let mut reached_unseen = 0u32;
+            for v in 0..n_nodes {
+                if run.dstamp[v] == run.stamp {
+                    reached_nodes += 1;
+                    if !seen[v] {
+                        reached_unseen += 1;
+                    }
+                }
+                if seen[v] {
+                    seen_nodes += 1;
+                }
+            }
+            // `comp`/`pocket_dist` are `u32::MAX` off `U` — the
+            // per-pin pre-pass and the wall scan read them only
+            // for `in_u` nodes, and stay empty on
+            // `BacktrackOverflow`.
+            let mut comp: Vec<u32> = Vec::new();
+            let mut pocket_dist: Vec<u32> = Vec::new();
+            let mut unreached_seen = 0u32;
+            let mut boundary_nodes = 0u32;
+            // comp id → its boundary nodes in node-id order — the
+            // wall scan's per-pocket source set.
+            let mut comp_boundary: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+            if exhausted {
+                comp = vec![u32::MAX; n_nodes];
+                pocket_dist = vec![u32::MAX; n_nodes];
+                // Component labelling over the `in_u`-induced
+                // subgraph (`seen && !reached`): node-id order
+                // seeds components, BFS order inside — every `in_u`
+                // node's component contains a boundary node (the
+                // last `R→U` crossing on any tree path), so
+                // `pocket_dist` below is finite on all of `U`.
+                let mut ncomp = 0u32;
+                let mut bfs: Vec<u32> = Vec::new();
+                for v in 0..n_nodes {
+                    if !seen[v] || run.dstamp[v] == run.stamp || comp[v] != u32::MAX {
+                        continue;
+                    }
+                    comp[v] = ncomp;
+                    unreached_seen += 1;
+                    bfs.clear();
+                    bfs.push(v as u32);
+                    let mut head = 0;
+                    while head < bfs.len() {
+                        let x = bfs[head];
+                        head += 1;
+                        let r = adj.adj_start[x as usize] as usize
+                            ..adj.adj_start[x as usize + 1] as usize;
+                        for &to in &adj.adj_to[r] {
+                            let ti = to as usize;
+                            if seen[ti]
+                                && run.dstamp[ti] != run.stamp
+                                && comp[ti] == u32::MAX
+                            {
+                                comp[ti] = ncomp;
+                                unreached_seen += 1;
+                                bfs.push(to);
+                            }
+                        }
+                    }
+                    ncomp += 1;
+                }
+                // Boundary = `in_u` node with an arc to `R`
+                // (`pocket_dist == 0`); the multi-source BFS over
+                // `in_u` arcs then assigns each pocket node its
+                // in-pocket distance to the nearest boundary —
+                // `wall_hops`'s upstream measure.
+                let mut queue: Vec<u32> = Vec::new();
+                for v in 0..n_nodes {
+                    if comp[v] == u32::MAX {
+                        continue;
+                    }
+                    let r = adj.adj_start[v] as usize..adj.adj_start[v + 1] as usize;
+                    if adj.adj_to[r]
+                        .iter()
+                        .any(|&to| run.dstamp[to as usize] == run.stamp)
+                    {
+                        pocket_dist[v] = 0;
+                        queue.push(v as u32);
+                        comp_boundary.entry(comp[v]).or_default().push(v as u32);
+                        boundary_nodes += 1;
+                    }
+                }
+                let mut head = 0;
+                while head < queue.len() {
+                    let x = queue[head];
+                    head += 1;
+                    let d = pocket_dist[x as usize] + 1;
+                    let r = adj.adj_start[x as usize] as usize
+                        ..adj.adj_start[x as usize + 1] as usize;
+                    for &to in &adj.adj_to[r] {
+                        let ti = to as usize;
+                        if comp[ti] != u32::MAX && pocket_dist[ti] == u32::MAX {
+                            pocket_dist[ti] = d;
+                            queue.push(to);
+                        }
+                    }
+                }
+            }
             if debug {
                 let e_plane = g.edges.len() as u32;
                 let v_plane = e_plane + g.via_edges.len() as u32;
@@ -4960,6 +5382,9 @@ pub(crate) fn route_one_net(
             // rows — the unpaired-gap layer.
             let mut blockers = Vec::new();
             let mut wave_pins: Vec<WavePinDiag> = Vec::new();
+            // comp id → failed pins whose `wall_hops` argmin landed
+            // in it — the pocket-wall census's per-component pin set.
+            let mut pocket_pins: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
             for (pi, ids) in topo.attach.iter().enumerate() {
                 if run.connected[pi] || !topo.attachable[pi] {
                     continue;
@@ -4971,7 +5396,41 @@ pub(crate) fn route_one_net(
                     arcs_eval: 0,
                     arcs_blocked: 0,
                     attributed: false,
+                    attach_reached: 0,
+                    attach_unreached: 0,
+                    attach_frontier: 0,
+                    wall_hops: u32::MAX,
+                    pocket: u32::MAX,
                 };
+                // Reachability pre-pass (`drt-neg-wave-frontier-clean`
+                // Phase A) — complete over the attach set, unlike the
+                // examined-prefix `'nodes` scan below: classifies
+                // each attach node into `R` (`dstamp == stamp`), `U`
+                // (`comp` assigned), or outside `seen`. `wall_hops`
+                // is the min `pocket_dist + 1` over unreached
+                // attach nodes — arcs from the attach set to the
+                // wave frontier `R`; `pocket` names its component.
+                if exhausted {
+                    for &v in ids {
+                        let vi = v as usize;
+                        if run.dstamp[vi] == run.stamp {
+                            diag.attach_reached += 1;
+                        } else if comp[vi] != u32::MAX {
+                            diag.attach_unreached += 1;
+                            if pocket_dist[vi] == 0 {
+                                diag.attach_frontier += 1;
+                            }
+                            let hops = pocket_dist[vi].saturating_add(1);
+                            if hops < diag.wall_hops {
+                                diag.wall_hops = hops;
+                                diag.pocket = comp[vi];
+                            }
+                        }
+                    }
+                    if diag.pocket != u32::MAX {
+                        pocket_pins.entry(diag.pocket).or_default().insert(pi);
+                    }
+                }
                 'nodes: for &v in ids {
                     if !seen[v as usize] {
                         continue;
@@ -5062,6 +5521,148 @@ pub(crate) fn route_one_net(
                 }
                 wave_pins.push(diag);
             }
+            // Pocket-wall census (`drt-neg-wave-frontier-clean`
+            // Phase A): for each `U`-component a failed pin's
+            // `wall_hops` argmin landed in, scan the component's
+            // boundary arcs toward `R` — the reverse direction of
+            // the wave-frontier arcs, priced through the same
+            // direction-independent `edge_cost` — until the first
+            // qualifying hit or the per-component arc cap. This
+            // names what walls the pocket the pin-centric scan
+            // cannot see; bounded by `POCKET_WALL_ARC_CAP`.
+            let mut pocket_walls: Vec<PocketWall> = Vec::new();
+            if exhausted {
+                const POCKET_WALL_ARC_CAP: u32 = 4096;
+                // Throwaway `ResHist` (`step = 0`): `edge_cost`'s
+                // `None`/`Some` verdict and `hits` are independent
+                // of the resource map — `res_term` only scales the
+                // returned cost, which the wall scan discards — so
+                // a step-0 history prices identically while its
+                // `stats` bumps land here, not on the real
+                // `res_hist` whose `drt: res` totals must stay
+                // bit-identical.
+                let wall_res_hist = ResHist::new(tech, tracks, 0);
+                let mut hits = Vec::new();
+                let mut keys = Vec::new();
+                for (&cid, pins) in &pocket_pins {
+                    let boundary = comp_boundary.get(&cid).map_or(&[][..], Vec::as_slice);
+                    let mut arcs_eval = 0u32;
+                    let mut arcs_blocked = 0u32;
+                    let mut truncated = false;
+                    let mut wall = None;
+                    'wall: for &b in boundary {
+                        let r = adj.adj_start[b as usize] as usize
+                            ..adj.adj_start[b as usize + 1] as usize;
+                        for pos in r {
+                            let to = adj.adj_to[pos];
+                            if run.dstamp[to as usize] != run.stamp {
+                                continue; // only `R` targets are frontier arcs
+                            }
+                            if arcs_eval >= POCKET_WALL_ARC_CAP {
+                                truncated = true;
+                                break 'wall;
+                            }
+                            arcs_eval += 1;
+                            let eidx = adj.adj_eidx[pos];
+                            if edge_cost(
+                                g,
+                                tracks,
+                                tech,
+                                vias,
+                                occ,
+                                &adj.relax,
+                                &topo.cover,
+                                eidx,
+                                g.net.0,
+                                hist,
+                                hard,
+                                mode,
+                                &mut hits,
+                                &wall_res_hist,
+                                &mut keys,
+                            )
+                            .is_some()
+                            {
+                                continue;
+                            }
+                            arcs_blocked += 1;
+                            // Same qualifying-hit predicate as the
+                            // pin scan above.
+                            let h = hits
+                                .iter()
+                                .find(|h| match h.iv.who {
+                                    Occupant::Obs(_) => true,
+                                    Occupant::ObsPin(m) => m != g.net.0,
+                                    _ => false,
+                                })
+                                .or_else(|| {
+                                    hits.iter().find(|h| {
+                                        hard
+                                            && matches!(
+                                                h.iv.who,
+                                                Occupant::Net(m) | Occupant::Pin(m)
+                                                    if m != g.net.0
+                                            )
+                                    })
+                                });
+                            let Some(h) = h else {
+                                continue;
+                            };
+                            wall = Some(WaveBlocker {
+                                layer: h.layer,
+                                kind: match h.iv.who {
+                                    Occupant::Obs(_) => 0,
+                                    Occupant::ObsPin(_) => 1,
+                                    Occupant::Net(_) => 2,
+                                    Occupant::Pin(_) => 3,
+                                },
+                                owner: match h.iv.who {
+                                    Occupant::Obs(_) => None,
+                                    Occupant::ObsPin(m)
+                                    | Occupant::Net(m)
+                                    | Occupant::Pin(m) => Some(NetId(m)),
+                                },
+                            });
+                            break 'wall;
+                        }
+                    }
+                    pocket_walls.push(PocketWall {
+                        component: cid,
+                        attach_pins: pins.len() as u32,
+                        boundary_nodes: boundary.len() as u32,
+                        arcs_eval,
+                        arcs_blocked,
+                        truncated,
+                        wall,
+                    });
+                }
+            }
+            let wave_death = Some(WaveDeath {
+                kind: if exhausted {
+                    WaveDeathKind::Exhausted
+                } else {
+                    WaveDeathKind::BacktrackOverflow
+                },
+                pq_pops: last.pops,
+                stale_pops: last.stale,
+                settled: last.settled,
+                cost_calls: last.cost_calls,
+                cost_blocked: last.cost_blocked,
+                cost_clean: last.cost_clean,
+                relaxed: last.relaxed,
+                skipped_tree: last.skipped_tree,
+                seed_nodes: last.seed_nodes,
+                pq_remaining: last.pq_remaining,
+                found_node: last.found_node,
+                found_pin: last.found_pin,
+                backtrack_steps: last.backtrack_steps,
+                reached_nodes,
+                seen_nodes,
+                unreached_seen,
+                boundary_nodes,
+                reached_unseen,
+                pocket_walls,
+            });
             phases.death += td.elapsed();
             phases.deaths += 1;
             res_hist.phase_add(Phase::Wave, tw.elapsed().as_nanos() as u64);
@@ -5070,6 +5671,7 @@ pub(crate) fn route_one_net(
                 ordered_failed(&run.connected, &topo.attachable),
                 blockers,
                 wave_pins,
+                wave_death,
             );
         }
         run.absorb_taps();
@@ -5084,6 +5686,7 @@ pub(crate) fn route_one_net(
             ordered_failed(&run.connected, &topo.attachable),
             Vec::new(),
             Vec::new(),
+            None,
         );
     }
 
@@ -5347,6 +5950,7 @@ pub(crate) fn route_one_net(
                 failed: ordered_failed(&run.connected, &attachable),
                 blockers: Vec::new(),
                 wave_pins: Vec::new(),
+                wave_death: None,
             },
             stub_blocked: stub_blocked
                 .iter()
@@ -8363,10 +8967,46 @@ fn route_prepared(
                 p.seeds_max,
             );
         }
+        // Wave-death census (`drt-neg-wave-frontier-clean` Phase A)
+        // — folded from this iteration's failed attempts' records;
+        // evidence only, excluded from `route_digest` like
+        // `blockers`.
+        let mut wave = WaveIterStat::default();
+        for (_, u) in &failed {
+            let Some(d) = &u.wave_death else {
+                continue;
+            };
+            wave.deaths += 1;
+            match d.kind {
+                WaveDeathKind::Exhausted => wave.exhausted += 1,
+                WaveDeathKind::BacktrackOverflow => wave.backtrack += 1,
+            }
+            wave.nopath_pins += u.wave_pins.len() as u32;
+            for p in &u.wave_pins {
+                if p.attach_frontier > 0 {
+                    wave.attach_frontier_pins += 1;
+                }
+                if p.attach_reached > 0 {
+                    wave.reached_attach_pins += 1;
+                }
+                if p.arcs_eval > 0
+                    && p.arcs_blocked == 0
+                    && p.attach_frontier == 0
+                    && p.wall_hops >= 2
+                    && p.wall_hops != u32::MAX
+                {
+                    wave.pocket_pins += 1;
+                }
+                if p.arcs_eval > 0 && p.arcs_blocked == 0 && p.attach_frontier > 0 {
+                    wave.frontier_true_pins += 1;
+                }
+            }
+        }
         iter_stats.push(IterStat {
             attempted,
             routed,
             prov_collisions: (prov.len() + prov_pins.len()) as u32,
+            wave,
         });
         if mem_on {
             mem_iter!("commit_end");
@@ -14455,6 +15095,19 @@ mod tests {
             assert_eq!(r.unrouted[0].net, NetId(1));
             assert!(r.collisions.is_empty());
             assert!(r.pin_collisions.is_empty());
+            // `drt-neg-wave-frontier-clean` Phase A records: the
+            // death record and pin detail are presence-paired,
+            // every measured death drains the PQ (`Exhausted`),
+            // and no `NoPath` pin's attach set reached `R`.
+            let u = &r.unrouted[0];
+            assert_eq!(u.wave_death.is_some(), !u.wave_pins.is_empty());
+            if let Some(d) = &u.wave_death {
+                assert_eq!(d.kind, WaveDeathKind::Exhausted);
+                assert_eq!(d.pq_remaining, 0);
+                for p in &u.wave_pins {
+                    assert_eq!(p.attach_reached, 0);
+                }
+            }
         }
         assert_ne!(route_digest(&both), route_digest(&disp));
     }

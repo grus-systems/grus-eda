@@ -1,0 +1,149 @@
+    Finished `release` profile [optimized] target(s) in 0.02s
+     Running tests/drt.rs (target/release/build/grus-eda-core/745e695bbe7e3f15/out/drt-745e695bbe7e3f15)
+
+running 3 tests
+test test_unrouted_probe_gcd_s4 ... ignored
+test test_unrouted_probe_gcd_steer ... ignored
+== gcd unrouted probe ==
+gcd: unrouted_nets=70 unrouted_pins=84 unguided_io_only=0 probe_ms=128
+gcd: geom_disjoint=0 nets=0
+gcd: geom_met3_bridge=0 nets=0
+gcd: geom_no_in_region=0 nets=0
+gcd: geom_obs_sealed=0 nets=0
+gcd: geom_off_track=0 nets=0
+gcd: geom_pocket=4 nets=4
+gcd: neg_attach_port=0 nets=0
+gcd: neg_attach_stub=40 nets=36
+gcd: neg_wave=40 nets=31
+gcd: neg_wave_obs_frontier=0 nets=0
+gcd: neg_wave_unattributed=0 nets=0
+gcd: residual_attach_inconsistent=0 nets=0
+gcd: residual_missing_pin=0 nets=0
+  _043_ pins=["_190_/B:geom_pocket"]
+  _047_ pins=["_195_/B:geom_pocket"]
+  _057_ pins=["_213_/A2:neg_wave", "_208_/B:neg_wave", "_207_/B:neg_wave", "_230_/A1:neg_wave"]
+  _064_ pins=["_218_/B1:neg_attach_stub"]
+  _065_ pins=["_218_/A2:neg_wave"]
+  _070_ pins=["_227_/C:neg_wave"]
+  _087_ pins=["_243_/B:neg_attach_stub"]
+  _093_ pins=["_254_/A2:neg_attach_stub"]
+  _097_ pins=["_255_/B1:neg_attach_stub"]
+  _103_ pins=["_267_/B:neg_attach_stub"]
+  _106_ pins=["_266_/B:neg_attach_stub"]
+  _108_ pins=["_294_/C:neg_wave"]
+  _110_ pins=["_295_/B1:neg_wave"]
+  _111_ pins=["_271_/B:geom_pocket", "_274_/A2:neg_wave"]
+  _121_ pins=["_283_/B:neg_attach_stub"]
+  _124_ pins=["_288_/A2:neg_attach_stub"]
+  _127_ pins=["_294_/A_N:neg_wave"]
+  _132_ pins=["_356_/A2:neg_wave"]
+  _133_ pins=["_301_/A2:neg_attach_stub"]
+  _144_ pins=["_316_/B1:neg_wave"]
+  _146_ pins=["_319_/B1:neg_attach_stub"]
+  _147_ pins=["_322_/A2:neg_wave"]
+  _150_ pins=["_325_/B1:neg_attach_stub"]
+  _153_ pins=["_331_/A2:neg_attach_stub"]
+  _160_ pins=["_340_/B1:neg_wave"]
+  _169_ pins=["_356_/C1:neg_wave"]
+  clk pins=["_387_/CLK:neg_attach_stub", "_385_/CLK:neg_attach_stub"]
+  ctrl.state.out[1] pins=["_286_/B1_N:neg_wave"]
+  ctrl.state.out[2] pins=["_295_/C1:neg_wave", "_287_/A:neg_wave"]
+  dpath.a_lt_b$in0[10] pins=["_252_/B1:neg_attach_stub"]
+  dpath.a_lt_b$in0[11] pins=["_252_/A2:neg_attach_stub"]
+  dpath.a_lt_b$in0[2] pins=["_352_/A1:neg_attach_stub", "_306_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[4] pins=["_312_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[5] pins=["_358_/A1:neg_wave", "_211_/A_N:neg_wave", "_210_/B:neg_wave"]
+  dpath.a_lt_b$in0[6] pins=["_318_/B2:neg_attach_stub", "_228_/A2:neg_attach_stub"]
+  dpath.a_lt_b$in0[7] pins=["_222_/B:geom_pocket"]
+  dpath.a_lt_b$in0[8] pins=["_324_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in0[9] pins=["_366_/A1:neg_attach_stub"]
+  dpath.a_lt_b$in1[0] pins=["_299_/B2:neg_wave"]
+  dpath.a_lt_b$in1[10] pins=["_253_/A2_N:neg_wave"]
+  dpath.a_lt_b$in1[11] pins=["_370_/B2:neg_wave"]
+  dpath.a_lt_b$in1[12] pins=["_372_/B2:neg_attach_stub"]
+  dpath.a_lt_b$in1[14] pins=["_264_/B:neg_wave"]
+  dpath.a_lt_b$in1[15] pins=["_295_/A1:neg_wave"]
+  dpath.a_lt_b$in1[1] pins=["_188_/A:neg_wave"]
+  dpath.a_lt_b$in1[2] pins=["_352_/B2:neg_wave"]
+  dpath.a_lt_b$in1[3] pins=["_198_/A_N:neg_wave"]
+  dpath.a_lt_b$in1[4] pins=["_356_/B2:neg_wave"]
+  dpath.a_lt_b$in1[5] pins=["_358_/B2:neg_wave"]
+  dpath.a_lt_b$in1[6] pins=["_360_/B2:neg_attach_stub", "_183_/A:neg_attach_stub"]
+  dpath.a_lt_b$in1[7] pins=["_320_/B2:neg_wave"]
+  dpath.a_lt_b$in1[8] pins=["_231_/A_N:neg_wave"]
+  dpath.a_lt_b$in1[9] pins=["_366_/B2:neg_wave"]
+  req_msg[12] pins=["_371_/B:neg_attach_stub"]
+  req_msg[15] pins=["_377_/B:neg_attach_stub"]
+  req_msg[16] pins=["_300_/A2:neg_attach_stub"]
+  req_msg[17] pins=["_303_/A2:neg_attach_stub"]
+  req_msg[25] pins=["_327_/A2:neg_attach_stub"]
+  req_msg[28] pins=["_336_/A2:neg_attach_stub"]
+  req_msg[30] pins=["_342_/A2:neg_attach_stub"]
+  req_msg[31] pins=["_344_/A2:neg_wave"]
+  req_rdy pins=["_344_/A1:neg_wave", "_336_/A1:neg_wave", "_315_/A1:neg_wave", "_300_/A1:neg_wave"]
+  req_val pins=["_181_/A:neg_attach_stub"]
+  resp_msg[0] pins=["_299_/A1:neg_attach_stub"]
+  resp_msg[1] pins=["_302_/A1:neg_attach_stub"]
+  resp_msg[4] pins=["_311_/A1:neg_attach_stub"]
+  resp_msg[5] pins=["_314_/A1:neg_attach_stub"]
+  resp_msg[7] pins=["_320_/A1:neg_attach_stub"]
+  resp_msg[9] pins=["_326_/A1:neg_attach_stub"]
+  resp_rdy pins=["_286_/A1:neg_wave"]
+gcd: bridged_union_nets=2 geom_met3_bridge_pins=0 rescued_pins=2
+== gcd attach crosstab ==
+gcd: census_missing=0
+gcd: geom_pocket × not_attempted_pre_attach = 4
+gcd: neg_attach_stub × empty = 40
+gcd: neg_wave × not_attempted_pre_attach = 40
+gcd: neg_attach_stub refusal-skip foreign_gate_off = 76
+gcd: neg_attach_stub refusal-skip immovable = 0
+gcd: neg_attach_stub refusal-skip layer_mismatch = 0
+gcd: neg_attach_stub refusal-skip mask_skip = 0
+gcd: neg_attach_stub refusal-skip no_access = 0
+gcd: neg_attach_stub refusal-skip no_arc = 0
+gcd: neg_attach_stub refusal-skip no_proj_window = 0
+gcd: neg_attach_stub refusal-skip nonadjacent = 0
+gcd: neg_attach_stub refusal-skip not_in_tree = 244
+gcd: neg_attach_stub refusal-skip tried = 0
+gcd: neg_attach_stub refusal-pin-skip foreign_gate_off = 40
+gcd: neg_attach_stub refusal-pin-skip not_in_tree = 40
+gcd: geom_pocket offer-dominant no_offers = 4
+gcd: neg_attach_stub offer-dominant clean_miss = 40
+gcd: neg_wave offer-dominant no_offers = 40
+gcd: geom_pocket offer-nodes clean_miss = 0
+gcd: geom_pocket offer-nodes clean_tree = 0
+gcd: geom_pocket offer-nodes foreign = 0
+gcd: geom_pocket offer-nodes immovable = 0
+gcd: geom_pocket offer-nodes none = 0
+gcd: neg_attach_stub offer-nodes clean_miss = 62
+gcd: neg_attach_stub offer-nodes clean_tree = 0
+gcd: neg_attach_stub offer-nodes foreign = 168
+gcd: neg_attach_stub offer-nodes immovable = 0
+gcd: neg_attach_stub offer-nodes none = 0
+gcd: neg_wave offer-nodes clean_miss = 0
+gcd: neg_wave offer-nodes clean_tree = 0
+gcd: neg_wave offer-nodes foreign = 0
+gcd: neg_wave offer-nodes immovable = 0
+gcd: neg_wave offer-nodes none = 0
+gcd: geom_pocket offer-blk blk_net = 0
+gcd: geom_pocket offer-blk blk_pin = 0
+gcd: neg_attach_stub offer-blk blk_net = 42
+gcd: neg_attach_stub offer-blk blk_pin = 0
+gcd: neg_wave offer-blk blk_net = 0
+gcd: neg_wave offer-blk blk_pin = 0
+gcd: geom_pocket traj n_clean = 0
+gcd: geom_pocket traj n_notatt = 32
+gcd: geom_pocket traj n_prov = 0
+gcd: geom_pocket traj n_refused = 0
+gcd: neg_attach_stub traj n_clean = 280
+gcd: neg_attach_stub traj n_notatt = 0
+gcd: neg_attach_stub traj n_prov = 0
+gcd: neg_attach_stub traj n_refused = 40
+gcd: neg_wave traj n_clean = 273
+gcd: neg_wave traj n_notatt = 47
+gcd: neg_wave traj n_prov = 0
+gcd: neg_wave traj n_refused = 0
+test test_unrouted_probe_gcd ... ok
+
+test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 59 filtered out; finished in 2.41s
+
