@@ -18241,3 +18241,96 @@ default-steer}.log`. Not run: OpenROAD-side DRC (the
 lef_expressible subset + antenna surface is the committed
 comparison bar); jpeg/other-design legs; a `GRUS_DRT_TIMING`
 picorv32 s4 leg.
+
+### 2026-12-05 — drt-blocker-ext-w3: measured third blocker rip-up extension window (v0.18.12)
+
+`drt-blocker-ext-w3` ran the pre-registered keep-3-vs-revert
+experiment on `ATTACH_EXT_MAX_WINDOWS` (`2 → 3`): the constant's
+only behavioral consumer is the extension fire gate, so windows
+1–2 trajectories are bit-identical under both values and the
+first divergence is the hard iteration ending window 2. The
+decision rule (D0 vacuous / D1 clauses K1–K4) and the `route_ms`
+budget were fixed in the ticket's `design/decision.md` before
+any measurement leg ran.
+
+**Measurement** (same-session pairs; baselines on the main
+checkout's v0.18.11 code, post legs in the worktree). Both s4
+postures fired a third window at `fired_iter=16` — windows at
+iters 8, 12, 16; `iterations` 16 → 20, commits span 9..20:
+
+| posture | unrouted nets/pins | `route_ms` | `route_digest` | DEF xxh3 |
+|---|---|---|---|---|
+| gcd s4 | 17/34 → 12/23 | 6,451 → 7,740 (+19.9%) | `0xbf6f…` → `0xb3ee…` | `0xc969…` → `0x98ec…` |
+| picorv32 s4 | 892/2,563 → 790/2,431 | 2,250,244 → 2,780,106 (+23.5%) | `0x6c6e…` → `0x5634…` | `0x0e87…` → `0x8e0e…` |
+
+Window-3 fire outcomes: gcd 18 owners → 14 moved / 4
+recommitted / 0 failed; picorv32 912 owners → 636 moved / 234
+recommitted / 42 failed. Marginal gain per added route second:
+gcd 5 nets / 1.29 s ≈ 3.9 nets/s; picorv32 102 nets / 529.9 s
+≈ 0.19 nets/s — reported, not thresholded, per the gate.
+
+**Gate: KEEP 3.** K1 unrouted nets non-increasing on every
+measured posture (17→12, 892→790); K2 strictly below baseline
+on both fired postures; K3 per-posture Δ`route_ms` ≤ 50% of
+baseline (+19.9% gcd, +23.5% picorv32 — inside the standing
+1.5× same-session budget); K4 DRC/antenna — gcd s4 identical
+(0 findings, antenna 0 violating nets/pins on both DEFs),
+picorv32 s4: the pinned `met1.2` same-net U-turn residual grew 2 → 3 instances — the two pre-change instances reproduce at identical coordinates on identical nets (`cpuregs[26][20]`, `_03041_`) and the new instance is the same rule/mechanism on `decoded_imm[29]` (gap 90 DBU < 140) on a legitimately changed route — same-rule instance growth, disclosable per the card-#135 precedent; no new rule or family. Antenna moved on the legitimately changed route: violating nets 116 → 122, pins 151 → 156 — 16 nets newly violate (`_01666_`, `_02537_`, `_02647_`, `_02662_`, `_02733_`, `_03456_`, `_03985_`, `_04127_`, `mem_la_addr[11]`, `mem_la_addr[21]`, `mem_la_addr[29]`, `mem_la_addr[3]`, `mem_rdata[0]`, `pcpi_rs2[12]`, `pcpi_rs2[13]`, `pcpi_rs2[23]`), 10 resolved (`_00014_`, `_01570_`, `_02208_`, `_02477_`, `_03685_`, `mem_la_wdata[5]`, `mem_rdata[22]`, `mem_rdata[7]`, `pcpi_rs2[10]`, `pcpi_rs2[9]`) — ratios follow the metal that moved, not a new violation class.
+
+**Class recounts.** picorv32 s4: `neg_wave` 1,410→1,325 pins /
+388→359 nets, `neg_attach_stub` 511→458 pins / 424→360 nets,
+`neg_wave_obs_frontier` 75→90 pins / 37→38 nets,
+`neg_wave_unattributed` 28→19 pins / 25→19 nets; the geometric
+floor held pin/net-exact (`geom_met3_bridge` 466/32,
+`geom_pocket` 73/30); bridged unions 125→121, rescued pins
+977→948. gcd s4: `neg_attach_stub` 15→3 pins / 8→3 nets,
+`neg_wave` 14→15 pins / 6→6 nets (pin count +1 on a flat net
+count — the v0.18.11 +4-pin precedent applies), bridged
+unions 3→2, rescued pins 12→5; `geom_pocket` 4/4 invariant.
+Surviving kind-2 walls: picorv32 `standing` 138→34 (453
+`ext_moved` + 203 `ext_recommitted` + 54 `window_new`), gcd
+`standing` 0→2.
+
+**Posture non-regression.** gcd default green under the
+displacer gate (pinned literals reproduce — the gate makes
+`blocker_ext` unreachable on `BothParties`); picorv32
+default+steer green in one `--exact` invocation (shared
+OnceLock leg, both probes' pinned literals reproduce —
+`blocker_ext` stays `None`). `test_displacer_ripup_occ_disabled`
+green — `GCD_OCC_OFF_DIGEST` unmoved, no third fire under
+`OccMode::Disabled`.
+
+**Prove-red (AGENTS §7.7).** `ATTACH_EXT_MAX_WINDOWS = 2`
+reverted gcd s4 to `route_digest=0xbf6fb55ad20e38f6`,
+`unrouted=17/34`, `WE| windows=2` (fired iters 8, 12) — the
+v0.18.11 route exactly — proving window 3 is what moved the
+route; `= 3` restored and re-verified green.
+
+**Determinism / DRC.** gcd s4 post-change runs reproduce
+`0xb3eefae28e7839d1` + DEF xxh3 `0x98ecdd548d243e1f` across
+four processes (measure, determinism pair, repin, restore);
+DEF bytes byte-identical (`cmp` clean). picorv32 s4 three
+processes (measure, repin, final green) reproduce
+`0x563453930385593c` + DEF xxh3 `0x8e0e722dd396bd71`;
+repin/final DEF bytes byte-identical (`cmp` clean).
+`grus-eda drc` (50-rule lef_expressible subset +
+`check_antennas`) on pre/post s4 DEFs
+(`tests/designs/<d>/runs/drt-blocker-ext-w3/`): gcd s4 `0
+findings / antenna 0` → identical; picorv32 s4 `2 → 3` `met1.2` instances (same
+rule/mechanism, +1 on `decoded_imm[29]`) and antenna 116 → 122
+nets / 151 → 156 pins (net-level delta disclosed above).
+
+**What was run**: baselines in the main checkout (`dev`,
+v0.18.11 code): gcd s4, picorv32 s4; post-change in the
+worktree: gcd s4 measure + determinism pair + repin +
+prove-red/restore + final green, gcd default (green,
+byte-identical), picorv32 s4 measure + repin +
+default+steer + final green, `grus-eda drc` on pre/post
+s4 DEFs both designs; `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo test --workspace
+--profile verify` green. Committed extracts:
+`tests/designs/gcd/gcd.drt.blocker-ext-w3.{s4,default}.log`,
+`tests/designs/picorv32/picorv32.drt.blocker-ext-w3.{s4,
+default-steer}.log`. Not run: OpenROAD-side DRC (the
+lef_expressible subset + antenna surface is the committed
+comparison bar); jpeg/other-design legs.

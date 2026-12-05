@@ -136,6 +136,34 @@ Per s4 posture, before → after:
 
 ## Outcome (filled after measurement)
 
-<!-- implementer: branch taken (D0 / keep-3 / revert+clause),
-     the K-input numbers, and the marginal gain-per-route-ms
-     figures go here and into docs/results.md -->
+**Branch: D1 → KEEP 3.** Window 3 fired on both s4 postures
+(`WE| windows=3`, third `WE| window fired_iter=16` line).
+
+K-inputs (same-session pairs, main-checkout v0.18.11 baseline
+vs worktree `= 3`):
+
+| posture | nets B→N | pins B→N | ms B→N | Δms / B | digest B→N | DEF xxh3 B→N |
+|---|---|---|---|---|---|---|
+| picorv32-s4 | 892→790 | 2,563→2,431 | 2,250,244→2,780,106 | +23.5% | `0x6c6e…`→`0x5634…` | `0x0e87…`→`0x8e0e…` |
+| gcd-s4 | 17→12 | 34→23 | 6,451→7,740 | +19.9% | `0xbf6f…`→`0xb3ee…` | `0xc969…`→`0x98ec…` |
+
+- **K1** unrouted nets non-increasing on every posture: 17→12,
+  892→790. PASS.
+- **K2** strictly below baseline on both fired postures. PASS.
+- **K3** per-posture Δms ≤ 0.5·ms^B: +19.9% / +23.5%. PASS.
+- **K4** DRC/antenna: gcd s4 identical (0 findings, antenna
+  0/0). picorv32 s4 `met1.2` same-net U-turn residual 2→3
+  instances — same rule/mechanism, +1 on `decoded_imm[29]`,
+  the two prior instances reproduce at identical coordinates —
+  same-rule instance growth on a legitimately changed route,
+  disclosable per card-#135; antenna 116→122 nets / 151→156
+  pins with the net-level delta disclosed in
+  `docs/results.md`. PASS.
+
+Marginal gain per added route second (reported, not
+thresholded): gcd 5 nets / 1.289 s ≈ 3.9 nets/s; picorv32 102
+nets / 529.862 s ≈ 0.19 nets/s. Window-3 fire outcomes: gcd
+18 owners → 14 moved / 4 recommitted / 0 failed; picorv32 912
+owners → 636 moved / 234 recommitted / 42 failed. Surviving
+`standing` walls: picorv32 138→34, gcd 0→2. `iterations`
+16→20 on both postures; commits span 9..20.
