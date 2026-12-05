@@ -15091,6 +15091,19 @@ mod tests {
             assert_eq!(r.unrouted[0].net, NetId(1));
             assert!(r.collisions.is_empty());
             assert!(r.pin_collisions.is_empty());
+            // `drt-neg-wave-frontier-clean` Phase A records: the
+            // death record and pin detail are presence-paired,
+            // every measured death drains the PQ (`Exhausted`),
+            // and no `NoPath` pin's attach set reached `R`.
+            let u = &r.unrouted[0];
+            assert_eq!(u.wave_death.is_some(), !u.wave_pins.is_empty());
+            if let Some(d) = &u.wave_death {
+                assert_eq!(d.kind, WaveDeathKind::Exhausted);
+                assert_eq!(d.pq_remaining, 0);
+                for p in &u.wave_pins {
+                    assert_eq!(p.attach_reached, 0);
+                }
+            }
         }
         assert_ne!(route_digest(&both), route_digest(&disp));
     }

@@ -1398,9 +1398,9 @@ fn test_via_edge_fixture() {
 
 use grus_eda_core::drt::maze::{
     ATTACH_BLOCK_PRICE, ATTACH_EXT_MAX_WINDOWS, ATTACH_EXT_SOFT_ITERS, AttachCensus, ExtOutcome,
-    FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP, RipupMode, RouteDb, RouteProgress,
-    SteerSurcharge, WallClass, WaveBlocker, WavePinDiag, overlap_census, route_digest, route_nets,
-    route_nets_with_progress,
+    FailKind, IterStat, MazeConfig, OccMode, PocketWall, RES_HIST_STEP, RipupMode, RouteDb,
+    RouteProgress, SteerSurcharge, WallClass, WaveBlocker, WaveDeathKind, WavePinDiag,
+    overlap_census, route_digest, route_nets, route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{
     AttachCrosstab, ProbeNet, ProbePin, ProbeReport, RootCause, attach_crosstab, probe_unrouted,
@@ -2997,15 +2997,21 @@ fn wave_blocker_census(
     cx
 }
 
-/// `wave_pins` bucket indices — the `model.md` §2 taxonomy derived
-/// test-side: Attributed / AttachUnseen / NoFrontierArc /
-/// FrontierClean / BlockedNoHit.
-const WP_BUCKETS: [&str; 5] = [
+/// `wave_pins` bucket indices — the `model.md` §8 taxonomy
+/// (`drt-neg-wave-frontier-clean`): Attributed / AttachUnseen /
+/// ReachedAttach / NoFrontierArc / FrontierClean (redefined) /
+/// PocketClean / BlockedNoHit / OtherClean. Anomaly buckets
+/// precede the clean/blocked split so a reached attach node is
+/// never hidden inside `no_frontier_arc`.
+const WP_BUCKETS: [&str; 8] = [
     "attributed",
     "attach_unseen",
+    "reached_attach",
     "no_frontier_arc",
     "frontier_clean",
+    "pocket_clean",
     "blocked_nohit",
+    "other_clean",
 ];
 
 fn wave_pin_bucket(d: &WavePinDiag) -> usize {
@@ -3013,12 +3019,20 @@ fn wave_pin_bucket(d: &WavePinDiag) -> usize {
         0
     } else if d.attach_seen == 0 {
         1
-    } else if d.arcs_eval == 0 {
+    } else if d.attach_reached > 0 {
         2
-    } else if d.arcs_blocked == 0 {
+    } else if d.arcs_eval == 0 {
         3
+    } else if d.arcs_blocked == 0 {
+        if d.attach_frontier > 0 {
+            4
+        } else if d.wall_hops >= 2 && d.wall_hops != u32::MAX {
+            5
+        } else {
+            7
+        }
     } else {
-        4
+        6
     }
 }
 
@@ -3064,8 +3078,8 @@ struct WaveResidual {
     unattributed_pins: usize,
     /// `wave_pins` bucket histogram overall and per probe
     /// `RootCause`.
-    buckets: [usize; 5],
-    cause_buckets: BTreeMap<&'static str, [usize; 5]>,
+    buckets: [usize; 8],
+    cause_buckets: BTreeMap<&'static str, [usize; 8]>,
     /// `blocker_ext` presence + fired-window count.
     ext_present: bool,
     ext_windows: usize,
@@ -3081,6 +3095,10 @@ struct WaveResidual {
     /// owners paired `neg_wave` evidence names (kind-2).
     wall_classes: [usize; 6],
     wall_nw: [usize; 6],
+    /// `model.md` §9 invariant violations collected (not asserted
+    /// inline) so one leg run reports every anomaly at once — the
+    /// caller asserts the list empty after `WD|`/`WI|` print.
+    violations: Vec<String>,
 }
 
 fn wave_residual_census(
@@ -3090,6 +3108,17 @@ fn wave_residual_census(
     expect_ext: bool,
 ) -> WaveResidual {
     let mut cx = WaveResidual::default();
+    // `model.md` §9 invariant violations are collected, not
+    // asserted inline, so a single leg run surfaces every anomaly
+    // after the census lines print (the caller asserts the list
+    // empty once `WD|`/`WI|` have run).
+    macro_rules! viol {
+        ($cx:ident, $($arg:tt)*) => {{
+            let m = format!($($arg)*);
+            println!("{name}: WX| VIOLATION {m}");
+            $cx.violations.push(m);
+        }};
+    }
     // Owners paired `neg_wave` evidence names (kind-2) — the
     // `surviving_walls` restriction set, recomputed here so the
     // census stays self-contained (`model.md` §3).
@@ -3141,6 +3170,88 @@ fn wave_residual_census(
                     u.net.0,
                     d.pin.0
                 );
+            }
+        }
+        // `drt-neg-wave-frontier-clean` Phase A invariants
+        // (`model.md` §9).
+        if u.wave_death.is_some() != !u.wave_pins.is_empty() {
+            viol!(cx,
+                "net {} wave_death/wave_pins presence mismatch",
+                u.net.0
+            );
+        }
+        if let Some(d) = &u.wave_death {
+            if d.kind != WaveDeathKind::Exhausted {
+                viol!(cx,
+                    "net {} wave death {:?} — BacktrackOverflow is the named anomaly",
+                    u.net.0,
+                    d.kind
+                );
+            }
+            if d.pq_remaining != 0 {
+                viol!(cx,
+                    "net {} Exhausted death with pq_remaining={}",
+                    u.net.0, d.pq_remaining
+                );
+            }
+            // `settled` counts non-stale pop-*events*,
+            // `reached_nodes` distinct `dstamp == stamp` nodes — an
+            // inconsistent `hop` heuristic re-expands settled nodes
+            // (picorv32 s4 net 1545: 9,053 pops over 1,499 reached),
+            // so the bound is `>=`, not `==`. Both stay pinned in
+            // the `WD| wave` line.
+            if d.settled < u64::from(d.reached_nodes) {
+                viol!(cx,
+                    "net {} settled={} reached_nodes={}",
+                    u.net.0, d.settled, d.reached_nodes
+                );
+            }
+            if d.reached_unseen != 0 {
+                viol!(cx, "net {} reached_unseen={}", u.net.0, d.reached_unseen);
+            }
+            if d.unreached_seen == 0 {
+                viol!(cx,
+                    "net {} Exhausted death with unreached_seen=0",
+                    u.net.0
+                );
+            }
+        }
+        for p in &u.wave_pins {
+            // A reached attach node would have been popped and
+            // `member_pin`-matched — `attach_reached > 0` on a
+            // `NoPath` pin is a member-CSR anomaly.
+            if p.attach_reached != 0 {
+                viol!(cx,
+                    "net {} pin {} attach_reached={}",
+                    u.net.0, p.pin.0, p.attach_reached
+                );
+            }
+            // Frontier adjacency is a `seen→seen` arc the scan
+            // must have priced `None`.
+            if p.attach_frontier != 0 && p.arcs_blocked == 0 {
+                viol!(cx,
+                    "net {} pin {} attach_frontier={} arcs_blocked={}",
+                    u.net.0, p.pin.0, p.attach_frontier, p.arcs_blocked
+                );
+            }
+            match wave_pin_bucket(p) {
+                // `pocket_clean` — attach set strictly inside an
+                // unreached pocket.
+                5 if !(p.wall_hops >= 2 && p.wall_hops != u32::MAX && p.pocket != u32::MAX) => {
+                    viol!(cx,
+                        "net {} pin {} pocket_clean with wall_hops={} pocket={}",
+                        u.net.0, p.pin.0, p.wall_hops, p.pocket
+                    );
+                }
+                // `frontier_clean` (redefined) — an unreached
+                // attach node on the boundary ⇒ `wall_hops == 1`.
+                4 if p.wall_hops != 1 => {
+                    viol!(cx,
+                        "net {} pin {} frontier_clean with wall_hops={}",
+                        u.net.0, p.pin.0, p.wall_hops
+                    );
+                }
+                _ => {}
             }
         }
         // `pn.pins` is 1:1 with `u.failed` in order (probe.rs builds
@@ -3220,8 +3331,9 @@ fn wave_residual_census(
     }
     for (cause, bs) in &cx.cause_buckets {
         println!(
-            "{name}: WX| cause {cause} attr={} unseen={} nofrontier={} clean={} nohito={}",
-            bs[0], bs[1], bs[2], bs[3], bs[4]
+            "{name}: WX| cause {cause} attr={} unseen={} reached={} nofrontier={} \
+             clean={} pocket={} nohito={} other={}",
+            bs[0], bs[1], bs[2], bs[3], bs[4], bs[5], bs[6], bs[7]
         );
     }
     if let Some(ext) = &r.blocker_ext {
@@ -3265,6 +3377,263 @@ fn wave_residual_census(
         }
     } else {
         println!("{name}: WE| absent");
+    }
+    cx
+}
+
+/// `drt-neg-wave-frontier-clean` Phase A aggregates — the `WD|`
+/// lines' pinned surface, folded from the final `unrouted` set's
+/// `wave_death`/`wave_pins` records. The per-iteration half
+/// (`IterStat.wave`) prints as `WI|` lines from the same call.
+#[derive(Clone, Debug, Default)]
+struct WaveDeathCx {
+    /// Nets whose wave-death postmortem ran.
+    deaths: usize,
+    /// `kind == Exhausted` / `BacktrackOverflow` split.
+    exhausted: usize,
+    backtrack: usize,
+    /// Partition sums over the deaths.
+    reached_nodes: u64,
+    seen_nodes: u64,
+    unreached_seen: u64,
+    boundary_nodes: u64,
+    reached_unseen: u64,
+    /// Live-wave counter sums (the "no budget/cap" evidence —
+    /// `model.md` §1).
+    pq_pops: u64,
+    settled: u64,
+    cost_calls: u64,
+    cost_blocked: u64,
+    cost_clean: u64,
+    relaxed: u64,
+    /// Per-pin `wall_hops` histogram — slots `[1, 2, 3, 4, 5..=8,
+    /// 9+, u32::MAX]`; MAX covers pins with no unreached attach
+    /// node and non-`Exhausted` deaths.
+    wall_hops_hist: [usize; 7],
+    /// Pin-class counts mirroring `WaveIterStat` over the final
+    /// set (the `WX|` buckets carry the full taxonomy).
+    attach_frontier_pins: usize,
+    reached_attach_pins: usize,
+    /// `PocketWall` census: records, summed sizes, truncations,
+    /// `wall` kind histogram + unattributed count.
+    pockets: usize,
+    pocket_attach_pins: u64,
+    pocket_boundary: u64,
+    pocket_arcs_eval: u64,
+    pocket_arcs_blocked: u64,
+    pocket_truncated: usize,
+    pocket_wall_kind: [usize; 4],
+    pocket_unattributed: usize,
+    /// Distinct kind-2 (`Net`) wall owners and their joins against
+    /// the attach-census universe, the ext-window owners, and the
+    /// routed set — the Phase-B rip-up-attribution overlap check
+    /// (`decision.md` C2).
+    wall_owners: BTreeSet<u32>,
+    wall_attach_overlap: usize,
+    wall_ext_overlap: usize,
+    wall_routed: usize,
+    /// `pocket_clean` pins' primary-pocket wall census — the C2
+    /// gate's per-pin join (`decision.md`): the pin's `pocket`
+    /// component's `PocketWall.wall` kind histogram, plus the
+    /// kind-2 (`Net`) owners outside the attach/ext owner
+    /// universe (the "unattributed wall" population C2 would
+    /// rip up).
+    pc_pins: usize,
+    pc_wall_kind: [usize; 4],
+    pc_wall_none: usize,
+    pc_net_unattr: usize,
+    pc_net_unattr_owners: BTreeSet<u32>,
+}
+
+/// Net-level wave-death census (`drt-neg-wave-frontier-clean`
+/// Phase A): folds `r.unrouted[*].wave_death`/`wave_pins` into
+/// `WD|` aggregate lines and `r.iter_stats[].wave` into `WI|`
+/// per-iteration lines. `census` supplies the attach-blocker
+/// owner universe for the pocket-wall join. Prints only — the
+/// returned struct is the literal-pinning surface.
+fn wave_death_census(name: &str, r: &RouteDb, census: &AttachCensus) -> WaveDeathCx {
+    let mut cx = WaveDeathCx::default();
+    let attach_universe: BTreeSet<u32> = census
+        .blockers
+        .values()
+        .flat_map(|s| s.iter().copied())
+        .collect();
+    let ext_owners: BTreeSet<u32> = r
+        .blocker_ext
+        .iter()
+        .flat_map(|e| e.windows.iter())
+        .flat_map(|w| w.owners.iter())
+        .map(|o| o.net.0)
+        .collect();
+    for u in &r.unrouted {
+        let Some(d) = &u.wave_death else {
+            continue;
+        };
+        cx.deaths += 1;
+        match d.kind {
+            WaveDeathKind::Exhausted => cx.exhausted += 1,
+            WaveDeathKind::BacktrackOverflow => cx.backtrack += 1,
+        }
+        cx.reached_nodes += u64::from(d.reached_nodes);
+        cx.seen_nodes += u64::from(d.seen_nodes);
+        cx.unreached_seen += u64::from(d.unreached_seen);
+        cx.boundary_nodes += u64::from(d.boundary_nodes);
+        cx.reached_unseen += u64::from(d.reached_unseen);
+        cx.pq_pops += d.pq_pops;
+        cx.settled += d.settled;
+        cx.cost_calls += d.cost_calls;
+        cx.cost_blocked += d.cost_blocked;
+        cx.cost_clean += d.cost_clean;
+        cx.relaxed += d.relaxed;
+        for p in &u.wave_pins {
+            let h = match p.wall_hops {
+                u32::MAX => 6,
+                1..=4 => (p.wall_hops - 1) as usize,
+                5..=8 => 4,
+                _ => 5,
+            };
+            cx.wall_hops_hist[h] += 1;
+            if p.attach_frontier > 0 {
+                cx.attach_frontier_pins += 1;
+            }
+            if p.attach_reached > 0 {
+                cx.reached_attach_pins += 1;
+            }
+        }
+        for w in &d.pocket_walls {
+            cx.pockets += 1;
+            cx.pocket_attach_pins += u64::from(w.attach_pins);
+            cx.pocket_boundary += u64::from(w.boundary_nodes);
+            cx.pocket_arcs_eval += u64::from(w.arcs_eval);
+            cx.pocket_arcs_blocked += u64::from(w.arcs_blocked);
+            if w.truncated {
+                cx.pocket_truncated += 1;
+            }
+            match &w.wall {
+                Some(b) => {
+                    cx.pocket_wall_kind[b.kind as usize] += 1;
+                    if b.kind == 2 && let Some(o) = b.owner {
+                        cx.wall_owners.insert(o.0);
+                    }
+                }
+                None => cx.pocket_unattributed += 1,
+            }
+        }
+        // C2 gate join (`decision.md`): each `pocket_clean` pin's
+        // primary pocket (`wall_hops` argmin component) names one
+        // `PocketWall`; classify its `wall` and test kind-2 owners
+        // against the attach/ext universe.
+        if u.wave_pins.iter().any(|p| wave_pin_bucket(p) == 5) {
+            let walls: BTreeMap<u32, &PocketWall> = d
+                .pocket_walls
+                .iter()
+                .map(|w| (w.component, w))
+                .collect();
+            for p in &u.wave_pins {
+                if wave_pin_bucket(p) != 5 || p.pocket == u32::MAX {
+                    continue;
+                }
+                cx.pc_pins += 1;
+                match walls.get(&p.pocket).and_then(|w| w.wall.as_ref()) {
+                    Some(b) => {
+                        cx.pc_wall_kind[b.kind as usize] += 1;
+                        if b.kind == 2
+                            && let Some(o) = b.owner
+                            && !attach_universe.contains(&o.0)
+                            && !ext_owners.contains(&o.0)
+                        {
+                            cx.pc_net_unattr += 1;
+                            cx.pc_net_unattr_owners.insert(o.0);
+                        }
+                    }
+                    None => cx.pc_wall_none += 1,
+                }
+            }
+        }
+    }
+    let routed: BTreeSet<u32> = r.nets.iter().map(|n| n.net.0).collect();
+    cx.wall_attach_overlap = cx.wall_owners.intersection(&attach_universe).count();
+    cx.wall_ext_overlap = cx.wall_owners.intersection(&ext_owners).count();
+    cx.wall_routed = cx.wall_owners.intersection(&routed).count();
+
+    println!(
+        "{name}: WD| deaths={} exhausted={} backtrack={}",
+        cx.deaths, cx.exhausted, cx.backtrack
+    );
+    println!(
+        "{name}: WD| partition reached={} seen={} unreached={} boundary={} reached_unseen={}",
+        cx.reached_nodes, cx.seen_nodes, cx.unreached_seen, cx.boundary_nodes, cx.reached_unseen
+    );
+    println!(
+        "{name}: WD| wave pops={} settled={} costs={} blocked={} clean={} relaxed={}",
+        cx.pq_pops, cx.settled, cx.cost_calls, cx.cost_blocked, cx.cost_clean, cx.relaxed
+    );
+    println!(
+        "{name}: WD| wall_hops 1={} 2={} 3={} 4={} 5_8={} 9p={} max={}",
+        cx.wall_hops_hist[0],
+        cx.wall_hops_hist[1],
+        cx.wall_hops_hist[2],
+        cx.wall_hops_hist[3],
+        cx.wall_hops_hist[4],
+        cx.wall_hops_hist[5],
+        cx.wall_hops_hist[6]
+    );
+    println!(
+        "{name}: WD| pins frontier_attach={} reached_attach={}",
+        cx.attach_frontier_pins, cx.reached_attach_pins
+    );
+    println!(
+        "{name}: WD| pockets n={} pins={} boundary={} arcs={}/{} truncated={} \
+         wall k0={} k1={} k2={} k3={} unattributed={}",
+        cx.pockets,
+        cx.pocket_attach_pins,
+        cx.pocket_boundary,
+        cx.pocket_arcs_eval,
+        cx.pocket_arcs_blocked,
+        cx.pocket_truncated,
+        cx.pocket_wall_kind[0],
+        cx.pocket_wall_kind[1],
+        cx.pocket_wall_kind[2],
+        cx.pocket_wall_kind[3],
+        cx.pocket_unattributed
+    );
+    println!(
+        "{name}: WD| wall_owners={} attach_overlap={} ext_overlap={} routed={}",
+        cx.wall_owners.len(),
+        cx.wall_attach_overlap,
+        cx.wall_ext_overlap,
+        cx.wall_routed
+    );
+    println!(
+        "{name}: WD| pc_wall pins={} k0={} k1={} k2={} k3={} none={} \
+         net_unattr={} net_unattr_owners={}",
+        cx.pc_pins,
+        cx.pc_wall_kind[0],
+        cx.pc_wall_kind[1],
+        cx.pc_wall_kind[2],
+        cx.pc_wall_kind[3],
+        cx.pc_wall_none,
+        cx.pc_net_unattr,
+        cx.pc_net_unattr_owners.len()
+    );
+    for (i, s) in r.iter_stats.iter().enumerate() {
+        let w = &s.wave;
+        println!(
+            "{name}: WI| iter={} attempted={} routed={} prov={} deaths={} exhausted={} \
+             backtrack={} nopath={} frontier_attach={} reached_attach={} pocket={} frontier_true={}",
+            i + 1,
+            s.attempted,
+            s.routed,
+            s.prov_collisions,
+            w.deaths,
+            w.exhausted,
+            w.backtrack,
+            w.nopath_pins,
+            w.attach_frontier_pins,
+            w.reached_attach_pins,
+            w.pocket_pins,
+            w.frontier_true_pins
+        );
     }
     cx
 }
@@ -3729,6 +4098,12 @@ fn test_unrouted_probe_gcd_s4() {
     let xt = attach_crosstab_lines("gcd-s4", &rep, &leg.attach);
     let wb = wave_blocker_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let wr = wave_residual_census("gcd-s4", &rep, &leg.route, true);
+    let wd = wave_death_census("gcd-s4", &leg.route, &leg.attach);
+    assert!(
+        wr.violations.is_empty(),
+        "gcd-s4 wave-death invariant violations:\n{}",
+        wr.violations.join("\n")
+    );
     // The Phase-B owner attribution (`drt-neg-wave-blockers`),
     // re-pinned after `drt-blocker-ext-w3`'s third bounded
     // extension window: the surviving 12 unrouted nets' records
@@ -3771,7 +4146,30 @@ fn test_unrouted_probe_gcd_s4() {
     assert_eq!(wr.all_unattributed_nets, 0);
     assert_eq!(wr.partial_nets, 1);
     assert_eq!(wr.unattributed_pins, 1);
-    assert_eq!(wr.buckets, [19, 0, 0, 1, 0]);
+    // `drt-neg-wave-frontier-clean` 8-bucket histogram — the one
+    // clean pin moved buckets: the old `frontier_clean` pin is
+    // `pocket_clean` under the redefined taxonomy (its attach set
+    // sits strictly inside an unreached pocket, `wall_hops >= 2`).
+    assert_eq!(wr.buckets, [19, 0, 0, 0, 0, 1, 0, 0]);
+    // `drt-neg-wave-frontier-clean` Phase-A death census: 9
+    // wave-death nets on the final unrouted set, all `Exhausted`
+    // (no `BacktrackOverflow` — the named "other" mechanism stays
+    // at 0), `reached ⇒ seen` held everywhere, every death left
+    // an unreached pocket, and the 9 pocket walls attribute 8
+    // `Obs` + 1 kind-2 `Net` owner — that owner is committed,
+    // attach-census-named, and outside the ext windows.
+    assert_eq!(wd.deaths, 9);
+    assert_eq!(wd.exhausted, 9);
+    assert_eq!(wd.backtrack, 0);
+    assert_eq!(wd.reached_unseen, 0);
+    assert_eq!(wd.pockets, 9);
+    assert_eq!(wd.pocket_wall_kind, [8, 0, 1, 0]);
+    assert_eq!(wd.pocket_unattributed, 0);
+    assert_eq!(wd.pocket_truncated, 0);
+    assert_eq!(wd.wall_owners.len(), 1);
+    assert_eq!(wd.wall_attach_overlap, 1);
+    assert_eq!(wd.wall_ext_overlap, 0);
+    assert_eq!(wd.wall_routed, 1);
     // The measured s4 decomposition after the attach-blocker rip-up
     // extension (`drt-neg-attach-stub`), the wall-capable scoping
     // (`drt-attach-blocker-scope`), the wave-death owner union
@@ -3919,6 +4317,12 @@ fn test_unrouted_probe_picorv32_s4() {
     let xt = attach_crosstab_lines("picorv32-s4", &rep, &leg.attach);
     let wb = wave_blocker_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let wr = wave_residual_census("picorv32-s4", &rep, &leg.route, true);
+    let wd = wave_death_census("picorv32-s4", &leg.route, &leg.attach);
+    assert!(
+        wr.violations.is_empty(),
+        "picorv32-s4 wave-death invariant violations:\n{}",
+        wr.violations.join("\n")
+    );
     // The Phase-B owner attribution (`drt-neg-wave-blockers`),
     // re-pinned after `drt-blocker-ext-w3`'s third bounded
     // extension window: the surviving 790 unrouted nets' records
@@ -3963,7 +4367,30 @@ fn test_unrouted_probe_picorv32_s4() {
     assert_eq!(wr.all_unattributed_nets, 28);
     assert_eq!(wr.partial_nets, 81);
     assert_eq!(wr.unattributed_pins, 366);
-    assert_eq!(wr.buckets, [1607, 78, 0, 288, 0]);
+    // `drt-neg-wave-frontier-clean` 8-bucket histogram — the
+    // headline census correction: the old `frontier_clean=288`
+    // population recounts entirely under `pocket_clean` (attach
+    // sets strictly inside unreached pockets, `wall_hops >= 2`);
+    // the redefined `frontier_clean` anomaly class is empty.
+    assert_eq!(wr.buckets, [1607, 78, 0, 0, 0, 288, 0, 0]);
+    // Phase-A death census (`WD|` lines): 430 wave-death nets on
+    // the final unrouted set, all `Exhausted`, `reached ⇒ seen`
+    // everywhere, 684 pocket walls fully attributed (552 `Obs` +
+    // 3 `ObsPin` + 129 kind-2 `Net` owners — all committed,
+    // none truncated).
+    assert_eq!(wd.deaths, 430);
+    assert_eq!(wd.exhausted, 430);
+    assert_eq!(wd.backtrack, 0);
+    assert_eq!(wd.reached_unseen, 0);
+    assert_eq!(wd.pockets, 684);
+    assert_eq!(wd.pocket_wall_kind, [552, 3, 129, 0]);
+    assert_eq!(wd.pocket_unattributed, 0);
+    assert_eq!(wd.pocket_truncated, 0);
+    assert_eq!(wd.wall_owners.len(), 111);
+    assert_eq!(wd.wall_attach_overlap, 37);
+    assert_eq!(wd.wall_ext_overlap, 56);
+    assert_eq!(wd.wall_routed, 111);
+    assert_eq!(wd.reached_attach_pins, 0);
     // The measured s4 decomposition after the attach-blocker rip-up
     // extension (`drt-neg-attach-stub`), the wall-capable scoping
     // (`drt-attach-blocker-scope`), the wave-death owner union
@@ -4595,7 +5022,9 @@ fn maze_determinism(name: &str) {
 /// Digest coverage fail-proof (AGENTS §7.7): `iter_stats` is a
 /// deterministic output serialized into `route_digest` — flip one
 /// field and the digest must move, else the new record is invisible
-/// to the determinism gate.
+/// to the determinism gate. `IterStat.wave` is the exception by
+/// design (`drt-neg-wave-frontier-clean`): the wave-death census
+/// is evidence-only, so flipping it must NOT move the digest.
 #[test]
 fn test_route_digest_covers_iter_stats() {
     let a = RouteDb {
@@ -4610,6 +5039,9 @@ fn test_route_digest_covers_iter_stats() {
     let mut b = a.clone();
     b.iter_stats[0].prov_collisions = 1;
     assert_ne!(route_digest(&a), route_digest(&b));
+    let mut c = a.clone();
+    c.iter_stats[0].wave.deaths = 1;
+    assert_eq!(route_digest(&a), route_digest(&c));
 }
 
 #[test]
