@@ -18792,3 +18792,68 @@ Extracts: `tests/designs/aes/aes.drt.s4-posture-eval.{default,
 s4}.log`, `tests/designs/aes/aes.drc.s4-posture-eval.{default,
 s4}.log`. Raw artifacts:
 `tests/designs/aes/runs/drt-s4-posture-eval/` (gitignored).
+
+### 2026-12-06 — drt-s4-posture-eval: ibex posture pair
+
+Same-session pair, same argv templates as the gcd/picorv32/aes
+entries (`--no-self-drc` on both route legs; **no**
+`--reference` on the DRC legs — ibex has no
+`ibex.drc.reference.json`). Serial legs in the main checkout on
+`dev` @ `5f572a0` (v0.18.13).
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default` | 12,129 | 8,954 | 3,175 | 5,837 (`NoPath`=4,381 + `Unattachable`=1,456) | 8 | — | 1,028,381 | `4d217b34…` |
+| `s4` | 12,129 | 10,548 | 1,581 | 5,706 (`NoPath`=5,086 + `Unattachable`=620) | 20 | 3 fired at iters 8/12/16 | 4,776,106 | `25c4dafc…` |
+
+`route_ms` ratio s4/default = **4.64×** this session — between
+gcd (3.6×) and picorv32 (5.4×) despite ibex being the largest
+design measured (12,129 guided nets). One straggler dominates
+the s4 wall time: `net[7209]` in iter 10 took **1,358 s**
+(`closure=1,357.6 s`, `cl_fills=1,330,728`) — a single
+closure-fill blowup, not a uniform slowdown; excluding it the
+per-iteration cadence is ~4–6 min. `iter_progress` default
+`12129,11544×7` (fixed point from iter 2); s4 `12129,9121,
+7963,7254,6801,6474,6234,6024,4717,3953,3577,3342,4297,3852,
+3610,3421,3528,3117,2913,2732` — the three windows re-open the
+bad set at iters 13 and 17 (iters 9/13/17 pattern as gcd).
+Window fires: w1 `attach_blk=991 wave_blk=1334 failed=2639`,
+w2 `674/1897/1962`, w3 `561/1408/1750`.
+
+Same net-vs-pin shape as aes: unrouted **nets** fall 3,175 →
+1,581 (−50.2%, the best relative gain of the four designs) but
+unrouted **pins** only 5,837 → 5,706 (−2.2%) — `Unattachable`
+collapses 1,456 → 620 while `NoPath` rises 4,381 → 5,086. The
+s4 posture keeps converting whole unrouted nets into
+partially-routed stubs whose remaining pins still count.
+`unrouted_blockers`: default `l0Obs=47 l0ObsPin=71 l1Obs=792
+l1ObsPin=12 l1Net=1958 l2Obs=9 l2Net=407 l3Pin=1`; s4 `l0Obs=40
+l0ObsPin=86 l0Net=3 l1Obs=788 l1ObsPin=12 l1Net=2445 l2Obs=5
+l2Net=548 l3Pin=1` — `l1Net` grows (1,958 → 2,445): more
+blocked attaches land on absent-net territory rather than
+observed blockages.
+
+**DRC** (no `--reference`; 50-rule lef_expressible subset +
+antenna): default **9 findings** — `met1.2` spacing ×4,
+`met1.6` area ×4, `met3.6` area ×1 — antenna **152 net / 272
+pin violations**. s4 **4 findings** — `met1.2` ×2, `met1.6` ×2
+(`met3.6` resolved on the changed route) — antenna **131 net /
+195 pin violations**. The s4 posture is **better on every DRC
+axis here**, matching the picorv32 pattern: fewer findings, and
+antenna violations fall on both nets (−21) and pins (−77) —
+the picorv32 pattern, and the opposite of aes where s4 raised
+findings and antenna on every axis despite a similar routed-nets
+gain. Two `area_residual`s on s4 vs five on default —
+consistent direction.
+
+**Sanity anchors.** ibex has no same-head pinned literal
+(`measurement.md` §sanity anchors: the 2026-11-28 figure of
+3,694 unrouted is pre-steer-default context only). This
+session's default 3,175 sits below it; s4 1,581 is a new
+same-head data point. `iterations` actuals: default 8 (cap),
+s4 20 (cap 8 + 3 windows × 4) as designed.
+
+Extracts: `tests/designs/ibex/ibex.drt.s4-posture-eval.{default,
+s4}.log`, `tests/designs/ibex/ibex.drc.s4-posture-eval.{default,
+s4}.log`. Raw artifacts:
+`tests/designs/ibex/runs/drt-s4-posture-eval/` (gitignored).
