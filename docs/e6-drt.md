@@ -1172,9 +1172,8 @@ the blocker rip-up extension (`drt-neg-attach-stub`,
 scoped to wall-capable offer nodes by `drt-attach-blocker-scope`,
 generalized to wave-death owners by `drt-neg-wave-blockers` —
 the extension also reads the serialized `UnroutedNet.blockers`
-kind-2 owner sets). The
-census
-merge is serial in `bad` order so it is thread-count independent.
+kind-2 owner sets). The census merge is serial in `bad` order so
+it is thread-count independent.
 Separately, `route_nets_with_progress` emits a `RouteProgress`
 snapshot per attempted net to an opt-in sink; `grus-eda drt` wires
 that sink to stderr and prints `drt: iter N nets k/q unrouted=u
