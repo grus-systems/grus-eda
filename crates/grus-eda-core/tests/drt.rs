@@ -1397,9 +1397,9 @@ fn test_via_edge_fixture() {
 // ---------------------------------------------------------------------------
 
 use grus_eda_core::drt::maze::{
-    ATTACH_BLOCK_PRICE, AttachCensus, FailKind, IterStat, MazeConfig, OccMode, RES_HIST_STEP,
-    RipupMode, RouteDb, RouteProgress, SteerSurcharge, WaveBlocker, overlap_census, route_digest,
-    route_nets, route_nets_with_progress,
+    ATTACH_BLOCK_PRICE, AttachCensus, ExtOutcome, FailKind, IterStat, MazeConfig, OccMode,
+    RES_HIST_STEP, RipupMode, RouteDb, RouteProgress, SteerSurcharge, WallClass, WaveBlocker,
+    WavePinDiag, overlap_census, route_digest, route_nets, route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{
     AttachCrosstab, ProbeNet, ProbePin, ProbeReport, RootCause, attach_crosstab, probe_unrouted,
@@ -2996,6 +2996,252 @@ fn wave_blocker_census(
     cx
 }
 
+/// `wave_pins` bucket indices — the `model.md` §2 taxonomy derived
+/// test-side: Attributed / AttachUnseen / NoFrontierArc /
+/// FrontierClean / BlockedNoHit.
+const WP_BUCKETS: [&str; 5] = [
+    "attributed",
+    "attach_unseen",
+    "no_frontier_arc",
+    "frontier_clean",
+    "blocked_nohit",
+];
+
+fn wave_pin_bucket(d: &WavePinDiag) -> usize {
+    if d.attributed {
+        0
+    } else if d.attach_seen == 0 {
+        1
+    } else if d.arcs_eval == 0 {
+        2
+    } else if d.arcs_blocked == 0 {
+        3
+    } else {
+        4
+    }
+}
+
+/// `surviving_walls` class indices, `WallClass` declaration order.
+const WALL_CLASSES: [&str; 6] = [
+    "ext_moved",
+    "ext_recommitted",
+    "ext_failed",
+    "window_new",
+    "window_recommit",
+    "standing",
+];
+
+fn wall_class_idx(c: WallClass) -> usize {
+    match c {
+        WallClass::ExtMoved => 0,
+        WallClass::ExtRecommitted => 1,
+        WallClass::ExtFailed => 2,
+        WallClass::WindowNew => 3,
+        WallClass::WindowRecommit => 4,
+        WallClass::Standing => 5,
+    }
+}
+
+/// Wave-residual census (`drt-neg-wave-residual` Phase A): joins
+/// each unrouted net's `wave_pins` postmortem detail with the
+/// probe's per-pin `RootCause` and the `blocker_ext` window
+/// report — the attribution the ticket names (why `NoPath` pins
+/// yield zero `blockers` rows on unpaired nets, and what the
+/// one-shot extension window did to its owner walls). Prints
+/// `WX|`/`WE|` lines; the `WB|` census is unchanged. The
+/// structural invariants assert on every leg; the aggregate
+/// literals are pinned by the s4 tests after measurement.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct WaveResidual {
+    /// Unpaired-net decomposition (`blockers.len() != nopath`):
+    /// nets with zero `NoPath` pins, nets where every `NoPath`
+    /// pin went unattributed, and partial mixes.
+    nopath0_nets: usize,
+    all_unattributed_nets: usize,
+    partial_nets: usize,
+    /// `NoPath` pins on unpaired nets that produced no record.
+    unattributed_pins: usize,
+    /// `wave_pins` bucket histogram overall and per probe
+    /// `RootCause`.
+    buckets: [usize; 5],
+    cause_buckets: BTreeMap<&'static str, [usize; 5]>,
+    /// `blocker_ext` presence + owner window outcomes.
+    ext_present: bool,
+    ext_owners: usize,
+    ext_moved: usize,
+    ext_recommitted: usize,
+    ext_failed: usize,
+    ext_commit_lo: u32,
+    ext_commit_hi: u32,
+    /// `surviving_walls` class counts overall and restricted to
+    /// owners paired `neg_wave` evidence names (kind-2).
+    wall_classes: [usize; 6],
+    wall_nw: [usize; 6],
+}
+
+fn wave_residual_census(
+    name: &str,
+    rep: &ProbeReport,
+    r: &RouteDb,
+    expect_ext: bool,
+) -> WaveResidual {
+    let mut cx = WaveResidual::default();
+    // Owners paired `neg_wave` evidence names (kind-2) — the
+    // `surviving_walls` restriction set, recomputed here so the
+    // census stays self-contained (`model.md` §3).
+    let mut nw_owners = BTreeSet::new();
+    for (pn, u) in rep.nets.iter().zip(&r.unrouted) {
+        let nopath = u
+            .failed
+            .iter()
+            .filter(|(_, k)| *k == FailKind::NoPath)
+            .count();
+        // Structural invariants (`model.md` §2): `wave_pins` is
+        // either absent (non-wave-death failures) or one record
+        // per `NoPath` pin, aligned by `NoPath`-subsequence order,
+        // with `attributed` count equal to `blockers.len()`.
+        assert!(
+            u.wave_pins.is_empty() || u.wave_pins.len() == nopath,
+            "{name}: net {} wave_pins={} nopath={nopath}",
+            u.net.0,
+            u.wave_pins.len()
+        );
+        let mut rank = 0usize;
+        for (pin, kind) in &u.failed {
+            if *kind != FailKind::NoPath {
+                continue;
+            }
+            if !u.wave_pins.is_empty() {
+                assert_eq!(
+                    u.wave_pins[rank].pin, *pin,
+                    "{name}: net {} wave_pins misaligned at NoPath rank {rank}",
+                    u.net.0
+                );
+            }
+            rank += 1;
+        }
+        assert_eq!(rank, nopath, "{name}: net {} NoPath recount", u.net.0);
+        let attributed = u.wave_pins.iter().filter(|d| d.attributed).count();
+        assert_eq!(
+            attributed,
+            u.blockers.len(),
+            "{name}: net {} attributed={attributed} blockers={}",
+            u.net.0,
+            u.blockers.len()
+        );
+        for d in &u.wave_pins {
+            if d.attributed {
+                assert!(
+                    d.attach_seen >= 1 && d.arcs_eval >= 1 && d.arcs_blocked >= 1,
+                    "{name}: net {} attributed pin {} with empty counters",
+                    u.net.0,
+                    d.pin.0
+                );
+            }
+        }
+        // `pn.pins` is 1:1 with `u.failed` in order (probe.rs builds
+        // it from the same iterator), so failed-index `j` names the
+        // probe pin carrying this `wave_pins` record's `RootCause`.
+        let paired = nopath > 0 && u.blockers.len() == nopath;
+        if nopath == 0 {
+            cx.nopath0_nets += 1;
+        } else if !paired {
+            if attributed == 0 {
+                cx.all_unattributed_nets += 1;
+            } else {
+                cx.partial_nets += 1;
+            }
+            cx.unattributed_pins += nopath - attributed;
+        }
+        if !u.wave_pins.is_empty() {
+            let mut rank = 0usize;
+            for (j, (_, kind)) in u.failed.iter().enumerate() {
+                if *kind != FailKind::NoPath {
+                    continue;
+                }
+                let d = &u.wave_pins[rank];
+                rank += 1;
+                let b = wave_pin_bucket(d);
+                cx.buckets[b] += 1;
+                cx.cause_buckets.entry(pn.pins[j].cause.name()).or_default()[b] += 1;
+            }
+        }
+        for p in &pn.pins {
+            if p.cause == RootCause::NegWave
+                && let Some(ev) = p.wave_evidence
+                && ev.kind == 2
+                && let Some(o) = ev.owner
+            {
+                nw_owners.insert(o.0);
+            }
+        }
+    }
+    cx.ext_present = r.blocker_ext.is_some();
+    assert_eq!(
+        cx.ext_present, expect_ext,
+        "{name}: blocker_ext presence (expect_ext={expect_ext})"
+    );
+    if let Some(ext) = &r.blocker_ext {
+        cx.ext_owners = ext.owners.len();
+        let (mut lo, mut hi) = (u32::MAX, 0u32);
+        for o in &ext.owners {
+            match o.outcome {
+                ExtOutcome::Moved => cx.ext_moved += 1,
+                ExtOutcome::Recommitted => cx.ext_recommitted += 1,
+                ExtOutcome::FailedReroute => cx.ext_failed += 1,
+            }
+            lo = lo.min(o.commit_iter);
+            hi = hi.max(o.commit_iter);
+        }
+        cx.ext_commit_lo = lo;
+        cx.ext_commit_hi = hi;
+        for (owner, class) in &ext.surviving_walls {
+            let i = wall_class_idx(*class);
+            cx.wall_classes[i] += 1;
+            if nw_owners.contains(&owner.0) {
+                cx.wall_nw[i] += 1;
+            }
+        }
+    }
+
+    println!(
+        "{name}: WX| unpaired nopath0={} all_unattr={} partial={} unattributed_pins={}",
+        cx.nopath0_nets, cx.all_unattributed_nets, cx.partial_nets, cx.unattributed_pins
+    );
+    for (i, b) in WP_BUCKETS.iter().enumerate() {
+        println!("{name}: WX| bucket {b}={}", cx.buckets[i]);
+    }
+    for (cause, bs) in &cx.cause_buckets {
+        println!(
+            "{name}: WX| cause {cause} attr={} unseen={} nofrontier={} clean={} nohito={}",
+            bs[0], bs[1], bs[2], bs[3], bs[4]
+        );
+    }
+    if let Some(ext) = &r.blocker_ext {
+        println!(
+            "{name}: WE| fired_iter={} soft_iters={} owners={} moved={} recommitted={} \
+             failed={} commit_iter={}..{}",
+            ext.fired_iter,
+            ext.soft_iters,
+            ext.owners.len(),
+            cx.ext_moved,
+            cx.ext_recommitted,
+            cx.ext_failed,
+            cx.ext_commit_lo,
+            cx.ext_commit_hi
+        );
+        for (i, c) in WALL_CLASSES.iter().enumerate() {
+            println!(
+                "{name}: WE| walls {c}={} nw={}",
+                cx.wall_classes[i], cx.wall_nw[i]
+            );
+        }
+    } else {
+        println!("{name}: WE| absent");
+    }
+    cx
+}
+
 fn probe_find<'a>(
     rep: &'a ProbeReport,
     db: &DesignDb,
@@ -3025,6 +3271,9 @@ fn test_unrouted_probe_gcd() {
     let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0, leg.cfg.wave_steer, leg.cfg.attach_block_price, leg.cfg.steer_surcharge);
     probe_report_lines("gcd", &rep, db);
     assert_probe_coverage(&rep, db, r);
+    // `drt-neg-wave-residual`: the one-shot blocker extension is
+    // displacer-only — the default rip-up posture never fires it.
+    assert!(leg.route.blocker_ext.is_none());
     let xt = attach_crosstab_lines("gcd", &rep, &leg.attach);
     // The measured attach-side decomposition on the steered default
     // route (`gcd.drt.wave-steer-bounded.bg.log`, transcribed into
@@ -3302,6 +3551,9 @@ fn test_unrouted_probe_picorv32() {
     );
     probe_report_lines("picorv32", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
+    // `drt-neg-wave-residual`: the one-shot blocker extension is
+    // displacer-only — the default rip-up posture never fires it.
+    assert!(leg.route.blocker_ext.is_none());
     let xt = attach_crosstab_lines("picorv32", &rep, &leg.attach);
     // The census cells and skip sums are literal-pinned from the
     // steered CS leg (`picorv32.drt.closure-cost.cs.log`,
@@ -3449,6 +3701,7 @@ fn test_unrouted_probe_gcd_s4() {
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("gcd-s4", &rep, &leg.attach);
     let wb = wave_blocker_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
+    let _wr = wave_residual_census("gcd-s4", &rep, &leg.route, true);
     // The Phase-B owner attribution (`drt-neg-wave-blockers`): the
     // wave-death blocker owners now ride the same one-shot
     // rip-up-extension input as the attach-census blockers, so the
@@ -3615,6 +3868,7 @@ fn test_unrouted_probe_picorv32_s4() {
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("picorv32-s4", &rep, &leg.attach);
     let wb = wave_blocker_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
+    let _wr = wave_residual_census("picorv32-s4", &rep, &leg.route, true);
     // The Phase-B owner attribution (`drt-neg-wave-blockers`): the
     // wave-death blocker owners now ride the same one-shot
     // rip-up-extension input as the attach-census blockers, so the
