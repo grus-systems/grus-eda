@@ -19022,3 +19022,115 @@ reproduced attempt 1's every iteration marker through iter 7
 killed by a session restart — cross-attempt determinism evidence
 on the largest design (partial log:
 `tests/designs/jpeg/runs/drt-s4-posture-eval/jpeg.s4-i2.attempt1.log`).
+
+### 2026-12-06 — drt-quality-preset: preset surface + gcd byte-identity
+
+The `drt-s4-posture-eval` verdict ("preset") shipped as
+`grus-eda drt --preset quality` (`v0.18.14`): `PresetArg::Quality`
+expands in the CLI layer to exactly `--res-hist-step 4
+--ripup-mode displacer` — `MazeConfig` and every router internal
+untouched. `PresetArg::posture()` returns the literal `(4,
+RipupArg::Displacer)`; the `4` is a literal, not
+`maze::RES_HIST_STEP`, so the preset stays bound to the measured
+argv (same rule as `s4_leg_for`). `--preset` declares
+`conflicts_with_all = ["res_hist_step", "ripup"]` (clap arg ids =
+field names): combining it with either constituent — even at the
+default value — is a parse error, since the preset IS those flags;
+`--preset bogus`, a repeated `--preset`, and unknown values all
+fail at parse. Every non-constituent knob (`--max-iters`,
+`--occ`, `--no-wave-steer`, `--self-drc*`, …) stays free. Default
+and BothParties postures are untouched — the expansion only runs
+when the flag is present.
+
+Parse coverage extended `cli_drt_parses`; the byte-identity proof
+is the new in-suite `cli_drt_preset_quality_byte_identical`, which
+runs the `drt` arm twice on `gcd.placed.def` + `gcd.guide`
+(preset argv vs explicit argv, self-DRC default-on) and asserts
+the emitted DEFs are byte-equal.
+
+**gcd legs** (release binary `target/release/grus-eda` on this
+branch, `--no-self-drc`, worktree inputs — `gcd.placed.def` /
+`gcd.guide` are committed and identical to the main checkout's):
+
+| leg | argv tail | guided | routed | unrouted nets | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `preset` | `--preset quality` | 269 | 257 | 12 | 20 | 3 fired at iters 8/12/16 | 7,710 | `1fce13162d3253867d680cc402cadac1b91307823e540ee5ba6bfc09cf3a5b61` |
+| `explicit` | `--res-hist-step 4 --ripup-mode displacer` | 269 | 257 | 12 | 20 | 3 fired at iters 8/12/16 | 7,626 | `1fce13162d3253867d680cc402cadac1b91307823e540ee5ba6bfc09cf3a5b61` |
+
+`cmp` on the two DEFs: **byte-identical** — and the shared sha256
+`1fce1316…` equals the eval's recorded gcd s4 anchor
+(`gcd.s4.def`, `drt-s4-posture-eval` entry above), so the preset
+reproduces not just the explicit argv but the measured posture's
+committed artifact. Census matches the eval's s4 literals
+(12 nets / 20 iterations / windows at 8/12/16).
+
+**Prove-red** (AGENTS.md §7 rule 7): `PresetArg::Quality.posture()`
+temporarily returning `(3, RipupArg::Displacer)` makes
+`cli_drt_preset_quality_byte_identical` FAIL on the byte assert
+(150.13 s, two dev-profile s4 legs); restored to `(4,
+RipupArg::Displacer)` → green (147.87 s). The test can fail.
+
+`--help` verified manually (`cargo run -p grus-eda -- drt
+--help`): the `preset` arg documents the exact expansion, the
+`--res-hist-step`/`--ripup-mode` helps point at it, and the
+conflict/bogus argv shapes error at parse (no help-snapshot test
+exists in the suite).
+
+### 2026-12-06 — drt-quality-preset: picorv32 preset leg
+
+One-shot measurement leg closing the acceptance gap on the
+largest routed design: does the **preset spelling**
+(`--preset quality`) reproduce the recorded explicit-flag s4
+artifact on picorv32? Run in the **main checkout** so `runs/`
+artifacts survive worktree deletion (kurena#39), invoking the
+worktree release binary by absolute path —
+`/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/
+drt-quality-preset/target/release/grus-eda` built at `v0.18.14`
+(WP1+WP2 code; `git diff` vs HEAD touches only docs since). The
+main checkout's own `dev` HEAD predates the preset, so its
+tree could not build the flag — the binary is self-contained
+and the inputs (`picorv32.placed.def`, `picorv32.guide`, PDK
+LEFs) are byte-identical between checkouts (`cmp` verified).
+
+```sh
+GRUS_DRT_TIMING=1 <worktree>/target/release/grus-eda drt \
+  --tlef "$PDK/techlef/sky130_fd_sc_hd__nom.tlef" \
+  --lef  "$PDK/lef/sky130_fd_sc_hd.lef" \
+  --def  tests/designs/picorv32/picorv32.placed.def \
+  --guide tests/designs/picorv32/picorv32.guide \
+  --out-def tests/designs/picorv32/runs/drt-quality-preset/picorv32.preset.def \
+  --no-self-drc --preset quality
+```
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `preset` | 6,744 | 5,954 | 790 | 2,431 (`NoPath`=1,973 + `Unattachable`=458) | 20 | 3 fired at iters 8/12/16 | 2,750,604 | `0b9d6ccd29ebe59e0f026be259551002e475d41260805eef9e8e4a88889a5be9` |
+
+**Anchor check — exact match.** The DEF sha256 equals the eval's
+recorded explicit-flag artifact `picorv32.s4.def`
+(`0b9d6ccd…`, produced by `--res-hist-step 4 --ripup-mode
+displacer` at `5f572a0`; full hash verified against the file in
+`tests/designs/picorv32/runs/drt-s4-posture-eval/`). Anchor
+validity: `git diff 5f572a0..HEAD -- crates/grus-eda-core/` is
+empty — only `crates/grus-eda/src/main.rs` (the preset CLI
+layer) and docs differ, so the routing/emit code that produced
+the anchor is bit-identical on this tree.
+
+**Census cross-check — every literal reproduces.** `unrouted=790`
+nets, `NoPath`=1,973 + `Unattachable`=458 = 2,431 pins,
+`iterations`=20, all three extension windows firing at iters
+8/12/16 with identical member counts (`w1 attach_blk=600
+wave_blk=647 failed=1452`, `w2 400/832/1051`, `w3 309/697/892`),
+and `iter_progress=6744,4778,4087,3700,3457,3288,3166,3018,2580,
+2143,1909,1758,2180,1906,1769,1641,1804,1561,1420,1317` —
+verbatim the eval's s4 series. `route_ms` 2,750,604 vs the
+eval's 3,028,504 is session/machine-load dependent (this leg
+ran while nothing else contended; compare shape, not literal —
+the queued-per-iteration series is the deterministic evidence).
+`unrouted_blockers` also matches the eval's s4 line verbatim.
+
+Raw artifacts (gitignored):
+`tests/designs/picorv32/runs/drt-quality-preset/picorv32.preset.{def,log}`
+in the main checkout. Committed extract (filtered verbatim per
+the `drt-s4-posture-eval` extract contract):
+`tests/designs/picorv32/picorv32.drt.quality-preset.preset.log`.
