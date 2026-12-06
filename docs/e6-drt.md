@@ -958,7 +958,9 @@ only −2.2% to −11.8% on the three largest designs (`NoPath`
 rises as `Unattachable` collapses — nets become stubs),
 `route_ms` ratios are 3.64×–7.27× with all three extension
 windows firing every leg, and DRC/antenna regresses on every
-axis on aes and jpeg while improving on picorv32 and ibex.
+axis on aes and jpeg; on picorv32 and ibex DRC findings
+improve, with antenna mixed on picorv32 (nets 119→122,
+pins 236→156) and improved on ibex.
 Verdict: **preset** — follow-up `drt-quality-preset`; the
 posture stays opt-in, no default flip.
 

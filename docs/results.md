@@ -18868,8 +18868,8 @@ no `jpeg.drc.reference.json`). Serial legs in the main checkout on
 `dev` @ `5f572a0` (v0.18.13). The s4 leg ran ~3.8 h wall; a first
 attempt was killed mid-iter-8 by a session restart and restarted
 from scratch — the completed run is attempt 2, and every
-iteration marker through iter 7 (`iter bad=` counts and all three
-window fires through window 2) is identical to attempt 1's partial
+iteration marker through iter 7 (`iter bad=` counts and both
+window fires through window 2 — w1 at iter 2, w2 at iter 6) is identical to attempt 1's partial
 log, preserved at
 `tests/designs/jpeg/runs/drt-s4-posture-eval/jpeg.s4-i2.attempt1.log`.
 

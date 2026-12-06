@@ -163,6 +163,9 @@ code, pinned historically by the `*_DEF_XXH3` consts):
 
 - `gcd.s4.def` sha256 should start `2d5b0088…`;
   `picorv32.s4.def` `9306eea7…` (`tests/drt.rs` ~2497).
+  (Both prefixes are pre-`drt-blocker-ext-w3`; the
+  post-w3 DEFs recorded in the 2026-12-06 entries hash
+  `1fce1316…` / `0b9d6ccd…` — the entries record actuals.)
 - `gcd.default.def` sha256 `ec48baaf68881b1fdcbdb601b5223b33209de9d2b66062c9d844a1b19b88714b`
   — the committed `gcd.drt.ours.routed.def` (measured on this
   HEAD); `test_e2e_ours_def_deterministic_gcd` pins it byte-equal
