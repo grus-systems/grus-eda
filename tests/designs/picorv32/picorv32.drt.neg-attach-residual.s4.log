@@ -1,0 +1,1351 @@
+   Compiling grus-eda-core v0.18.15 (/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/drt-neg-attach-residual/crates/grus-eda-core)
+    Finished `release` profile [optimized] target(s) in 15.85s
+     Running tests/drt.rs (target/release/build/grus-eda-core/f8f34be909b1b7d6/out/drt-f8f34be909b1b7d6)
+
+running 1 test
+test test_unrouted_probe_picorv32_s4 has been running for over 60 seconds
+picorv32-s4: route_ms=2712370
+picorv32-s4: route_digest=0x3d563ebdfa3a9637
+== picorv32-s4 unrouted probe ==
+picorv32-s4: unrouted_nets=752 unrouted_pins=2536 unguided_io_only=67 probe_ms=71050
+picorv32-s4: geom_disjoint=0 nets=0
+picorv32-s4: geom_met3_bridge=466 nets=32
+picorv32-s4: geom_no_in_region=0 nets=0
+picorv32-s4: geom_obs_sealed=0 nets=0
+picorv32-s4: geom_off_track=0 nets=0
+picorv32-s4: geom_pocket=73 nets=30
+picorv32-s4: neg_attach_port=0 nets=0
+picorv32-s4: neg_attach_stub=377 nets=313
+picorv32-s4: neg_wave=1524 nets=369
+picorv32-s4: neg_wave_obs_frontier=79 nets=41
+picorv32-s4: neg_wave_unattributed=17 nets=16
+picorv32-s4: residual_attach_inconsistent=0 nets=0
+picorv32-s4: residual_missing_pin=0 nets=0
+  _00007_ pins=["_09659_/S0:geom_met3_bridge", "_09658_/S0:neg_wave", "_09657_/S0:geom_met3_bridge", "_09655_/S0:geom_met3_bridge", "_09654_/S0:geom_met3_bridge", "_09653_/S0:geom_met3_bridge", "_09640_/S0:geom_met3_bridge", "_09638_/S0:geom_met3_bridge", "_09637_/S0:geom_met3_bridge", "_09636_/S0:geom_met3_bridge", "_09634_/S0:geom_met3_bridge", "_09633_/S0:geom_met3_bridge", "_09623_/S0:geom_met3_bridge", "_09622_/S0:geom_met3_bridge", "_09621_/S0:geom_met3_bridge", "_09620_/S0:geom_met3_bridge", "_09619_/S0:geom_met3_bridge", "_09618_/S0:geom_met3_bridge", "_09616_/S0:geom_met3_bridge", "_09606_/S0:geom_met3_bridge", "_09605_/S0:geom_met3_bridge", "_09603_/S0:geom_met3_bridge", "_09602_/S0:geom_met3_bridge", "_09601_/S0:geom_met3_bridge", "_09599_/S0:neg_wave", "_09589_/S0:geom_met3_bridge", "_09585_/S0:geom_met3_bridge", "_09583_/S0:geom_met3_bridge", "_09573_/S0:geom_met3_bridge", "_09572_/S0:geom_met3_bridge", "_09571_/S0:geom_met3_bridge", "_09570_/S0:geom_met3_bridge", "_09568_/S0:geom_met3_bridge", "_09558_/S0:geom_met3_bridge", "_09554_/S0:geom_met3_bridge", "_09553_/S0:geom_met3_bridge", "_09552_/S0:geom_met3_bridge", "_09551_/S0:geom_met3_bridge", "_09540_/S0:geom_met3_bridge", "_09536_/S0:geom_met3_bridge", "_09535_/S0:geom_met3_bridge", "_09533_/S0:geom_met3_bridge", "_09523_/S0:geom_met3_bridge", "_09522_/S0:geom_met3_bridge", "_09520_/S0:geom_met3_bridge", "_09519_/S0:geom_met3_bridge", "_09518_/S0:geom_met3_bridge", "_09517_/S0:geom_met3_bridge", "_09505_/S0:geom_met3_bridge", "_09501_/S0:geom_met3_bridge", "_09500_/S0:geom_met3_bridge", "_09498_/S0:geom_met3_bridge", "_09487_/S0:geom_met3_bridge", "_09486_/S0:geom_met3_bridge", "_09484_/S0:geom_met3_bridge", "_09483_/S0:geom_met3_bridge", "_09482_/S0:geom_met3_bridge", "_09481_/S0:geom_met3_bridge", "_09480_/S0:geom_met3_bridge", "_09470_/S0:geom_met3_bridge", "_09469_/S0:geom_met3_bridge", "_09466_/S0:geom_met3_bridge", "_09465_/S0:geom_met3_bridge", "_09462_/S0:geom_met3_bridge", "_09451_/S0:geom_met3_bridge", "_09450_/S0:geom_met3_bridge", "_09449_/S0:geom_met3_bridge", "_09447_/S0:geom_met3_bridge", "_09446_/S0:geom_met3_bridge", "_09445_/S0:geom_met3_bridge", "_09444_/S0:geom_met3_bridge", "_09435_/S0:geom_met3_bridge", "_09434_/S0:geom_met3_bridge", "_09433_/S0:geom_met3_bridge", "_09431_/S0:geom_met3_bridge", "_09430_/S0:geom_met3_bridge", "_09429_/S0:geom_met3_bridge", "_09418_/S0:geom_met3_bridge", "_09417_/S0:geom_met3_bridge", "_09416_/S0:geom_met3_bridge", "_09415_/S0:geom_met3_bridge", "_09413_/S0:geom_met3_bridge", "_09411_/S0:geom_met3_bridge", "_09402_/S0:geom_met3_bridge", "_09401_/S0:geom_met3_bridge", "_09400_/S0:geom_met3_bridge", "_09399_/S0:geom_met3_bridge", "_09397_/S0:geom_met3_bridge", "_09396_/S0:geom_met3_bridge", "_09395_/S0:geom_met3_bridge", "_09394_/S0:geom_met3_bridge", "_09386_/S0:geom_met3_bridge", "_09385_/S0:geom_met3_bridge", "_09384_/S0:geom_met3_bridge", "_09383_/S0:geom_met3_bridge", "_09380_/S0:geom_met3_bridge", "_09379_/S0:geom_met3_bridge", "_09378_/S0:geom_met3_bridge", "_09370_/S0:geom_met3_bridge", "_09368_/S0:geom_met3_bridge", "_09366_/S0:neg_wave", "_09353_/S0:geom_met3_bridge", "_09352_/S0:geom_met3_bridge", "_09351_/S0:geom_met3_bridge", "_09348_/S0:geom_met3_bridge", "_09347_/S0:geom_met3_bridge", "_09346_/S0:geom_met3_bridge", "_09345_/S0:geom_met3_bridge", "_09335_/S0:geom_met3_bridge", "_09332_/S0:geom_met3_bridge", "_09331_/S0:geom_met3_bridge", "_09317_/S0:geom_met3_bridge", "_09316_/S0:geom_met3_bridge", "_09311_/S0:geom_met3_bridge", "_09301_/S0:geom_met3_bridge", "_09300_/S0:geom_met3_bridge", "_09299_/S0:neg_wave", "_09296_/S0:geom_met3_bridge", "_09293_/S0:geom_met3_bridge", "_09283_/S0:geom_met3_bridge", "_09279_/S0:geom_met3_bridge", "_09278_/S0:geom_met3_bridge", "_09277_/S0:neg_wave", "_09275_/S0:geom_met3_bridge", "_09274_/S0:geom_met3_bridge", "_09262_/S0:geom_met3_bridge", "_09259_/S0:geom_met3_bridge", "_09256_/S0:neg_wave", "_09246_/S0:geom_met3_bridge", "_09245_/S0:geom_met3_bridge", "_09242_/S0:geom_met3_bridge", "_09240_/S0:geom_met3_bridge", "_09230_/S0:geom_met3_bridge", "_09229_/S0:geom_met3_bridge", "_09228_/S0:geom_met3_bridge", "_09227_/S0:geom_met3_bridge", "_09226_/S0:geom_met3_bridge", "_09222_/S0:geom_met3_bridge", "_09213_/S0:geom_met3_bridge", "_09211_/S0:geom_met3_bridge", "_09208_/S0:geom_met3_bridge", "_09207_/S0:geom_met3_bridge", "_07439_/S0:geom_met3_bridge", "_07431_/S0:geom_met3_bridge", "_07430_/S0:geom_met3_bridge", "_07428_/S0:neg_wave", "_07418_/S0:geom_met3_bridge", "_07417_/S0:geom_met3_bridge", "_07415_/S0:geom_met3_bridge", "_07410_/S0:geom_met3_bridge", "_07405_/S0:geom_met3_bridge", "_05323_/S0:geom_met3_bridge", "_05322_/S0:geom_met3_bridge", "_05320_/S0:geom_met3_bridge", "_05319_/S0:geom_met3_bridge", "_05315_/S0:geom_met3_bridge", "_05314_/S0:geom_met3_bridge", "_05303_/S0:geom_met3_bridge", "_05299_/S0:geom_met3_bridge", "_05292_/S0:geom_met3_bridge", "_05281_/S0:geom_met3_bridge", "_05279_/S0:geom_met3_bridge", "_05278_/S0:geom_met3_bridge", "_05272_/S0:geom_met3_bridge"]
+  _00008_ pins=["_09635_/S1:neg_wave_obs_frontier", "_09634_/S1:neg_wave_obs_frontier", "_09622_/S1:neg_wave", "_09619_/S1:neg_wave_obs_frontier", "_09606_/S1:geom_met3_bridge", "_09604_/S1:neg_wave_obs_frontier", "_09571_/S1:neg_wave", "_09568_/S1:geom_met3_bridge", "_09566_/S1:neg_wave_obs_frontier", "_09555_/S1:neg_wave_obs_frontier", "_09518_/S1:neg_wave_obs_frontier", "_09517_/S1:neg_wave_obs_frontier", "_09488_/S1:neg_wave_obs_frontier", "_09487_/S1:neg_wave", "_09469_/S1:neg_wave", "_09445_/S1:neg_wave_obs_frontier", "_09431_/S1:neg_wave_obs_frontier", "_09411_/S1:neg_wave", "_09336_/S1:neg_wave", "_09275_/S1:neg_wave_obs_frontier", "_09263_/S1:neg_wave", "_09245_/S1:neg_wave_obs_frontier", "_09211_/S1:neg_wave_obs_frontier", "_09208_/S1:neg_wave", "_09207_/S1:neg_wave_obs_frontier", "_09205_/S1:neg_wave_obs_frontier", "_05320_/S1:neg_wave_obs_frontier", "_05315_/S1:neg_wave", "_05282_/S1:neg_wave"]
+  _00010_ pins=["_09662_/C1:neg_wave", "_09643_/C1:neg_wave", "_09626_/B1:neg_wave", "_09609_/C1:neg_wave", "_09593_/B1:neg_wave", "_09578_/B2:neg_wave", "_09563_/S0:geom_met3_bridge", "_09544_/C1:neg_wave", "_09528_/B1:neg_wave", "_09510_/C1:neg_wave", "_09491_/C1:neg_wave", "_09473_/C1:neg_wave", "_09455_/C1:neg_wave", "_09440_/B2:neg_wave", "_09421_/C1:neg_wave", "_09404_/B1:neg_wave", "_09389_/B1:neg_wave", "_09375_/S0:geom_met3_bridge", "_09356_/C1:neg_wave", "_09341_/B2:neg_wave", "_09322_/C1:neg_wave", "_09304_/C1:neg_wave", "_09286_/C1:neg_wave", "_09267_/C1:neg_wave", "_09250_/B1:neg_wave", "_09233_/C1:neg_wave", "_09216_/B1:neg_wave", "_07441_/A1:neg_wave", "_07433_/B2:neg_wave", "_07420_/A1:neg_wave", "_07412_/B2:neg_wave", "_05325_/A1:neg_wave", "_05317_/A1:neg_wave", "_05306_/A1:neg_wave", "_05297_/A1:neg_wave", "_05285_/A1:neg_wave", "_05275_/B2:neg_wave", "_04945_/A:neg_wave"]
+  _00011_ pins=["_09607_/B1:neg_wave", "_09513_/A1:neg_wave", "_09419_/B1:neg_wave", "_09326_/A1:neg_wave", "_09322_/B2:neg_wave"]
+  _00012_ pins=["_09184_/S0:geom_met3_bridge", "_09146_/S0:geom_met3_bridge", "_09145_/S0:geom_met3_bridge", "_09144_/S0:geom_met3_bridge", "_09143_/S0:geom_met3_bridge", "_09141_/S0:geom_met3_bridge", "_09139_/S0:geom_met3_bridge", "_09138_/S0:geom_met3_bridge", "_09117_/S0:geom_met3_bridge", "_09115_/S0:geom_met3_bridge", "_09114_/S0:geom_met3_bridge", "_09113_/S0:geom_met3_bridge", "_09092_/S0:geom_met3_bridge", "_09090_/S0:neg_wave_obs_frontier", "_09089_/S0:geom_met3_bridge", "_09087_/S0:geom_met3_bridge", "_09085_/S0:geom_met3_bridge", "_09061_/S0:geom_met3_bridge", "_09059_/S0:geom_met3_bridge", "_09057_/S0:geom_met3_bridge", "_09056_/S0:geom_met3_bridge", "_09055_/S0:geom_met3_bridge", "_09054_/S0:geom_met3_bridge", "_09053_/S0:geom_met3_bridge", "_09035_/S0:geom_met3_bridge", "_09034_/S0:geom_met3_bridge", "_09033_/S0:geom_met3_bridge", "_09032_/S0:geom_met3_bridge", "_09030_/S0:geom_met3_bridge", "_09029_/S0:geom_met3_bridge", "_09012_/S0:geom_met3_bridge", "_09010_/S0:geom_met3_bridge", "_09009_/S0:geom_met3_bridge", "_09007_/S0:geom_met3_bridge", "_09005_/S0:geom_met3_bridge", "_09004_/S0:geom_met3_bridge", "_08982_/S0:geom_met3_bridge", "_08980_/S0:geom_met3_bridge", "_08954_/S0:geom_met3_bridge", "_08952_/S0:geom_met3_bridge", "_08949_/S0:geom_met3_bridge", "_08948_/S0:geom_met3_bridge", "_08947_/S0:geom_met3_bridge", "_08924_/S0:geom_met3_bridge", "_08923_/S0:geom_met3_bridge", "_08922_/S0:neg_wave", "_08921_/S0:geom_met3_bridge", "_08917_/S0:geom_met3_bridge", "_08916_/S0:geom_met3_bridge", "_08892_/S0:geom_met3_bridge", "_08890_/S0:geom_met3_bridge", "_08889_/S0:geom_met3_bridge", "_08888_/S0:geom_met3_bridge", "_08884_/S0:geom_met3_bridge", "_08862_/S0:geom_met3_bridge", "_08861_/S0:geom_met3_bridge", "_08860_/S0:geom_met3_bridge", "_08859_/S0:geom_met3_bridge", "_08857_/S0:geom_met3_bridge", "_08856_/S0:geom_met3_bridge", "_08855_/S0:geom_met3_bridge", "_08835_/S0:geom_met3_bridge", "_08834_/S0:geom_met3_bridge", "_08831_/S0:geom_met3_bridge", "_08830_/S0:geom_met3_bridge", "_08829_/S0:geom_met3_bridge", "_08828_/S0:geom_met3_bridge", "_08827_/S0:geom_met3_bridge", "_08806_/S0:neg_wave", "_08805_/S0:geom_met3_bridge", "_08803_/S0:geom_met3_bridge", "_08801_/S0:geom_met3_bridge", "_08800_/S0:geom_met3_bridge", "_08781_/S0:geom_met3_bridge", "_08776_/S0:geom_met3_bridge", "_08775_/S0:geom_met3_bridge", "_08753_/S0:geom_met3_bridge", "_08752_/S0:geom_met3_bridge", "_08751_/S0:geom_met3_bridge", "_08749_/S0:geom_met3_bridge", "_08748_/S0:geom_met3_bridge", "_08747_/S0:geom_met3_bridge", "_08746_/S0:geom_met3_bridge", "_08720_/S0:geom_met3_bridge", "_08719_/S0:geom_met3_bridge", "_08717_/S0:geom_met3_bridge", "_08691_/S0:geom_met3_bridge", "_08689_/S0:geom_met3_bridge", "_08687_/S0:geom_met3_bridge", "_08685_/S0:geom_met3_bridge", "_08668_/S0:geom_met3_bridge", "_08667_/S0:geom_met3_bridge", "_08666_/S0:geom_met3_bridge", "_08665_/S0:geom_met3_bridge", "_08664_/S0:geom_met3_bridge", "_08662_/S0:geom_met3_bridge", "_08660_/S0:geom_met3_bridge", "_08637_/S0:geom_met3_bridge", "_08635_/S0:geom_met3_bridge", "_08633_/S0:geom_met3_bridge", "_08629_/S0:geom_met3_bridge", "_08600_/S0:geom_met3_bridge", "_08599_/S0:geom_met3_bridge", "_08598_/S0:geom_met3_bridge", "_08595_/S0:geom_met3_bridge", "_08594_/S0:geom_met3_bridge", "_08593_/S0:geom_met3_bridge", "_08575_/S0:geom_met3_bridge", "_08572_/S0:geom_met3_bridge", "_08571_/S0:geom_met3_bridge", "_08570_/S0:geom_met3_bridge", "_08569_/S0:geom_met3_bridge", "_08567_/S0:geom_met3_bridge", "_08550_/S0:geom_met3_bridge", "_08549_/S0:geom_met3_bridge", "_08548_/S0:geom_met3_bridge", "_08546_/S0:geom_met3_bridge", "_08544_/S0:geom_met3_bridge", "_08543_/S0:geom_met3_bridge", "_08526_/S0:geom_met3_bridge", "_08524_/S0:geom_met3_bridge", "_08523_/S0:geom_met3_bridge", "_08520_/S0:geom_met3_bridge", "_08519_/S0:geom_met3_bridge", "_08493_/S0:geom_met3_bridge", "_08492_/S0:geom_met3_bridge", "_08491_/S0:geom_met3_bridge", "_08490_/S0:geom_met3_bridge", "_08489_/S0:geom_met3_bridge", "_08488_/S0:geom_met3_bridge", "_08467_/S0:geom_met3_bridge", "_08466_/S0:geom_met3_bridge", "_08465_/S0:geom_met3_bridge", "_08464_/S0:geom_met3_bridge", "_08463_/S0:geom_met3_bridge", "_08460_/S0:geom_met3_bridge", "_08439_/S0:geom_met3_bridge", "_08438_/S0:geom_met3_bridge", "_08437_/S0:geom_met3_bridge", "_08436_/S0:geom_met3_bridge", "_08434_/S0:neg_wave", "_08432_/S0:geom_met3_bridge", "_08416_/S0:geom_met3_bridge", "_08415_/S0:geom_met3_bridge", "_08412_/S0:geom_met3_bridge", "_08402_/S0:geom_met3_bridge", "_08371_/S0:neg_wave_obs_frontier", "_08370_/S0:geom_met3_bridge", "_08359_/S0:geom_met3_bridge", "_08358_/S0:geom_met3_bridge", "_08337_/S0:geom_met3_bridge", "_08326_/S0:geom_met3_bridge", "_08313_/S0:geom_met3_bridge", "_08296_/S0:geom_met3_bridge", "_08282_/S0:geom_met3_bridge", "_08272_/S0:geom_met3_bridge", "_08255_/S0:geom_met3_bridge", "_08252_/S0:geom_met3_bridge", "_08250_/S0:neg_wave_obs_frontier", "_08238_/S0:geom_met3_bridge"]
+  _00013_ pins=["_09167_/A:neg_wave", "_09116_/S1:neg_wave_obs_frontier", "_09111_/S1:neg_wave_obs_frontier", "_09090_/S1:neg_wave_obs_frontier", "_09087_/S1:neg_wave_obs_frontier", "_09030_/S1:neg_wave_obs_frontier", "_08985_/S1:neg_wave_obs_frontier", "_08920_/S1:neg_wave_obs_frontier", "_08885_/S1:neg_wave_obs_frontier", "_08862_/S1:neg_wave", "_08831_/S1:geom_met3_bridge", "_08804_/S1:neg_wave_obs_frontier", "_08776_/S1:neg_wave_obs_frontier", "_08775_/S1:neg_wave_obs_frontier", "_08631_/S1:neg_wave_obs_frontier", "_08572_/S1:neg_wave", "_08571_/S1:neg_wave_obs_frontier", "_08570_/S1:neg_wave", "_08525_/S1:neg_wave_obs_frontier", "_08520_/S1:neg_wave_obs_frontier", "_08461_/S1:neg_wave_obs_frontier", "_08438_/S1:neg_wave_obs_frontier", "_08436_/S1:neg_wave_obs_frontier", "_08402_/S1:neg_wave", "_08358_/S1:neg_wave_obs_frontier", "_08279_/A:neg_wave", "_08250_/S1:neg_wave", "_08243_/S1:neg_wave_obs_frontier"]
+  _00015_ pins=["_09187_/A1:neg_wave", "_09186_/A:neg_wave", "_08378_/S0:geom_met3_bridge", "_08339_/A1:neg_wave", "_08332_/B1:neg_wave", "_08298_/A1:neg_wave", "_08291_/B1:neg_wave"]
+  _00016_ pins=["_09147_/S1:neg_wave", "_09096_/C1:neg_wave", "_08987_/C1:neg_wave", "_08895_/A1:neg_wave", "_08725_/S1:neg_wave", "_08413_/B1:neg_wave", "_08339_/C1:neg_wave"]
+  _01545_ pins=["_07449_/A:geom_met3_bridge", "_05056_/B:geom_met3_bridge", "_09691_/A1:geom_met3_bridge"]
+  _01567_ pins=["_09669_/B:neg_wave", "_08158_/A1:neg_wave", "_08156_/B1:neg_wave", "_08140_/B2:neg_wave", "_08127_/A1:neg_wave", "_08114_/A1:neg_wave", "_08101_/B2:neg_wave", "_08089_/B2:neg_wave", "_08077_/A1:neg_wave", "_08074_/B1:neg_wave", "_08057_/B2:neg_wave", "_08037_/A1:neg_wave", "_08034_/B1:neg_wave", "_08011_/A1:neg_wave", "_08000_/A1:neg_wave", "_07997_/A:neg_wave", "_07989_/B2:neg_wave", "_07979_/A1:neg_wave", "_07955_/S:neg_wave", "_07945_/A1:neg_wave", "_07902_/A1:neg_wave", "_05052_/A:neg_wave", "_09670_/A1:neg_wave"]
+  _01570_ pins=["_08158_/B1:neg_wave", "_08127_/B1:neg_wave", "_08114_/B1:neg_wave", "_08077_/B1:neg_wave", "_08037_/B1:neg_wave", "_08011_/B1:neg_wave", "_07945_/B1:neg_wave", "_07933_/C1:neg_wave", "_06120_/A:neg_wave", "_06119_/A:neg_wave"]
+  _01571_ pins=["_09642_/S:neg_wave", "_09639_/A:neg_wave", "_09610_/S:neg_wave", "_09608_/S:neg_wave", "_09607_/A1:neg_wave", "_09591_/S0:geom_met3_bridge", "_09575_/S0:geom_met3_bridge", "_09562_/S:neg_wave", "_09561_/S:neg_wave", "_09560_/S:neg_wave", "_09559_/S:neg_wave", "_09526_/S0:geom_met3_bridge", "_09493_/S:neg_wave", "_09490_/S:neg_wave", "_09485_/A:neg_wave", "_09437_/S0:geom_met3_bridge", "_09419_/A1:neg_wave", "_09406_/S0:geom_met3_bridge", "_09387_/S0:geom_met3_bridge", "_09338_/S0:geom_met3_bridge", "_09266_/S:neg_wave", "_09252_/S0:geom_met3_bridge", "_09218_/S0:geom_met3_bridge"]
+  _01572_ pins=["_09612_/B1:neg_wave", "_09576_/B1:neg_wave", "_09494_/B1:neg_wave", "_09458_/B1:neg_wave", "_09325_/B1:neg_wave", "_07437_/C1:geom_met3_bridge", "_07429_/B1:geom_met3_bridge", "_05305_/A1:geom_met3_bridge", "_05298_/A1:geom_met3_bridge", "_05284_/A1:neg_wave", "_05271_/B1:neg_wave"]
+  _01574_ pins=["_08295_/A1:neg_wave"]
+  _01575_ pins=["_09147_/S0:geom_met3_bridge", "_09123_/S0:geom_met3_bridge", "_09094_/S0:geom_met3_bridge", "_09062_/S0:geom_met3_bridge", "_09041_/S0:geom_met3_bridge", "_08955_/S0:geom_met3_bridge", "_08865_/S:geom_met3_bridge", "_08864_/S:geom_met3_bridge", "_08858_/A:geom_met3_bridge", "_08838_/A1:neg_wave", "_08836_/S0:geom_met3_bridge", "_08808_/S0:geom_met3_bridge", "_08783_/S:neg_wave", "_08782_/S0:geom_met3_bridge", "_08758_/S0:geom_met3_bridge", "_08694_/S0:geom_met3_bridge", "_08607_/S:neg_wave", "_08576_/S0:geom_met3_bridge", "_08555_/S0:geom_met3_bridge", "_08500_/S0:geom_met3_bridge", "_08472_/S0:geom_met3_bridge", "_08441_/S0:geom_met3_bridge", "_08331_/C1:neg_wave"]
+  _01576_ pins=["_09097_/B1:neg_wave", "_08870_/C1:neg_wave", "_08839_/B1:neg_wave", "_08284_/S:neg_wave"]
+  _01577_ pins=["_08870_/B2:neg_wave", "_08757_/A1:neg_wave", "_08576_/S1:neg_wave_obs_frontier", "_08378_/S1:neg_wave"]
+  _01580_ pins=["_05345_/B1:neg_attach_stub"]
+  _01583_ pins=["_06021_/A2:geom_met3_bridge", "_06010_/A2:geom_met3_bridge", "_05981_/A2:geom_met3_bridge", "_05968_/A2:neg_wave", "_05848_/A2:geom_met3_bridge", "_05355_/A2:neg_wave", "_05347_/S:neg_wave", "_04961_/B1:neg_wave", "_04960_/C1:neg_wave"]
+  _01585_ pins=["_06116_/S:neg_wave", "_06114_/S:neg_wave", "_06110_/S:neg_wave", "_06086_/S:neg_wave", "_06084_/S:neg_wave", "_06082_/S:neg_wave", "_06080_/S:neg_wave", "_06078_/S:neg_wave", "_06076_/S:neg_wave", "_06074_/S:neg_wave", "_06072_/S:neg_wave", "_06070_/S:neg_wave", "_06068_/S:neg_wave", "_06066_/S:neg_wave", "_06064_/S:neg_wave", "_06062_/S:neg_wave", "_06060_/S:neg_wave"]
+  _01586_ pins=["_04965_/C:geom_pocket"]
+  _01591_ pins=["_05066_/C:geom_pocket", "_04976_/A3:neg_wave", "_04972_/B:neg_wave", "_04971_/B:neg_wave", "_05067_/C:neg_wave"]
+  _01594_ pins=["_09050_/A:neg_wave", "_09024_/B1:neg_wave", "_08562_/B1:geom_met3_bridge", "_08513_/A:geom_met3_bridge", "_08455_/A:geom_met3_bridge", "_09078_/B1:neg_wave"]
+  _01595_ pins=["_08539_/A:neg_wave"]
+  _01597_ pins=["_08259_/B:neg_wave_unattributed"]
+  _01602_ pins=["_08116_/A2:neg_wave", "_07886_/A2:neg_wave", "_09679_/C:neg_wave"]
+  _01611_ pins=["_08230_/B1:neg_wave", "_08217_/C1:neg_wave", "_08204_/B1:neg_wave", "_08196_/A1:neg_wave", "_08184_/B1:neg_wave", "_08176_/B1:neg_wave", "_08161_/A1:neg_wave", "_08152_/B1:neg_wave", "_08142_/B1:neg_wave", "_08129_/A1:neg_wave", "_08116_/B1:neg_wave", "_08103_/B1:neg_wave", "_08091_/B1:neg_wave", "_08080_/A1:neg_wave", "_08059_/B1:neg_wave", "_08050_/C1:neg_wave", "_08039_/B1:neg_wave", "_08027_/C1:neg_wave", "_08013_/B1:neg_wave", "_08002_/B1:neg_wave", "_07991_/B1:neg_wave", "_07981_/B1:neg_wave", "_07968_/B1:neg_wave", "_07957_/B1:neg_wave", "_07947_/B1:neg_wave", "_07935_/A1:neg_wave", "_07922_/C1:neg_wave", "_07910_/A1:neg_wave", "_07903_/B1:neg_wave", "_07896_/A1:neg_wave", "_07892_/B1:neg_wave", "_07890_/B1:neg_wave", "_07888_/B1:neg_wave", "_07886_/B1:neg_wave", "_07884_/B1:neg_wave", "_07882_/B1:neg_wave", "_07880_/B1:neg_wave", "_07878_/B1:neg_wave", "_07876_/B1:neg_wave", "_07874_/B1:neg_wave", "_07872_/B1:neg_wave", "_07870_/B1:neg_wave", "_07868_/B1:neg_wave", "_07866_/B1:neg_wave", "_07864_/B1:neg_wave", "_07862_/B1:neg_wave", "_07860_/B1:neg_wave", "_07858_/B1:neg_wave", "_07856_/B1:neg_wave", "_07854_/B1:neg_wave", "_07852_/B1:neg_wave", "_07850_/B1:neg_wave", "_07848_/B1:neg_wave", "_07846_/B1:neg_wave", "_07844_/B1:neg_wave", "_07842_/B1:neg_wave", "_07840_/B1:neg_wave", "_07838_/B1:neg_wave", "_07836_/B1:neg_wave", "_07834_/B1:neg_wave", "_07832_/B1:neg_wave", "_06232_/B1:neg_wave", "_04993_/C1:neg_wave", "_08237_/A1:neg_wave"]
+  _01612_ pins=["_04994_/B1:neg_wave"]
+  _01621_ pins=["_05563_/A1:geom_met3_bridge", "_05541_/A:neg_wave", "_05539_/A1:neg_wave", "_05529_/A1:geom_met3_bridge", "_05505_/A:neg_wave", "_05495_/A:neg_wave", "_05492_/A:neg_wave", "_05479_/A:neg_wave", "_05476_/A:neg_wave", "_05462_/A1_N:neg_wave", "_05439_/A1:neg_wave", "_05417_/B2:neg_wave", "_05396_/A1_N:neg_wave", "_05377_/A1_N:neg_wave"]
+  _01623_ pins=["_05430_/A1:neg_attach_stub"]
+  _01626_ pins=["_05021_/C:neg_wave_obs_frontier"]
+  _01640_ pins=["_09649_/S:geom_met3_bridge", "_09631_/A2:geom_met3_bridge", "_09615_/S:geom_met3_bridge", "_09597_/A2:geom_met3_bridge", "_09581_/A2:geom_met3_bridge", "_09565_/A2:geom_met3_bridge", "_09550_/S:geom_met3_bridge", "_09532_/A2:geom_met3_bridge", "_09516_/A2:geom_met3_bridge", "_09497_/S:geom_met3_bridge", "_09479_/S:geom_met3_bridge", "_09461_/S:geom_met3_bridge", "_09443_/A2:geom_met3_bridge", "_09427_/S:geom_met3_bridge", "_09409_/A2:geom_met3_bridge", "_09393_/A2:geom_met3_bridge", "_09377_/A2:geom_met3_bridge", "_09362_/S:geom_met3_bridge", "_09344_/A2:geom_met3_bridge", "_09328_/S:geom_met3_bridge", "_09310_/S:geom_met3_bridge", "_09292_/A2:geom_met3_bridge", "_09273_/S:geom_met3_bridge", "_09255_/A2:geom_met3_bridge", "_09239_/S:geom_met3_bridge", "_09221_/A2:geom_met3_bridge", "_09203_/B1:geom_met3_bridge", "_09200_/B1:geom_met3_bridge", "_09198_/S:geom_met3_bridge", "_09195_/B1:geom_met3_bridge", "_09192_/B1:geom_met3_bridge", "_09668_/A2:geom_met3_bridge"]
+  _01641_ pins=["_09531_/B1:neg_wave", "_09204_/A2:neg_wave", "_09201_/A2:neg_wave", "_09196_/A2:neg_wave", "_09193_/A2:neg_wave"]
+  _01647_ pins=["_09648_/B1:neg_wave", "_09630_/A2:neg_wave", "_09614_/B1:neg_wave", "_09596_/A2:neg_wave", "_09580_/A2:neg_wave", "_09564_/A2:neg_wave", "_09549_/B1:neg_wave", "_09531_/A2:neg_wave", "_09515_/A2:neg_wave", "_09496_/B1:neg_wave", "_09478_/B1:neg_wave", "_09460_/B1:neg_wave", "_09442_/A2:neg_wave", "_09426_/B1:neg_wave", "_09408_/A2:neg_wave", "_09392_/A2:neg_wave", "_09376_/A2:neg_wave", "_09361_/B1:neg_wave", "_09343_/A2:neg_wave", "_09327_/B1:neg_wave", "_09309_/B1:neg_wave", "_09291_/A2:neg_wave", "_09272_/B1:neg_wave", "_09254_/A2:neg_wave", "_09238_/B1:neg_wave", "_09220_/A2:neg_wave", "_09202_/A:neg_wave", "_09199_/A:neg_wave", "_09667_/A2:neg_wave"]
+  _01653_ pins=["_09136_/A1:geom_met3_bridge", "_09110_/A1:geom_met3_bridge", "_09084_/A1:geom_met3_bridge", "_09158_/A2:geom_met3_bridge"]
+  _01655_ pins=["_09002_/B1:neg_wave", "_08881_/B1:neg_wave", "_08770_/B1:neg_wave", "_08625_/B1:neg_wave", "_08565_/B1:neg_wave", "_08459_/B1:neg_wave", "_08431_/B1:neg_wave"]
+  _01664_ pins=["_08235_/B2:neg_wave", "_08217_/B2:neg_wave", "_08050_/B2:neg_wave", "_08027_/B2:neg_wave", "_07967_/B1:neg_wave", "_07922_/B2:neg_wave", "_07912_/B2:neg_wave", "_05059_/A2:neg_wave", "_09676_/A2:neg_wave"]
+  _01666_ pins=["_08851_/B1:neg_wave", "_08743_/B1:neg_wave", "_08590_/B1:neg_wave", "_08566_/B1:neg_wave", "_08457_/B1:neg_wave", "_08429_/B1:neg_wave", "_08399_/B1:neg_wave"]
+  _01672_ pins=["_05063_/B:neg_wave"]
+  _01680_ pins=["_05615_/A1:neg_wave"]
+  _01699_ pins=["_05564_/A:neg_wave"]
+  _01701_ pins=["_05096_/B:neg_attach_stub"]
+  _01706_ pins=["_05576_/A_N:neg_attach_stub", "_05571_/B1:neg_attach_stub"]
+  _01738_ pins=["_05489_/A1:neg_attach_stub"]
+  _01757_ pins=["_05409_/B1:neg_attach_stub"]
+  _01807_ pins=["_05262_/A2_N:neg_attach_stub"]
+  _01821_ pins=["_05218_/A2:neg_attach_stub"]
+  _01837_ pins=["_05488_/A2:neg_wave_obs_frontier"]
+  _01882_ pins=["_09210_/B:neg_attach_stub"]
+  _01892_ pins=["_05288_/A0:neg_attach_stub"]
+  _01940_ pins=["_05563_/B2:neg_wave", "_05539_/B2:neg_wave", "_05529_/B2:neg_wave", "_05439_/B2:neg_wave", "_05429_/B:neg_wave", "_05402_/B:neg_wave"]
+  _01941_ pins=["_05603_/B2:neg_wave", "_05594_/B2:neg_wave", "_05522_/A2:neg_wave", "_05477_/B2:neg_wave", "_05410_/A2:neg_wave"]
+  _01942_ pins=["_05504_/A1:neg_wave", "_05494_/A1:neg_wave", "_05486_/B1:neg_wave", "_05475_/B1:neg_wave", "_05453_/A1:neg_wave", "_05443_/B1:neg_wave", "_05435_/C1:neg_wave", "_05431_/A1:neg_wave", "_05415_/B1:neg_wave", "_05408_/C1:neg_wave", "_05401_/B1:neg_wave", "_05394_/B1:neg_wave", "_05390_/A1:neg_wave", "_05618_/A1:neg_wave"]
+  _01953_ pins=["_05383_/B1:neg_wave"]
+  _01979_ pins=["_05408_/B1:neg_attach_stub"]
+  _01989_ pins=["_05426_/B:neg_wave"]
+  _01990_ pins=["_05421_/A2:neg_wave_obs_frontier"]
+  _02024_ pins=["_05461_/B1:neg_wave"]
+  _02046_ pins=["_05485_/B:neg_wave"]
+  _02069_ pins=["_05512_/A1:neg_wave"]
+  _02083_ pins=["_05527_/B:neg_wave"]
+  _02133_ pins=["_05583_/B:neg_wave"]
+  _02138_ pins=["_05589_/A2:neg_wave"]
+  _02155_ pins=["_05609_/B:geom_pocket"]
+  _02171_ pins=["_05984_/B1:neg_wave", "_05907_/B1:neg_wave", "_05771_/B1:neg_wave", "_05748_/B1:neg_wave", "_05735_/B1:neg_wave", "_05690_/B1:neg_wave"]
+  _02268_ pins=["_05731_/C1:neg_attach_stub"]
+  _02273_ pins=["_05736_/C1:neg_wave"]
+  _02285_ pins=["_05749_/C1:neg_wave"]
+  _02309_ pins=["_05776_/C:neg_attach_stub"]
+  _02321_ pins=["_05788_/D1:neg_wave"]
+  _02386_ pins=["_05885_/A2:neg_wave_obs_frontier"]
+  _02399_ pins=["_05873_/B:geom_pocket"]
+  _02401_ pins=["_05879_/A3:neg_attach_stub"]
+  _02412_ pins=["_05887_/A2:neg_wave"]
+  _02446_ pins=["_05936_/A2:neg_wave"]
+  _02448_ pins=["_05935_/C:neg_attach_stub"]
+  _02456_ pins=["_05934_/B1:neg_wave_unattributed"]
+  _02500_ pins=["_05987_/A3:neg_attach_stub"]
+  _02573_ pins=["_06100_/A1:neg_wave_unattributed"]
+  _02577_ pins=["_06108_/A1:neg_wave_unattributed"]
+  _02583_ pins=["_06149_/A2:neg_wave"]
+  _02584_ pins=["_09771_/B2:neg_attach_stub", "_09761_/B:neg_attach_stub", "_09752_/A2:neg_attach_stub", "_09751_/A2:neg_attach_stub", "_09750_/A2:neg_attach_stub", "_09748_/A2:neg_attach_stub", "_09747_/A2:neg_attach_stub", "_09742_/A2:neg_attach_stub", "_09826_/A2:neg_attach_stub"]
+  _02586_ pins=["_06123_/B:neg_wave"]
+  _02602_ pins=["_06151_/B2:neg_wave"]
+  _02603_ pins=["_06153_/B2:neg_wave"]
+  _02609_ pins=["_06165_/B2:neg_wave"]
+  _02613_ pins=["_08213_/B1:geom_met3_bridge", "_08171_/B1:geom_met3_bridge", "_08233_/B1:geom_met3_bridge"]
+  _02629_ pins=["_07455_/C:geom_pocket", "_06198_/C:geom_pocket"]
+  _02630_ pins=["_07457_/D:neg_attach_stub"]
+  _02631_ pins=["_09870_/A3:neg_wave", "_09864_/S:neg_wave", "_09863_/S:neg_wave", "_09862_/S:neg_wave", "_09861_/S:neg_wave", "_09860_/S:neg_wave", "_09859_/S:neg_wave", "_09858_/S:neg_wave", "_09857_/S:neg_wave", "_09856_/S:neg_wave", "_09855_/S:neg_wave", "_09854_/S:neg_wave", "_09853_/S:neg_wave", "_09852_/S:neg_wave", "_09851_/S:neg_wave", "_09850_/S:neg_wave", "_09849_/S:neg_wave", "_09848_/S:neg_wave", "_09847_/S:neg_wave", "_09846_/S:neg_wave", "_09845_/S:neg_wave", "_09843_/S:geom_met3_bridge", "_09841_/S:neg_wave", "_09840_/S:geom_met3_bridge", "_09839_/S:neg_wave", "_09838_/S:neg_wave", "_09836_/S:neg_wave", "_09835_/S:neg_wave", "_06200_/A:neg_wave"]
+  _02638_ pins=["_07173_/A:neg_wave"]
+  _02641_ pins=["_06384_/S:neg_wave", "_06378_/S:neg_wave", "_06368_/S:neg_wave", "_06346_/S:neg_wave", "_06324_/S:neg_wave", "_06292_/S:neg_wave", "_06259_/S:neg_wave"]
+  _02643_ pins=["_06393_/S:neg_wave", "_06389_/S:neg_wave", "_06383_/S:neg_wave", "_06377_/S:neg_wave", "_06373_/S:neg_wave", "_06367_/S:neg_wave", "_06361_/S:neg_wave", "_06357_/S:neg_wave", "_06351_/S:neg_wave", "_06345_/A1:neg_wave", "_06344_/B1:neg_wave", "_06339_/S:neg_wave", "_06334_/A:neg_wave", "_06329_/S:neg_wave", "_06323_/S:neg_wave", "_06317_/S:geom_met3_bridge", "_06313_/A1:geom_met3_bridge", "_06312_/B1:geom_met3_bridge", "_06307_/A1:geom_met3_bridge", "_06306_/B1:geom_met3_bridge", "_06300_/B1:geom_met3_bridge", "_06295_/B1:geom_met3_bridge", "_06290_/A:geom_met3_bridge", "_06279_/B1:geom_met3_bridge", "_06268_/B1:geom_met3_bridge", "_06258_/S:geom_met3_bridge", "_06252_/S:neg_wave", "_06399_/S:neg_wave"]
+  _02644_ pins=["_06242_/B:neg_wave"]
+  _02648_ pins=["_06248_/A1:neg_attach_stub", "_07833_/A0:neg_attach_stub"]
+  _02652_ pins=["_07343_/A0:neg_attach_stub", "_07244_/A0:neg_attach_stub"]
+  _02663_ pins=["_06269_/A2:neg_attach_stub"]
+  _02669_ pins=["_06274_/B:neg_wave"]
+  _02674_ pins=["_06280_/A2_N:neg_wave"]
+  _02675_ pins=["_07348_/A0:neg_wave", "_07315_/A0:neg_wave", "_07282_/A0:neg_wave", "_07249_/A0:neg_wave", "_07216_/A0:neg_wave", "_07182_/A1:neg_wave", "_07149_/A1:neg_wave", "_07116_/A1:neg_wave", "_07083_/A0:neg_wave", "_07050_/A1:neg_wave", "_07017_/A1:neg_wave", "_06983_/A1:neg_wave", "_06950_/A1:neg_wave", "_06917_/A1:neg_wave", "_06884_/A1:neg_wave", "_06849_/A1:neg_wave", "_06816_/A1:neg_wave", "_06783_/A1:neg_wave", "_06750_/A1:neg_wave", "_06716_/A0:neg_wave", "_06683_/A1:neg_wave", "_06650_/A0:neg_wave", "_06617_/A0:neg_wave", "_06584_/A0:neg_wave", "_06550_/A1:neg_wave", "_06517_/A1:neg_wave", "_06484_/A1:neg_wave", "_06449_/A1:neg_wave", "_06415_/A1:neg_wave", "_06281_/A0:neg_wave", "_07381_/A0:neg_wave"]
+  _02677_ pins=["_06285_/B1:neg_attach_stub"]
+  _02680_ pins=["_06291_/B2:neg_wave"]
+  _02685_ pins=["_06296_/B2:neg_wave", "_07851_/A0:neg_wave"]
+  _02699_ pins=["_06316_/B:geom_pocket"]
+  _02720_ pins=["_07358_/A0:neg_wave", "_07325_/A0:neg_wave", "_07292_/A0:neg_wave", "_07259_/A0:neg_wave", "_07226_/A0:neg_wave", "_07192_/A1:neg_wave", "_07159_/A1:neg_wave", "_07126_/A1:neg_wave", "_07093_/A0:neg_wave", "_07060_/A1:neg_wave", "_07027_/A1:neg_wave", "_06993_/A1:neg_wave", "_06960_/A1:neg_wave", "_06927_/A1:neg_wave", "_06894_/A1:neg_wave", "_06859_/A1:neg_wave", "_06826_/A1:neg_wave", "_06793_/A1:neg_wave", "_06760_/A1:neg_wave", "_06726_/A0:neg_wave", "_06693_/A1:neg_wave", "_06660_/A0:neg_wave", "_06627_/A0:neg_wave", "_06594_/A0:neg_wave", "_06560_/A1:neg_wave", "_06527_/A1:neg_wave", "_06494_/A1:neg_wave", "_06459_/A1:neg_wave", "_06425_/A1:neg_wave", "_06336_/A0:neg_wave", "_07391_/A0:neg_wave"]
+  _02721_ pins=["_06339_/A0:neg_wave_unattributed"]
+  _02723_ pins=["_07326_/A0:neg_wave", "_07293_/A0:neg_wave", "_07260_/A0:neg_wave", "_07227_/A0:neg_wave", "_07193_/A1:neg_wave", "_07160_/A1:neg_wave", "_07127_/A1:neg_wave", "_07094_/A0:neg_wave", "_07061_/A1:neg_wave", "_07028_/A1:neg_wave", "_06994_/A1:neg_wave", "_06961_/A1:neg_wave", "_06928_/A1:neg_wave", "_06895_/A1:neg_wave", "_06860_/A1:neg_wave", "_06827_/A1:neg_wave", "_06794_/A1:neg_wave", "_06761_/A1:neg_wave", "_06727_/A0:neg_wave", "_06694_/A1:neg_wave", "_06661_/A0:neg_wave", "_06628_/A0:neg_wave", "_06595_/A0:neg_wave", "_06528_/A1:neg_wave", "_06426_/A1:neg_wave", "_06340_/A0:neg_wave"]
+  _02726_ pins=["_06344_/A2:neg_attach_stub"]
+  _02728_ pins=["_07360_/A0:neg_wave", "_07327_/A0:neg_wave", "_07294_/A0:neg_wave", "_07261_/A0:neg_wave", "_07228_/A0:neg_wave", "_07194_/A1:neg_wave", "_07161_/A1:neg_wave", "_07128_/A1:neg_wave", "_07095_/A0:neg_wave", "_07062_/A1:neg_wave", "_07029_/A1:neg_wave", "_06995_/A1:neg_wave", "_06962_/A1:neg_wave", "_06929_/A1:neg_wave", "_06896_/A1:neg_wave", "_06861_/A1:neg_wave", "_06828_/A1:neg_wave", "_06795_/A1:neg_wave", "_06762_/A1:neg_wave", "_06728_/A0:neg_wave", "_06695_/A1:neg_wave", "_06662_/A0:neg_wave", "_06629_/A0:neg_wave", "_06596_/A0:neg_wave", "_06562_/A1:neg_wave", "_06529_/A1:neg_wave", "_06496_/A1:neg_wave", "_06461_/A1:neg_wave", "_06427_/A1:neg_wave", "_06346_/A0:neg_wave", "_07393_/A0:neg_wave"]
+  _02729_ pins=["_06351_/A0:neg_attach_stub", "_07871_/A0:neg_attach_stub"]
+  _02741_ pins=["_07363_/A0:neg_wave"]
+  _02746_ pins=["_07364_/A0:neg_wave", "_07331_/A0:neg_wave", "_07298_/A0:neg_wave", "_07265_/A0:neg_wave", "_07232_/A0:neg_wave", "_07198_/A1:neg_wave", "_07165_/A1:neg_wave", "_07132_/A1:neg_wave", "_07099_/A0:neg_wave", "_07066_/A1:neg_wave", "_07033_/A1:neg_wave", "_06999_/A1:neg_wave", "_06966_/A1:neg_wave", "_06933_/A1:neg_wave", "_06900_/A1:neg_wave", "_06865_/A1:neg_wave", "_06832_/A1:neg_wave", "_06799_/A1:neg_wave", "_06766_/A1:neg_wave", "_06732_/A0:neg_wave", "_06699_/A1:neg_wave", "_06666_/A0:neg_wave", "_06633_/A0:neg_wave", "_06600_/A0:neg_wave", "_06566_/A1:neg_wave", "_06533_/A1:neg_wave", "_06500_/A1:neg_wave", "_06465_/A1:neg_wave", "_06431_/A1:neg_wave", "_06368_/A0:neg_wave", "_07397_/A0:neg_wave"]
+  _02749_ pins=["_06376_/B:geom_pocket"]
+  _02760_ pins=["_06389_/A0:neg_wave"]
+  _02762_ pins=["_06392_/B:geom_pocket"]
+  _02764_ pins=["_07368_/A0:neg_attach_stub", "_07335_/A0:neg_attach_stub", "_07302_/A0:neg_attach_stub", "_07269_/A0:neg_attach_stub", "_07236_/A0:neg_attach_stub", "_07103_/A0:neg_attach_stub", "_06469_/A1:neg_attach_stub", "_06390_/A0:neg_attach_stub"]
+  _02767_ pins=["_07170_/A1:neg_wave", "_06638_/A0:neg_wave"]
+  _02777_ pins=["_06413_/S:neg_wave", "_06411_/S:neg_wave"]
+  _02778_ pins=["_06508_/B:neg_wave", "_06541_/C:neg_wave"]
+  _02779_ pins=["_06464_/S:neg_wave", "_06460_/S:neg_wave", "_06444_/S:neg_wave", "_06472_/S:neg_wave"]
+  _02782_ pins=["_06506_/S:neg_wave", "_06504_/S:neg_wave", "_06501_/S:neg_wave", "_06497_/S:neg_wave", "_06495_/S:neg_wave"]
+  _02783_ pins=["_06528_/S:neg_wave", "_06522_/S:neg_wave", "_06515_/S:neg_wave", "_06509_/S:neg_wave", "_06540_/S:neg_wave"]
+  _02784_ pins=["_06565_/S:geom_met3_bridge", "_06559_/S:geom_met3_bridge", "_06573_/S:geom_met3_bridge"]
+  _02785_ pins=["_06575_/B:neg_wave", "_06674_/B:neg_wave"]
+  _02786_ pins=["_06606_/S:geom_met3_bridge", "_06605_/S:geom_met3_bridge", "_06604_/S:geom_met3_bridge", "_06603_/S:geom_met3_bridge", "_06602_/S:geom_met3_bridge", "_06601_/S:geom_met3_bridge", "_06600_/S:geom_met3_bridge", "_06599_/S:geom_met3_bridge", "_06598_/S:geom_met3_bridge", "_06597_/S:geom_met3_bridge", "_06596_/S:geom_met3_bridge", "_06595_/S:geom_met3_bridge", "_06594_/S:geom_met3_bridge", "_06593_/S:geom_met3_bridge", "_06592_/S:geom_met3_bridge", "_06591_/S:geom_met3_bridge", "_06590_/S:geom_met3_bridge", "_06589_/S:geom_met3_bridge", "_06588_/S:geom_met3_bridge", "_06587_/S:geom_met3_bridge", "_06586_/S:geom_met3_bridge", "_06585_/S:geom_met3_bridge", "_06584_/S:geom_met3_bridge", "_06583_/S:geom_met3_bridge", "_06582_/S:geom_met3_bridge", "_06581_/S:geom_met3_bridge", "_06580_/S:geom_met3_bridge", "_06579_/S:geom_met3_bridge", "_06578_/S:geom_met3_bridge", "_06577_/S:geom_met3_bridge", "_06576_/S:geom_met3_bridge", "_06607_/S:geom_met3_bridge"]
+  _02787_ pins=["_06636_/S:neg_wave_unattributed"]
+  _02788_ pins=["_06669_/S:neg_wave", "_06659_/S:neg_wave", "_06642_/S:neg_wave", "_06673_/S:neg_wave_obs_frontier"]
+  _02789_ pins=["_06682_/S:neg_wave", "_06680_/S:neg_wave"]
+  _02792_ pins=["_06772_/S:neg_wave", "_06771_/S:neg_wave", "_06770_/S:neg_wave", "_06769_/S:neg_wave", "_06768_/S:neg_wave", "_06767_/S:neg_wave", "_06766_/S:neg_wave", "_06765_/S:neg_wave", "_06764_/S:neg_wave", "_06763_/S:neg_wave", "_06762_/S:neg_wave", "_06761_/S:neg_wave", "_06760_/S:neg_wave", "_06759_/S:neg_wave", "_06758_/S:neg_wave", "_06757_/S:neg_wave", "_06756_/S:neg_wave", "_06755_/S:neg_wave", "_06754_/S:neg_wave", "_06753_/S:neg_wave", "_06752_/S:neg_wave", "_06751_/S:neg_wave", "_06750_/S:neg_wave", "_06749_/S:neg_wave", "_06748_/S:neg_wave", "_06747_/S:neg_wave", "_06746_/S:neg_wave", "_06745_/S:neg_wave", "_06744_/S:neg_wave", "_06743_/S:neg_wave", "_06742_/S:neg_wave", "_06773_/S:neg_wave"]
+  _02793_ pins=["_06794_/S:neg_wave", "_06775_/S:neg_wave"]
+  _02794_ pins=["_06838_/S:neg_wave", "_06837_/S:neg_wave", "_06836_/S:neg_wave", "_06835_/S:neg_wave", "_06834_/S:neg_wave", "_06833_/S:neg_wave", "_06832_/S:neg_wave", "_06831_/S:neg_wave", "_06830_/S:neg_wave", "_06829_/S:neg_wave", "_06828_/S:neg_wave", "_06827_/S:neg_wave", "_06826_/S:neg_wave", "_06825_/S:neg_wave", "_06824_/S:neg_wave", "_06823_/S:neg_wave", "_06822_/S:neg_wave", "_06821_/S:neg_wave", "_06820_/S:neg_wave", "_06819_/S:neg_wave", "_06818_/S:neg_wave", "_06817_/S:neg_wave", "_06816_/S:neg_wave", "_06815_/S:neg_wave", "_06814_/S:neg_wave", "_06813_/S:neg_wave", "_06812_/S:neg_wave", "_06810_/S:neg_wave", "_06808_/S:neg_wave", "_06839_/S:neg_wave"]
+  _02795_ pins=["_06871_/S:neg_wave", "_06870_/S:neg_wave", "_06869_/S:neg_wave", "_06868_/S:neg_wave", "_06867_/S:neg_wave", "_06866_/S:neg_wave", "_06865_/S:neg_wave", "_06864_/S:neg_wave", "_06863_/S:neg_wave", "_06862_/S:neg_wave", "_06861_/S:neg_wave", "_06860_/S:neg_wave", "_06859_/S:neg_wave", "_06858_/S:neg_wave", "_06857_/S:neg_wave", "_06856_/S:neg_wave", "_06855_/S:neg_wave", "_06854_/S:neg_wave", "_06853_/S:neg_wave", "_06847_/S:neg_wave", "_06841_/S:neg_wave", "_06872_/S:neg_wave"]
+  _02798_ pins=["_06897_/S:neg_wave", "_06893_/S:neg_wave", "_06891_/S:geom_met3_bridge", "_06907_/S:neg_wave"]
+  _02799_ pins=["_06939_/S:neg_wave", "_06938_/S:neg_wave", "_06937_/S:neg_wave", "_06936_/S:neg_wave", "_06935_/S:neg_wave", "_06934_/S:neg_wave", "_06933_/S:neg_wave", "_06932_/S:neg_wave", "_06930_/S:neg_wave", "_06929_/S:neg_wave", "_06928_/S:neg_wave", "_06925_/S:neg_wave", "_06923_/S:neg_wave", "_06940_/S:neg_wave"]
+  _02800_ pins=["_06959_/S:geom_met3_bridge", "_06973_/S:geom_met3_bridge"]
+  _02801_ pins=["_07006_/S:neg_wave"]
+  _02802_ pins=["_07008_/B:neg_wave"]
+  _02803_ pins=["_07011_/S:neg_wave"]
+  _02804_ pins=["_07050_/S:neg_wave", "_07044_/S:neg_wave"]
+  _02805_ pins=["_07105_/S:neg_wave", "_07103_/S:neg_wave", "_07100_/S:neg_wave", "_07098_/S:neg_wave", "_07096_/S:neg_wave", "_07094_/S:neg_wave"]
+  _02806_ pins=["_07138_/S:neg_wave", "_07136_/S:neg_wave", "_07134_/S:neg_wave", "_07133_/S:neg_wave", "_07129_/S:neg_wave", "_07119_/S:neg_wave", "_07111_/S:neg_wave", "_07110_/S:neg_wave", "_07109_/S:neg_wave"]
+  _02808_ pins=["_07199_/S:neg_wave", "_07197_/S:neg_wave", "_07193_/S:neg_wave", "_07205_/S:neg_wave"]
+  _02810_ pins=["_07238_/S:neg_wave", "_07236_/S:neg_wave", "_07235_/S:geom_met3_bridge", "_07233_/S:neg_wave", "_07232_/S:neg_wave", "_07231_/S:neg_wave", "_07229_/S:neg_wave", "_07227_/S:neg_wave", "_07225_/S:neg_wave", "_07214_/S:neg_wave", "_07208_/S:neg_wave"]
+  _02811_ pins=["_07271_/S:neg_wave", "_07269_/S:neg_wave", "_07266_/S:neg_wave", "_07262_/S:neg_wave", "_07260_/S:neg_wave"]
+  _02812_ pins=["_07304_/S:neg_wave", "_07302_/S:neg_wave", "_07300_/S:neg_wave", "_07299_/S:neg_wave", "_07298_/S:neg_wave", "_07297_/S:neg_wave", "_07295_/S:neg_wave", "_07294_/S:neg_wave", "_07293_/S:neg_wave", "_07291_/S:neg_wave", "_07290_/S:neg_wave"]
+  _02813_ pins=["_07337_/S:neg_wave", "_07336_/S:neg_wave", "_07335_/S:neg_wave", "_07334_/S:neg_wave", "_07333_/S:neg_wave", "_07332_/S:neg_wave", "_07331_/S:neg_wave", "_07330_/S:neg_wave", "_07329_/S:neg_wave", "_07328_/S:neg_wave", "_07327_/S:neg_wave", "_07326_/S:neg_wave", "_07325_/S:neg_wave", "_07324_/S:neg_wave", "_07323_/S:neg_wave", "_07322_/S:neg_wave", "_07321_/S:neg_wave", "_07320_/S:neg_wave", "_07319_/S:neg_wave", "_07317_/S:neg_wave", "_07316_/S:neg_wave", "_07315_/S:neg_wave", "_07314_/S:neg_wave", "_07313_/S:neg_wave", "_07312_/S:neg_wave", "_07307_/S:neg_wave", "_07338_/S:neg_wave"]
+  _02814_ pins=["_07370_/S:neg_wave", "_07369_/S:neg_wave", "_07368_/S:neg_wave", "_07367_/S:neg_wave", "_07366_/S:neg_wave", "_07365_/S:neg_wave", "_07364_/S:neg_wave", "_07363_/S:neg_wave", "_07362_/S:neg_wave", "_07361_/S:neg_wave", "_07360_/S:neg_wave", "_07359_/S:neg_wave", "_07358_/S:neg_wave", "_07357_/S:neg_wave", "_07356_/S:neg_wave", "_07355_/S:neg_wave", "_07354_/S:neg_wave", "_07353_/S:neg_wave", "_07352_/S:neg_wave", "_07351_/S:neg_wave", "_07350_/S:neg_wave", "_07349_/S:neg_wave", "_07348_/S:neg_wave", "_07347_/S:neg_wave", "_07346_/S:neg_wave", "_07345_/S:neg_wave", "_07344_/S:neg_wave", "_07342_/S:neg_wave", "_07341_/S:neg_wave", "_07340_/S:neg_wave", "_07371_/S:neg_wave"]
+  _02815_ pins=["_07403_/S:neg_wave", "_07402_/S:neg_wave", "_07401_/S:neg_wave", "_07400_/S:neg_wave", "_07399_/S:neg_wave", "_07398_/S:neg_wave", "_07397_/S:neg_wave", "_07396_/S:neg_wave", "_07395_/S:neg_wave", "_07394_/S:neg_wave", "_07393_/S:neg_wave", "_07392_/S:neg_wave", "_07391_/S:neg_wave", "_07390_/S:neg_wave", "_07389_/S:neg_wave", "_07388_/S:neg_wave", "_07387_/S:neg_wave", "_07386_/S:neg_wave", "_07385_/S:neg_wave", "_07384_/S:neg_wave", "_07383_/S:neg_wave", "_07382_/S:neg_wave", "_07381_/S:neg_wave", "_07380_/S:neg_wave", "_07379_/S:neg_wave", "_07378_/S:neg_wave", "_07377_/S:neg_wave", "_07376_/S:neg_wave", "_07375_/S:neg_wave", "_07374_/S:neg_wave", "_07373_/S:neg_wave", "_07404_/S:neg_wave"]
+  _02832_ pins=["_07422_/B:neg_wave", "_09191_/B:neg_wave"]
+  _02857_ pins=["_07451_/A2:neg_attach_stub"]
+  _02883_ pins=["_07512_/B:neg_wave"]
+  _02997_ pins=["_07699_/C:neg_wave", "_07698_/A2:neg_wave", "_07697_/A2:neg_wave", "_07696_/A2:neg_wave_obs_frontier", "_07695_/A:neg_wave", "_07701_/D:neg_wave"]
+  _03004_ pins=["_07705_/B1:neg_attach_stub"]
+  _03085_ pins=["_07898_/B:geom_pocket"]
+  _03091_ pins=["_07965_/C:neg_wave"]
+  _03094_ pins=["_07992_/B:geom_pocket"]
+  _03099_ pins=["_08075_/A3:neg_wave", "_08065_/A2:neg_wave_obs_frontier", "_08052_/B:geom_pocket"]
+  _03104_ pins=["_08125_/B1:neg_attach_stub"]
+  _03110_ pins=["_08186_/B:geom_pocket"]
+  _03114_ pins=["_08231_/B:geom_pocket"]
+  _03122_ pins=["_07910_/B1:neg_attach_stub"]
+  _03123_ pins=["_07904_/A1_N:neg_wave"]
+  _03128_ pins=["_07914_/A2:neg_wave_obs_frontier", "_07909_/B:geom_pocket"]
+  _03145_ pins=["_07928_/B:neg_attach_stub", "_07951_/A3:neg_attach_stub"]
+  _03148_ pins=["_07966_/A3:neg_wave"]
+  _03168_ pins=["_07953_/B:geom_pocket"]
+  _03170_ pins=["_07955_/A1:neg_attach_stub"]
+  _03193_ pins=["_07980_/A1:neg_wave"]
+  _03195_ pins=["_07984_/A:neg_wave", "_07993_/B:neg_wave_obs_frontier"]
+  _03205_ pins=["_07994_/A2:neg_attach_stub"]
+  _03232_ pins=["_08033_/A2:neg_wave"]
+  _03294_ pins=["_08090_/A1:neg_attach_stub"]
+  _03303_ pins=["_08112_/B:neg_wave", "_08111_/B:neg_wave", "_08125_/A2:neg_wave"]
+  _03310_ pins=["_08109_/C:neg_attach_stub"]
+  _03322_ pins=["_08122_/B1:neg_wave"]
+  _03324_ pins=["_08123_/A2:neg_wave_obs_frontier"]
+  _03342_ pins=["_08142_/B2:neg_wave_unattributed"]
+  _03350_ pins=["_08172_/A2:neg_wave_obs_frontier", "_08173_/C:neg_wave"]
+  _03409_ pins=["_08226_/B:neg_attach_stub"]
+  _03434_ pins=["_08244_/A1:neg_attach_stub"]
+  _03438_ pins=["_09152_/C1:neg_wave", "_09125_/C1:neg_wave", "_09099_/C1:neg_wave", "_09067_/C1:geom_met3_bridge", "_09043_/C1:neg_wave", "_09018_/C1:neg_wave", "_08993_/C1:neg_wave", "_08960_/C1:neg_wave", "_08932_/B1:neg_wave", "_08901_/B1:geom_met3_bridge", "_08871_/B1:neg_wave", "_08841_/C1:neg_wave", "_08813_/C1:neg_wave", "_08787_/C1:neg_wave", "_08760_/C1:neg_wave", "_08727_/C1:neg_wave", "_08699_/C1:neg_wave", "_08674_/C1:neg_wave", "_08645_/B1:neg_wave", "_08610_/B1:neg_wave", "_08581_/C1:neg_wave", "_08557_/C1:neg_wave", "_08533_/C1:neg_wave", "_08502_/C1:neg_wave", "_08474_/C1:neg_wave", "_08446_/C1:neg_wave", "_08420_/C1:neg_wave", "_08341_/C1:neg_wave", "_08301_/C1:neg_wave", "_09188_/B1:neg_wave"]
+  _03440_ pins=["_09152_/B2:neg_wave", "_09124_/C1:neg_wave", "_09099_/B2:neg_wave", "_09067_/B2:neg_wave", "_09042_/C1:neg_wave", "_09018_/B2:neg_wave", "_08992_/C1:neg_wave", "_08960_/B2:neg_wave", "_08932_/A1:neg_wave", "_08901_/A1:neg_wave", "_08871_/A1:neg_wave", "_08841_/B2:neg_wave", "_08813_/B2:neg_wave", "_08787_/B2:neg_wave", "_08759_/C1:neg_wave", "_08726_/C1:neg_wave", "_08699_/B2:neg_wave", "_08674_/B2:neg_wave", "_08645_/A1:neg_wave", "_08610_/A1:neg_wave", "_08581_/B2:neg_wave", "_08556_/C1:neg_wave", "_08533_/B2:neg_wave", "_08501_/C1:neg_wave", "_08473_/C1:neg_wave", "_08446_/B2:neg_wave", "_08420_/B2:neg_wave", "_08379_/B2:neg_wave", "_08341_/B2:neg_wave", "_08301_/A1:neg_wave", "_08270_/A2:neg_wave", "_09188_/A1:neg_wave"]
+  _03443_ pins=["_08253_/A2:neg_wave"]
+  _03454_ pins=["_08264_/C:neg_wave", "_08265_/C:neg_wave"]
+  _03455_ pins=["_09153_/A1:neg_wave_obs_frontier", "_08311_/A:neg_wave"]
+  _03456_ pins=["_09021_/B:neg_wave", "_08962_/B:neg_wave", "_08904_/B:neg_wave", "_08843_/B:neg_wave", "_08729_/B:neg_wave", "_09128_/B:neg_wave"]
+  _03460_ pins=["_08270_/B1:neg_wave"]
+  _03490_ pins=["_08841_/A2:neg_wave", "_08813_/A2:neg_wave", "_08727_/A2:neg_wave", "_08699_/A2:neg_wave", "_08674_/A2:neg_wave", "_08379_/A2:neg_wave", "_08301_/B1:neg_wave", "_09189_/A2:neg_wave"]
+  _03560_ pins=["_08373_/B:neg_wave"]
+  _03564_ pins=["_08378_/A2:neg_wave"]
+  _03570_ pins=["_08384_/A2:neg_wave"]
+  _03578_ pins=["_08393_/B1:neg_attach_stub"]
+  _03603_ pins=["_08417_/A2:neg_attach_stub"]
+  _03606_ pins=["_08420_/B1:neg_wave_unattributed"]
+  _03609_ pins=["_08425_/B1:neg_wave"]
+  _03610_ pins=["_08425_/C1:neg_wave"]
+  _03611_ pins=["_08451_/B1:neg_wave", "_08452_/B1:neg_wave"]
+  _03616_ pins=["_08431_/C1:neg_wave"]
+  _03621_ pins=["_08443_/B1:neg_attach_stub"]
+  _03627_ pins=["_08445_/A2:neg_wave"]
+  _03643_ pins=["_08459_/C1:neg_wave"]
+  _03653_ pins=["_08471_/A2:neg_wave"]
+  _03669_ pins=["_08486_/A3:neg_attach_stub"]
+  _03684_ pins=["_08501_/A2:neg_wave"]
+  _03695_ pins=["_08538_/A2:neg_wave"]
+  _03698_ pins=["_08590_/C1:neg_wave"]
+  _03717_ pins=["_08615_/A2:neg_wave", "_08538_/B1:neg_wave", "_08537_/A1:neg_wave"]
+  _03737_ pins=["_08556_/A2:neg_wave"]
+  _03745_ pins=["_08565_/C1:neg_wave"]
+  _03764_ pins=["_08586_/A:neg_wave"]
+  _03771_ pins=["_08592_/A3:neg_attach_stub"]
+  _03781_ pins=["_08607_/A1:neg_attach_stub"]
+  _03794_ pins=["_08617_/A2:neg_wave"]
+  _03800_ pins=["_08622_/B:neg_wave"]
+  _03814_ pins=["_08643_/A1:neg_attach_stub"]
+  _03820_ pins=["_08645_/A2:neg_wave_obs_frontier"]
+  _03824_ pins=["_08646_/B1:neg_wave"]
+  _03827_ pins=["_08650_/A:neg_wave"]
+  _03833_ pins=["_08743_/C1:neg_wave"]
+  _03855_ pins=["_08680_/A3:neg_attach_stub"]
+  _03859_ pins=["_08700_/A3:neg_wave"]
+  _03875_ pins=["_08699_/B1:neg_wave"]
+  _03917_ pins=["_08744_/A3:neg_attach_stub"]
+  _03920_ pins=["_08761_/A2:neg_wave"]
+  _03926_ pins=["_08755_/A1:neg_attach_stub"]
+  _03934_ pins=["_08760_/B1:neg_wave"]
+  _03967_ pins=["_08820_/B:neg_wave"]
+  _03985_ pins=["_08813_/B1:neg_wave_unattributed"]
+  _03991_ pins=["_08820_/C:neg_wave"]
+  _04027_ pins=["_08864_/A1:neg_wave"]
+  _04050_ pins=["_08881_/C1:neg_wave"]
+  _04071_ pins=["_08902_/B2:neg_wave"]
+  _04097_ pins=["_08932_/A2:neg_wave_obs_frontier"]
+  _04111_ pins=["_08944_/A3:neg_wave", "_09027_/C1:neg_wave"]
+  _04137_ pins=["_08999_/B:neg_wave"]
+  _04158_ pins=["_08992_/B1:neg_wave"]
+  _04207_ pins=["_09043_/B1:neg_wave"]
+  _04208_ pins=["_09044_/A3:neg_attach_stub"]
+  _04220_ pins=["_09062_/A1:neg_wave_obs_frontier"]
+  _04222_ pins=["_09062_/A3:geom_pocket"]
+  _04225_ pins=["_09064_/A2:neg_wave"]
+  _04230_ pins=["_09067_/B1:neg_wave"]
+  _04254_ pins=["_09094_/A3:neg_wave_obs_frontier"]
+  _04262_ pins=["_09100_/B1:neg_attach_stub"]
+  _04267_ pins=["_09107_/A2:neg_attach_stub"]
+  _04287_ pins=["_09126_/B1:neg_wave"]
+  _04355_ pins=["_09201_/B1:neg_wave"]
+  _04364_ pins=["_09648_/A1:neg_wave", "_09629_/C1:neg_wave", "_09614_/A1:neg_wave", "_09595_/C1:neg_wave", "_09579_/C1:neg_wave", "_09564_/B1:neg_wave", "_09549_/A1:neg_wave", "_09530_/C1:neg_wave", "_09514_/B1:neg_wave", "_09496_/A1:neg_wave", "_09478_/A1:neg_wave", "_09460_/A1:neg_wave", "_09441_/C1:neg_wave", "_09426_/A1:neg_wave", "_09407_/C1:neg_wave", "_09391_/C1:neg_wave", "_09376_/B1:neg_wave", "_09361_/A1:neg_wave", "_09342_/C1:neg_wave", "_09309_/A1:neg_wave", "_09290_/B1:neg_wave", "_09272_/A1:neg_wave", "_09253_/C1:neg_wave", "_09238_/A1:neg_wave", "_09219_/C1:neg_wave", "_09666_/B1:neg_wave"]
+  _04366_ pins=["_09215_/A1:neg_attach_stub"]
+  _04383_ pins=["_09235_/A1:neg_wave"]
+  _04386_ pins=["_09238_/A2:neg_wave"]
+  _04398_ pins=["_09249_/A1:neg_attach_stub"]
+  _04433_ pins=["_09285_/A1:neg_attach_stub"]
+  _04436_ pins=["_09290_/C1:neg_wave_unattributed"]
+  _04492_ pins=["_09355_/A1:neg_attach_stub"]
+  _04502_ pins=["_09361_/A2:neg_wave"]
+  _04579_ pins=["_09440_/A2:neg_wave"]
+  _04594_ pins=["_09455_/B1:neg_attach_stub"]
+  _04634_ pins=["_09497_/A1:neg_wave"]
+  _04665_ pins=["_09530_/B1:neg_wave"]
+  _04675_ pins=["_09546_/A0:neg_wave_unattributed"]
+  _04692_ pins=["_09561_/A1:neg_attach_stub"]
+  _04711_ pins=["_09579_/B1:neg_attach_stub"]
+  _04735_ pins=["_09611_/A1:neg_attach_stub"]
+  _04737_ pins=["_09608_/A1:neg_wave"]
+  _04793_ pins=["_09666_/A2:neg_wave"]
+  _04814_ pins=["_09695_/A2:neg_attach_stub"]
+  _04830_ pins=["_09773_/A2:neg_attach_stub", "_09760_/A2:neg_attach_stub", "_09754_/A2:neg_attach_stub", "_09736_/A2:neg_attach_stub"]
+  _04858_ pins=["_09778_/A3:neg_attach_stub", "_09785_/A3:neg_attach_stub"]
+  alu_out[13] pins=["_09960_/D:neg_wave_obs_frontier"]
+  alu_out[14] pins=["_09961_/D:neg_wave_obs_frontier"]
+  alu_out[17] pins=["_09964_/D:neg_wave_obs_frontier"]
+  alu_out[22] pins=["_09969_/D:neg_wave_obs_frontier"]
+  alu_out[25] pins=["_09972_/D:neg_wave_obs_frontier"]
+  alu_out[29] pins=["_09976_/D:neg_wave_obs_frontier"]
+  alu_out_q[10] pins=["_06287_/A1:neg_wave"]
+  clk pins=["_11379_/CLK:neg_wave", "_11372_/CLK:neg_wave", "_11326_/CLK:neg_wave", "_11155_/CLK:neg_wave", "_11136_/CLK:neg_wave", "_10732_/CLK:neg_wave", "_10646_/CLK:neg_wave", "_10566_/CLK:neg_wave", "_10428_/CLK:neg_wave", "_10145_/CLK:neg_wave", "_10076_/CLK:neg_wave"]
+  count_cycle[0] pins=["_07489_/A1:neg_wave"]
+  count_cycle[10] pins=["_07516_/A:neg_wave"]
+  count_cycle[11] pins=["_05771_/A1:neg_wave"]
+  count_cycle[13] pins=["_07522_/A1:neg_attach_stub", "_07521_/A1:neg_attach_stub"]
+  count_cycle[18] pins=["_07534_/C:neg_attach_stub"]
+  count_cycle[20] pins=["_05893_/A:neg_attach_stub"]
+  count_cycle[23] pins=["_07547_/B1:neg_attach_stub"]
+  count_cycle[24] pins=["_05947_/A:neg_wave"]
+  count_cycle[25] pins=["_05959_/A:neg_attach_stub"]
+  count_cycle[26] pins=["_07558_/B:neg_attach_stub"]
+  count_cycle[27] pins=["_07558_/C:neg_wave", "_05984_/A1:neg_wave"]
+  count_cycle[28] pins=["_07564_/A:neg_wave", "_07561_/A1:neg_wave"]
+  count_cycle[2] pins=["_05644_/A1:neg_wave"]
+  count_cycle[30] pins=["_07566_/C:neg_wave"]
+  count_cycle[31] pins=["_07569_/A1:neg_wave"]
+  count_cycle[33] pins=["_07574_/C:neg_wave"]
+  count_cycle[34] pins=["_07582_/A:neg_wave"]
+  count_cycle[35] pins=["_07582_/B:neg_attach_stub"]
+  count_cycle[37] pins=["_07585_/A1:neg_attach_stub"]
+  count_cycle[45] pins=["_07606_/C:neg_attach_stub"]
+  count_cycle[4] pins=["_07498_/A1:neg_attach_stub", "_07497_/A1:neg_attach_stub"]
+  count_cycle[5] pins=["_07499_/B1:neg_wave"]
+  count_cycle[6] pins=["_05705_/A1:neg_wave"]
+  count_cycle[7] pins=["_07505_/A1:neg_wave"]
+  count_cycle[9] pins=["_07510_/C:neg_wave"]
+  count_instr[17] pins=["_07709_/C:neg_attach_stub", "_07704_/A1:neg_attach_stub"]
+  count_instr[32] pins=["_07744_/A1:neg_wave"]
+  count_instr[38] pins=["_07765_/C:neg_wave", "_07760_/A1:neg_wave"]
+  count_instr[52] pins=["_07801_/B:neg_attach_stub", "_05891_/A1:neg_attach_stub"]
+  count_instr[5] pins=["_07673_/A1:neg_wave", "_07672_/A1:neg_wave"]
+  count_instr[6] pins=["_07675_/A:neg_wave", "_07674_/B1:neg_wave"]
+  count_instr[8] pins=["_07680_/A1:neg_wave"]
+  cpu_state[3] pins=["_06009_/C1:neg_wave", "_05880_/A1:neg_wave", "_05866_/B2:neg_wave"]
+  cpu_state[4] pins=["_05908_/B2:neg_attach_stub", "_05760_/A1:neg_attach_stub", "_05678_/A1:neg_attach_stub"]
+  cpu_state[5] pins=["_04980_/B1:neg_wave", "_04974_/B:neg_wave", "_04973_/B:neg_wave", "_04938_/A:neg_wave"]
+  cpu_state[6] pins=["_05854_/A1:neg_attach_stub", "_05825_/C1:neg_attach_stub", "_05772_/B2:neg_attach_stub", "_05760_/B2:neg_attach_stub", "_05749_/B2:neg_attach_stub", "_05736_/B2:neg_attach_stub", "_05719_/B2:neg_attach_stub", "_05706_/B2:neg_attach_stub", "_05665_/B2:neg_attach_stub", "_04984_/B2:neg_attach_stub", "_04980_/A2:neg_attach_stub"]
+  cpuregs[10][9] pins=["_06286_/A1:neg_attach_stub"]
+  cpuregs[11][0] pins=["_06407_/A0:neg_attach_stub"]
+  cpuregs[11][12] pins=["_06419_/A0:neg_attach_stub"]
+  cpuregs[11][14] pins=["_06421_/A0:neg_attach_stub"]
+  cpuregs[11][15] pins=["_06422_/A0:neg_attach_stub"]
+  cpuregs[11][16] pins=["_06423_/A0:neg_attach_stub"]
+  cpuregs[11][21] pins=["_09488_/A3:neg_wave_obs_frontier"]
+  cpuregs[11][22] pins=["_06429_/A0:neg_attach_stub"]
+  cpuregs[11][25] pins=["_06432_/A0:neg_attach_stub"]
+  cpuregs[11][26] pins=["_06433_/A0:neg_wave"]
+  cpuregs[11][27] pins=["_06434_/A0:neg_attach_stub"]
+  cpuregs[11][31] pins=["_06438_/A0:neg_attach_stub"]
+  cpuregs[11][5] pins=["_09209_/A3:neg_wave"]
+  cpuregs[11][9] pins=["_06416_/A0:neg_attach_stub"]
+  cpuregs[12][12] pins=["_06453_/A0:neg_wave"]
+  cpuregs[12][15] pins=["_06456_/A0:neg_wave"]
+  cpuregs[12][16] pins=["_06457_/A0:neg_attach_stub"]
+  cpuregs[12][17] pins=["_06458_/A0:neg_wave"]
+  cpuregs[12][27] pins=["_06468_/A0:neg_attach_stub"]
+  cpuregs[12][31] pins=["_06472_/A0:neg_wave"]
+  cpuregs[12][4] pins=["_06445_/A0:neg_wave"]
+  cpuregs[13][12] pins=["_06488_/A0:neg_attach_stub"]
+  cpuregs[13][13] pins=["_06489_/A0:neg_attach_stub"]
+  cpuregs[13][14] pins=["_06490_/A0:neg_wave"]
+  cpuregs[13][17] pins=["_06493_/A0:neg_attach_stub"]
+  cpuregs[13][1] pins=["_06477_/A0:neg_attach_stub"]
+  cpuregs[13][22] pins=["_06498_/A0:neg_attach_stub"]
+  cpuregs[13][26] pins=["_06502_/A0:neg_wave"]
+  cpuregs[13][27] pins=["_06503_/A0:neg_attach_stub"]
+  cpuregs[13][30] pins=["_06506_/A0:neg_attach_stub"]
+  cpuregs[13][31] pins=["_06507_/A0:neg_attach_stub"]
+  cpuregs[13][4] pins=["_06480_/A0:neg_attach_stub"]
+  cpuregs[13][5] pins=["_06481_/A0:neg_wave"]
+  cpuregs[13][6] pins=["_06482_/A0:neg_attach_stub"]
+  cpuregs[13][7] pins=["_06483_/A0:neg_attach_stub"]
+  cpuregs[14][14] pins=["_06523_/A0:neg_wave"]
+  cpuregs[14][15] pins=["_06524_/A0:neg_wave"]
+  cpuregs[14][16] pins=["_06525_/A0:neg_wave"]
+  cpuregs[14][1] pins=["_06510_/A0:neg_attach_stub"]
+  cpuregs[14][21] pins=["_06530_/A0:neg_attach_stub"]
+  cpuregs[14][30] pins=["_06539_/A0:neg_attach_stub"]
+  cpuregs[14][31] pins=["_06540_/A0:neg_attach_stub"]
+  cpuregs[14][4] pins=["_06513_/A0:neg_wave"]
+  cpuregs[14][6] pins=["_06515_/A0:neg_attach_stub"]
+  cpuregs[15][13] pins=["_06555_/A0:neg_attach_stub"]
+  cpuregs[15][14] pins=["_06556_/A0:neg_wave"]
+  cpuregs[15][15] pins=["_06557_/A0:neg_wave"]
+  cpuregs[15][1] pins=["_06543_/A0:neg_attach_stub"]
+  cpuregs[15][22] pins=["_06564_/A0:neg_attach_stub"]
+  cpuregs[15][30] pins=["_06572_/A0:neg_attach_stub"]
+  cpuregs[15][31] pins=["_06573_/A0:neg_attach_stub"]
+  cpuregs[15][3] pins=["_08370_/A3:neg_attach_stub"]
+  cpuregs[15][6] pins=["_06548_/A0:neg_attach_stub"]
+  cpuregs[15][7] pins=["_06549_/A0:neg_attach_stub"]
+  cpuregs[17][10] pins=["_08570_/A1:neg_attach_stub"]
+  cpuregs[17][30] pins=["_06639_/A1:neg_wave"]
+  cpuregs[18][31] pins=["_09651_/A2:neg_wave", "_09170_/A2:neg_wave"]
+  cpuregs[18][4] pins=["_06646_/A1:neg_attach_stub"]
+  cpuregs[19][11] pins=["_06686_/A0:neg_attach_stub"]
+  cpuregs[19][13] pins=["_09346_/A3:neg_wave_obs_frontier"]
+  cpuregs[19][14] pins=["_06689_/A0:neg_attach_stub"]
+  cpuregs[19][15] pins=["_06690_/A0:neg_attach_stub"]
+  cpuregs[19][16] pins=["_06691_/A0:neg_attach_stub"]
+  cpuregs[19][1] pins=["_06676_/A0:neg_attach_stub"]
+  cpuregs[19][25] pins=["_09558_/A3:neg_attach_stub", "_06700_/A0:neg_attach_stub"]
+  cpuregs[19][26] pins=["_06701_/A0:neg_wave"]
+  cpuregs[19][28] pins=["_09599_/A3:neg_wave_obs_frontier"]
+  cpuregs[19][30] pins=["_06705_/A0:neg_attach_stub"]
+  cpuregs[19][31] pins=["_09170_/A3:neg_wave"]
+  cpuregs[19][5] pins=["_06680_/A0:neg_attach_stub"]
+  cpuregs[19][6] pins=["_06681_/A0:neg_attach_stub"]
+  cpuregs[19][7] pins=["_09245_/A3:neg_wave_obs_frontier"]
+  cpuregs[1][0] pins=["_06708_/A1:neg_wave"]
+  cpuregs[1][10] pins=["_06718_/A1:neg_attach_stub"]
+  cpuregs[1][12] pins=["_06720_/A1:neg_attach_stub"]
+  cpuregs[1][16] pins=["_06724_/A1:neg_attach_stub"]
+  cpuregs[1][21] pins=["_06729_/A1:neg_attach_stub"]
+  cpuregs[1][22] pins=["_06730_/A1:neg_attach_stub"]
+  cpuregs[1][27] pins=["_06735_/A1:neg_attach_stub"]
+  cpuregs[1][31] pins=["_06739_/A1:neg_attach_stub"]
+  cpuregs[1][5] pins=["_06713_/A1:neg_attach_stub"]
+  cpuregs[1][9] pins=["_06717_/A1:neg_attach_stub"]
+  cpuregs[20][0] pins=["_06742_/A0:neg_wave"]
+  cpuregs[20][10] pins=["_06752_/A0:neg_wave"]
+  cpuregs[20][11] pins=["_06753_/A0:neg_attach_stub"]
+  cpuregs[20][13] pins=["_06755_/A0:neg_wave"]
+  cpuregs[20][17] pins=["_06759_/A0:neg_wave"]
+  cpuregs[20][22] pins=["_06764_/A0:neg_wave"]
+  cpuregs[20][27] pins=["_06769_/A0:neg_attach_stub"]
+  cpuregs[20][30] pins=["_06772_/A0:neg_attach_stub"]
+  cpuregs[20][4] pins=["_06746_/A0:neg_attach_stub"]
+  cpuregs[21][10] pins=["_06785_/A0:neg_wave"]
+  cpuregs[21][13] pins=["_06788_/A0:neg_attach_stub"]
+  cpuregs[21][17] pins=["_06792_/A0:neg_attach_stub"]
+  cpuregs[21][1] pins=["_07434_/A1:neg_wave_obs_frontier"]
+  cpuregs[21][22] pins=["_06797_/A0:neg_wave"]
+  cpuregs[21][27] pins=["_06802_/A0:neg_attach_stub"]
+  cpuregs[21][30] pins=["_06805_/A0:neg_attach_stub"]
+  cpuregs[21][4] pins=["_06779_/A0:neg_attach_stub"]
+  cpuregs[22][13] pins=["_06821_/A0:neg_attach_stub"]
+  cpuregs[22][15] pins=["_06823_/A0:neg_attach_stub"]
+  cpuregs[22][17] pins=["_06825_/A0:neg_attach_stub"]
+  cpuregs[22][22] pins=["_09498_/A2:neg_wave_unattributed", "_08919_/A2:neg_wave_unattributed"]
+  cpuregs[22][30] pins=["_06838_/A0:neg_attach_stub"]
+  cpuregs[22][4] pins=["_06812_/A0:neg_attach_stub"]
+  cpuregs[22][6] pins=["_06814_/A0:neg_attach_stub"]
+  cpuregs[23][10] pins=["_06851_/A0:neg_wave"]
+  cpuregs[23][11] pins=["_06852_/A0:neg_attach_stub"]
+  cpuregs[23][12] pins=["_06853_/A0:neg_attach_stub"]
+  cpuregs[23][15] pins=["_06856_/A0:neg_wave"]
+  cpuregs[23][17] pins=["_06858_/A0:neg_attach_stub"]
+  cpuregs[23][22] pins=["_06863_/A0:neg_wave"]
+  cpuregs[23][25] pins=["_06866_/A0:neg_wave"]
+  cpuregs[23][26] pins=["_06867_/A0:neg_attach_stub"]
+  cpuregs[23][27] pins=["_06868_/A0:neg_wave"]
+  cpuregs[23][30] pins=["_06871_/A0:neg_attach_stub"]
+  cpuregs[23][31] pins=["_09650_/A3:geom_pocket"]
+  cpuregs[23][4] pins=["_06845_/A0:neg_wave"]
+  cpuregs[23][5] pins=["_06846_/A0:neg_attach_stub"]
+  cpuregs[23][6] pins=["_06847_/A0:neg_attach_stub"]
+  cpuregs[24][11] pins=["_06887_/A0:neg_attach_stub"]
+  cpuregs[24][16] pins=["_06892_/A0:neg_attach_stub"]
+  cpuregs[24][26] pins=["_06902_/A0:neg_attach_stub"]
+  cpuregs[24][30] pins=["_06906_/A0:neg_attach_stub"]
+  cpuregs[25][10] pins=["_06919_/A0:neg_wave"]
+  cpuregs[25][11] pins=["_06920_/A0:neg_attach_stub"]
+  cpuregs[25][12] pins=["_06921_/A0:neg_attach_stub"]
+  cpuregs[25][13] pins=["_06922_/A0:neg_wave"]
+  cpuregs[25][14] pins=["_06923_/A0:neg_attach_stub"]
+  cpuregs[25][16] pins=["_06925_/A0:neg_attach_stub"]
+  cpuregs[25][21] pins=["_06930_/A0:neg_attach_stub"]
+  cpuregs[25][22] pins=["_06931_/A0:neg_attach_stub"]
+  cpuregs[25][25] pins=["_06934_/A0:neg_attach_stub"]
+  cpuregs[25][27] pins=["_06936_/A0:neg_attach_stub"]
+  cpuregs[25][9] pins=["_06918_/A0:neg_wave"]
+  cpuregs[26][0] pins=["_06942_/A0:neg_attach_stub"]
+  cpuregs[26][11] pins=["_06953_/A0:neg_attach_stub"]
+  cpuregs[26][12] pins=["_06954_/A0:neg_attach_stub"]
+  cpuregs[26][14] pins=["_08688_/A2:neg_attach_stub", "_06956_/A0:neg_attach_stub"]
+  cpuregs[26][15] pins=["_06957_/A0:neg_wave"]
+  cpuregs[26][16] pins=["_06958_/A0:neg_wave"]
+  cpuregs[26][22] pins=["_06964_/A0:neg_attach_stub"]
+  cpuregs[26][30] pins=["_06972_/A0:neg_attach_stub"]
+  cpuregs[26][31] pins=["_06973_/A0:neg_attach_stub"]
+  cpuregs[27][0] pins=["_06975_/A0:neg_wave"]
+  cpuregs[27][10] pins=["_06985_/A0:neg_attach_stub"]
+  cpuregs[27][13] pins=["_06988_/A0:neg_attach_stub"]
+  cpuregs[27][14] pins=["_06989_/A0:neg_attach_stub"]
+  cpuregs[27][16] pins=["_06991_/A0:neg_attach_stub"]
+  cpuregs[27][17] pins=["_06992_/A0:neg_attach_stub"]
+  cpuregs[27][19] pins=["_09444_/A3:neg_attach_stub", "_08831_/A3:neg_attach_stub"]
+  cpuregs[27][1] pins=["_08289_/A1:neg_attach_stub", "_06976_/A0:neg_attach_stub"]
+  cpuregs[27][22] pins=["_06997_/A0:neg_wave"]
+  cpuregs[27][24] pins=["_09536_/A3:neg_wave"]
+  cpuregs[27][25] pins=["_07000_/A0:neg_attach_stub"]
+  cpuregs[27][26] pins=["_07001_/A0:neg_attach_stub"]
+  cpuregs[27][27] pins=["_07002_/A0:neg_attach_stub"]
+  cpuregs[27][30] pins=["_07005_/A0:neg_attach_stub"]
+  cpuregs[27][31] pins=["_07006_/A0:neg_attach_stub"]
+  cpuregs[27][3] pins=["_08356_/A1:neg_attach_stub"]
+  cpuregs[27][4] pins=["_06979_/A0:neg_attach_stub"]
+  cpuregs[27][6] pins=["_06981_/A0:neg_attach_stub"]
+  cpuregs[27][7] pins=["_06982_/A0:neg_attach_stub"]
+  cpuregs[28][12] pins=["_07021_/A0:neg_attach_stub"]
+  cpuregs[28][13] pins=["_07022_/A0:neg_attach_stub"]
+  cpuregs[28][16] pins=["_07025_/A0:neg_attach_stub"]
+  cpuregs[28][21] pins=["_07030_/A0:neg_attach_stub"]
+  cpuregs[28][25] pins=["_07034_/A0:neg_wave"]
+  cpuregs[28][4] pins=["_07013_/A0:neg_wave"]
+  cpuregs[28][6] pins=["_07015_/A0:neg_attach_stub"]
+  cpuregs[28][7] pins=["_07016_/A0:neg_attach_stub"]
+  cpuregs[29][13] pins=["_07055_/A0:neg_attach_stub"]
+  cpuregs[29][14] pins=["_07056_/A0:neg_attach_stub"]
+  cpuregs[29][15] pins=["_07057_/A0:neg_wave"]
+  cpuregs[29][21] pins=["_07063_/A0:neg_attach_stub"]
+  cpuregs[29][27] pins=["_07069_/A0:neg_attach_stub"]
+  cpuregs[29][6] pins=["_07048_/A0:neg_attach_stub"]
+  cpuregs[2][12] pins=["_07087_/A1:neg_attach_stub"]
+  cpuregs[30][11] pins=["_07119_/A0:neg_attach_stub"]
+  cpuregs[30][13] pins=["_07121_/A0:neg_attach_stub"]
+  cpuregs[30][15] pins=["_07123_/A0:neg_wave"]
+  cpuregs[30][21] pins=["_07129_/A0:neg_attach_stub"]
+  cpuregs[30][22] pins=["_08917_/A2:neg_attach_stub", "_07130_/A0:neg_attach_stub"]
+  cpuregs[30][2] pins=["_07110_/A0:neg_attach_stub"]
+  cpuregs[30][30] pins=["_07138_/A0:neg_attach_stub"]
+  cpuregs[30][6] pins=["_07114_/A0:neg_attach_stub"]
+  cpuregs[30][7] pins=["_07115_/A0:neg_attach_stub"]
+  cpuregs[31][10] pins=["_07151_/A0:neg_attach_stub"]
+  cpuregs[31][14] pins=["_07155_/A0:neg_attach_stub"]
+  cpuregs[31][16] pins=["_07157_/A0:neg_attach_stub"]
+  cpuregs[31][17] pins=["_07158_/A0:neg_attach_stub"]
+  cpuregs[31][18] pins=["_08801_/A3:neg_attach_stub"]
+  cpuregs[31][30] pins=["_07171_/A0:neg_attach_stub"]
+  cpuregs[31][31] pins=["_07172_/A0:neg_attach_stub"]
+  cpuregs[31][4] pins=["_07145_/A0:neg_attach_stub"]
+  cpuregs[31][6] pins=["_08466_/A3:geom_pocket"]
+  cpuregs[31][7] pins=["_07148_/A0:neg_attach_stub"]
+  cpuregs[31][9] pins=["_07150_/A0:neg_attach_stub"]
+  cpuregs[3][0] pins=["_07174_/A0:neg_attach_stub"]
+  cpuregs[3][13] pins=["_07187_/A0:neg_wave"]
+  cpuregs[3][14] pins=["_07188_/A0:neg_attach_stub"]
+  cpuregs[3][15] pins=["_07189_/A0:neg_wave"]
+  cpuregs[3][17] pins=["_07191_/A0:neg_wave"]
+  cpuregs[3][22] pins=["_07196_/A0:neg_attach_stub"]
+  cpuregs[3][23] pins=["_09523_/A3:neg_wave_obs_frontier"]
+  cpuregs[3][27] pins=["_09588_/A3:geom_pocket"]
+  cpuregs[3][2] pins=["_07176_/A0:neg_attach_stub"]
+  cpuregs[3][30] pins=["_09640_/A3:neg_wave"]
+  cpuregs[3][4] pins=["_07178_/A0:neg_wave"]
+  cpuregs[3][5] pins=["_08438_/A3:neg_wave_obs_frontier"]
+  cpuregs[3][6] pins=["_08461_/A3:neg_wave_obs_frontier"]
+  cpuregs[5][30] pins=["_07271_/A1:neg_attach_stub"]
+  cpuregs[6][16] pins=["_07290_/A1:neg_attach_stub"]
+  cpuregs[7][12] pins=["_08636_/A3:neg_wave"]
+  cpuregs[7][16] pins=["_08746_/A3:neg_attach_stub"]
+  cpuregs[7][17] pins=["_09417_/A3:neg_attach_stub"]
+  cpuregs[7][18] pins=["_08804_/A3:neg_wave_obs_frontier"]
+  cpuregs[7][7] pins=["_07314_/A1:neg_attach_stub"]
+  cpuregs[8][15] pins=["_07355_/A1:neg_attach_stub"]
+  cpuregs[9][27] pins=["_07400_/A1:neg_attach_stub"]
+  decoded_imm[11] pins=["_09327_/B2:geom_met3_bridge", "_08616_/A2:geom_met3_bridge", "_08585_/B:geom_met3_bridge", "_08584_/B:geom_met3_bridge", "_05779_/A2:neg_wave", "_05763_/B:neg_wave", "_05762_/B:neg_wave"]
+  decoded_imm[12] pins=["_09343_/A1:neg_wave", "_08732_/A2:neg_wave", "_08620_/B:neg_wave", "_08619_/B:neg_wave", "_05774_/B:geom_pocket"]
+  decoded_imm[13] pins=["_09361_/B2:neg_wave", "_08651_/B:neg_wave", "_08649_/B:neg_wave"]
+  decoded_imm[17] pins=["_09426_/B2:neg_wave", "_08763_/B:neg_wave", "_05844_/B:neg_wave", "_05843_/B:neg_wave"]
+  decoded_imm[19] pins=["_09460_/B2:geom_met3_bridge"]
+  decoded_imm[1] pins=["_09195_/A1:neg_attach_stub"]
+  decoded_imm[20] pins=["_09478_/B2:neg_wave_unattributed"]
+  decoded_imm[22] pins=["_09515_/A1:neg_wave", "_08906_/B:neg_wave", "_08905_/B:neg_wave"]
+  decoded_imm[23] pins=["_09531_/A1:neg_wave"]
+  decoded_imm[24] pins=["_09549_/B2:neg_wave"]
+  decoded_imm[27] pins=["_09596_/A1:geom_met3_bridge", "_05975_/B:neg_wave"]
+  decoded_imm[2] pins=["_09197_/A0:neg_attach_stub"]
+  decoded_imm[3] pins=["_06189_/A1:neg_attach_stub"]
+  decoded_imm[6] pins=["_09238_/B2:neg_wave", "_06181_/A1:neg_wave"]
+  decoded_imm[7] pins=["_09254_/A1:neg_wave", "_08481_/B:neg_wave", "_08480_/B:neg_wave", "_08479_/B:neg_wave"]
+  decoded_imm[8] pins=["_09272_/B2:geom_met3_bridge", "_08509_/B:neg_wave", "_08508_/B:neg_wave", "_06177_/A1:neg_wave"]
+  decoded_imm_j[11] pins=["_07992_/A:geom_pocket", "_07423_/A1:neg_wave"]
+  decoded_imm_j[12] pins=["_08020_/B2:neg_attach_stub"]
+  decoded_imm_j[13] pins=["_08014_/A:neg_wave"]
+  decoded_imm_j[14] pins=["_08031_/A:neg_wave", "_08030_/A:neg_wave", "_08029_/A:neg_wave", "_06160_/A2:neg_wave"]
+  decoded_imm_j[15] pins=["_08064_/A1:neg_attach_stub", "_06039_/A0:neg_attach_stub"]
+  decoded_imm_j[17] pins=["_08060_/A:neg_wave"]
+  decoded_imm_j[19] pins=["_08093_/A:neg_attach_stub", "_06047_/A0:neg_attach_stub"]
+  decoded_imm_j[1] pins=["_09911_/A0:neg_attach_stub"]
+  decoded_imm_j[20] pins=["_08164_/B1:neg_wave"]
+  decoded_imm_j[3] pins=["_07906_/A:neg_wave"]
+  decoded_imm_j[4] pins=["_09904_/A0:neg_attach_stub", "_06057_/A0:neg_attach_stub", "_05328_/A1:neg_attach_stub"]
+  decoded_imm_j[5] pins=["_07924_/A:neg_attach_stub"]
+  decoded_imm_j[6] pins=["_06180_/A2:neg_attach_stub"]
+  decoded_imm_j[7] pins=["_07949_/A:neg_wave"]
+  decoded_imm_j[9] pins=["_07971_/A:neg_wave", "_06174_/A2:neg_wave"]
+  decoder_trigger pins=["_08236_/A:neg_wave", "_08229_/A1:neg_wave", "_08217_/A1:neg_wave", "_08204_/A1:neg_wave", "_08203_/B1:neg_wave", "_08195_/A:neg_wave", "_08184_/A1:neg_wave", "_08183_/B1:neg_wave", "_08175_/A1:neg_wave", "_08160_/A:neg_wave", "_08152_/A1:neg_wave", "_08151_/B1:neg_wave", "_08141_/S:neg_wave", "_08128_/A:neg_wave", "_08115_/A1:neg_wave", "_08102_/S:neg_wave", "_08090_/S:neg_wave", "_06170_/B:neg_wave", "_05051_/B:neg_wave", "_04943_/A:neg_wave"]
+  instr_bgeu pins=["_05200_/A:neg_wave"]
+  instr_blt pins=["_09734_/A1:neg_attach_stub", "_05064_/C:neg_attach_stub"]
+  instr_jal pins=["_09691_/A2:neg_wave", "_08183_/A1:neg_wave", "_08055_/B1:neg_wave", "_06194_/A1:neg_wave", "_06191_/A1:neg_wave", "_06188_/A1:neg_wave", "_06185_/A1:neg_wave", "_06167_/B2:neg_wave", "_06164_/A1:neg_wave", "_06160_/A1:neg_wave"]
+  instr_lb pins=["_09741_/A1:neg_attach_stub"]
+  instr_lhu pins=["_04988_/A2:neg_wave", "_04982_/B:neg_wave_obs_frontier"]
+  instr_rdcycleh pins=["_06033_/A2:neg_wave", "_06024_/A2:neg_wave", "_06011_/B1:neg_wave", "_05999_/A2:neg_wave", "_05983_/A2:neg_wave", "_05970_/A2:neg_wave", "_05958_/A2:neg_wave", "_05747_/A2:neg_wave", "_05624_/A2:neg_wave"]
+  instr_rdinstr pins=["_06032_/B1:neg_wave", "_06023_/B1:neg_wave", "_06012_/A2:neg_wave"]
+  instr_rdinstrh pins=["_06032_/A2:neg_wave", "_06023_/A2:neg_wave", "_06011_/A2:neg_wave", "_05998_/A2:neg_wave", "_05982_/A2:neg_wave", "_05969_/A2:neg_wave", "_05957_/A2:neg_wave", "_05945_/A2:neg_wave", "_05929_/A2:neg_wave", "_05917_/A2:neg_wave", "_05905_/A2:neg_wave", "_05891_/A2:neg_wave", "_05875_/A2:neg_wave", "_05863_/A2:neg_wave", "_05849_/A2:neg_wave", "_05837_/A2:neg_wave", "_05826_/A2:neg_wave", "_05809_/A2:neg_wave", "_05796_/A2:neg_wave", "_05785_/A2:neg_wave", "_05769_/A2:neg_wave", "_05757_/A2:neg_wave", "_05746_/A2:neg_wave", "_05733_/A2:neg_wave", "_05716_/A2:neg_wave", "_05703_/A2:neg_wave", "_05688_/A2:neg_wave", "_05675_/A2:neg_wave", "_05662_/A2:neg_wave", "_05642_/A2:neg_wave", "_05634_/A2:neg_wave", "_05623_/A2:neg_wave", "_05015_/A:neg_wave", "_05014_/A:neg_wave"]
+  instr_sh pins=["_05019_/C:neg_wave_obs_frontier"]
+  instr_sltiu pins=["_05009_/C:neg_wave_obs_frontier"]
+  instr_sub pins=["_05525_/B1:neg_wave", "_05412_/A:neg_wave"]
+  instr_xori pins=["_05363_/B:neg_wave", "_05362_/B:neg_wave"]
+  is_alu_reg_imm pins=["_09823_/A1:neg_wave", "_09822_/B2:neg_wave"]
+  is_alu_reg_reg pins=["_09775_/B:neg_wave"]
+  is_beq_bne_blt_bge_bltu_bgeu pins=["_09690_/A1:neg_attach_stub"]
+  is_lui_auipc_jal pins=["_05030_/B:neg_attach_stub"]
+  is_sb_sh_sw pins=["_09750_/B2:neg_attach_stub", "_06166_/A1:neg_attach_stub"]
+  latched_branch pins=["_06239_/A_N:neg_attach_stub"]
+  latched_rd[2] pins=["_07206_/D:neg_wave"]
+  latched_rd[4] pins=["_07041_/B:neg_wave", "_06873_/A:neg_wave", "_06237_/C:neg_wave"]
+  mem_do_prefetch pins=["_09670_/B1:neg_attach_stub"]
+  mem_do_rdata pins=["_07462_/A:neg_wave"]
+  mem_do_rinst pins=["_05067_/A:neg_attach_stub"]
+  mem_do_wdata pins=["_04975_/C1:neg_attach_stub"]
+  mem_la_addr[11] pins=["_06210_/A0:neg_attach_stub"]
+  mem_la_addr[12] pins=["_06211_/A0:neg_attach_stub"]
+  mem_la_addr[14] pins=["_06213_/A0:neg_attach_stub"]
+  mem_la_addr[15] pins=["_06214_/A0:neg_attach_stub"]
+  mem_la_addr[21] pins=["_06220_/A0:neg_wave", "mem_la_addr[21]:neg_wave"]
+  mem_la_addr[23] pins=["_06222_/A0:neg_attach_stub"]
+  mem_la_addr[27] pins=["_06226_/A0:neg_attach_stub"]
+  mem_la_addr[28] pins=["_06227_/A0:neg_attach_stub"]
+  mem_la_addr[29] pins=["_06228_/A0:neg_attach_stub"]
+  mem_la_addr[30] pins=["_06229_/A0:neg_wave", "mem_la_addr[30]:neg_wave"]
+  mem_la_addr[4] pins=["_06203_/A0:neg_attach_stub"]
+  mem_la_addr[5] pins=["_06204_/A0:neg_attach_stub"]
+  mem_la_addr[6] pins=["_06205_/A0:neg_attach_stub"]
+  mem_la_addr[9] pins=["_06208_/A0:neg_attach_stub"]
+  mem_la_wdata[0] pins=["_11617_/A:neg_wave", "mem_la_wdata[0]:neg_wave", "_09833_/A1:neg_wave", "_05368_/A1:neg_wave", "_05367_/A1:neg_wave", "_05366_/A1_N:neg_wave", "_05346_/A0:neg_wave", "_05331_/A1:neg_wave", "_05330_/B2:neg_wave", "_05136_/A:geom_met3_bridge"]
+  mem_la_wdata[1] pins=["_05347_/A0:neg_attach_stub"]
+  mem_la_wdata[3] pins=["_11620_/A:neg_wave", "_05349_/A0:neg_wave", "_05336_/B2:neg_wave"]
+  mem_la_wdata[4] pins=["mem_la_wdata[4]:neg_wave", "_09837_/A1:neg_wave"]
+  mem_la_wdata[6] pins=["_05352_/A0:neg_attach_stub"]
+  mem_la_wstrb[0] pins=["_05687_/A2:neg_attach_stub", "_05674_/A2:neg_attach_stub", "_05661_/A2:neg_attach_stub", "_05622_/A2:neg_attach_stub"]
+  mem_rdata[10] pins=["_09812_/A1:neg_wave"]
+  mem_rdata[11] pins=["_09814_/A1:neg_wave"]
+  mem_rdata[12] pins=["_07480_/A1:neg_wave", "_05783_/B2:neg_wave", "_05672_/A2:neg_wave"]
+  mem_rdata[13] pins=["_07482_/A1:neg_wave", "_05794_/B2:neg_wave", "_05685_/A2:neg_wave"]
+  mem_rdata[14] pins=["_07484_/A1:neg_wave", "_05807_/B2:neg_wave", "_05700_/A2:neg_wave"]
+  mem_rdata[16] pins=["_06040_/A1:neg_wave"]
+  mem_rdata[17] pins=["_05848_/A1:neg_wave"]
+  mem_rdata[18] pins=["_06044_/A1:neg_wave"]
+  mem_rdata[19] pins=["_06046_/A1:neg_wave"]
+  mem_rdata[20] pins=["_06048_/A1:geom_pocket", "_05890_/A1:neg_wave", "_05674_/B2:neg_wave"]
+  mem_rdata[22] pins=["_06052_/A1:neg_wave"]
+  mem_rdata[23] pins=["_06054_/A1:neg_wave"]
+  mem_rdata[24] pins=["_06056_/A1:neg_wave"]
+  mem_rdata[25] pins=["_07468_/A1:neg_wave", "_05956_/A1:neg_wave", "_05744_/A1:neg_wave", "_05630_/A2:neg_wave"]
+  mem_rdata[27] pins=["_05981_/A1:neg_wave"]
+  mem_rdata[28] pins=["_07474_/A1:neg_wave", "_05997_/A1:geom_pocket", "_05783_/A1:geom_pocket", "_05673_/A2:geom_pocket"]
+  mem_rdata[29] pins=["_07476_/A1:neg_wave", "_06010_/A1:neg_wave"]
+  mem_rdata[2] pins=["_09702_/A1:neg_wave"]
+  mem_rdata[30] pins=["_07478_/A1:neg_wave_unattributed"]
+  mem_rdata[31] pins=["_07486_/A1:neg_wave"]
+  mem_rdata[3] pins=["_09704_/A1:neg_wave", "_05661_/A1:neg_wave"]
+  mem_rdata[5] pins=["_09706_/A1:neg_attach_stub", "_05687_/A1:neg_attach_stub"]
+  mem_rdata[7] pins=["_09806_/A1:neg_wave"]
+  mem_rdata[8] pins=["_09808_/A1:neg_wave", "_05731_/B2:neg_wave", "_05620_/A2:neg_wave"]
+  mem_rdata[9] pins=["_05629_/A2:neg_wave_unattributed"]
+  mem_rdata_q[0] pins=["_09700_/A0:neg_attach_stub"]
+  mem_rdata_q[10] pins=["_06188_/B2:neg_attach_stub"]
+  mem_rdata_q[14] pins=["_09739_/C:neg_attach_stub", "_06160_/B2:neg_attach_stub"]
+  mem_rdata_q[15] pins=["_06038_/A0:neg_attach_stub"]
+  mem_rdata_q[17] pins=["_09788_/A:neg_attach_stub"]
+  mem_rdata_q[1] pins=["_09802_/B:neg_wave"]
+  mem_rdata_q[20] pins=["_06148_/A:neg_wave"]
+  mem_rdata_q[21] pins=["_06050_/A0:neg_attach_stub"]
+  mem_rdata_q[22] pins=["_06191_/B2:neg_attach_stub"]
+  mem_rdata_q[25] pins=["_06182_/B2:neg_attach_stub"]
+  mem_rdata_q[26] pins=["_09762_/A:neg_wave", "_06180_/B2:neg_wave"]
+  mem_rdata_q[27] pins=["_06178_/B2:neg_attach_stub"]
+  mem_rdata_q[31] pins=["_06166_/B1:neg_wave"]
+  mem_rdata_q[6] pins=["_09708_/A0:neg_attach_stub"]
+  mem_rdata_q[7] pins=["_09816_/A2:neg_attach_stub", "_06167_/A2:neg_attach_stub"]
+  mem_ready pins=["_09710_/A:geom_pocket", "_07459_/A1:geom_pocket", "_04969_/A:geom_pocket", "_04968_/A:geom_pocket"]
+  mem_valid pins=["mem_valid:geom_pocket", "_09710_/B:neg_wave_obs_frontier"]
+  mem_wdata[10] pins=["_09843_/A0:neg_attach_stub"]
+  mem_wdata[12] pins=["_09845_/A0:neg_attach_stub"]
+  mem_wdata[14] pins=["_09847_/A0:neg_attach_stub"]
+  mem_wdata[25] pins=["_09858_/A0:neg_attach_stub"]
+  mem_wdata[28] pins=["_09861_/A0:neg_attach_stub"]
+  mem_wdata[2] pins=["_09835_/A0:neg_attach_stub"]
+  mem_wdata[5] pins=["_09838_/A0:neg_attach_stub"]
+  mem_wdata[7] pins=["_09840_/A0:neg_attach_stub"]
+  mem_wordsize[1] pins=["_05345_/A2:neg_wave", "_05344_/B1:neg_wave", "_05343_/A2:neg_wave", "_05342_/B1:neg_wave", "_05341_/A2:neg_wave", "_05340_/B1:neg_wave", "_05339_/A2:neg_wave", "_05338_/B1:neg_wave", "_05337_/A2:neg_wave", "_05336_/B1:neg_wave", "_05335_/A2:neg_wave", "_05334_/B1:neg_wave", "_05333_/A2:neg_wave", "_05332_/B1:neg_wave", "_05331_/A2:neg_wave", "_05330_/B1:neg_wave", "_04991_/B2:neg_wave", "_04959_/B:neg_wave", "_04953_/B:neg_wave"]
+  mem_wordsize[2] pins=["_05334_/A2:neg_wave", "_05332_/A2:neg_wave"]
+  pcpi_rs1[0] pins=["pcpi_rs1[0]:neg_wave", "_08397_/A1:neg_wave", "_08302_/A0:neg_wave", "_08267_/A:neg_wave", "_08266_/A:neg_wave", "_05714_/D1:geom_pocket", "_05700_/C1:geom_pocket", "_05685_/C1:geom_pocket", "_05672_/C1:geom_pocket", "_05659_/C1:geom_pocket", "_05639_/C1:geom_pocket", "_05629_/C1:geom_pocket", "_05628_/A2:neg_wave", "_05620_/C1:geom_pocket", "_05368_/A2:neg_wave", "_05367_/A2:neg_wave", "_05366_/A2_N:neg_wave", "_05136_/B:geom_pocket", "_04996_/B1:geom_pocket", "_04995_/A1:geom_pocket", "_04961_/A1:geom_pocket", "_04958_/A1:geom_pocket", "_04925_/A:geom_pocket"]
+  pcpi_rs1[10] pins=["_08684_/A1:neg_wave"]
+  pcpi_rs1[11] pins=["_08709_/A1:neg_wave", "_08626_/A1:neg_wave"]
+  pcpi_rs1[12] pins=["_06080_/A0:neg_wave"]
+  pcpi_rs1[13] pins=["pcpi_rs1[13]:neg_wave", "_08770_/A1:neg_wave", "_06082_/A0:neg_wave", "_05799_/A2:neg_wave"]
+  pcpi_rs1[14] pins=["pcpi_rs1[14]:neg_wave", "_06084_/A0:neg_wave", "_05812_/A2:neg_wave", "_05472_/A2:neg_wave", "_05225_/B:neg_wave", "_05164_/A:neg_wave", "_05163_/A:neg_wave"]
+  pcpi_rs1[15] pins=["pcpi_rs1[15]:neg_wave", "_08823_/A1:neg_wave", "_08704_/A:neg_wave"]
+  pcpi_rs1[16] pins=["_08624_/A:neg_attach_stub", "_06088_/A0:neg_attach_stub"]
+  pcpi_rs1[17] pins=["pcpi_rs1[17]:neg_wave", "_06090_/A0:neg_wave", "_05852_/B1:neg_wave", "_05128_/B:neg_wave"]
+  pcpi_rs1[18] pins=["pcpi_rs1[18]:neg_wave", "_06092_/A0:neg_wave", "_05866_/A2:neg_wave", "_05123_/B:neg_wave"]
+  pcpi_rs1[19] pins=["pcpi_rs1[19]:neg_wave", "_06094_/A0:neg_wave", "_05878_/B1:neg_wave"]
+  pcpi_rs1[1] pins=["_08431_/A1:neg_wave", "_05379_/A2:neg_wave_obs_frontier", "_05378_/B2:neg_wave", "_05371_/A2:neg_wave", "_05370_/A2:neg_wave", "_05208_/B:neg_wave_obs_frontier", "_05137_/B:geom_met3_bridge"]
+  pcpi_rs1[20] pins=["pcpi_rs1[20]:neg_wave", "_08972_/A1:neg_wave", "_06096_/A0:neg_wave", "_05894_/B1:neg_wave"]
+  pcpi_rs1[21] pins=["_05117_/B:neg_wave"]
+  pcpi_rs1[22] pins=["pcpi_rs1[22]:neg_wave", "_08797_/A:neg_wave", "_06100_/A0:neg_wave", "_05920_/B1:neg_wave", "_05545_/A2:neg_wave", "_05240_/B:neg_wave", "_05106_/B:neg_wave", "_05105_/B:neg_wave", "_05104_/B:neg_wave"]
+  pcpi_rs1[23] pins=["pcpi_rs1[23]:neg_wave", "_06102_/A0:neg_wave", "_05932_/B1:neg_wave"]
+  pcpi_rs1[24] pins=["pcpi_rs1[24]:neg_wave", "_09083_/A1:neg_wave", "_06104_/A0:geom_pocket", "_05948_/B1:neg_wave", "_05565_/A2:geom_pocket", "_05550_/A2:geom_pocket", "_05250_/A2:geom_pocket", "_05092_/B:geom_pocket", "_05091_/B:geom_pocket", "_05090_/B:geom_pocket"]
+  pcpi_rs1[25] pins=["_09109_/A1:neg_wave", "_06106_/A0:neg_wave", "_05960_/B1:geom_met3_bridge", "_05088_/B:neg_wave"]
+  pcpi_rs1[26] pins=["pcpi_rs1[26]:neg_wave", "_09135_/A1:neg_wave", "_09072_/A:neg_wave", "_09052_/A1:neg_wave", "_09048_/A1:neg_wave", "_06108_/A0:neg_wave", "_05972_/B1:neg_wave", "_05099_/B:neg_wave"]
+  pcpi_rs1[27] pins=["pcpi_rs1[27]:neg_wave", "_06110_/A0:neg_wave", "_05251_/B:neg_wave", "_05095_/B:neg_wave", "_05094_/B:neg_wave"]
+  pcpi_rs1[28] pins=["pcpi_rs1[28]:neg_wave", "_09075_/A:neg_wave", "_06112_/A0:neg_wave", "_06001_/B1:geom_pocket", "_05078_/B:geom_pocket", "_05077_/B:geom_pocket", "_04931_/A:geom_pocket"]
+  pcpi_rs1[29] pins=["_09002_/A1:neg_wave"]
+  pcpi_rs1[2] pins=["_08459_/A1:neg_wave", "_06060_/A0:neg_wave", "_05207_/B:neg_wave", "_05140_/A:neg_wave", "_05139_/A:neg_wave", "_05138_/A:neg_wave"]
+  pcpi_rs1[30] pins=["pcpi_rs1[30]:neg_wave_unattributed"]
+  pcpi_rs1[31] pins=["pcpi_rs1[31]:neg_wave", "_09156_/A:neg_wave", "_09051_/A1:neg_wave", "_06118_/A0:neg_wave", "_06035_/B1:neg_wave", "_05070_/B:neg_wave", "_05069_/B:neg_wave", "_04930_/A:neg_wave"]
+  pcpi_rs1[3] pins=["_08389_/B1:neg_attach_stub"]
+  pcpi_rs1[4] pins=["pcpi_rs1[4]:neg_wave", "_08385_/A1:neg_wave", "_08268_/A1:neg_wave", "_06064_/A0:neg_wave"]
+  pcpi_rs1[5] pins=["_05193_/A:neg_wave"]
+  pcpi_rs1[6] pins=["_05706_/A2:neg_wave", "_05216_/B:neg_wave_obs_frontier", "_05151_/A:neg_wave", "_05150_/A:neg_wave"]
+  pcpi_rs1[7] pins=["_05719_/A2:neg_wave", "_05148_/A:neg_wave"]
+  pcpi_rs1[8] pins=["_08540_/A1:neg_wave", "_05736_/A2:neg_wave", "_05185_/A:neg_wave", "_05184_/A:neg_wave"]
+  pcpi_rs1[9] pins=["_08656_/A1:neg_wave"]
+  pcpi_rs2[11] pins=["_09328_/A0:neg_attach_stub"]
+  pcpi_rs2[13] pins=["_05340_/A1:neg_attach_stub"]
+  pcpi_rs2[20] pins=["_05114_/A:neg_wave", "_05113_/A:neg_wave", "_05112_/A:neg_wave", "_04934_/A:neg_wave"]
+  pcpi_rs2[23] pins=["_05243_/A1:neg_wave"]
+  pcpi_rs2[29] pins=["pcpi_rs2[29]:neg_wave", "_05359_/A1:neg_wave"]
+  pcpi_rs2[30] pins=["pcpi_rs2[30]:geom_met3_bridge", "_05360_/A1:geom_met3_bridge", "_05246_/A_N:neg_wave", "_05073_/A:neg_wave", "_05072_/A:neg_wave"]
+  pcpi_rs2[8] pins=["_05186_/B:neg_wave"]
+  reg_next_pc[12] pins=["_07853_/A1:neg_attach_stub"]
+  reg_next_pc[13] pins=["_07855_/A1:neg_attach_stub"]
+  reg_next_pc[14] pins=["_07857_/A1:neg_wave"]
+  reg_next_pc[15] pins=["_07859_/A1:neg_wave", "_06085_/A1:neg_wave"]
+  reg_next_pc[16] pins=["_07861_/A1:neg_wave"]
+  reg_next_pc[17] pins=["_07863_/A1:neg_attach_stub"]
+  reg_next_pc[20] pins=["_07869_/A1:neg_attach_stub"]
+  reg_next_pc[22] pins=["_07873_/A1:neg_attach_stub", "_06099_/A1:neg_attach_stub"]
+  reg_next_pc[23] pins=["_07875_/A1:neg_attach_stub"]
+  reg_next_pc[24] pins=["_07877_/A1:neg_attach_stub"]
+  reg_next_pc[25] pins=["_07879_/A1:neg_attach_stub"]
+  reg_next_pc[27] pins=["_07883_/A1:neg_attach_stub"]
+  reg_next_pc[29] pins=["_07887_/A1:neg_attach_stub"]
+  reg_next_pc[30] pins=["_07889_/A1:neg_attach_stub"]
+  reg_next_pc[3] pins=["_07835_/A1:neg_attach_stub", "_06061_/A1:neg_attach_stub"]
+  reg_next_pc[4] pins=["_07837_/A1:neg_attach_stub"]
+  reg_next_pc[5] pins=["_07839_/A1:neg_attach_stub", "_06065_/A1:neg_attach_stub"]
+  reg_next_pc[7] pins=["_07843_/A1:neg_attach_stub", "_06069_/A1:neg_attach_stub"]
+  reg_next_pc[8] pins=["_07845_/A1:neg_attach_stub"]
+  reg_next_pc[9] pins=["_07847_/A1:neg_attach_stub", "_06073_/A1:neg_attach_stub"]
+  reg_out[10] pins=["_06075_/A0:neg_attach_stub"]
+  reg_out[11] pins=["_06293_/A0:neg_wave"]
+  reg_out[12] pins=["_06298_/A0:neg_attach_stub"]
+  reg_out[14] pins=["_06309_/A0:neg_wave"]
+  reg_out[15] pins=["_06085_/A0:neg_attach_stub"]
+  reg_out[16] pins=["_06319_/A0:neg_wave"]
+  reg_out[18] pins=["_06091_/A0:neg_wave"]
+  reg_out[20] pins=["_06341_/A0:neg_attach_stub"]
+  reg_out[21] pins=["_06347_/A0:neg_wave"]
+  reg_out[26] pins=["_06375_/A0:neg_wave"]
+  reg_out[27] pins=["_06109_/A0:neg_attach_stub"]
+  reg_out[28] pins=["_06385_/A0:neg_attach_stub", "_06111_/A0:neg_attach_stub"]
+  reg_out[2] pins=["_06247_/A0:neg_wave"]
+  reg_out[30] pins=["_06395_/A0:neg_wave", "_06115_/A0:neg_wave"]
+  reg_out[6] pins=["_06266_/A0:neg_wave"]
+  reg_pc[13] pins=["_06305_/A:neg_wave"]
+  reg_pc[14] pins=["_05802_/A:neg_wave"]
+  reg_pc[15] pins=["_08727_/A1:neg_wave", "_05815_/A:neg_wave"]
+  reg_pc[18] pins=["_05855_/A:neg_wave"]
+  reg_pc[19] pins=["_08841_/A1:neg_wave", "_06343_/B:neg_wave", "_06342_/A1:neg_wave", "_06338_/A:neg_wave"]
+  reg_pc[22] pins=["_08933_/A1:neg_wave"]
+  reg_pc[24] pins=["_08993_/A1:neg_wave", "_06365_/A:neg_wave", "_06364_/B1:neg_wave"]
+  reg_pc[29] pins=["_09125_/A1:neg_attach_stub"]
+  reg_pc[2] pins=["_06255_/C:geom_pocket", "_06251_/B:geom_pocket"]
+  reg_pc[30] pins=["_06016_/A:neg_wave"]
+  reg_pc[3] pins=["_08379_/A1:neg_wave"]
+  reg_pc[4] pins=["_05696_/A1:neg_wave"]
+  reg_pc[6] pins=["_08474_/A1:neg_attach_stub"]
+  reg_pc[7] pins=["_08502_/A1:neg_attach_stub"]
+  reg_pc[9] pins=["_06284_/A1:neg_wave"]
+  reg_sh[1] pins=["_05039_/B:neg_wave"]
+  resetn pins=["_09828_/A2:geom_pocket", "_09781_/A:geom_pocket", "_09776_/A:geom_pocket", "_09775_/A:geom_pocket", "_09772_/A:geom_pocket", "_09753_/A:geom_pocket", "_09732_/A2:geom_pocket", "_09731_/B:geom_pocket", "_09727_/A:geom_pocket", "_09692_/B1:geom_pocket", "_09688_/C1:geom_pocket", "_07827_/B1:neg_wave", "_07825_/B:neg_wave", "_07819_/B1:neg_wave", "_07817_/B:neg_wave", "_07811_/B1:neg_wave", "_07808_/B1:neg_wave", "_07805_/B1:neg_wave", "_07802_/B1:neg_wave", "_07799_/B1:neg_wave", "_07796_/B1:neg_wave", "_07748_/B:neg_wave", "_07742_/B1:neg_wave", "_07740_/B:neg_wave", "_07734_/B1:neg_wave", "_07732_/B:neg_wave", "_07726_/B1:neg_wave", "_07724_/B:neg_wave", "_07676_/B:neg_wave", "_07657_/A:neg_wave", "_07654_/B:neg_wave", "_07648_/B1:neg_wave", "_07646_/B:neg_wave", "_07641_/B:neg_wave", "_07638_/B:neg_wave", "_07632_/B1:neg_wave", "_07630_/B:neg_wave", "_07575_/B1:neg_wave", "_07573_/B:neg_wave", "_07567_/B1:neg_wave", "_07565_/B:neg_wave", "_07559_/B1:neg_wave", "_07557_/B:neg_wave", "_07551_/B1:neg_wave", "_07549_/B:neg_wave", "_07543_/B1:neg_wave", "_07541_/B:neg_wave", "_07533_/B:neg_wave", "_07525_/B:neg_wave", "_07519_/B1:neg_wave", "_07449_/C:geom_pocket", "_05068_/B:geom_pocket", "_05050_/B:neg_wave", "_05024_/A:geom_pocket", "_04998_/A:geom_pocket"]
+picorv32-s4: bridged_union_nets=125 geom_met3_bridge_pins=466 rescued_pins=968
+picorv32-s4: region_escape geom_met3_bridge=10 ["_01640_/_09550_/S", "_01640_/_09328_/S", "_01640_/_09198_/S", "_02631_/_09840_/S", "_02786_/_06604_/S", "_02786_/_06602_/S", "_02786_/_06600_/S", "_02786_/_06589_/S", "_02786_/_06587_/S", "pcpi_rs2[30]/pcpi_rs2[30]"]
+picorv32-s4: region_escape geom_pocket=1 ["mem_valid/mem_valid"]
+picorv32-s4: region_escape neg_wave=83 ["_01575_/_08783_/S", "_01583_/_05347_/S", "_01585_/_06082_/S", "_01585_/_06062_/S", "_01611_/_07896_/A1", "_02631_/_09856_/S", "_02631_/_09847_/S", "_02631_/_09839_/S", "_02641_/_06346_/S", "_02643_/_06389_/S", "_02643_/_06383_/S", "_02643_/_06323_/S", "_02675_/_07017_/A1", "_02720_/_07126_/A1", "_02720_/_06693_/A1", "_02723_/_06860_/A1", "_02728_/_07062_/A1", "_02746_/_07066_/A1", "_02777_/_06413_/S", "_02782_/_06497_/S", "_02792_/_06764_/S", "_02792_/_06761_/S", "_02792_/_06749_/S", "_02793_/_06775_/S", "_02794_/_06836_/S", "_02794_/_06827_/S", "_02794_/_06820_/S", "_02794_/_06818_/S", "_02795_/_06867_/S", "_02795_/_06865_/S", "_02795_/_06860_/S", "_02799_/_06939_/S", "_02799_/_06934_/S", "_02803_/_07011_/S", "_02805_/_07105_/S", "_02810_/_07238_/S", "_02810_/_07214_/S", "_02810_/_07208_/S", "_02811_/_07271_/S", "_02811_/_07260_/S", "_02812_/_07294_/S", "_02812_/_07291_/S", "_02813_/_07336_/S", "_02813_/_07333_/S", "_02813_/_07329_/S", "_02813_/_07322_/S", "_02813_/_07320_/S", "_02813_/_07319_/S", "_02813_/_07317_/S", "_02813_/_07316_/S", "_02813_/_07314_/S", "_02814_/_07360_/S", "_02814_/_07348_/S", "_02814_/_07344_/S", "_02815_/_07400_/S", "_02815_/_07399_/S", "_02815_/_07397_/S", "_02815_/_07396_/S", "_02815_/_07374_/S", "_02815_/_07404_/S", "_04364_/_09361_/A1", "latched_rd[4]/_06873_/A", "mem_la_addr[21]/mem_la_addr[21]", "mem_la_addr[30]/mem_la_addr[30]", "mem_rdata[3]/_09704_/A1", "mem_rdata[8]/_09808_/A1", "pcpi_rs1[0]/pcpi_rs1[0]", "pcpi_rs1[13]/pcpi_rs1[13]", "pcpi_rs1[14]/pcpi_rs1[14]", "pcpi_rs1[15]/pcpi_rs1[15]", "pcpi_rs1[17]/pcpi_rs1[17]", "pcpi_rs1[18]/pcpi_rs1[18]", "pcpi_rs1[19]/pcpi_rs1[19]", "pcpi_rs1[20]/pcpi_rs1[20]", "pcpi_rs1[22]/pcpi_rs1[22]", "pcpi_rs1[23]/pcpi_rs1[23]", "pcpi_rs1[24]/pcpi_rs1[24]", "pcpi_rs1[26]/pcpi_rs1[26]", "pcpi_rs1[27]/pcpi_rs1[27]", "pcpi_rs1[28]/pcpi_rs1[28]", "pcpi_rs1[31]/pcpi_rs1[31]", "pcpi_rs2[29]/pcpi_rs2[29]", "resetn/_07549_/B"]
+picorv32-s4: region_escape neg_wave_unattributed=2 ["_02787_/_06636_/S", "pcpi_rs1[30]/pcpi_rs1[30]"]
+== picorv32-s4 attach crosstab ==
+picorv32-s4: census_missing=0
+picorv32-s4: geom_met3_bridge × not_attempted_pre_attach = 466
+picorv32-s4: geom_pocket × not_attempted_pre_attach = 73
+picorv32-s4: neg_attach_stub × empty = 377
+picorv32-s4: neg_wave × not_attempted_pre_attach = 1524
+picorv32-s4: neg_wave_obs_frontier × not_attempted_pre_attach = 79
+picorv32-s4: neg_wave_unattributed × not_attempted_pre_attach = 17
+picorv32-s4: neg_attach_stub refusal-skip foreign_gate_off = 715
+picorv32-s4: neg_attach_stub refusal-skip immovable = 0
+picorv32-s4: neg_attach_stub refusal-skip layer_mismatch = 0
+picorv32-s4: neg_attach_stub refusal-skip mask_skip = 0
+picorv32-s4: neg_attach_stub refusal-skip no_access = 0
+picorv32-s4: neg_attach_stub refusal-skip no_arc = 0
+picorv32-s4: neg_attach_stub refusal-skip no_proj_window = 0
+picorv32-s4: neg_attach_stub refusal-skip nonadjacent = 0
+picorv32-s4: neg_attach_stub refusal-skip not_in_tree = 2301
+picorv32-s4: neg_attach_stub refusal-skip tried = 0
+picorv32-s4: neg_attach_stub refusal-pin-skip foreign_gate_off = 377
+picorv32-s4: neg_attach_stub refusal-pin-skip not_in_tree = 377
+picorv32-s4: geom_met3_bridge offer-dominant no_offers = 466
+picorv32-s4: geom_pocket offer-dominant no_offers = 73
+picorv32-s4: neg_attach_stub offer-dominant clean_miss = 377
+picorv32-s4: neg_wave offer-dominant no_offers = 1524
+picorv32-s4: neg_wave_obs_frontier offer-dominant no_offers = 79
+picorv32-s4: neg_wave_unattributed offer-dominant no_offers = 17
+picorv32-s4: geom_met3_bridge offer-nodes clean_miss = 0
+picorv32-s4: geom_met3_bridge offer-nodes clean_tree = 0
+picorv32-s4: geom_met3_bridge offer-nodes foreign = 0
+picorv32-s4: geom_met3_bridge offer-nodes immovable = 0
+picorv32-s4: geom_met3_bridge offer-nodes none = 0
+picorv32-s4: geom_pocket offer-nodes clean_miss = 0
+picorv32-s4: geom_pocket offer-nodes clean_tree = 0
+picorv32-s4: geom_pocket offer-nodes foreign = 0
+picorv32-s4: geom_pocket offer-nodes immovable = 0
+picorv32-s4: geom_pocket offer-nodes none = 0
+picorv32-s4: neg_attach_stub offer-nodes clean_miss = 946
+picorv32-s4: neg_attach_stub offer-nodes clean_tree = 0
+picorv32-s4: neg_attach_stub offer-nodes foreign = 1598
+picorv32-s4: neg_attach_stub offer-nodes immovable = 0
+picorv32-s4: neg_attach_stub offer-nodes none = 0
+picorv32-s4: neg_wave offer-nodes clean_miss = 0
+picorv32-s4: neg_wave offer-nodes clean_tree = 0
+picorv32-s4: neg_wave offer-nodes foreign = 0
+picorv32-s4: neg_wave offer-nodes immovable = 0
+picorv32-s4: neg_wave offer-nodes none = 0
+picorv32-s4: neg_wave_obs_frontier offer-nodes clean_miss = 0
+picorv32-s4: neg_wave_obs_frontier offer-nodes clean_tree = 0
+picorv32-s4: neg_wave_obs_frontier offer-nodes foreign = 0
+picorv32-s4: neg_wave_obs_frontier offer-nodes immovable = 0
+picorv32-s4: neg_wave_obs_frontier offer-nodes none = 0
+picorv32-s4: neg_wave_unattributed offer-nodes clean_miss = 0
+picorv32-s4: neg_wave_unattributed offer-nodes clean_tree = 0
+picorv32-s4: neg_wave_unattributed offer-nodes foreign = 0
+picorv32-s4: neg_wave_unattributed offer-nodes immovable = 0
+picorv32-s4: neg_wave_unattributed offer-nodes none = 0
+picorv32-s4: geom_met3_bridge offer-blk blk_net = 0
+picorv32-s4: geom_met3_bridge offer-blk blk_pin = 0
+picorv32-s4: geom_pocket offer-blk blk_net = 0
+picorv32-s4: geom_pocket offer-blk blk_pin = 0
+picorv32-s4: neg_attach_stub offer-blk blk_net = 388
+picorv32-s4: neg_attach_stub offer-blk blk_pin = 0
+picorv32-s4: neg_wave offer-blk blk_net = 0
+picorv32-s4: neg_wave offer-blk blk_pin = 0
+picorv32-s4: neg_wave_obs_frontier offer-blk blk_net = 0
+picorv32-s4: neg_wave_obs_frontier offer-blk blk_pin = 0
+picorv32-s4: neg_wave_unattributed offer-blk blk_net = 0
+picorv32-s4: neg_wave_unattributed offer-blk blk_pin = 0
+picorv32-s4: geom_met3_bridge traj n_clean = 0
+picorv32-s4: geom_met3_bridge traj n_notatt = 9320
+picorv32-s4: geom_met3_bridge traj n_prov = 0
+picorv32-s4: geom_met3_bridge traj n_refused = 0
+picorv32-s4: geom_pocket traj n_clean = 0
+picorv32-s4: geom_pocket traj n_notatt = 1460
+picorv32-s4: geom_pocket traj n_prov = 0
+picorv32-s4: geom_pocket traj n_refused = 0
+picorv32-s4: neg_attach_stub traj n_clean = 5402
+picorv32-s4: neg_attach_stub traj n_notatt = 173
+picorv32-s4: neg_attach_stub traj n_prov = 634
+picorv32-s4: neg_attach_stub traj n_refused = 1215
+picorv32-s4: neg_wave traj n_clean = 19067
+picorv32-s4: neg_wave traj n_notatt = 10288
+picorv32-s4: neg_wave traj n_prov = 842
+picorv32-s4: neg_wave traj n_refused = 208
+picorv32-s4: neg_wave_obs_frontier traj n_clean = 474
+picorv32-s4: neg_wave_obs_frontier traj n_notatt = 1026
+picorv32-s4: neg_wave_obs_frontier traj n_prov = 45
+picorv32-s4: neg_wave_obs_frontier traj n_refused = 27
+picorv32-s4: neg_wave_unattributed traj n_clean = 282
+picorv32-s4: neg_wave_unattributed traj n_notatt = 58
+picorv32-s4: neg_wave_unattributed traj n_prov = 0
+picorv32-s4: neg_wave_unattributed traj n_refused = 0
+picorv32-s4: AR| pin _05345_/B1 net=_01580_ skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05430_/A1 net=_01623_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05096_/B net=_01701_ skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05576_/A_N net=_01706_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05571_/B1 net=_01706_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05489_/A1 net=_01738_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05409_/B1 net=_01757_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05262_/A2_N net=_01807_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05218_/A2 net=_01821_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09210_/B net=_01882_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05288_/A0 net=_01892_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05408_/B1 net=_01979_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05731_/C1 net=_02268_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05776_/C net=_02309_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05879_/A3 net=_02401_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05935_/C net=_02448_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05987_/A3 net=_02500_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09771_/B2 net=_02584_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09761_/B net=_02584_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09752_/A2 net=_02584_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09751_/A2 net=_02584_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09750_/A2 net=_02584_ skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09748_/A2 net=_02584_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09747_/A2 net=_02584_ skip=not_in_tree offer=clean_miss ext=hit0/1/r walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09742_/A2 net=_02584_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09826_/A2 net=_02584_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07457_/D net=_02630_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06248_/A1 net=_02648_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07833_/A0 net=_02648_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07343_/A0 net=_02652_ skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07244_/A0 net=_02652_ skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06269_/A2 net=_02663_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06285_/B1 net=_02677_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06344_/A2 net=_02726_ skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06351_/A0 net=_02729_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07871_/A0 net=_02729_ skip=not_in_tree offer=clean_miss ext=hit2/0/m walls=ext_moved:1+ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07368_/A0 net=_02764_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07335_/A0 net=_02764_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07302_/A0 net=_02764_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07269_/A0 net=_02764_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07236_/A0 net=_02764_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07103_/A0 net=_02764_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06469_/A1 net=_02764_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06390_/A0 net=_02764_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07451_/A2 net=_02857_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07705_/B1 net=_03004_ skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08125_/B1 net=_03104_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07910_/B1 net=_03122_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07928_/B net=_03145_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07951_/A3 net=_03145_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07955_/A1 net=_03170_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07994_/A2 net=_03205_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08090_/A1 net=_03294_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08109_/C net=_03310_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08226_/B net=_03409_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08244_/A1 net=_03434_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08393_/B1 net=_03578_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08417_/A2 net=_03603_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08443_/B1 net=_03621_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08486_/A3 net=_03669_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08592_/A3 net=_03771_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08607_/A1 net=_03781_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08643_/A1 net=_03814_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08680_/A3 net=_03855_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08744_/A3 net=_03917_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08755_/A1 net=_03926_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09044_/A3 net=_04208_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09100_/B1 net=_04262_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09107_/A2 net=_04267_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09215_/A1 net=_04366_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09249_/A1 net=_04398_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09285_/A1 net=_04433_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09355_/A1 net=_04492_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09455_/B1 net=_04594_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09561_/A1 net=_04692_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09579_/B1 net=_04711_ skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09611_/A1 net=_04735_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09695_/A2 net=_04814_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09773_/A2 net=_04830_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09760_/A2 net=_04830_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09754_/A2 net=_04830_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09736_/A2 net=_04830_ skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09778_/A3 net=_04858_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09785_/A3 net=_04858_ skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07522_/A1 net=count_cycle[13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07521_/A1 net=count_cycle[13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07534_/C net=count_cycle[18] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05893_/A net=count_cycle[20] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07547_/B1 net=count_cycle[23] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05959_/A net=count_cycle[25] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07558_/B net=count_cycle[26] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07582_/B net=count_cycle[35] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07585_/A1 net=count_cycle[37] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07606_/C net=count_cycle[45] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07498_/A1 net=count_cycle[4] skip=not_in_tree offer=clean_miss ext=hit2/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07497_/A1 net=count_cycle[4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07709_/C net=count_instr[17] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07704_/A1 net=count_instr[17] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07801_/B net=count_instr[52] skip=not_in_tree offer=clean_miss ext=miss walls=window_new:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05891_/A1 net=count_instr[52] skip=not_in_tree offer=clean_miss ext=miss walls=window_new:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05908_/B2 net=cpu_state[4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05760_/A1 net=cpu_state[4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05678_/A1 net=cpu_state[4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05854_/A1 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05825_/C1 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05772_/B2 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05760_/B2 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05749_/B2 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05736_/B2 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05719_/B2 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05706_/B2 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05665_/B2 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _04984_/B2 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _04980_/A2 net=cpu_state[6] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06286_/A1 net=cpuregs[10][9] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06407_/A0 net=cpuregs[11][0] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06419_/A0 net=cpuregs[11][12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06421_/A0 net=cpuregs[11][14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06422_/A0 net=cpuregs[11][15] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06423_/A0 net=cpuregs[11][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06429_/A0 net=cpuregs[11][22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06432_/A0 net=cpuregs[11][25] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06434_/A0 net=cpuregs[11][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06438_/A0 net=cpuregs[11][31] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06416_/A0 net=cpuregs[11][9] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06457_/A0 net=cpuregs[12][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06468_/A0 net=cpuregs[12][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06488_/A0 net=cpuregs[13][12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06489_/A0 net=cpuregs[13][13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06493_/A0 net=cpuregs[13][17] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06477_/A0 net=cpuregs[13][1] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06498_/A0 net=cpuregs[13][22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06503_/A0 net=cpuregs[13][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06506_/A0 net=cpuregs[13][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06507_/A0 net=cpuregs[13][31] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06480_/A0 net=cpuregs[13][4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06482_/A0 net=cpuregs[13][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06483_/A0 net=cpuregs[13][7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06510_/A0 net=cpuregs[14][1] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06530_/A0 net=cpuregs[14][21] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06539_/A0 net=cpuregs[14][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06540_/A0 net=cpuregs[14][31] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06515_/A0 net=cpuregs[14][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06555_/A0 net=cpuregs[15][13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06543_/A0 net=cpuregs[15][1] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06564_/A0 net=cpuregs[15][22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06572_/A0 net=cpuregs[15][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06573_/A0 net=cpuregs[15][31] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08370_/A3 net=cpuregs[15][3] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06548_/A0 net=cpuregs[15][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06549_/A0 net=cpuregs[15][7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08570_/A1 net=cpuregs[17][10] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06646_/A1 net=cpuregs[18][4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06686_/A0 net=cpuregs[19][11] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06689_/A0 net=cpuregs[19][14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06690_/A0 net=cpuregs[19][15] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06691_/A0 net=cpuregs[19][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06676_/A0 net=cpuregs[19][1] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09558_/A3 net=cpuregs[19][25] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06700_/A0 net=cpuregs[19][25] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06705_/A0 net=cpuregs[19][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06680_/A0 net=cpuregs[19][5] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06681_/A0 net=cpuregs[19][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06718_/A1 net=cpuregs[1][10] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06720_/A1 net=cpuregs[1][12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06724_/A1 net=cpuregs[1][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06729_/A1 net=cpuregs[1][21] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06730_/A1 net=cpuregs[1][22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06735_/A1 net=cpuregs[1][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06739_/A1 net=cpuregs[1][31] skip=not_in_tree offer=clean_miss ext=hit2/0/m walls=ext_moved:2 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06713_/A1 net=cpuregs[1][5] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06717_/A1 net=cpuregs[1][9] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06753_/A0 net=cpuregs[20][11] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06769_/A0 net=cpuregs[20][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06772_/A0 net=cpuregs[20][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06746_/A0 net=cpuregs[20][4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06788_/A0 net=cpuregs[21][13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06792_/A0 net=cpuregs[21][17] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06802_/A0 net=cpuregs[21][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06805_/A0 net=cpuregs[21][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06779_/A0 net=cpuregs[21][4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06821_/A0 net=cpuregs[22][13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06823_/A0 net=cpuregs[22][15] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06825_/A0 net=cpuregs[22][17] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06838_/A0 net=cpuregs[22][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06812_/A0 net=cpuregs[22][4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06814_/A0 net=cpuregs[22][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06852_/A0 net=cpuregs[23][11] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06853_/A0 net=cpuregs[23][12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06858_/A0 net=cpuregs[23][17] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06867_/A0 net=cpuregs[23][26] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06871_/A0 net=cpuregs[23][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06846_/A0 net=cpuregs[23][5] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06847_/A0 net=cpuregs[23][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06887_/A0 net=cpuregs[24][11] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06892_/A0 net=cpuregs[24][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06902_/A0 net=cpuregs[24][26] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06906_/A0 net=cpuregs[24][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06920_/A0 net=cpuregs[25][11] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06921_/A0 net=cpuregs[25][12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06923_/A0 net=cpuregs[25][14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06925_/A0 net=cpuregs[25][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06930_/A0 net=cpuregs[25][21] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06931_/A0 net=cpuregs[25][22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06934_/A0 net=cpuregs[25][25] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06936_/A0 net=cpuregs[25][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06942_/A0 net=cpuregs[26][0] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06953_/A0 net=cpuregs[26][11] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06954_/A0 net=cpuregs[26][12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08688_/A2 net=cpuregs[26][14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06956_/A0 net=cpuregs[26][14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06964_/A0 net=cpuregs[26][22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06972_/A0 net=cpuregs[26][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06973_/A0 net=cpuregs[26][31] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06985_/A0 net=cpuregs[27][10] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06988_/A0 net=cpuregs[27][13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06989_/A0 net=cpuregs[27][14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06991_/A0 net=cpuregs[27][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06992_/A0 net=cpuregs[27][17] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09444_/A3 net=cpuregs[27][19] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08831_/A3 net=cpuregs[27][19] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08289_/A1 net=cpuregs[27][1] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06976_/A0 net=cpuregs[27][1] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07000_/A0 net=cpuregs[27][25] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07001_/A0 net=cpuregs[27][26] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07002_/A0 net=cpuregs[27][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07005_/A0 net=cpuregs[27][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07006_/A0 net=cpuregs[27][31] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08356_/A1 net=cpuregs[27][3] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06979_/A0 net=cpuregs[27][4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06981_/A0 net=cpuregs[27][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06982_/A0 net=cpuregs[27][7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07021_/A0 net=cpuregs[28][12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07022_/A0 net=cpuregs[28][13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07025_/A0 net=cpuregs[28][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07030_/A0 net=cpuregs[28][21] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07015_/A0 net=cpuregs[28][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07016_/A0 net=cpuregs[28][7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07055_/A0 net=cpuregs[29][13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07056_/A0 net=cpuregs[29][14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07063_/A0 net=cpuregs[29][21] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07069_/A0 net=cpuregs[29][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07048_/A0 net=cpuregs[29][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07087_/A1 net=cpuregs[2][12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07119_/A0 net=cpuregs[30][11] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07121_/A0 net=cpuregs[30][13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07129_/A0 net=cpuregs[30][21] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08917_/A2 net=cpuregs[30][22] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07130_/A0 net=cpuregs[30][22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07110_/A0 net=cpuregs[30][2] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07138_/A0 net=cpuregs[30][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07114_/A0 net=cpuregs[30][6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07115_/A0 net=cpuregs[30][7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07151_/A0 net=cpuregs[31][10] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07155_/A0 net=cpuregs[31][14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07157_/A0 net=cpuregs[31][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07158_/A0 net=cpuregs[31][17] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08801_/A3 net=cpuregs[31][18] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07171_/A0 net=cpuregs[31][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07172_/A0 net=cpuregs[31][31] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07145_/A0 net=cpuregs[31][4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07148_/A0 net=cpuregs[31][7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07150_/A0 net=cpuregs[31][9] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07174_/A0 net=cpuregs[3][0] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07188_/A0 net=cpuregs[3][14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07196_/A0 net=cpuregs[3][22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07176_/A0 net=cpuregs[3][2] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07271_/A1 net=cpuregs[5][30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07290_/A1 net=cpuregs[6][16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08746_/A3 net=cpuregs[7][16] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09417_/A3 net=cpuregs[7][17] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07314_/A1 net=cpuregs[7][7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07355_/A1 net=cpuregs[8][15] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07400_/A1 net=cpuregs[9][27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09195_/A1 net=decoded_imm[1] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09197_/A0 net=decoded_imm[2] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06189_/A1 net=decoded_imm[3] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08020_/B2 net=decoded_imm_j[12] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08064_/A1 net=decoded_imm_j[15] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06039_/A0 net=decoded_imm_j[15] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08093_/A net=decoded_imm_j[19] skip=not_in_tree offer=clean_miss ext=hit2/0/m walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06047_/A0 net=decoded_imm_j[19] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09911_/A0 net=decoded_imm_j[1] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09904_/A0 net=decoded_imm_j[4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06057_/A0 net=decoded_imm_j[4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05328_/A1 net=decoded_imm_j[4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07924_/A net=decoded_imm_j[5] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06180_/A2 net=decoded_imm_j[6] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09734_/A1 net=instr_blt skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05064_/C net=instr_blt skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09741_/A1 net=instr_lb skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09690_/A1 net=is_beq_bne_blt_bge_bltu_bgeu skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05030_/B net=is_lui_auipc_jal skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09750_/B2 net=is_sb_sh_sw skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06166_/A1 net=is_sb_sh_sw skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06239_/A_N net=latched_branch skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09670_/B1 net=mem_do_prefetch skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05067_/A net=mem_do_rinst skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _04975_/C1 net=mem_do_wdata skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06210_/A0 net=mem_la_addr[11] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06211_/A0 net=mem_la_addr[12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06213_/A0 net=mem_la_addr[14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06214_/A0 net=mem_la_addr[15] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06222_/A0 net=mem_la_addr[23] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06226_/A0 net=mem_la_addr[27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06227_/A0 net=mem_la_addr[28] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06228_/A0 net=mem_la_addr[29] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06203_/A0 net=mem_la_addr[4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06204_/A0 net=mem_la_addr[5] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06205_/A0 net=mem_la_addr[6] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06208_/A0 net=mem_la_addr[9] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05347_/A0 net=mem_la_wdata[1] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05352_/A0 net=mem_la_wdata[6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05687_/A2 net=mem_la_wstrb[0] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05674_/A2 net=mem_la_wstrb[0] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05661_/A2 net=mem_la_wstrb[0] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05622_/A2 net=mem_la_wstrb[0] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09706_/A1 net=mem_rdata[5] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05687_/A1 net=mem_rdata[5] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09700_/A0 net=mem_rdata_q[0] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06188_/B2 net=mem_rdata_q[10] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09739_/C net=mem_rdata_q[14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06160_/B2 net=mem_rdata_q[14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06038_/A0 net=mem_rdata_q[15] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09788_/A net=mem_rdata_q[17] skip=not_in_tree offer=clean_miss ext=hit0/2/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06050_/A0 net=mem_rdata_q[21] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06191_/B2 net=mem_rdata_q[22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06182_/B2 net=mem_rdata_q[25] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06178_/B2 net=mem_rdata_q[27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09708_/A0 net=mem_rdata_q[6] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09816_/A2 net=mem_rdata_q[7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06167_/A2 net=mem_rdata_q[7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09843_/A0 net=mem_wdata[10] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09845_/A0 net=mem_wdata[12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09847_/A0 net=mem_wdata[14] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09858_/A0 net=mem_wdata[25] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09861_/A0 net=mem_wdata[28] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09835_/A0 net=mem_wdata[2] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09838_/A0 net=mem_wdata[5] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09840_/A0 net=mem_wdata[7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08624_/A net=pcpi_rs1[16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06088_/A0 net=pcpi_rs1[16] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08389_/B1 net=pcpi_rs1[3] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09328_/A0 net=pcpi_rs2[11] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _05340_/A1 net=pcpi_rs2[13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07853_/A1 net=reg_next_pc[12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07855_/A1 net=reg_next_pc[13] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07863_/A1 net=reg_next_pc[17] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07869_/A1 net=reg_next_pc[20] skip=not_in_tree offer=clean_miss ext=miss walls=window_new:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07873_/A1 net=reg_next_pc[22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06099_/A1 net=reg_next_pc[22] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07875_/A1 net=reg_next_pc[23] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07877_/A1 net=reg_next_pc[24] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07879_/A1 net=reg_next_pc[25] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07883_/A1 net=reg_next_pc[27] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07887_/A1 net=reg_next_pc[29] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07889_/A1 net=reg_next_pc[30] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07835_/A1 net=reg_next_pc[3] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06061_/A1 net=reg_next_pc[3] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07837_/A1 net=reg_next_pc[4] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07839_/A1 net=reg_next_pc[5] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06065_/A1 net=reg_next_pc[5] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07843_/A1 net=reg_next_pc[7] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06069_/A1 net=reg_next_pc[7] skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07845_/A1 net=reg_next_pc[8] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _07847_/A1 net=reg_next_pc[9] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=ext_recommitted:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06073_/A1 net=reg_next_pc[9] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06075_/A0 net=reg_out[10] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06298_/A0 net=reg_out[12] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06085_/A0 net=reg_out[15] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06341_/A0 net=reg_out[20] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=window_new:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06109_/A0 net=reg_out[27] skip=not_in_tree offer=clean_miss ext=hit0/1/m walls=ext_moved:1 fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06385_/A0 net=reg_out[28] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _06111_/A0 net=reg_out[28] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _09125_/A1 net=reg_pc[29] skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08474_/A1 net=reg_pc[6] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pin _08502_/A1 net=reg_pc[7] skip=not_in_tree offer=clean_miss ext=hit1/0/r walls=- fai=1 paf=0 class=retryable
+picorv32-s4: AR| pins=377 missing=0
+picorv32-s4: AR| skip tried=0
+picorv32-s4: AR| skip immovable=0
+picorv32-s4: AR| skip foreign_gate_off=0
+picorv32-s4: AR| skip mask_skip=0
+picorv32-s4: AR| skip nonadjacent=0
+picorv32-s4: AR| skip not_in_tree=377
+picorv32-s4: AR| skip layer_mismatch=0
+picorv32-s4: AR| skip no_arc=0
+picorv32-s4: AR| skip no_proj_window=0
+picorv32-s4: AR| skip no_access=0
+picorv32-s4: AR| offer clean_miss=377
+picorv32-s4: AR| offer foreign=0
+picorv32-s4: AR| offer immovable=0
+picorv32-s4: AR| offer none=0
+picorv32-s4: AR| offer clean_tree=0
+picorv32-s4: AR| offer no_offers=0
+picorv32-s4: AR| ext hit=351 attach=327 wave=24 miss=26 moved=314 recommitted=37 failed=0
+picorv32-s4: AR| walls ext_moved=211 ext_recommitted=11 ext_failed=0 window_new=4 window_recommit=0 standing=0 pins=224
+picorv32-s4: AR| class retryable=377 structural=0 migrant=0
+picorv32-s4: AR| migrant first_attach_iter none
+picorv32-s4: AR| traj prov=103 refused=377 clean=377 notatt=96 pre_fail=0
+picorv32-s4: AR| retry clean_miss=377 foreign_blknet=0 foreign_ext_miss=0 ext_miss=26
+picorv32-s4: WB| nets paired=325 unpaired=427
+picorv32-s4: WB| pin geom_met3_bridge k0=159
+picorv32-s4: WB| pin geom_met3_bridge k2=2
+picorv32-s4: WB| pin geom_pocket k0=16
+picorv32-s4: WB| pin geom_pocket k1=1
+picorv32-s4: WB| pin geom_pocket k2=4
+picorv32-s4: WB| pin neg_wave k2=465
+picorv32-s4: WB| pin neg_wave k3=7
+picorv32-s4: WB| pin neg_wave_obs_frontier k0=70
+picorv32-s4: WB| pin neg_wave_obs_frontier k1=8
+picorv32-s4: WB| records entries=1793 k0=457 k1=24 k2=1301 k3=11
+picorv32-s4: WB| ext owners=875 entries=1301 committed=875 attach_overlap=224 attach_universe=1021
+picorv32-s4: WB| neg_wave paired=472 kind2_owners=318 attach_overlap=111
+picorv32-s4: WB| top _01620_=26
+picorv32-s4: WB| top _01632_=17
+picorv32-s4: WB| top _01589_=10
+picorv32-s4: WB| top _02705_=8
+picorv32-s4: WB| top _01619_=7
+picorv32-s4: WB| top _02657_=6
+picorv32-s4: WB| top _02642_=5
+picorv32-s4: WB| top _02351_=4
+picorv32-s4: WX| unpaired nopath0=313 all_unattr=23 partial=91 unattributed_pins=366
+picorv32-s4: WX| bucket attributed=1793
+picorv32-s4: WX| bucket attach_unseen=78
+picorv32-s4: WX| bucket reached_attach=0
+picorv32-s4: WX| bucket no_frontier_arc=0
+picorv32-s4: WX| bucket frontier_clean=0
+picorv32-s4: WX| bucket pocket_clean=288
+picorv32-s4: WX| bucket blocked_nohit=0
+picorv32-s4: WX| bucket other_clean=0
+picorv32-s4: WX| cause geom_met3_bridge attr=413 unseen=29 reached=0 nofrontier=0 clean=0 pocket=24 nohito=0 other=0
+picorv32-s4: WX| cause geom_pocket attr=24 unseen=49 reached=0 nofrontier=0 clean=0 pocket=0 nohito=0 other=0
+picorv32-s4: WX| cause neg_wave attr=1277 unseen=0 reached=0 nofrontier=0 clean=0 pocket=247 nohito=0 other=0
+picorv32-s4: WX| cause neg_wave_obs_frontier attr=79 unseen=0 reached=0 nofrontier=0 clean=0 pocket=0 nohito=0 other=0
+picorv32-s4: WX| cause neg_wave_unattributed attr=0 unseen=0 reached=0 nofrontier=0 clean=0 pocket=17 nohito=0 other=0
+picorv32-s4: WE| windows=3
+picorv32-s4: WE| window fired_iter=8 soft_iters=3 owners=1086 moved=980 recommitted=72 failed=34
+picorv32-s4: WE| window fired_iter=12 soft_iters=3 owners=1092 moved=816 recommitted=240 failed=36
+picorv32-s4: WE| window fired_iter=16 soft_iters=3 owners=878 moved=630 recommitted=218 failed=30
+picorv32-s4: WE| owners=3056 moved=2426 recommitted=530 failed=100 commit_iter=9..20
+picorv32-s4: WE| walls ext_moved=502 nw=202
+picorv32-s4: WE| walls ext_recommitted=222 nw=78
+picorv32-s4: WE| walls ext_failed=0 nw=0
+picorv32-s4: WE| walls window_new=62 nw=21
+picorv32-s4: WE| walls window_recommit=0 nw=0
+picorv32-s4: WE| walls standing=89 nw=17
+picorv32-s4: WD| deaths=439 exhausted=439 backtrack=0
+picorv32-s4: WD| partition reached=5479570 seen=9437655 unreached=3958085 boundary=1506405 reached_unseen=0
+picorv32-s4: WD| wave pops=7694350 settled=6573250 costs=46965694 blocked=8916086 clean=38049608 relaxed=7549189
+picorv32-s4: WD| wall_hops 1=683 2=69 3=48 4=36 5_8=129 9p=1116 max=78
+picorv32-s4: WD| pins frontier_attach=683 reached_attach=0
+picorv32-s4: WD| pockets n=686 pins=2081 boundary=1007672 arcs=686/686 truncated=0 wall k0=564 k1=2 k2=120 k3=0 unattributed=0
+picorv32-s4: WD| wall_owners=110 attach_overlap=40 ext_overlap=58 routed=110
+picorv32-s4: WD| pc_wall pins=288 k0=246 k1=0 k2=42 k3=0 none=0 net_unattr=7 net_unattr_owners=6
+picorv32-s4: WI| iter=1 attempted=6744 routed=6682 prov=378248 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=2 attempted=4778 routed=4685 prov=351192 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=3 attempted=4074 routed=3969 prov=400371 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=4 attempted=3680 routed=3567 prov=488245 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=5 attempted=3427 routed=3312 prov=536794 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=6 attempted=3257 routed=3142 prov=489508 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=7 attempted=3135 routed=3011 prov=419011 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=8 attempted=2996 routed=1654 prov=0 deaths=606 exhausted=606 backtrack=0 nopath=1866 frontier_attach=816 reached_attach=0 pocket=239 frontier_true=0
+picorv32-s4: WI| iter=9 attempted=2428 routed=2339 prov=295151 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=10 attempted=2012 routed=1917 prov=215122 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=11 attempted=1803 routed=1706 prov=191729 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=12 attempted=1667 routed=648 prov=0 deaths=533 exhausted=533 backtrack=0 nopath=2089 frontier_attach=803 reached_attach=0 pocket=227 frontier_true=0
+picorv32-s4: WI| iter=13 attempted=2111 routed=2034 prov=220802 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=14 attempted=1859 routed=1779 prov=171888 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=15 attempted=1723 routed=1642 prov=168702 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=16 attempted=1622 routed=752 prov=0 deaths=480 exhausted=480 backtrack=0 nopath=2040 frontier_attach=709 reached_attach=0 pocket=373 frontier_true=0
+picorv32-s4: WI| iter=17 attempted=1748 routed=1665 prov=180564 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=18 attempted=1507 routed=1419 prov=131859 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=19 attempted=1350 routed=1255 prov=115165 deaths=62 exhausted=62 backtrack=0 nopath=539 frontier_attach=362 reached_attach=0 pocket=99 frontier_true=0
+picorv32-s4: WI| iter=20 attempted=1258 routed=506 prov=0 deaths=439 exhausted=439 backtrack=0 nopath=2159 frontier_attach=683 reached_attach=0 pocket=288 frontier_true=0
+picorv32-s4: def=/var/folders/5h/kx0r9mr51rgghtj3srsnb79c0000gn/T/grus-drt-emit-50465-picorv32-s4.def bytes=7473124 xxh3=0x36a34e976aafe4e7
+test test_unrouted_probe_picorv32_s4 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 2783.53s
+

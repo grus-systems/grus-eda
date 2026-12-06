@@ -19134,3 +19134,107 @@ Raw artifacts (gitignored):
 in the main checkout. Committed extract (filtered verbatim per
 the `drt-s4-posture-eval` extract contract):
 `tests/designs/picorv32/picorv32.drt.quality-preset.preset.log`.
+
+### 2026-12-07 — drt-neg-attach-residual: neg_attach_stub residual census + B1 clean-miss tree extension
+
+Two-phase ticket. Phase A (`26ff4b4`) pinned the `AR|` residual
+census — `AttachPinRecord.first_attach_iter` /
+`n_pre_attach_fail` plus the test-side `attach_residual_census`
+(`class`/`migrant`/`ext_hit`/`walls`/`traj`/`retry` aggregates) —
+proven output-invariant on all four probe legs (every
+pre-existing literal byte-identical to the Step-0 baseline; only
+`AR|` lines added). Phase B (`514164a`) shipped mechanism B1 per
+`decision.md` D2: `NetRun::extend_clean_miss`, a bounded
+post-wave tree extension toward `OFFER_CLEAN` attach nodes on
+`displacer` postures (`wave_steer && OccMode::Enabled` gate —
+`BothParties`/unsteered byte-identical by construction).
+`aa9b5f6` prints the new `RoutePhases.extend` bucket as
+`extend=` on the `drt: phases`/`drt: hard done` lines;
+`1effc4e` re-pinned the displacer-leg literals to the measured
+post-B1 values.
+
+**Decision gate (Step 3).** Phase-A `AR|` on picorv32 s4: 458
+`neg_attach_stub` pins, all `retryable`/`clean_miss`; `ext_hit`
+split 418 hit / 40 miss — the pins' blocker walls mostly sat
+inside a rip-up window, but the pins themselves were clean-miss
+(their `OFFER_CLEAN` nodes were outside the wave-grown tree).
+D2 → B1: bounded post-wave extension toward clean-miss attach
+nodes, one shared `g.nodes.len()` pop budget, commit only on a
+provable tree-anchored chain.
+
+**Phase-B legs (Step 5, serial, `--release`).**
+
+| leg | posture | unrouted nets | unrouted pins | `neg_attach_stub` pins | `route_digest` | DEF xxh3 | `route_ms` |
+|---|---|---|---|---|---|---|---|
+| picorv32 s4 | displacer | 790 → **752** | 2,431 → 2,536 | 458 → **377** | `0x56345393…` → `0x3d563ebd…` | `0x8e0e722d…` → `0x36a34e97…` | 4,079,669 → 3,363,886 (−17.5%; confirm run 2,712,370) |
+| gcd s4 | displacer | 12 → **10** | 23 → 12 | 3 → 3 | `0xb3eefae2…` → `0x85ac2f39…` | `0x98ecdd54…` → `0xd8e88abc…` | 8,705 → 8,209 / 7,589 |
+| picorv32 default | BothParties+steer | 1,814 → 1,814 | 3,188 → 3,188 | 1,077 → 1,077 | n/a (leg asserts census literals) | n/a | n/a |
+| gcd default | BothParties | 70 → 70 | 84 → 84 | 40 → 40 | identical | identical | — |
+
+Kill-condition check: unrouted **nets** non-increasing on every
+posture (790→752, 12→10, both defaults flat) ✓; `BothParties`
+legs reproduce every pre-existing literal exactly — gcd default
+and picorv32 default both green with zero re-pins ✓. Unrouted
+**pins** rose on picorv32 s4 (2,431 → 2,536) — not a gated
+metric, but the composition shifted: `neg_attach_stub` fell
+458 → 377 while `neg_wave` grew 1,325 → 1,524 pins (the
+surviving nets now fail more wave pins after the extension
+changes tree shapes); recorded, not hidden.
+
+**AR| post-B1 (picorv32 s4):** 377 pins all
+`retryable`/`clean_miss`; `ext` hit=351 (attach=327/wave=24)
+miss=26, moved=314 recommitted=37 failed=0; walls
+ext_moved=211/ext_recommitted=11/window_new=4 (pins=224);
+traj prov=103 refused=377 clean=377 notatt=96 pre_fail=0.
+On the BothParties default leg the same census reads 1,077
+`neg_attach_stub` pins all `retryable`/`clean_miss` with every
+`ext` field empty by construction (no `blocker_ext` report).
+
+**Determinism (Step 6).** Two separate-process picorv32 s4 runs
+post-re-pin: `route_digest=0x3d563ebdfa3a9637` both times, DEF
+xxh3 `0x36a34e976aafe4e7` both times (run 1 `route_ms`=
+3,363,886, run 2 2,712,370 — load-dependent; the digest is the
+evidence). gcd s4 two processes: `route_digest`=
+`0x85ac2f39ccdef8b8` and DEF xxh3 `0xd8e88abc9f07d2a6` both
+times.
+
+**DRC/antenna vs baseline DEFs** (`grus-eda drc`, sky130hd
+`sky130_fd_sc_hd__nom.tlef` + `sky130_fd_sc_hd.lef`; artifacts
+in `tests/designs/*/runs/drt-neg-attach-residual/`):
+
+| DEF | findings | antenna violating nets/pins |
+|---|---|---|
+| gcd s4 baseline → post | 0 → 0 | 0/0 → 0/0 |
+| picorv32 s4 baseline → post | 3 → **4** | 122/156 → **110/137** |
+
+The picorv32 delta is intra-net `met1.2` spacing pairs — every
+finding on both DEFs has the same net on both bboxes (the
+subset checker's known same-net artifact class; the baseline's
+three were the same class). One baseline pair resolved
+(`decoded_imm[29]`), two new pairs appeared (`_04851_`,
+`decoded_imm_j[18]`) alongside the persistent
+`cpuregs[26][20]`/`_03041_` pairs — net +1 finding. Antenna
+improved on every axis (−12 violating nets, −19 pins). Against
+the pre-registered "DRC findings or antenna metrics regress"
+kill clause this is a literal +1-finding regression on one
+axis offset by antenna improvement and −38 unrouted nets; the
+intra-net character is recorded here for the review gate.
+
+**Prove-red (Step 7).** Phase A: neutering the
+`first_attach_iter`/`n_pre_attach_fail` fold updates turned
+`test_unrouted_probe_gcd` red at the `AR|` assert
+(`first_attach_iter=0 iter=8`) while every route literal held
+— the records carry the classification, not the routes;
+restored, tree clean. Phase B: disabling the
+`extend_clean_miss` call (`if false &&` on the displacer gate)
+reverted every post-fix literal to its Step-2 value — gcd s4
+`route_digest` `0x85ac2f39…` → `0xb3eefae2…`, DEF xxh3
+`0xd8e88abc…` → `0x98ecdd54…`, unrouted 10/12 → 12/23; picorv32
+s4 `route_digest` `0x3d563ebd…` → `0x56345393…`, DEF xxh3
+`0x36a34e97…` → `0x8e0e722d…`, unrouted 752/2,536 → 790/2,431
+(`route_ms` 3,339,189 — pre-B1 pace restored). Causation
+proven; gate restored and the tree re-verified.
+
+Committed extracts (green runs only; `runs/` stays
+gitignored): `tests/designs/{gcd,picorv32}/*.drt.
+neg-attach-residual.{s4,default}.log`.

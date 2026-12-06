@@ -894,6 +894,38 @@ pre-registered marginal-efficiency clause failed on gcd
 (0.70 nets/s < `G3/4` 0.97), so the bound reverted to 3:
 the measured sweet spot.
 
+**Post-wave clean-miss tree extension** (`drt-neg-attach-residual`):
+the `neg_attach_stub` residual's Phase-A census (`AR|` lines on
+the probe legs) showed the surviving class is still
+`clean_miss`-dominant — `OFFER_CLEAN` attach nodes the wave never
+grew into the tree — now split by `ext_hit` into pins whose
+blocker walls entered a rip-up window and pins that never got
+one. On `displacer` postures with the offer table live
+(`wave_steer && OccMode::Enabled`, the same gate as the
+extension windows), `route_one_net` runs
+`NetRun::extend_clean_miss` after the wave loop: for each
+connected attachable pin whose clean attach nodes are all
+outside the tree, a best-first search seeded from every tree
+node at dist 0 relaxes non-tree neighbors at `edge_cost` — no
+attach surcharge, no hop field — under one shared budget of
+`g.nodes.len()` pops per attempt. A found chain commits to the
+tree only when its parent walk provably reaches a tree node
+within `g.nodes.len()` steps, so a truncated search can never
+half-extend. The pass is timed as `RoutePhases.extend` and
+printed as `extend=` on the `drt: phases`/`drt: hard done`
+lines; the `AR|` records (`first_attach_iter`,
+`n_pre_attach_fail` on `AttachPinRecord`) stay observational —
+no routing decision reads them and `route_digest` does not
+hash them. The mechanism cannot fire on `BothParties` or
+unsteered/`OccMode::Disabled` runs — `attach_offers` exists
+only under `wave_steer && OccMode::Enabled` — so
+shipped-default routes stay byte-identical. Measured: picorv32
+s4 unrouted 790 → 752 nets (`neg_attach_stub` 458 → 377 pins,
+still all `retryable`/`clean_miss`; `route_ms` −17.5%), gcd s4
+12 → 10 nets / 23 → 12 pins; per-leg numbers, the determinism
+double-runs, and the DRC/antenna delta are in
+`docs/results.md` 2026-12-07.
+
 **Per-resource congestion history** (Mechanism A,
 `docs/e6-negotiation.md` §2, `drt-res-hist`): alongside the
 per-net `hist` escalation, a `ResHist` store prices the *resources*
@@ -1361,7 +1393,9 @@ routing-decision counter identical (`docs/results.md`
 `GRUS_DRT_TIMING`, every rip-up iteration prints a `drt: phases`
 line summing the per-attempt `RoutePhases` record — `graph`/`adj`
 rebuild, `route_one_net` wall (`route`) split into `hop`/`wave`/
-`death`/`extract`/`attach`/`closure`/`geom`, and the commit-side
+`death`/`extract`/`attach`/`closure`/`geom` plus the post-wave
+clean-miss `extend` (`drt-neg-attach-residual`), and the
+commit-side
 `commit_probe`/`commit_route` — plus work counters (`rounds`,
 `pq_pops`, `deaths`, `paint`, `closure_calls`, `ec_memo_hit`,
 `ec_memo_miss`). `ec_memo_*` count the per-attempt `edge_cost`
