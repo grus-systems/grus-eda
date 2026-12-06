@@ -950,6 +950,17 @@ leg still exceeds the ~3× step-0 wall bound — the residual is
 the `close_self_spacing` fixpoint on res-altered routes (iter-2
 `phase` close ≈ 12× wave; iter-3 `sample` ~81%
 `BTreeMap::insert`), not the read side.
+`drt-s4-posture-eval` (2026-12-06, `docs/results.md`) measured
+the posture pair on all five routed designs: unrouted **nets**
+fall under s4 everywhere (−35.0% aes to −82.9% gcd; picorv32
+−56.4%, ibex −50.2%, jpeg-capped@2 −65.1%) but unrouted **pins**
+only −2.2% to −11.8% on the three largest designs (`NoPath`
+rises as `Unattachable` collapses — nets become stubs),
+`route_ms` ratios are 3.64×–7.27× with all three extension
+windows firing every leg, and DRC/antenna regresses on every
+axis on aes and jpeg while improving on picorv32 and ibex.
+Verdict: **preset** — follow-up `drt-quality-preset`; the
+posture stays opt-in, no default flip.
 
 **Provisional attach** (Mechanism B,
 `docs/e6-negotiation.md` §3, `drt-provisional-attach`): the attach

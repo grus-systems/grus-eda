@@ -1,0 +1,211 @@
+Loading technology from "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef" and "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef"
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+Loading DEF from "tests/designs/ibex/runs/drt-s4-posture-eval/ibex.default.def"
+DRC ibex_core: 50 rules, 9 findings (assemble=10.41ms, check=23111.23ms)
+  rule     family    layer bound candidates findings
+  li.c1    width     li1   170        12064        0
+  li.1     width     li1   170        12064        0
+  li.7     width     li1   170        12064        0
+  mcon.1   width     mcon  170        17820        0
+  met1.1   width     met1  140        33388        0
+  met2.1   width     met2  140        24805        0
+  met3.1   width     met3  300         8549        0
+  met4.1   width     met4  300          583        0
+  met5.1   width     met5  1600         713        0
+  via.1a   width     via   150        31050        0
+  via2.1a  width     via2  200        13495        0
+  via3.1   width     via3  200         3817        0
+  via4.1   width     via4  800          453        0
+  li.3     spacing   li1   170            0        0
+  li.c2    spacing   li1   170            0        0
+  mcon.2   spacing   mcon  190            0        0
+  via.2    spacing   via   170            0        0
+  via2.2   spacing   via2  200            0        0
+  via3.2   spacing   via3  200            0        0
+  via4.2   spacing   via4  800            0        0
+  met1.2   spacing   met1  140            4        4
+  met2.2   spacing   met2  140            0        0
+  met3.2   spacing   met3  300            0        0
+  met4.2   spacing   met4  300            0        0
+  met5.2   spacing   met5  1600           0        0
+  met1.3a  spacing   met1  280        27002        0
+  met1.3b  spacing   met1  280        27002        0
+  met2.3a  spacing   met2  280        24858        0
+  met2.3b  spacing   met2  280        24858        0
+  met3.3c  spacing   met3  400        11466        0
+  met3.3d  spacing   met3  400        11466        0
+  met4.5a  spacing   met4  400            6        0
+  met4.5b  spacing   met4  400            6        0
+  met1.4   enclosure met1  30         17820        0
+  met1.5   enclosure met1  60         17820        0
+  via.5a   enclosure met1  85         31050        0
+  met2.5   enclosure met2  85         31050        0
+  via2.4a  enclosure met2  85         13495        0
+  met3.4   enclosure met3  65         13495        0
+  via3.5   enclosure met3  90          3817        0
+  met4.3   enclosure met4  65          3817        0
+  met5.3   enclosure met5  310          453        0
+  li.6     area      li1   56100      18724        0
+  met1.6   area      met1  83000      25762        4
+  met2.6   area      met2  67600      17526        0
+  met3.6   area      met3  240000       5649        1
+  met4.4a  area      met4  240000        468        0
+  met5.4   area      met5  4000000        198        0
+  met1.7   hole      met1  140000          0        0
+  met2.7   hole      met2  140000          0        0
+claim boundary: 55 of 278 Magic drc(full) statements implemented (50 unique rules); 223 magic_only statements (wells, diffusion, taps, poly, FETs, caps, angle rules) are not checkable from LEF+DEF and are not claimed — 9 findings is not a full-deck clean result
+antenna ibex_core: 152 net violations, 272 pin violations
+  Net: _01932_
+  Net: _01942_
+  Net: _01946_
+  Net: _02042_
+  Net: _02133_
+  Net: _02137_
+  Net: _02142_
+  Net: _02226_
+  Net: _02238_
+  Net: _02330_
+  Net: _02333_
+  Net: _02357_
+  Net: _02360_
+  Net: _02465_
+  Net: _02479_
+  Net: _02584_
+  Net: _02688_
+  Net: _02690_
+  Net: _02694_
+  Net: _02798_
+  Net: _02799_
+  Net: _02906_
+  Net: _02996_
+  Net: _03005_
+  Net: _03113_
+  Net: _03210_
+  Net: _03299_
+  Net: _03404_
+  Net: _03407_
+  Net: _03482_
+  Net: _03491_
+  Net: _03577_
+  Net: _03668_
+  Net: _03764_
+  Net: _03919_
+  Net: _03922_
+  Net: _03927_
+  Net: _03929_
+  Net: _03934_
+  Net: _03935_
+  Net: _03936_
+  Net: _03942_
+  Net: _03945_
+  Net: _03950_
+  Net: _03953_
+  Net: _03955_
+  Net: _04005_
+  Net: _04321_
+  Net: _04662_
+  Net: _04692_
+  Net: _04704_
+  Net: _04733_
+  Net: _04813_
+  Net: _04844_
+  Net: _04940_
+  Net: _05063_
+  Net: _05262_
+  Net: _05309_
+  Net: _05321_
+  Net: _05328_
+  Net: _05342_
+  Net: _05352_
+  Net: _05497_
+  Net: _05731_
+  Net: _05735_
+  Net: _05844_
+  Net: _06041_
+  Net: _06717_
+  Net: _06818_
+  Net: _06897_
+  Net: _06931_
+  Net: _06952_
+  Net: _07141_
+  Net: _07156_
+  Net: _07185_
+  Net: _07188_
+  Net: _07321_
+  Net: _07329_
+  Net: _07343_
+  Net: _07346_
+  Net: _07365_
+  Net: _07667_
+  Net: _07681_
+  Net: _07718_
+  Net: _07727_
+  Net: _07739_
+  Net: _07758_
+  Net: _07775_
+  Net: _07780_
+  Net: _07792_
+  Net: _07796_
+  Net: _07808_
+  Net: _07825_
+  Net: _07833_
+  Net: _07865_
+  Net: _07877_
+  Net: _07890_
+  Net: _07891_
+  Net: _07920_
+  Net: _07923_
+  Net: _07974_
+  Net: _07987_
+  Net: _08000_
+  Net: _08009_
+  Net: _08012_
+  Net: _08038_
+  Net: _08064_
+  Net: _08079_
+  Net: _08135_
+  Net: _08145_
+  Net: _08348_
+  Net: _08503_
+  Net: _08667_
+  Net: _08694_
+  Net: _08700_
+  Net: _08704_
+  Net: _08714_
+  Net: _08715_
+  Net: _08722_
+  Net: _08724_
+  Net: _08725_
+  Net: _08729_
+  Net: _08730_
+  Net: _08740_
+  Net: _08747_
+  Net: _08876_
+  Net: _08946_
+  Net: _09101_
+  Net: _09117_
+  Net: _09130_
+  Net: _09131_
+  Net: _09268_
+  Net: _09326_
+  Net: _09386_
+  Net: _09518_
+  Net: _09519_
+  Net: _09525_
+  Net: _09732_
+  Net: alu_adder_result_ex[20]
+  Net: cs_registers_i.csr_mstatus_tw_o
+  Net: data_err_i
+  Net: data_rdata_i[21]
+  Net: data_rvalid_i
+  Net: data_we_o
+  Net: hart_id_i[10]
+  Net: hart_id_i[14]
+  Net: hart_id_i[1]
+  Net: hart_id_i[30]
+  Net: hart_id_i[31]
+  Net: hart_id_i[6]
+  Net: hart_id_i[9]
+  Net: instr_rdata_i[27]
+Wrote DRC report JSON to "tests/designs/ibex/runs/drt-s4-posture-eval/ibex.default.drc.json"
+Runtime: load=42.44ms assemble=10.41ms check=23111.23ms antenna=70.56ms
