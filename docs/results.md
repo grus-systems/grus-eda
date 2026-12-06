@@ -19243,3 +19243,123 @@ legs `*.drt.neg-attach-residual.baseline.{s4,default}.log`
 `picorv32.drt.neg-attach-residual.post-b1.s4.confirm.log`
 (determinism rerun) and `.prove-red.s4.log` (Step-7
 neutered-gate run).
+
+### 2026-12-07 — drt-neg-wave-postb1: post-B1 `neg_wave` census — geometric-dominated residual, measurement-only (v0.18.17)
+
+Single-phase ticket. Phase A (`4b038e7`, literal pins `3eac828`)
+added the wave-side `neg_wave*` census: `AttachPinRecord`
+`attempt_iters`/`pre_attach_fail_iters` `u64` bitmasks folded
+from `(outcome, iter)` in `fold_attach_census` (bit `iter-1`,
+`iter <= 64` guard — observational, `route_digest` does not
+hash them) plus the test-side `wave_neg_census` (`NW|` lines on
+the two s4 probe legs): per-pin wall pairing
+(`wave_evidence`/`PocketWall.wall`), rip-up-universe coverage
+(`U_ext`/`U_surv`/`U_att`), attempt-status vs the last fired
+window's granted iters, the `ripupable`/`window_exhausted`/
+`pocket_geometric`/`unattributed` first-match-wins
+classification, and the §6 w4-input census. Proven
+output-invariant on all four probe legs — every pre-existing
+line byte-identical to the Step-0 baseline (same-machine,
+same-tree main-checkout legs); only `NW|` lines added.
+`route_digest`/DEF xxh3/`unrouted` identical on all four
+postures; `route_ms` picorv32 s4 3,867,482 → 3,079,742 is
+load noise on an observational fold (prior legs span
+2.7M–4.1M).
+
+**Phase-A legs (Step 2, serial, `--release`, worktree).**
+
+| leg | posture | `route_digest` | unrouted nets/pins | `neg_wave*` pins | DEF xxh3 |
+|---|---|---|---|---|---|
+| picorv32 s4 | displacer | `0x3d563ebd…` (unchanged) | 752 / 2,536 (unchanged) | 1,620 | `0x36a34e97…` (unchanged) |
+| gcd s4 | displacer | `0x85ac2f39…` (unchanged) | 10 / 12 (unchanged) | 5 | `0xd8e88abc…` (unchanged) |
+| picorv32 default | BothParties+steer | n/a (leg asserts census literals) | 1,814 / 3,188 (unchanged) | — | unchanged |
+| gcd default | BothParties | n/a | 70 / 84 (unchanged) | — | unchanged |
+
+**Decision gate (Step 3) — D1 measurement-only.** `NW|` on the
+primary posture (picorv32 s4): all 1,620 `neg_wave*` pins
+`Exhausted`, every pin attempted and wave-died inside the last
+window's granted iters (`in_win`/`died_win` = 1,620;
+`post_win`/`died_post`/`winless` = 0 under `= 3` by
+construction). First-match-wins classes:
+
+| class | picorv32 s4 | gcd s4 |
+|---|---|---|
+| `ripupable` (uncovered kind-2 wall) | 39 | 0 |
+| `window_exhausted` (covered kind-2 wall) | 559 | 4 |
+| `pocket_geometric` (immovable kinds only) | **1,022** | 1 |
+| `unattributed` (no wall evidence) | 0 | 0 |
+
+D1's first clause fires on picorv32 s4:
+`pocket_geometric + unattributed` (1,022) ≥
+`ripupable + window_exhausted` (598) — non-actionable classes
+dominate, so no mechanism ships. Sub-axes: all 39 `ripupable`
+pins are `pocketwall`-sourced (`ripup src pinwall=0` —
+coverage theorem 2 holds: `pinwall` is a `u.blockers` entry,
+hence always in `U_surv`); `window_exhausted` coverage is
+ext=484 / surv=38 / att_only=37 with multi=463. Wall reads are
+`Obs`-heavy — `pinwall` k0=70/k2=465, `pocketwall`
+k0=1,403/k2=217 — the geometric class is fixed cell blockages
+and pin premiffs no rip-up mechanism can move. The gcd s4
+control reads the opposite split (actionable 4 > non-actionable
+1, `w4 owners=7`, `w4cov` 4/4 — D2-leaning in isolation), but
+the gate is primary-posture-first-match and D1 lands.
+
+**w4/K5 answer (recorded, not measured).** "Would a 4th
+extension window pass K5 on the new tree?" — **Would it
+fire?** Yes on both displacer postures: `NW| w4 owners`
+= 1,030 (attach=235 / wave=875) on picorv32 s4 and 7
+(attach=3 / wave=4) on gcd s4, all committed-filtered —
+nonzero ⇒ `= 4` fires. **Expected to pass?** Not measured —
+D1 preempts D2, so no `= 4` legs ran and K5 is unanswered by
+construction. Marginal-landscape read for the record:
+post-B1 `surviving_walls` `standing` grew 34 → 89 and
+`window_new` 54 → 62 on picorv32 s4 while per-window owner
+entries shrank (3,169 → 3,056); the w4 input (1,030 owners)
+is comparable to the pre-B1 w4 fire that failed K5 on gcd
+(939 owners → −84 nets, `G4/G3 ≈ 0.18` < 0.25). Of the
+559 `window_exhausted` pins, 461 (82%) touch the w4-input
+set — the reachable subclass exists — but the dominant
+residual class is geometric, so the expected yield covers
+at most ~34% of the population before K5's
+marginal-efficiency clause.
+
+**Pre-B1 → post-B1 `WX|` (picorv32 s4).** `attributed` bucket
+1,607 → 1,793; `neg_wave` attributed 1,080 → 1,277 with
+`pocket` 245 → 247 (the population itself grew 1,325 → 1,524
+pins post-B1 — the B1 clean-miss extension reshaped trees so
+more nets survive to die on wave walls); `unpaired nopath0`
+360 → 313; `neg_wave_obs_frontier` attr 90 → 79. gcd s4:
+`attributed` 19 → 9 (`neg_wave` attr 14 → 4, `pocket` 1 → 0).
+
+**Named residual.** The grown `neg_wave` population is
+mostly geometric: 1,022/1,620 pins walled only by immovable
+`Obs`/`ObsPin`/`Pin` kinds (`pocket_geometric`), 559 by
+covered kind-2 walls that already spent their rip-up chances
+(`window_exhausted`), 39 by `pocketwall`-only uncovered
+kind-2 owners (`ripupable` — the frontier-clean C2 pocket-wall
+union shape remains the only available mechanism for that
+subclass, 2.4% of the population), 0 unattributed. Progress
+needs a mechanism that sees past fixed blockages or a
+non-rip-up routing change — another window or wall-input
+widening addresses at most the 559+39 actionable slice and
+only after the D1 dominance is re-measured.
+
+**Prove-red (Step 7).** Neutering the `attempt_iters` /
+`pre_attach_fail_iters` fold updates (`if false &&` on the
+bit set) turned `test_unrouted_probe_gcd_s4` red at the
+census assert — `592 attempt_iters missing the final-iter
+bit` — while `route_digest` held `0x85ac2f39ccdef8b8` and
+every route literal: the records carry the attribution, not
+the routes. Restored; tree clean, leg re-verified green.
+
+**Determinism / DRC (Step 6).** Skipped per steps.md —
+Phase-B-only steps; Phase A is observational and every
+posture's digest/DEF is byte-identical to the Step-0
+baseline by construction.
+
+Committed extracts (`runs/` stays gitignored): post-change
+legs `tests/designs/{gcd,picorv32}/*.drt.neg-wave-postb1.
+{s4,default}.log` (the `NW|` census evidence), Step-0
+baselines `*.drt.neg-wave-postb1.baseline.{s4,default}.log`,
+and `gcd.drt.neg-wave-postb1.prove-red.s4.log` (the
+neutered-fold run).

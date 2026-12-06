@@ -428,6 +428,19 @@ Mitigations, in order of preference:
   (122 → 110 violating nets / 156 → 137 pins) with +1
   intra-net `met1.2` DRC finding vs the s4 baseline — the
   delta is recorded in `docs/results.md` 2026-12-07.
+- **Post-B1 `neg_wave` residual — named, no mechanism**
+  (`drt-neg-wave-postb1`, measurement-only): the wave-side
+  `NW|` census decomposed the grown `neg_wave*` population
+  (1,620 pins on picorv32 s4, all `Exhausted`) into
+  `pocket_geometric` 1,022 (immovable `Obs`-class walls) /
+  `window_exhausted` 559 (covered kind-2 walls) /
+  `ripupable` 39 (all `pocketwall`-sourced uncovered kind-2
+  owners) / `unattributed` 0. Non-actionable classes
+  dominate, so the pre-registered gate landed D1: the
+  residual is mostly fixed blockages no rip-up window or
+  wall-input widening can move; `w4 owners=1030` records
+  that a 4th window would fire but K5 was never measured.
+  Numbers in `docs/results.md` 2026-12-07.
 - `route_digest` will move; goldens regenerate via the committed
   scripts per AGENTS.md §2.
 
