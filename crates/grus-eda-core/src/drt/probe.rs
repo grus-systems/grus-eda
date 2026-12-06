@@ -345,6 +345,10 @@ pub fn probe_unrouted(
     wave_steer: bool,
     attach_block_price: u32,
     steer_surcharge: SteerSurcharge,
+    // Resolved `MazeConfig::displacer` of the route leg — the probe
+    // re-runs the same algorithm, so the B1 clean-miss extension
+    // (`drt-neg-attach-residual`) must see the same gate.
+    displacer: bool,
 ) -> ProbeReport {
     let t0 = Instant::now();
     let hull = HullMask::new(db, tech);
@@ -393,6 +397,7 @@ pub fn probe_unrouted(
                     wave_steer,
                     attach_block_price,
                     steer_surcharge,
+                    displacer,
                 )
             })
             .collect()
@@ -425,6 +430,7 @@ fn probe_net(
     wave_steer: bool,
     attach_block_price: u32,
     steer_surcharge: SteerSurcharge,
+    displacer: bool,
 ) -> ProbeNet {
     let i = *net_idx.get(&u.net.0).expect("unrouted net must be guided");
     let (net, boxes) = &join.nets[i];
@@ -470,6 +476,7 @@ fn probe_net(
         wave_steer,
         attach_block_price,
         steer_surcharge,
+        displacer,
         &mut RoutePhases::default(),
     );
 
@@ -658,7 +665,7 @@ pub struct AttachCrosstab {
 /// a clean off-tree offer outranks every wall (ordering could have
 /// served it); walls outrank the in-tree-clean tail (attach was
 /// tried and refused).
-fn offer_dominant_class(rec: &AttachPinRecord) -> &'static str {
+pub fn offer_dominant_class(rec: &AttachPinRecord) -> &'static str {
     if rec.offer_clean_miss > 0 {
         "clean_miss"
     } else if rec.offer_foreign > 0 {
