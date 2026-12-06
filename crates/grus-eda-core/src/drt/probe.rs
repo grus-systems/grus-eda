@@ -658,7 +658,7 @@ pub struct AttachCrosstab {
 /// a clean off-tree offer outranks every wall (ordering could have
 /// served it); walls outrank the in-tree-clean tail (attach was
 /// tried and refused).
-fn offer_dominant_class(rec: &AttachPinRecord) -> &'static str {
+pub fn offer_dominant_class(rec: &AttachPinRecord) -> &'static str {
     if rec.offer_clean_miss > 0 {
         "clean_miss"
     } else if rec.offer_foreign > 0 {

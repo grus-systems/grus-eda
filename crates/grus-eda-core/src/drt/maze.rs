@@ -709,6 +709,16 @@ pub struct AttachPinRecord {
     pub n_prov: u32,
     pub n_refused: u32,
     pub n_notatt: u32,
+    /// Rip-up iteration of the pin's first `Attached`/`Refused`
+    /// outcome — `0` = never reached extraction
+    /// (`drt-neg-attach-residual` Phase A). Set once, first-wins;
+    /// folds arrive in iteration order.
+    pub first_attach_iter: u32,
+    /// `NotAttempted(PreAttachFailure)` folds before
+    /// `first_attach_iter` was set — wave deaths the pin suffered
+    /// while still attach-invisible. `NoAttachWindow` never counts:
+    /// that attempt genuinely had no attach candidates.
+    pub n_pre_attach_fail: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -907,6 +917,8 @@ fn fold_attach_census(
             n_prov: 0,
             n_refused: 0,
             n_notatt: 0,
+            first_attach_iter: 0,
+            n_pre_attach_fail: 0,
         });
         rec.outcome = outcome;
         rec.consumed_reject = t.reject;
@@ -929,6 +941,19 @@ fn fold_attach_census(
             AttachPinOutcome::Attached { .. } => rec.n_clean += 1,
             AttachPinOutcome::Refused(..) => rec.n_refused += 1,
             AttachPinOutcome::NotAttempted(..) => rec.n_notatt += 1,
+        }
+        match outcome {
+            AttachPinOutcome::Attached { .. } | AttachPinOutcome::Refused(..) => {
+                if rec.first_attach_iter == 0 {
+                    rec.first_attach_iter = iter;
+                }
+            }
+            AttachPinOutcome::NotAttempted(AttachAbsent::PreAttachFailure)
+                if rec.first_attach_iter == 0 =>
+            {
+                rec.n_pre_attach_fail += 1;
+            }
+            _ => {}
         }
         census.pins.insert(pin, rec);
         census.blockers.insert(pin, std::mem::take(&mut t.blk_nets));

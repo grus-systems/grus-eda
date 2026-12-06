@@ -1397,13 +1397,16 @@ fn test_via_edge_fixture() {
 // ---------------------------------------------------------------------------
 
 use grus_eda_core::drt::maze::{
-    ATTACH_BLOCK_PRICE, ATTACH_EXT_MAX_WINDOWS, ATTACH_EXT_SOFT_ITERS, AttachCensus, ExtOutcome,
-    FailKind, IterStat, MazeConfig, OccMode, PocketWall, RES_HIST_STEP, RipupMode, RouteDb,
-    RouteProgress, SteerSurcharge, WallClass, WaveBlocker, WaveDeathKind, WavePinDiag,
-    overlap_census, route_digest, route_nets, route_nets_with_progress,
+    ATTACH_BLOCK_PRICE, ATTACH_EXT_MAX_WINDOWS, ATTACH_EXT_SOFT_ITERS, AttachCensus,
+    AttachPinOutcome, AttachRefusal, AttachSkips, ExtOutcome, FailKind, IterStat, MazeConfig,
+    OccMode, PocketWall, RES_HIST_STEP, RipupMode, RouteDb, RouteProgress, SteerSurcharge,
+    WallClass,
+    WaveBlocker, WaveDeathKind, WavePinDiag, overlap_census, route_digest, route_nets,
+    route_nets_with_progress,
 };
 use grus_eda_core::drt::probe::{
-    AttachCrosstab, ProbeNet, ProbePin, ProbeReport, RootCause, attach_crosstab, probe_unrouted,
+    AttachCrosstab, ProbeNet, ProbePin, ProbeReport, RootCause, attach_crosstab,
+    offer_dominant_class, probe_unrouted,
 };
 use grus_eda_core::drt::graph::RouteGraphs;
 
@@ -3638,6 +3641,400 @@ fn wave_death_census(name: &str, r: &RouteDb, census: &AttachCensus) -> WaveDeat
     cx
 }
 
+/// `drt-neg-attach-residual` Phase A aggregates — the `AR|` census's
+/// literal-pinning surface (`design/model.md` §4–§5).
+#[derive(Clone, Debug, Default)]
+struct AttachResidual {
+    /// `neg_attach_stub` pins found in `census.pins` — asserted equal
+    /// to the `("neg_attach_stub","empty")` crosstab cell by callers.
+    pins: usize,
+    /// Residual pins missing a census record (expected 0 — asserted).
+    missing: usize,
+    /// Per-pin dominant last-call `AttachSkips` token histogram —
+    /// `counts()` field order, first-maximum wins ties.
+    skip_hist: BTreeMap<&'static str, usize>,
+    /// `offer_dominant_class` histogram — the six-class precedence.
+    offer_hist: BTreeMap<&'static str, usize>,
+    /// Extension-universe read: `hit` = the pin's wall-capable
+    /// blocker owners intersect a fired window's re-queue set;
+    /// `attach` = ≥1 intersecting owner carried `attach_src`,
+    /// `wave` = hit but every intersecting owner is `wave_src`-only,
+    /// `miss` = no intersection. `moved`/`recommitted`/`failed` are
+    /// the collapsed best `ExtOutcome` over intersecting owners
+    /// (`Moved` > `Recommitted` > `FailedReroute`).
+    ext_hit: usize,
+    ext_attach: usize,
+    ext_wave: usize,
+    ext_miss: usize,
+    ext_moved: usize,
+    ext_recommitted: usize,
+    ext_failed: usize,
+    /// `blockers ∩ surviving_walls` `WallClass` pair multiset plus
+    /// the pins carrying ≥1 surviving wall.
+    wall_pairs: [usize; 6],
+    wall_pins: usize,
+    /// §5 classes — first-match-wins retryable / structural /
+    /// migrant; the unnamed tail (foreign offers with no
+    /// committed-`Net` wall and no clean miss) lands structural.
+    class_retryable: usize,
+    class_structural: usize,
+    class_migrant: usize,
+    /// `first_attach_iter` histogram over migrant pins.
+    migrant_iters: BTreeMap<u32, usize>,
+    /// Pins with each trajectory counter > 0 — the prov-capable
+    /// read the decision gate's deferred-retry arm needs.
+    traj_prov: usize,
+    traj_refused: usize,
+    traj_clean: usize,
+    traj_notatt: usize,
+    traj_pre_fail: usize,
+    /// Retryable sub-axes for the gate: `clean_miss`-dominant pins
+    /// and `foreign`-dominant pins with an in-tree committed-`Net`
+    /// wall (`blk_net > 0`); `ext_miss` = retryable pins whose
+    /// blocker owners never entered any window's re-queue universe,
+    /// `foreign_ext_miss` the same restricted to the foreign arm —
+    /// the D3 input (walls that never got a rip-up chance).
+    retry_clean_miss: usize,
+    retry_foreign_blknet: usize,
+    retry_ext_miss: usize,
+    retry_foreign_ext_miss: usize,
+}
+
+/// Attach-side residual census (`drt-neg-attach-residual` Phase A):
+/// for every probe pin classified `neg_attach_stub`, joins the
+/// real-run `AttachPinRecord` (last-attempt outcome, skip histogram,
+/// offer classes, trajectory counters, the two Phase-A timing
+/// fields), the pin's wall-capable blocker owners
+/// (`AttachCensus.blockers`), and the `blocker_ext` window report —
+/// then applies the `design/model.md` §5 first-match-wins
+/// classification. Prints `AR|` aggregate lines plus one `AR| pin`
+/// line per residual pin; observational only, nothing on the route
+/// path reads it.
+fn attach_residual_census(
+    name: &str,
+    db: &DesignDb,
+    rep: &ProbeReport,
+    r: &RouteDb,
+    census: &AttachCensus,
+) -> AttachResidual {
+    let mut cx = AttachResidual::default();
+    // Extension-universe owner table (`model.md` §4): an owner enters
+    // when a fired window named it via `attach_src` or `wave_src`;
+    // its episode outcome collapses per owner at
+    // `Moved > Recommitted > FailedReroute` precedence.
+    #[derive(Clone, Copy, Default)]
+    struct ExtOwner {
+        attach: bool,
+        wave: bool,
+        rank: u8,
+    }
+    let mut ext_owners: BTreeMap<u32, ExtOwner> = BTreeMap::new();
+    if let Some(ext) = &r.blocker_ext {
+        for w in &ext.windows {
+            for o in &w.owners {
+                if !(o.attach_src || o.wave_src) {
+                    continue;
+                }
+                let ent = ext_owners.entry(o.net.0).or_default();
+                ent.attach |= o.attach_src;
+                ent.wave |= o.wave_src;
+                ent.rank = ent.rank.max(match o.outcome {
+                    ExtOutcome::FailedReroute => 0,
+                    ExtOutcome::Recommitted => 1,
+                    ExtOutcome::Moved => 2,
+                });
+            }
+        }
+    }
+    let first_fired = r
+        .blocker_ext
+        .as_ref()
+        .and_then(|e| e.windows.first())
+        .map(|w| w.fired_iter);
+    let surviving = r
+        .blocker_ext
+        .as_ref()
+        .map(|e| &e.surviving_walls);
+    for pn in &rep.nets {
+        for pp in &pn.pins {
+            if pp.cause != RootCause::NegAttachStub {
+                continue;
+            }
+            let Some(rec) = census.pins.get(&pp.pin) else {
+                cx.missing += 1;
+                continue;
+            };
+            cx.pins += 1;
+            assert!(
+                rec.hard,
+                "{name}: {} residual record's last attempt was not hard",
+                pp.pin.0
+            );
+            assert!(
+                matches!(rec.outcome, AttachPinOutcome::Refused(_)),
+                "{name}: {} residual outcome {:?}",
+                pp.pin.0,
+                rec.outcome
+            );
+            assert!(
+                rec.first_attach_iter > 0 && rec.first_attach_iter <= rec.iter,
+                "{name}: {} first_attach_iter={} iter={}",
+                pp.pin.0,
+                rec.first_attach_iter,
+                rec.iter
+            );
+            assert!(
+                rec.n_pre_attach_fail <= rec.n_notatt,
+                "{name}: {} n_pre_attach_fail={} n_notatt={}",
+                pp.pin.0,
+                rec.n_pre_attach_fail,
+                rec.n_notatt
+            );
+            let skips = match rec.outcome {
+                AttachPinOutcome::Refused(AttachRefusal::RejectExhausted { skips })
+                | AttachPinOutcome::Refused(AttachRefusal::Empty { skips }) => skips,
+                _ => unreachable!("residual outcome asserted Refused"),
+            };
+            // `skip_dom`: argmax over `counts()` — fixed field order is
+            // the tie-break (first maximum wins); every residual
+            // record is `Empty` and must carry a nonempty histogram.
+            let mut skip_dom = None;
+            let mut skip_best = 0u32;
+            for (tok, n) in skips.counts() {
+                if n > skip_best {
+                    skip_best = n;
+                    skip_dom = Some(tok);
+                }
+            }
+            let skip_dom = skip_dom.unwrap_or_else(|| {
+                panic!("{name}: {} Refused with an empty skip histogram", pp.pin.0)
+            });
+            *cx.skip_hist.entry(skip_dom).or_default() += 1;
+            let offer_cls = offer_dominant_class(rec);
+            *cx.offer_hist.entry(offer_cls).or_default() += 1;
+            // Extension-universe intersection + surviving-wall
+            // multiset over the pin's wall-capable blocker owners.
+            let mut hit_owners = 0usize;
+            let mut hit_attach = 0usize;
+            let mut hit_wave = 0usize;
+            let mut best_rank = 0u8;
+            let mut pin_walls = [0usize; 6];
+            if let Some(owners) = census.blockers.get(&pp.pin) {
+                for &o in owners {
+                    if let Some(eo) = ext_owners.get(&o) {
+                        hit_owners += 1;
+                        if eo.attach {
+                            hit_attach += 1;
+                        } else {
+                            hit_wave += 1;
+                        }
+                        best_rank = best_rank.max(eo.rank);
+                    }
+                    if let Some(walls) = surviving
+                        && let Some(wc) = walls.get(&NetId(o))
+                    {
+                        pin_walls[wall_class_idx(*wc)] += 1;
+                    }
+                }
+            }
+            // `model.md` §5 — first match wins. The final `else` is
+            // the structural tail the precedence leaves unnamed: a
+            // `foreign`-dominant pin whose in-tree walls are all
+            // `Pin`-owned or whose foreign offers sit out-of-tree
+            // (`blk_net == 0`) has no rip-up-movable wall and no
+            // clean miss — nothing a bounded mechanism reaches.
+            let migrant = first_fired
+                .is_some_and(|f| rec.first_attach_iter > f && rec.n_pre_attach_fail > 0);
+            let class = if migrant {
+                "migrant"
+            } else if !matches!(skip_dom, "not_in_tree" | "foreign_gate_off")
+                || matches!(offer_cls, "immovable" | "none" | "no_offers" | "clean_tree")
+                || matches!(
+                    rec.outcome,
+                    AttachPinOutcome::Refused(AttachRefusal::RejectExhausted { .. })
+                )
+            {
+                "structural"
+            } else if rec.offer_clean_miss > 0 || (rec.offer_foreign > 0 && rec.blk_net > 0) {
+                "retryable"
+            } else {
+                "structural"
+            };
+            match class {
+                "retryable" => cx.class_retryable += 1,
+                "structural" => cx.class_structural += 1,
+                _ => cx.class_migrant += 1,
+            }
+            if migrant {
+                *cx.migrant_iters.entry(rec.first_attach_iter).or_default() += 1;
+            }
+            if rec.n_prov > 0 {
+                cx.traj_prov += 1;
+            }
+            if rec.n_refused > 0 {
+                cx.traj_refused += 1;
+            }
+            if rec.n_clean > 0 {
+                cx.traj_clean += 1;
+            }
+            if rec.n_notatt > 0 {
+                cx.traj_notatt += 1;
+            }
+            if rec.n_pre_attach_fail > 0 {
+                cx.traj_pre_fail += 1;
+            }
+            if hit_owners > 0 {
+                cx.ext_hit += 1;
+                if hit_attach > 0 {
+                    cx.ext_attach += 1;
+                } else {
+                    cx.ext_wave += 1;
+                }
+                match best_rank {
+                    2 => cx.ext_moved += 1,
+                    1 => cx.ext_recommitted += 1,
+                    _ => cx.ext_failed += 1,
+                }
+            } else {
+                cx.ext_miss += 1;
+            }
+            if pin_walls.iter().any(|&n| n > 0) {
+                cx.wall_pins += 1;
+            }
+            for (i, &n) in pin_walls.iter().enumerate() {
+                cx.wall_pairs[i] += n;
+            }
+            if class == "retryable" {
+                match offer_cls {
+                    "clean_miss" => cx.retry_clean_miss += 1,
+                    "foreign" => {
+                        cx.retry_foreign_blknet += 1;
+                        if hit_owners == 0 {
+                            cx.retry_foreign_ext_miss += 1;
+                        }
+                    }
+                    _ => {}
+                }
+                if hit_owners == 0 {
+                    cx.retry_ext_miss += 1;
+                }
+            }
+            let ext_tag = if hit_owners == 0 {
+                "miss".to_string()
+            } else {
+                let o = match best_rank {
+                    2 => "m",
+                    1 => "r",
+                    _ => "f",
+                };
+                format!("hit{hit_attach}/{hit_wave}/{o}")
+            };
+            let wall_tag = if pin_walls.iter().all(|&n| n == 0) {
+                "-".to_string()
+            } else {
+                WALL_CLASSES
+                    .iter()
+                    .zip(pin_walls.iter())
+                    .filter(|(_, n)| **n > 0)
+                    .map(|(c, &n)| format!("{c}:{n}"))
+                    .collect::<Vec<_>>()
+                    .join("+")
+            };
+            println!(
+                "{name}: AR| pin {} net={} skip={} offer={} ext={} walls={} fai={} paf={} class={}",
+                pin_label(db, pp.pin),
+                net_name(db, pn.net),
+                skip_dom,
+                offer_cls,
+                ext_tag,
+                wall_tag,
+                rec.first_attach_iter,
+                rec.n_pre_attach_fail,
+                class
+            );
+        }
+    }
+    assert_eq!(
+        cx.missing, 0,
+        "{name}: neg_attach_stub pins missing attach census records"
+    );
+    assert_eq!(
+        cx.class_retryable + cx.class_structural + cx.class_migrant,
+        cx.pins,
+        "{name}: AR| classification must be total over the residual pins"
+    );
+
+    println!("{name}: AR| pins={} missing={}", cx.pins, cx.missing);
+    let skip_order: Vec<&'static str> =
+        AttachSkips::default().counts().map(|(t, _)| t).collect();
+    for tok in skip_order {
+        println!(
+            "{name}: AR| skip {tok}={}",
+            cx.skip_hist.get(tok).copied().unwrap_or(0)
+        );
+    }
+    for tok in [
+        "clean_miss",
+        "foreign",
+        "immovable",
+        "none",
+        "clean_tree",
+        "no_offers",
+    ] {
+        println!(
+            "{name}: AR| offer {tok}={}",
+            cx.offer_hist.get(tok).copied().unwrap_or(0)
+        );
+    }
+    println!(
+        "{name}: AR| ext hit={} attach={} wave={} miss={} moved={} recommitted={} failed={}",
+        cx.ext_hit,
+        cx.ext_attach,
+        cx.ext_wave,
+        cx.ext_miss,
+        cx.ext_moved,
+        cx.ext_recommitted,
+        cx.ext_failed
+    );
+    println!(
+        "{name}: AR| walls ext_moved={} ext_recommitted={} ext_failed={} window_new={} \
+         window_recommit={} standing={} pins={}",
+        cx.wall_pairs[0],
+        cx.wall_pairs[1],
+        cx.wall_pairs[2],
+        cx.wall_pairs[3],
+        cx.wall_pairs[4],
+        cx.wall_pairs[5],
+        cx.wall_pins
+    );
+    println!(
+        "{name}: AR| class retryable={} structural={} migrant={}",
+        cx.class_retryable, cx.class_structural, cx.class_migrant
+    );
+    let iters = cx
+        .migrant_iters
+        .iter()
+        .map(|(i, n)| format!("{i}={n}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    println!(
+        "{name}: AR| migrant first_attach_iter {}",
+        if iters.is_empty() { "none".to_string() } else { iters }
+    );
+    println!(
+        "{name}: AR| traj prov={} refused={} clean={} notatt={} pre_fail={}",
+        cx.traj_prov, cx.traj_refused, cx.traj_clean, cx.traj_notatt, cx.traj_pre_fail
+    );
+    println!(
+        "{name}: AR| retry clean_miss={} foreign_blknet={} foreign_ext_miss={} ext_miss={}",
+        cx.retry_clean_miss,
+        cx.retry_foreign_blknet,
+        cx.retry_foreign_ext_miss,
+        cx.retry_ext_miss
+    );
+    cx
+}
+
 fn probe_find<'a>(
     rep: &'a ProbeReport,
     db: &DesignDb,
@@ -3671,6 +4068,12 @@ fn test_unrouted_probe_gcd() {
     // displacer-only — the default rip-up posture never fires it.
     assert!(leg.route.blocker_ext.is_none());
     let xt = attach_crosstab_lines("gcd", &rep, &leg.attach);
+    let ar = attach_residual_census("gcd", db, &rep, &leg.route, &leg.attach);
+    assert_eq!(
+        ar.pins,
+        xt.cells.get(&("neg_attach_stub", "empty")).copied().unwrap_or(0),
+        "gcd: AR| census must cover exactly the neg_attach_stub cell"
+    );
     // The measured attach-side decomposition on the steered default
     // route (`gcd.drt.wave-steer-bounded.bg.log`, transcribed into
     // `docs/results.md`): every `neg_attach_stub` pin's last attempt
@@ -3951,6 +4354,12 @@ fn test_unrouted_probe_picorv32() {
     // displacer-only — the default rip-up posture never fires it.
     assert!(leg.route.blocker_ext.is_none());
     let xt = attach_crosstab_lines("picorv32", &rep, &leg.attach);
+    let ar = attach_residual_census("picorv32", &leg.db, &rep, &leg.route, &leg.attach);
+    assert_eq!(
+        ar.pins,
+        xt.cells.get(&("neg_attach_stub", "empty")).copied().unwrap_or(0),
+        "picorv32: AR| census must cover exactly the neg_attach_stub cell"
+    );
     // The census cells and skip sums are literal-pinned from the
     // steered CS leg (`picorv32.drt.closure-cost.cs.log`,
     // `docs/results.md`) — a regression pin for future routing
@@ -4096,6 +4505,12 @@ fn test_unrouted_probe_gcd_s4() {
     probe_report_lines("gcd-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("gcd-s4", &rep, &leg.attach);
+    let ar = attach_residual_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
+    assert_eq!(
+        ar.pins,
+        xt.cells.get(&("neg_attach_stub", "empty")).copied().unwrap_or(0),
+        "gcd-s4: AR| census must cover exactly the neg_attach_stub cell"
+    );
     let wb = wave_blocker_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let wr = wave_residual_census("gcd-s4", &rep, &leg.route, true);
     let wd = wave_death_census("gcd-s4", &leg.route, &leg.attach);
@@ -4315,6 +4730,12 @@ fn test_unrouted_probe_picorv32_s4() {
     probe_report_lines("picorv32-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
     let xt = attach_crosstab_lines("picorv32-s4", &rep, &leg.attach);
+    let ar = attach_residual_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
+    assert_eq!(
+        ar.pins,
+        xt.cells.get(&("neg_attach_stub", "empty")).copied().unwrap_or(0),
+        "picorv32-s4: AR| census must cover exactly the neg_attach_stub cell"
+    );
     let wb = wave_blocker_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let wr = wave_residual_census("picorv32-s4", &rep, &leg.route, true);
     let wd = wave_death_census("picorv32-s4", &leg.route, &leg.attach);
