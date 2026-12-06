@@ -952,6 +952,25 @@ impl From<SteerSurchargeArg> for grus_eda_core::drt::SteerSurcharge {
     }
 }
 
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum PresetArg {
+    /// `--res-hist-step 4 --ripup-mode displacer` — the measured
+    /// s4+displacer posture (`docs/results.md` 2026-12-06).
+    Quality,
+}
+
+impl PresetArg {
+    /// The exact argv the preset stands for. `4` is a literal, not
+    /// `maze::RES_HIST_STEP` — the preset is bound to the measured
+    /// posture and must not silently track a re-measured K2 pick
+    /// (same rule as `s4_leg_for`, tests/drt.rs).
+    fn posture(self) -> (u32, RipupArg) {
+        match self {
+            PresetArg::Quality => (4, RipupArg::Displacer),
+        }
+    }
+}
+
 /// `drt` stderr progress cadence — every N completed nets or T
 /// seconds since the last line, whichever fires first; the last
 /// net of each iteration always prints.
@@ -1036,7 +1055,8 @@ struct DrtArgs {
         default_value_t = grus_eda_core::drt::maze::RES_HIST_STEP_DEFAULT,
         help = "Per-resource congestion-history price per demanded cell \
                 (0 disables — the shipped default; the K2 sweep pick is \
-                RES_HIST_STEP = 4, docs/results.md)"
+                RES_HIST_STEP = 4, docs/results.md) — bundled with \
+                --ripup-mode displacer as --preset quality"
     )]
     res_hist_step: u32,
 
@@ -1084,9 +1104,24 @@ struct DrtArgs {
         default_value_t = RipupArg::BothParties,
         help = "Rip-up bad-set rule — `displacer` re-queues only nets whose \
                 commit probes recorded a foreign hit (docs/e6-negotiation.md \
-                §2.4); `res-hist` applies it only when --res-hist-step > 0"
+                §2.4); `res-hist` applies it only when --res-hist-step > 0 — \
+                bundled with --res-hist-step 4 as --preset quality"
     )]
     ripup: RipupArg,
+
+    #[arg(
+        long,
+        value_enum,
+        conflicts_with_all = ["res_hist_step", "ripup"],
+        help = "Named routing posture — `quality` is exactly \
+                `--res-hist-step 4 --ripup-mode displacer`, the measured \
+                s4+displacer posture (docs/results.md 2026-12-06: \
+                unrouted nets -35%..-83% at 3.6-7.3x route_ms; DRC/antenna \
+                regresses on aes/jpeg-scale designs — keep opt-in there). \
+                The preset IS those flags: combining it with \
+                --res-hist-step/--ripup-mode is a parse error."
+    )]
+    preset: Option<PresetArg>,
 }
 
 /// Shared load path of the `congestion` and `route` arms: tech + placed DEF
@@ -2875,7 +2910,15 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 OccArg::Enabled => grus_eda_core::drt::OccMode::Enabled,
                 OccArg::Disabled => grus_eda_core::drt::OccMode::Disabled,
             };
-            let ripup = match args.ripup {
+            // `--preset` is sugar for an exact measured argv; clap's
+            // conflicts_with_all guarantees the explicit knobs carry only
+            // their defaults whenever it is set, so the preset values
+            // replace them wholesale.
+            let (res_hist_step, ripup_arg) = match args.preset {
+                Some(preset) => preset.posture(),
+                None => (args.res_hist_step, args.ripup),
+            };
+            let ripup = match ripup_arg {
                 RipupArg::BothParties => grus_eda_core::drt::RipupMode::BothParties,
                 RipupArg::Displacer => grus_eda_core::drt::RipupMode::Displacer,
                 RipupArg::ResHist => grus_eda_core::drt::RipupMode::ResHistOnly,
@@ -2909,7 +2952,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     occ,
                     max_iters: args.max_iters,
                     threads,
-                    res_hist_step: args.res_hist_step,
+                    res_hist_step,
                     wave_steer: args.wave_steer || !args.no_wave_steer,
                     attach_block_price: args.attach_block_price,
                     steer_surcharge: args.steer_surcharge.into(),
@@ -3665,6 +3708,74 @@ mod tests {
                 (args.wave_steer, args.no_wave_steer),
                 (want_on, want_off),
                 "{flags:?}"
+            );
+        }
+
+        // `--preset quality` is sugar for the measured s4+displacer
+        // argv: the knobs stay at their defaults (the preset does not
+        // ride on explicit-knob state) and the expansion table is
+        // pinned literally.
+        assert_eq!(PresetArg::Quality.posture(), (4, RipupArg::Displacer));
+
+        let cli = Cli::try_parse_from(
+            base.iter()
+                .chain(["--preset", "quality"].iter())
+                .copied()
+                .collect::<Vec<_>>(),
+        )
+        .expect("drt argv parses");
+        let Commands::Drt(args) = cli.command else {
+            panic!("expected Commands::Drt");
+        };
+        assert_eq!(args.preset, Some(PresetArg::Quality));
+        assert_eq!(args.res_hist_step, 0);
+        assert_eq!(args.ripup, RipupArg::BothParties);
+
+        // The preset IS those flags: combining it with either
+        // constituent is a parse error — even at the default value —
+        // while every other knob stays free.
+        for conflict in [
+            vec!["--preset", "quality", "--res-hist-step", "4"],
+            vec!["--preset", "quality", "--res-hist-step", "0"],
+            vec!["--preset", "quality", "--ripup-mode", "displacer"],
+            vec!["--preset", "quality", "--ripup-mode", "both-parties"],
+            vec!["--preset", "quality", "--preset", "quality"],
+        ] {
+            assert!(
+                Cli::try_parse_from(
+                    base.iter()
+                        .chain(conflict.iter())
+                        .copied()
+                        .collect::<Vec<_>>(),
+                )
+                .is_err(),
+                "{conflict:?} must fail at parse"
+            );
+        }
+        assert!(
+            Cli::try_parse_from(
+                base.iter()
+                    .chain(["--preset", "bogus"].iter())
+                    .copied()
+                    .collect::<Vec<_>>(),
+            )
+            .is_err(),
+            "--preset bogus must fail at parse"
+        );
+
+        for extra in [
+            vec!["--preset", "quality", "--max-iters", "2"],
+            vec!["--preset", "quality", "--occ", "disabled"],
+        ] {
+            assert!(
+                Cli::try_parse_from(
+                    base.iter()
+                        .chain(extra.iter())
+                        .copied()
+                        .collect::<Vec<_>>(),
+                )
+                .is_ok(),
+                "{extra:?} must parse"
             );
         }
     }
