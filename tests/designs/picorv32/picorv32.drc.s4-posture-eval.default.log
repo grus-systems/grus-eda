@@ -1,0 +1,235 @@
+Loading technology from "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef" and "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef"
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+Loading DEF from "tests/designs/picorv32/runs/drt-s4-posture-eval/picorv32.default.def"
+DRC picorv32: 50 rules, 4 findings (assemble=6.95ms, check=16526.00ms)
+  rule     family    layer bound candidates findings
+  li.c1    width     li1   170        14791        0
+  li.1     width     li1   170        14791        0
+  li.7     width     li1   170        14791        0
+  mcon.1   width     mcon  170         9569        0
+  met1.1   width     met1  140        19606        0
+  met2.1   width     met2  140        13104        0
+  met3.1   width     met3  300         3992        0
+  met4.1   width     met4  300          123        0
+  met5.1   width     met5  1600         138        0
+  via.1a   width     via   150        17910        0
+  via2.1a  width     via2  200         6679        0
+  via3.1   width     via3  200         2230        0
+  via4.1   width     via4  800           90        0
+  li.3     spacing   li1   170            0        0
+  li.c2    spacing   li1   170            0        0
+  mcon.2   spacing   mcon  190            0        0
+  via.2    spacing   via   170            0        0
+  via2.2   spacing   via2  200            0        0
+  via3.2   spacing   via3  200            0        0
+  via4.2   spacing   via4  800            0        0
+  met1.2   spacing   met1  140            3        3
+  met2.2   spacing   met2  140            0        0
+  met3.2   spacing   met3  300            0        0
+  met4.2   spacing   met4  300            0        0
+  met5.2   spacing   met5  1600           0        0
+  met1.3a  spacing   met1  280        12826        0
+  met1.3b  spacing   met1  280        12826        0
+  met2.3a  spacing   met2  280        13855        0
+  met2.3b  spacing   met2  280        13855        0
+  met3.3c  spacing   met3  400         3848        0
+  met3.3d  spacing   met3  400         3848        0
+  met4.5a  spacing   met4  400            4        0
+  met4.5b  spacing   met4  400            4        0
+  met1.4   enclosure met1  30          9569        0
+  met1.5   enclosure met1  60          9569        0
+  via.5a   enclosure met1  85         17910        0
+  met2.5   enclosure met2  85         17910        0
+  via2.4a  enclosure met2  85          6679        0
+  met3.4   enclosure met3  65          6679        0
+  via3.5   enclosure met3  90          2230        0
+  met4.3   enclosure met4  65          2230        0
+  met5.3   enclosure met5  310           90        0
+  li.6     area      li1   56100      10504        0
+  met1.6   area      met1  83000      14436        0
+  met2.6   area      met2  67600       9584        0
+  met3.6   area      met3  240000       2631        1
+  met4.4a  area      met4  240000        102        0
+  met5.4   area      met5  4000000         38        0
+  met1.7   hole      met1  140000          0        0
+  met2.7   hole      met2  140000          0        0
+claim boundary: 55 of 278 Magic drc(full) statements implemented (50 unique rules); 223 magic_only statements (wells, diffusion, taps, poly, FETs, caps, angle rules) are not checkable from LEF+DEF and are not claimed — 4 findings is not a full-deck clean result
+antenna picorv32: 119 net violations, 236 pin violations
+  Net: _00009_
+  Net: _00014_
+  Net: _00035_
+  Net: _01573_
+  Net: _01577_
+  Net: _01585_
+  Net: _01622_
+  Net: _01624_
+  Net: _01631_
+  Net: _01655_
+  Net: _01891_
+  Net: _01911_
+  Net: _01930_
+  Net: _01933_
+  Net: _01934_
+  Net: _02173_
+  Net: _02176_
+  Net: _02182_
+  Net: _02208_
+  Net: _02213_
+  Net: _02232_
+  Net: _02246_
+  Net: _02258_
+  Net: _02274_
+  Net: _02286_
+  Net: _02292_
+  Net: _02295_
+  Net: _02307_
+  Net: _02318_
+  Net: _02321_
+  Net: _02328_
+  Net: _02332_
+  Net: _02344_
+  Net: _02356_
+  Net: _02359_
+  Net: _02381_
+  Net: _02537_
+  Net: _02553_
+  Net: _02555_
+  Net: _02556_
+  Net: _02557_
+  Net: _02558_
+  Net: _02559_
+  Net: _02560_
+  Net: _02563_
+  Net: _02567_
+  Net: _02568_
+  Net: _02570_
+  Net: _02571_
+  Net: _02574_
+  Net: _02575_
+  Net: _02576_
+  Net: _02579_
+  Net: _02582_
+  Net: _02642_
+  Net: _02652_
+  Net: _02684_
+  Net: _02729_
+  Net: _02733_
+  Net: _02747_
+  Net: _02752_
+  Net: _02772_
+  Net: _02787_
+  Net: _02790_
+  Net: _02793_
+  Net: _02807_
+  Net: _02808_
+  Net: _03552_
+  Net: _03658_
+  Net: _03685_
+  Net: _03738_
+  Net: _03761_
+  Net: _03851_
+  Net: _03875_
+  Net: _03902_
+  Net: _03960_
+  Net: _04042_
+  Net: _04127_
+  Net: _04159_
+  Net: _04286_
+  Net: _04300_
+  Net: _04348_
+  Net: _04418_
+  Net: _04422_
+  Net: _04440_
+  Net: _04489_
+  Net: _04535_
+  Net: _04582_
+  Net: _04727_
+  Net: _04759_
+  Net: _04795_
+  Net: _04888_
+  Net: alu_out[19]
+  Net: alu_out[1]
+  Net: alu_out[21]
+  Net: alu_out[23]
+  Net: alu_out[24]
+  Net: alu_out[26]
+  Net: alu_out[4]
+  Net: alu_out[7]
+  Net: alu_out_q[1]
+  Net: alu_out_q[28]
+  Net: alu_out_q[3]
+  Net: alu_out_q[8]
+  Net: decoded_imm[28]
+  Net: latched_stalu
+  Net: mem_la_wdata[10]
+  Net: mem_la_wdata[17]
+  Net: mem_la_wdata[28]
+  Net: mem_la_wstrb[1]
+  Net: mem_rdata[0]
+  Net: mem_rdata[24]
+  Net: mem_rdata[25]
+  Net: mem_rdata[2]
+  Net: mem_rdata[7]
+  Net: pcpi_rs2[13]
+  Net: pcpi_rs2[18]
+  Net: pcpi_rs2[31]
+  Net: pcpi_rs2[8]
+deltas vs "tests/designs/picorv32/picorv32.drc.reference.json":
+  rule      ours magic
+  li.c1        0     0
+  li.1         0     0
+  li.7         0     0
+  mcon.1       0     0
+  met1.1       0     0
+  met2.1       0     0
+  met3.1       0     0
+  met4.1       0     0
+  met5.1       0     0
+  via.1a       0     0
+  via2.1a      0     0
+  via3.1       0     0
+  via4.1       0     0
+  li.3         0     0
+  li.c2        0     0
+  mcon.2       0     0
+  via.2        0     0
+  via2.2       0     0
+  via3.2       0     0
+  via4.2       0     0
+  met1.2       3     0
+  met2.2       0     0
+  met3.2       0     0
+  met4.2       0     0
+  met5.2       0     0
+  met1.3a      0     0
+  met1.3b      0     0
+  met2.3a      0     0
+  met2.3b      0     0
+  met3.3c      0     0
+  met3.3d      0     0
+  met4.5a      0     0
+  met4.5b      0     0
+  met1.4       0     0
+  met1.5       0     0
+  via.5a       0     0
+  met2.5       0     0
+  via2.4a      0     0
+  met3.4       0     0
+  via3.5       0     0
+  met4.3       0     0
+  met5.3       0     0
+  li.6         0     0
+  met1.6       0     0
+  met2.6       0     0
+  met3.6       1     0
+  met4.4a      0     0
+  met5.4       0     0
+  met1.7       0     0
+  met2.7       0     0
+unclaimed (magic_only / unmodeled, ours not consulted):
+  All nwells must contain metal-connected N+ taps (nwell.4): 8084
+  N-well spacing < 1.27um (nwell.2a): 2756
+  N-well width < 0.84um (nwell.1): 242
+magic_total=8049 (includes unclaimed master-internal findings; not comparable)
+Wrote DRC report JSON to "tests/designs/picorv32/runs/drt-s4-posture-eval/picorv32.default.drc.json"
+Runtime: load=27.77ms assemble=6.95ms check=16526.00ms antenna=47.39ms

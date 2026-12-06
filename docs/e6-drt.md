@@ -628,7 +628,7 @@ offer table; `Absolute` remains the reproduction escape.
 | `VIA_COST` | 4 | one layer transition, strict or relaxed |
 | `OCC_PENALTY` | 8 | per distinct foreign net hit, soft iterations |
 | `HIST_STEP` | 8 | added per re-queue to the penalty multiplier |
-| `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
+| `RES_HIST_STEP` | 4 (opt-in K2 pick; shipped default `RES_HIST_STEP_DEFAULT = 0`; bundled with `--ripup-mode displacer` as `--preset quality`) | `step · Σ` stored demand over the edge's committed cells, soft iterations |
 | `ATTACH_BLOCK_PRICE` | 1<<16 (shipped default; `--attach-block-price` overrides for sweeps) | attach-entry surcharge when a node offers no admissible §3.2 candidate — last-resort, never unreachable (`wave_steer` on, the shipped default; dead config under `--no-wave-steer`); the shipped steered mode normalizes it per round via `SteerSurcharge::RelativeMin` (`--steer-surcharge`), `Absolute` reproduces the unbounded route |
 | `MAX_ITERS` | 8 | iteration cap; the last iteration is hard mode — a `displacer` posture's blocker rip-up extension can add `ATTACH_EXT_MAX_WINDOWS · (ATTACH_EXT_SOFT_ITERS + 1)` more (`drt-neg-attach-stub`, generalized by `drt-neg-wave-blockers`, iterated by `drt-neg-wave-residual`) |
 | `ATTACH_EXT_SOFT_ITERS` | 3 | soft rip-up iterations granted per fired window, on top of the cap + one new hard iteration, when the hard iteration still refuses attachable pins whose blocker sets name committed `Net` routes — attach-offer blockers or wave-death blocker owners; `displacer` postures only |
@@ -950,6 +950,26 @@ leg still exceeds the ~3× step-0 wall bound — the residual is
 the `close_self_spacing` fixpoint on res-altered routes (iter-2
 `phase` close ≈ 12× wave; iter-3 `sample` ~81%
 `BTreeMap::insert`), not the read side.
+`drt-s4-posture-eval` (2026-12-06, `docs/results.md`) measured
+the posture pair on all five routed designs: unrouted **nets**
+fall under s4 everywhere (−35.0% aes to −82.9% gcd; picorv32
+−56.4%, ibex −50.2%, jpeg-capped@2 −65.1%) but unrouted **pins**
+only −2.2% to −11.8% on the three largest designs (`NoPath`
+rises as `Unattachable` collapses — nets become stubs),
+`route_ms` ratios are 3.64×–7.27× with all three extension
+windows firing every leg, and DRC/antenna regresses on every
+axis on aes and jpeg; on picorv32 and ibex DRC findings
+improve, with antenna mixed on picorv32 (nets 119→122,
+pins 236→156) and improved on ibex.
+Verdict: **preset** — shipped as `--preset quality`
+(`drt-quality-preset`, `v0.18.14`): the named form of exactly
+`--res-hist-step 4 --ripup-mode displacer` (literal expansion,
+hard parse-error on the constituent flags), DEF byte-identical
+to the explicit argv on gcd (in-suite
+`cli_drt_preset_quality_byte_identical`) and picorv32 (sha256 vs
+the recorded explicit-flag anchor — `docs/results.md`
+2026-12-06). The posture stays opt-in, no default flip; the
+aes/jpeg keep-opt-in caveat stands.
 
 **Provisional attach** (Mechanism B,
 `docs/e6-negotiation.md` §3, `drt-provisional-attach`): the attach
@@ -1504,8 +1524,16 @@ grus-eda drt --tlef <t> --lef <l> --def <placed.def> \
     [--reference <d>.drt.reference.json] [--self-drc | --no-self-drc] \
     [--self-drc-tolerance N] [--occ enabled|disabled] [--max-iters N] \
     [--res-hist-step N] \
-    [--ripup-mode both-parties|displacer|res-hist]
+    [--ripup-mode both-parties|displacer|res-hist] \
+    [--preset quality]
 ```
+
+`--preset quality` is sugar for exactly `--res-hist-step 4
+--ripup-mode displacer` — the measured s4+displacer posture of
+`drt-s4-posture-eval` (`docs/results.md` 2026-12-06). The preset
+IS those flags: clap rejects combining it with either constituent
+flag at parse time, and every other knob (`--max-iters`, `--occ`,
+`--no-wave-steer`, …) stays free.
 
 prints the emit census (`guided/routed/unrouted/projected/
 collisions/area_patches/area_residuals/iterations/route_ms`, the
