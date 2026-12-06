@@ -18932,3 +18932,92 @@ Extracts: `tests/designs/jpeg/jpeg.drt.s4-posture-eval.{default-
 i2,s4-i2}.log`, `tests/designs/jpeg/jpeg.drc.s4-posture-eval.{
 default-i2,s4-i2}.log`. Raw artifacts:
 `tests/designs/jpeg/runs/drt-s4-posture-eval/` (gitignored).
+
+### 2026-12-06 — drt-s4-posture-eval: cross-design posture decision
+
+All five routed test designs measured under both postures on the
+same HEAD (`dev` @ `5f572a0`, v0.18.13, release binary), serial
+legs, `route_ms` same-session pairs. `d` = shipped steered
+default; `s4` = `--res-hist-step 4 --ripup-mode displacer`.
+jpeg rows are `capped@2` (`--max-iters 2` on both postures; the
+s4 leg's `iterations`=14 includes all three extension windows).
+Pins = `unrouted_kinds NoPath + Unattachable`. DRC = 50-rule
+lef_expressible subset findings; antenna = net/pin violations.
+Per-design entries above carry the verbatim census, argv, DEF
+sha256 pairs, and extract filenames.
+
+| design | unrouted nets d→s4 (Δ%) | unrouted pins d→s4 (Δ%) | route_ms d→s4 | ratio | iterations d→s4 (ext windows) | DRC findings d→s4 | antenna nets/pins d→s4 | cap | recommendation |
+|---|---|---|---|---|---|---|---|---|---|
+| gcd | 70→12 (−82.9%) | 84→23 (−72.6%) | 2,216→8,058 | 3.64× | 8→20 (3 @ 8/12/16) | 0→0 | 0/0→0/0 | — | preset-eligible |
+| picorv32 | 1,814→790 (−56.4%) | 3,188→2,431 (−23.8%) | 562,273→3,028,504 | 5.38× | 8→20 (3 @ 8/12/16) | 4→3 | 119/236→122/156 | — | preset |
+| aes | 3,122→2,028 (−35.1%) | 4,505→4,366 (−3.1%) | 246,208→1,789,413 | 7.27× | 8→20 (3 @ 8/12/16) | 3→9 | 205/214→235/266 | — | keep opt-in |
+| ibex | 3,175→1,581 (−50.2%) | 5,837→5,706 (−2.2%) | 1,028,381→4,776,106 | 4.64× | 8→20 (3 @ 8/12/16) | 9→4 | 152/272→131/195 | — | preset-leaning |
+| jpeg | 12,647→4,411 (−65.1%) | 22,719→20,029 (−11.8%) | 2,198,462→13,663,058 | 6.22× | 2→14 (3 @ 2/6/10) | 29→39 | 377/550→417/618 | capped@2 | keep opt-in |
+
+**Reading the table.** Unrouted **nets** fall under s4 on every
+design (−35.1% to −82.9%) — the negotiation arc's win is real
+and universal. Unrouted **pins** — the census that decides how
+many pin endpoints still lack a route — tell a different story
+by scale: −72.6% on gcd, −23.8% on picorv32, but only −3.1%
+(aes), −2.2% (ibex), −11.8% (jpeg). On the three largest designs
+the s4 route converts whole unrouted nets into partially-routed
+stubs: `Unattachable` collapses everywhere (e.g. jpeg 6,106→
+1,254) while `NoPath` *rises* (jpeg 16,613→18,775; ibex
+4,381→5,086; aes 3,236→3,706), so the surviving-pin population
+barely shrinks. `route_ms` ratios are 3.64×–7.27× — every s4
+leg fires all three extension windows and runs to the posture
+maximum (`cap + 12` iterations); none comes close to the
+~1.5× bound a default-candidate needs. DRC is genuinely mixed:
+s4 improves findings on picorv32 (4→3) and ibex (9→4, better on
+every axis incl. antenna 152/272→131/195), is neutral on gcd,
+and **regresses on every axis on aes (3→9 findings, antenna
+205/214→235/266) and jpeg (29→39, antenna 377/550→417/618)** —
+the two largest designs, which also carry the suite's highest
+absolute violation load.
+
+**Per-design recommendations.**
+
+- **gcd — preset-eligible.** Cleanest data in the table: −83%
+  nets / −73% pins, zero DRC/antenna delta, `route_ms` 8.1 s vs
+  2.2 s — the 3.64× ratio is meaningless at this absolute scale.
+  It rides the preset rather than driving it.
+- **picorv32 — preset.** The negotiation-arc precedent stands:
+  −56% nets / −24% pins, DRC improved, antenna pin count falls
+  236→156 (net count +3 disclosed as route churn per the w3 K4
+  standard). 5.38× `route_ms` is the price.
+- **aes — keep opt-in.** Pin yield −3.1% is within noise of the
+  stub-conversion effect, and s4 is worse on every DRC/antenna
+  axis at the second-highest cost ratio (7.27×). The extension
+  windows buy nets, not cleanliness.
+- **ibex — preset-leaning.** −50% nets with DRC better on every
+  axis is the strongest quality argument after picorv32, but
+  pins move only −2.2% and the cost is 4.64× — it belongs to
+  the preset's evidence, not to a default argument.
+- **jpeg (capped@2) — keep opt-in.** The largest relative net
+  gain (−65.1%) but the weakest pin yield (−11.8%) at 6.22×
+  `route_ms`, with DRC/antenna regressing on every axis on the
+  design that already carries 29 findings / 377 antenna nets
+  under default. Even capped, the posture spends ~3.8 h to buy
+  violations.
+
+**Verdict: preset.** The data supports packaging
+`--res-hist-step 4 --ripup-mode displacer` as a named quality
+preset — follow-up ticket **`drt-quality-preset`** (a
+`--preset`/posture mechanism bundling the s4 flags plus the
+cost/quality disclosure this table provides) — not a default
+flip: `route_ms` 3.64–7.27× is far past the ~1.5×
+default-candidate bound, pin-level yield collapses to −2–12%
+on the three largest designs, and DRC/antenna regresses on the
+two biggest. No shipped-behavior or documented-default change
+ships in this ticket → **no version bump** (stays v0.18.13;
+the `drt-blocker-ext-w4` measurement precedent).
+
+**Determinism spot-check (acceptance).** gcd `s4` re-run DEF
+`cmp`-identical to the first s4 DEF, sha256
+`1fce13162d3253867d680cc402cadac1b91307823e540ee5ba6bfc09cf3a5b61`
+on both (gcd entry above). Additionally, jpeg `s4-i2` attempt 2
+reproduced attempt 1's every iteration marker through iter 7
+(`iter bad=` counts, all window fires) before attempt 1 was
+killed by a session restart — cross-attempt determinism evidence
+on the largest design (partial log:
+`tests/designs/jpeg/runs/drt-s4-posture-eval/jpeg.s4-i2.attempt1.log`).
