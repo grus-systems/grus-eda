@@ -138,16 +138,22 @@ asserted):
   - `in_win` — `attempt_iters` has a bit in the window's
     granted range (the net attempted during the window);
   - `post_win` — `attempt_iters` has a bit beyond the
-    window's last granted iter (post-window regime — under
-    `= 3` this is empty by construction; under `= 4` it is
-    the window-4 regime);
+    window's last granted iter (post-window regime — empty
+    under both `= 3` and `= 4`: under `= 4` the last window
+    fires at iter 20 and its granted range `21..=24` covers
+    every remaining iteration, so nothing lies beyond it;
+    the window-4 regime instead shows up in `in_win`/
+    `died_win`);
   - `died_win` — `pre_attach_fail_iters` has a bit in the
     granted range (the wave kept dying while the window's
     soft iters ran — the sharpest "window had its chance"
-    evidence);
+    evidence; under `= 4` this is also where post-window-3
+    deaths land, since window 4's granted range is the tail
+    of the run);
   - `died_post` — `pre_attach_fail_iters` bit beyond the
-    window (empty under `= 3` — the window's last granted
-    iter is the final hard iter; meaningful under `= 4`).
+    window (empty under both `= 3` and `= 4` for the same
+    reason as `post_win` — the last window's granted range
+    always reaches the final iteration on these postures).
 - `class`: §5 rule.
 
 Aggregates (`NW|` lines, asserted totals):
