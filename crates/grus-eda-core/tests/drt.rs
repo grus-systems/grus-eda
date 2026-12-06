@@ -1397,7 +1397,7 @@ fn test_via_edge_fixture() {
 // ---------------------------------------------------------------------------
 
 use grus_eda_core::drt::maze::{
-    ATTACH_BLOCK_PRICE, ATTACH_EXT_MAX_WINDOWS, ATTACH_EXT_SOFT_ITERS, AttachCensus,
+    ATTACH_BLOCK_PRICE, ATTACH_EXT_MAX_WINDOWS, ATTACH_EXT_SOFT_ITERS, AttachAbsent, AttachCensus,
     AttachPinOutcome, AttachRefusal, AttachSkips, ExtOutcome, FailKind, IterStat, MazeConfig,
     OccMode, PocketWall, RES_HIST_STEP, RipupMode, RouteDb, RouteProgress, SteerSurcharge,
     WallClass,
@@ -3641,6 +3641,731 @@ fn wave_death_census(name: &str, r: &RouteDb, census: &AttachCensus) -> WaveDeat
     cx
 }
 
+/// `drt-neg-wave-postb1` Phase A aggregates — the `NW|` census's
+/// literal-pinning surface (`design/model.md` §4–§6).
+#[derive(Clone, Debug, Default)]
+struct WaveNegCx {
+    /// `neg_wave*` probe pins covered — asserted equal to the three
+    /// class counts summed.
+    pins: usize,
+    /// Pins missing an `AttachPinRecord`, `WavePinDiag`, or
+    /// `wave_death` (all expected 0 — asserted).
+    missing: usize,
+    diag_missing: usize,
+    death_none: usize,
+    /// `wave_death.kind` split over covered pins.
+    death_exhausted: usize,
+    death_backtrack: usize,
+    /// `wave_evidence` (`pinwall`) kind histogram + absent count +
+    /// unpaired-net count.
+    pinwall_kind: [usize; 4],
+    pinwall_none: usize,
+    pinwall_unpaired: usize,
+    /// `pocket_walls[component == diag.pocket].wall` kind histogram
+    /// + absent count.
+    pocketwall_kind: [usize; 4],
+    pocketwall_none: usize,
+    /// Pin-level rip-up-universe coverage — a pin counts in every
+    /// category it touches; `miss` = no wall owner in any universe.
+    ext_hit: usize,
+    ext_attach: usize,
+    ext_wave: usize,
+    ext_surv: usize,
+    ext_att_only: usize,
+    ext_miss: usize,
+    /// `surviving_walls` `WallClass` histogram over the distinct
+    /// wall owners the census pins name (the `WE| walls`
+    /// precedent, restricted to the wave-death population).
+    walls: [usize; 6],
+    /// Post-window attempt status vs the last fired window's
+    /// granted range — each true flag counts the pin.
+    att_in_win: usize,
+    att_post_win: usize,
+    att_died_win: usize,
+    att_died_post: usize,
+    att_winless: usize,
+    /// §5 first-match-wins classes + per-cause splits.
+    class_ripupable: usize,
+    class_window_exhausted: usize,
+    class_pocket_geometric: usize,
+    class_unattributed: usize,
+    cause_class: BTreeMap<&'static str, [usize; 4]>,
+    /// `ripupable` pins by which wall read supplied the uncovered
+    /// kind-2 owner — a three-way split (sums to `ripupable`).
+    ripup_src_pinwall: usize,
+    ripup_src_pocketwall: usize,
+    ripup_src_both: usize,
+    /// `window_exhausted` coverage source (single label by
+    /// precedence ext > surv > att_only) + the overlapping
+    /// multi-universe count.
+    wex_cov_ext: usize,
+    wex_cov_surv: usize,
+    wex_cov_att_only: usize,
+    wex_multi: usize,
+    /// `window_exhausted` pins with ≥1 kind-2 wall owner inside
+    /// the §6 w4-input set vs not.
+    wex_w4cov: usize,
+    wex_w4uncov: usize,
+    /// §6 w4-input census — committed-filtered per-side sizes and
+    /// their union (the exact set a 4th window would re-queue).
+    w4_attach: usize,
+    w4_wave: usize,
+    w4_owners: usize,
+}
+
+/// `NW| pin` wall render — `k{kind}` plus the owner net's name when
+/// present; `-` for no wall record.
+fn nw_wall(db: &DesignDb, w: Option<WaveBlocker>) -> String {
+    match w {
+        None => "-".to_string(),
+        Some(b) => match b.owner {
+            Some(o) => format!("k{}:{}", b.kind, net_name(db, o)),
+            None => format!("k{}", b.kind),
+        },
+    }
+}
+
+/// Wave-side residual census (`drt-neg-wave-postb1` Phase A): for
+/// every probe pin classified `neg_wave*` — the wave-death
+/// population — joins the real-run `AttachPinRecord` (the two
+/// Phase-A attempt-iteration bitmasks), the net's `WavePinDiag`
+/// and `WaveDeath`/`PocketWall` records, the pin's
+/// `wave_evidence`, and the `blocker_ext` window report, then
+/// applies the `design/model.md` §5 first-match-wins residual
+/// classification (rip-up-able / window-exhausted /
+/// pocket-geometric / unattributed) plus the §6 w4-input census —
+/// the exact owner set a 4th extension window would see. Prints
+/// `NW|` lines; observational only, nothing on the route path
+/// reads it. Runs on the displacer s4 legs only (the `WB|`/`WX|`/
+/// `WE|`/`WD|` call-site convention — `blocker_ext` is `Some` iff
+/// ≥1 window fired, asserted like `wave_residual_census`'s
+/// `expect_ext`).
+fn wave_neg_census(
+    name: &str,
+    db: &DesignDb,
+    rep: &ProbeReport,
+    r: &RouteDb,
+    census: &AttachCensus,
+) -> WaveNegCx {
+    let mut cx = WaveNegCx::default();
+    assert!(
+        r.iterations <= 64,
+        "{name}: iterations={} exceeds the u64 attempt-bitmask width",
+        r.iterations
+    );
+    assert!(
+        r.blocker_ext.is_some(),
+        "{name}: NW| census requires fired extension windows"
+    );
+    // U_att — the attach-side blocker pool (`⋃ census.blockers`
+    // values, the `AR|` universe).
+    let attach_universe: BTreeSet<u32> = census
+        .blockers
+        .values()
+        .flat_map(|s| s.iter().copied())
+        .collect();
+    let routed: BTreeSet<u32> = r.nets.iter().map(|n| n.net.0).collect();
+    // U_ext — fired-window re-queue owners with collapsed episode
+    // outcome (`Moved > Recommitted > FailedReroute`, the `AR|`
+    // precedence) and per-side source flags.
+    #[derive(Clone, Copy, Default)]
+    struct ExtOwner {
+        attach: bool,
+        wave: bool,
+        rank: u8,
+    }
+    let mut ext_owners: BTreeMap<u32, ExtOwner> = BTreeMap::new();
+    if let Some(ext) = &r.blocker_ext {
+        for w in &ext.windows {
+            for o in &w.owners {
+                if !(o.attach_src || o.wave_src) {
+                    continue;
+                }
+                let ent = ext_owners.entry(o.net.0).or_default();
+                ent.attach |= o.attach_src;
+                ent.wave |= o.wave_src;
+                ent.rank = ent.rank.max(match o.outcome {
+                    ExtOutcome::FailedReroute => 0,
+                    ExtOutcome::Recommitted => 1,
+                    ExtOutcome::Moved => 2,
+                });
+            }
+        }
+    }
+    let surviving = r.blocker_ext.as_ref().map(|e| &e.surviving_walls);
+    // §6 w4-input census — the router's ext computation mirrored at
+    // the final rip-up iteration (under `= 3` the
+    // `ext_windows < ATTACH_EXT_MAX_WINDOWS` gate is already false
+    // there, so this is exactly the input `= 4` would see).
+    let mut w4_attach: BTreeSet<u32> = BTreeSet::new();
+    for (pin, rec) in &census.pins {
+        if rec.iter == r.iterations
+            && rec.hard
+            && matches!(rec.outcome, AttachPinOutcome::Refused(_))
+            && let Some(bs) = census.blockers.get(pin)
+        {
+            w4_attach.extend(bs.iter().copied());
+        }
+    }
+    let mut w4_wave: BTreeSet<u32> = BTreeSet::new();
+    for u in &r.unrouted {
+        for b in &u.blockers {
+            if b.kind == 2
+                && let Some(o) = b.owner
+            {
+                w4_wave.insert(o.0);
+            }
+        }
+    }
+    w4_attach.retain(|o| routed.contains(o));
+    w4_wave.retain(|o| routed.contains(o));
+    let w4_owners: BTreeSet<u32> = w4_attach.union(&w4_wave).copied().collect();
+    cx.w4_attach = w4_attach.len();
+    cx.w4_wave = w4_wave.len();
+    cx.w4_owners = w4_owners.len();
+    // Post-window attempt status compares against the last fired
+    // window's granted range `F+1..=F+soft_iters+1` — bit indices
+    // `F..=F+soft_iters`; `post` is every bit beyond (empty under
+    // `= 3` by construction — the last granted iter is the final
+    // hard iter).
+    let last_win = r
+        .blocker_ext
+        .as_ref()
+        .and_then(|e| e.windows.last())
+        .map(|w| (w.fired_iter, w.soft_iters));
+    // Distinct wall owners across the whole census — the `NW| walls`
+    // multiset's domain.
+    let mut all_wall_owners: BTreeSet<u32> = BTreeSet::new();
+    for (pn, u) in rep.nets.iter().zip(&r.unrouted) {
+        // `tests.md`: the `WX|` presence invariant re-checked
+        // through this join.
+        assert_eq!(
+            u.wave_death.is_some(),
+            !u.wave_pins.is_empty(),
+            "{name}: net {} wave_death/wave_pins presence mismatch",
+            u.net.0
+        );
+        let nopath = u
+            .failed
+            .iter()
+            .filter(|(_, k)| *k == FailKind::NoPath)
+            .count();
+        let paired = nopath > 0 && u.blockers.len() == nopath;
+        for pp in &pn.pins {
+            if !matches!(
+                pp.cause,
+                RootCause::NegWave
+                    | RootCause::NegWaveObsFrontier
+                    | RootCause::NegWaveUnattributed
+            ) {
+                continue;
+            }
+            cx.pins += 1;
+            let rec = census.pins.get(&pp.pin);
+            if rec.is_none() {
+                cx.missing += 1;
+            }
+            if let Some(rec) = rec {
+                assert!(
+                    rec.hard,
+                    "{name}: {} last attempt was not the hard iter",
+                    pp.pin.0
+                );
+                assert_eq!(
+                    rec.iter, r.iterations,
+                    "{name}: {} iter={} iterations={}",
+                    pp.pin.0, rec.iter, r.iterations
+                );
+                assert!(
+                    matches!(
+                        rec.outcome,
+                        AttachPinOutcome::NotAttempted(AttachAbsent::PreAttachFailure)
+                    ),
+                    "{name}: {} outcome {:?}",
+                    pp.pin.0,
+                    rec.outcome
+                );
+                // Bitmask consistency (`tests.md`): the final
+                // attempt folded, the final outcome was
+                // `PreAttachFailure`, and the fail mask is a
+                // subset of the attempt mask.
+                let ib = rec.iter - 1;
+                assert_eq!(
+                    rec.attempt_iters >> ib & 1,
+                    1,
+                    "{name}: {} attempt_iters missing the final-iter bit",
+                    pp.pin.0
+                );
+                assert_eq!(
+                    rec.pre_attach_fail_iters >> ib & 1,
+                    1,
+                    "{name}: {} pre_attach_fail_iters missing the final-iter bit",
+                    pp.pin.0
+                );
+                assert_eq!(
+                    rec.pre_attach_fail_iters & !rec.attempt_iters,
+                    0,
+                    "{name}: {} pre_attach_fail_iters not a subset of attempt_iters",
+                    pp.pin.0
+                );
+            }
+            let diag = u.wave_pins.iter().find(|d| d.pin == pp.pin);
+            if diag.is_none() {
+                cx.diag_missing += 1;
+            }
+            match u.wave_death.as_ref().map(|d| d.kind) {
+                Some(WaveDeathKind::Exhausted) => cx.death_exhausted += 1,
+                Some(WaveDeathKind::BacktrackOverflow) => cx.death_backtrack += 1,
+                None => cx.death_none += 1,
+            }
+            // The two wall reads (`model.md` §4): the pin-adjacent
+            // `wave_evidence` and the component-level
+            // `PocketWall.wall` — both always recorded; §5 reads
+            // the union.
+            let pinwall = pp.wave_evidence;
+            let pocketwall = match diag.map(|d| d.pocket) {
+                Some(p) if p != u32::MAX => {
+                    let pw = u.wave_death.as_ref().and_then(|d| {
+                        d.pocket_walls.iter().find(|w| w.component == p)
+                    });
+                    assert!(
+                        pw.is_some(),
+                        "{name}: net {} pin {} pocket {} has no PocketWall",
+                        u.net.0,
+                        pp.pin.0,
+                        p
+                    );
+                    pw.and_then(|w| w.wall)
+                }
+                _ => None,
+            };
+            match pinwall {
+                Some(b) => cx.pinwall_kind[b.kind as usize] += 1,
+                None => cx.pinwall_none += 1,
+            }
+            if !paired {
+                cx.pinwall_unpaired += 1;
+            }
+            match pocketwall {
+                Some(b) => cx.pocketwall_kind[b.kind as usize] += 1,
+                None => cx.pocketwall_none += 1,
+            }
+            let walls = [pinwall, pocketwall];
+            // Kind-2 wall owners are committed at exit — an
+            // uncommitted one holds no marks and cannot wall
+            // (`tests.md`); a violation is a census anomaly.
+            for w in walls.into_iter().flatten() {
+                if w.kind == 2
+                    && let Some(o) = w.owner
+                {
+                    assert!(
+                        routed.contains(&o.0),
+                        "{name}: net {} pin {} kind-2 wall owner {} is not committed",
+                        u.net.0,
+                        pp.pin.0,
+                        o.0
+                    );
+                }
+            }
+            // §5 coverage: per wall owner, membership in U_ext /
+            // U_surv / U_att. `covered` = in any of the three.
+            let covered = |o: u32| -> bool {
+                ext_owners.contains_key(&o)
+                    || surviving.is_some_and(|m| m.contains_key(&NetId(o)))
+                    || attach_universe.contains(&o)
+            };
+            let cover = |o: u32| -> (bool, bool, bool, u8, Option<WallClass>) {
+                let e = ext_owners.get(&o);
+                let s = surviving.and_then(|m| m.get(&NetId(o))).copied();
+                (
+                    e.is_some(),
+                    e.is_some_and(|e| e.attach),
+                    e.is_some_and(|e| e.wave),
+                    e.map_or(0, |e| e.rank),
+                    s,
+                )
+            };
+            let mut owners: BTreeSet<u32> = BTreeSet::new();
+            for b in walls.into_iter().flatten() {
+                if let Some(o) = b.owner {
+                    owners.insert(o.0);
+                }
+            }
+            all_wall_owners.extend(owners.iter().copied());
+            let mut hit = 0usize;
+            let mut hit_attach = 0usize;
+            let mut hit_wave = 0usize;
+            let mut best_rank = 0u8;
+            let mut surv_n = 0usize;
+            let mut surv_classes: BTreeSet<WallClass> = BTreeSet::new();
+            let mut att_only_n = 0usize;
+            let mut covered_any = false;
+            for &o in &owners {
+                let (in_ext, ea, ew, rank, s) = cover(o);
+                let in_att = attach_universe.contains(&o);
+                if in_ext || s.is_some() || in_att {
+                    covered_any = true;
+                }
+                if in_ext {
+                    hit += 1;
+                    best_rank = best_rank.max(rank);
+                    if ea {
+                        hit_attach += 1;
+                    }
+                    if ew {
+                        hit_wave += 1;
+                    }
+                }
+                if let Some(sc) = s {
+                    surv_n += 1;
+                    surv_classes.insert(sc);
+                }
+                if in_att && !in_ext && s.is_none() {
+                    att_only_n += 1;
+                }
+            }
+            if hit > 0 {
+                cx.ext_hit += 1;
+            }
+            if hit_attach > 0 {
+                cx.ext_attach += 1;
+            }
+            if hit_wave > 0 {
+                cx.ext_wave += 1;
+            }
+            if surv_n > 0 {
+                cx.ext_surv += 1;
+            }
+            if att_only_n > 0 {
+                cx.ext_att_only += 1;
+            }
+            if !covered_any {
+                cx.ext_miss += 1;
+            }
+            // §5 first-match-wins over the kind-2 walls: an
+            // uncovered kind-2 owner is rip-up-able; a covered
+            // one means iterations ran out (`window_exhausted`);
+            // no kind-2 wall at all leaves only immovable kinds
+            // (`pocket_geometric`) or nothing (`unattributed`).
+            let mut k2_uncov = false;
+            let mut k2_cov = false;
+            let mut read_uncov = [false; 2];
+            for (ri, w) in walls.into_iter().enumerate() {
+                let Some(b) = w else { continue };
+                if b.kind != 2 {
+                    continue;
+                }
+                let Some(o) = b.owner else { continue };
+                if covered(o.0) {
+                    k2_cov = true;
+                } else {
+                    k2_uncov = true;
+                    read_uncov[ri] = true;
+                }
+            }
+            let wv: Vec<WaveBlocker> = walls.into_iter().flatten().collect();
+            let class_idx = if k2_uncov {
+                0
+            } else if k2_cov {
+                1
+            } else if !wv.is_empty() {
+                2
+            } else {
+                3
+            };
+            match class_idx {
+                0 => cx.class_ripupable += 1,
+                1 => cx.class_window_exhausted += 1,
+                2 => cx.class_pocket_geometric += 1,
+                _ => cx.class_unattributed += 1,
+            }
+            cx.cause_class.entry(pp.cause.name()).or_default()[class_idx] += 1;
+            // Sub-axes for the decision gate.
+            if class_idx == 0 {
+                match (read_uncov[0], read_uncov[1]) {
+                    (true, true) => cx.ripup_src_both += 1,
+                    (true, false) => cx.ripup_src_pinwall += 1,
+                    (false, true) => cx.ripup_src_pocketwall += 1,
+                    (false, false) => {}
+                }
+            }
+            if class_idx == 1 {
+                // Coverage source, single label by precedence
+                // ext > surv > att_only over the pin's kind-2
+                // owners; `multi` counts pins whose kind-2 owners
+                // span ≥2 distinct universes.
+                let mut touched = 0u8;
+                let mut has_ext = false;
+                let mut has_surv = false;
+                let mut w4cov = false;
+                for b in wv.iter().filter(|b| b.kind == 2) {
+                    let Some(o) = b.owner else { continue };
+                    let (in_ext, _, _, _, s) = cover(o.0);
+                    let in_att = attach_universe.contains(&o.0);
+                    if in_ext {
+                        has_ext = true;
+                        touched |= 1;
+                    }
+                    if s.is_some() {
+                        has_surv = true;
+                        touched |= 2;
+                    }
+                    if in_att {
+                        touched |= 4;
+                    }
+                    if w4_owners.contains(&o.0) {
+                        w4cov = true;
+                    }
+                }
+                if has_ext {
+                    cx.wex_cov_ext += 1;
+                } else if has_surv {
+                    cx.wex_cov_surv += 1;
+                } else {
+                    cx.wex_cov_att_only += 1;
+                }
+                if touched.count_ones() >= 2 {
+                    cx.wex_multi += 1;
+                }
+                if w4cov {
+                    cx.wex_w4cov += 1;
+                } else {
+                    cx.wex_w4uncov += 1;
+                }
+            }
+            // Post-window attempt status vs the last fired
+            // window's granted range.
+            let (mut in_win, mut post_win, mut died_win, mut died_post) =
+                (false, false, false, false);
+            match (last_win, rec) {
+                (Some((f, s)), Some(rec)) => {
+                    let granted = ((1u128 << (s as u128 + 1)) - 1) << f as u128;
+                    let beyond = u128::MAX << (f as u128 + s as u128 + 1);
+                    let am = rec.attempt_iters as u128;
+                    let pm = rec.pre_attach_fail_iters as u128;
+                    in_win = am & granted != 0;
+                    post_win = am & beyond != 0;
+                    died_win = pm & granted != 0;
+                    died_post = pm & beyond != 0;
+                    if in_win {
+                        cx.att_in_win += 1;
+                    }
+                    if post_win {
+                        cx.att_post_win += 1;
+                    }
+                    if died_win {
+                        cx.att_died_win += 1;
+                    }
+                    if died_post {
+                        cx.att_died_post += 1;
+                    }
+                }
+                (None, _) => cx.att_winless += 1,
+                _ => {}
+            }
+            // Per-pin line.
+            let death = u
+                .wave_death
+                .as_ref()
+                .map(|d| match d.kind {
+                    WaveDeathKind::Exhausted => "exhausted",
+                    WaveDeathKind::BacktrackOverflow => "backtrack",
+                })
+                .unwrap_or("none");
+            let bucket = diag
+                .map(|d| WP_BUCKETS[wave_pin_bucket(d)])
+                .unwrap_or("missing");
+            let hops = diag
+                .map(|d| {
+                    if d.wall_hops == u32::MAX {
+                        "none".to_string()
+                    } else {
+                        d.wall_hops.to_string()
+                    }
+                })
+                .unwrap_or_else(|| "missing".to_string());
+            let pocket = diag
+                .map(|d| {
+                    if d.pocket == u32::MAX {
+                        "none".to_string()
+                    } else {
+                        d.pocket.to_string()
+                    }
+                })
+                .unwrap_or_else(|| "missing".to_string());
+            let primary = pinwall.or(pocketwall);
+            let ext_tag = if hit > 0 {
+                let src = match (hit_attach > 0, hit_wave > 0) {
+                    (true, true) => "AW",
+                    (true, false) => "A",
+                    (false, true) => "W",
+                    (false, false) => "?",
+                };
+                format!(
+                    "hit{src}:{}",
+                    match best_rank {
+                        2 => "m",
+                        1 => "r",
+                        _ => "f",
+                    }
+                )
+            } else if !surv_classes.is_empty() {
+                format!(
+                    "surv:{}",
+                    surv_classes
+                        .iter()
+                        .map(|c| WALL_CLASSES[wall_class_idx(*c)])
+                        .collect::<Vec<_>>()
+                        .join("+")
+                )
+            } else if att_only_n > 0 {
+                "att".to_string()
+            } else {
+                "none".to_string()
+            };
+            let att_tag = match last_win {
+                None => "winless".to_string(),
+                Some(_) => {
+                    let mut t = Vec::new();
+                    if in_win {
+                        t.push("in");
+                    }
+                    if post_win {
+                        t.push("post");
+                    }
+                    if died_win {
+                        t.push("died");
+                    }
+                    if died_post {
+                        t.push("dpost");
+                    }
+                    if t.is_empty() {
+                        "-".to_string()
+                    } else {
+                        t.join("+")
+                    }
+                }
+            };
+            println!(
+                "{name}: NW| pin {} net={} cause={} paired={} death={} bucket={} \
+                 hops={} pocket={} pinwall={} pocketwall={} primary={} ext={} att={} class={}",
+                pin_label(db, pp.pin),
+                net_name(db, pn.net),
+                pp.cause.name(),
+                u8::from(paired),
+                death,
+                bucket,
+                hops,
+                pocket,
+                nw_wall(db, pinwall),
+                nw_wall(db, pocketwall),
+                nw_wall(db, primary),
+                ext_tag,
+                att_tag,
+                [
+                    "ripupable",
+                    "window_exhausted",
+                    "pocket_geometric",
+                    "unattributed",
+                ][class_idx]
+            );
+        }
+    }
+    if let Some(s) = surviving {
+        for &o in &all_wall_owners {
+            if let Some(wc) = s.get(&NetId(o)) {
+                cx.walls[wall_class_idx(*wc)] += 1;
+            }
+        }
+    }
+    let class_counts = rep.class_counts();
+    assert_eq!(
+        cx.pins,
+        class_counts["neg_wave"]
+            + class_counts["neg_wave_obs_frontier"]
+            + class_counts["neg_wave_unattributed"],
+        "{name}: NW| pins must equal the neg_wave* class counts summed"
+    );
+    assert_eq!(cx.missing, 0, "{name}: neg_wave* pins missing census records");
+    assert_eq!(cx.diag_missing, 0, "{name}: neg_wave* pins missing WavePinDiag");
+    assert_eq!(cx.death_none, 0, "{name}: neg_wave* pins with wave_death=None");
+    assert_eq!(
+        cx.class_ripupable + cx.class_window_exhausted + cx.class_pocket_geometric
+            + cx.class_unattributed,
+        cx.pins,
+        "{name}: NW| classification must be total"
+    );
+
+    println!(
+        "{name}: NW| pins={} missing={} diag_missing={} death_none={}",
+        cx.pins, cx.missing, cx.diag_missing, cx.death_none
+    );
+    println!(
+        "{name}: NW| death exhausted={} backtrack={} none={}",
+        cx.death_exhausted, cx.death_backtrack, cx.death_none
+    );
+    println!(
+        "{name}: NW| pinwall k0={} k1={} k2={} k3={} none={} unpaired={}",
+        cx.pinwall_kind[0],
+        cx.pinwall_kind[1],
+        cx.pinwall_kind[2],
+        cx.pinwall_kind[3],
+        cx.pinwall_none,
+        cx.pinwall_unpaired
+    );
+    println!(
+        "{name}: NW| pocketwall k0={} k1={} k2={} k3={} none={}",
+        cx.pocketwall_kind[0],
+        cx.pocketwall_kind[1],
+        cx.pocketwall_kind[2],
+        cx.pocketwall_kind[3],
+        cx.pocketwall_none
+    );
+    println!(
+        "{name}: NW| ext hit={} attach={} wave={} surv={} att_only={} miss={}",
+        cx.ext_hit, cx.ext_attach, cx.ext_wave, cx.ext_surv, cx.ext_att_only, cx.ext_miss
+    );
+    println!(
+        "{name}: NW| walls ext_moved={} ext_recommitted={} ext_failed={} window_new={} \
+         window_recommit={} standing={}",
+        cx.walls[0], cx.walls[1], cx.walls[2], cx.walls[3], cx.walls[4], cx.walls[5]
+    );
+    println!(
+        "{name}: NW| att in_win={} post_win={} died_win={} died_post={} winless={}",
+        cx.att_in_win, cx.att_post_win, cx.att_died_win, cx.att_died_post, cx.att_winless
+    );
+    println!(
+        "{name}: NW| class ripupable={} window_exhausted={} pocket_geometric={} unattributed={}",
+        cx.class_ripupable, cx.class_window_exhausted, cx.class_pocket_geometric,
+        cx.class_unattributed
+    );
+    for cause in ["neg_wave", "neg_wave_obs_frontier", "neg_wave_unattributed"] {
+        let c = cx.cause_class.get(cause).copied().unwrap_or_default();
+        println!(
+            "{name}: NW| class {cause} ripupable={} window_exhausted={} pocket_geometric={} \
+             unattributed={}",
+            c[0], c[1], c[2], c[3]
+        );
+    }
+    println!(
+        "{name}: NW| ripup src pinwall={} pocketwall={} both={}",
+        cx.ripup_src_pinwall, cx.ripup_src_pocketwall, cx.ripup_src_both
+    );
+    println!(
+        "{name}: NW| wex cov ext={} surv={} att_only={} multi={}",
+        cx.wex_cov_ext, cx.wex_cov_surv, cx.wex_cov_att_only, cx.wex_multi
+    );
+    println!(
+        "{name}: NW| wex w4cov={} w4uncov={}",
+        cx.wex_w4cov, cx.wex_w4uncov
+    );
+    println!(
+        "{name}: NW| w4 attach={} wave={} owners={}",
+        cx.w4_attach, cx.w4_wave, cx.w4_owners
+    );
+    cx
+}
+
 /// `drt-neg-attach-residual` Phase A aggregates — the `AR|` census's
 /// literal-pinning surface (`design/model.md` §4–§5).
 #[derive(Clone, Debug, Default)]
@@ -4519,6 +5244,7 @@ fn test_unrouted_probe_gcd_s4() {
     let wb = wave_blocker_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let wr = wave_residual_census("gcd-s4", &rep, &leg.route, true);
     let wd = wave_death_census("gcd-s4", &leg.route, &leg.attach);
+    let nw = wave_neg_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
     // Output invariant: the s4 route is produced by `MazeConfig`
     // alone — the probe is a post-pass and cannot move it. The DEF
     // emit + xxh3 pin guards byte-identity against the CLI s4 leg's
@@ -4605,6 +5331,60 @@ fn test_unrouted_probe_gcd_s4() {
     assert_eq!(wd.wall_attach_overlap, 1);
     assert_eq!(wd.wall_ext_overlap, 1);
     assert_eq!(wd.wall_routed, 2);
+    // `drt-neg-wave-postb1` Phase-A wave census (`NW|` lines): the
+    // 5-pin `neg_wave*` population — 4 `neg_wave` + 1
+    // `neg_wave_obs_frontier` — all `Exhausted` deaths, every pin
+    // attempted and wave-died inside the last window's granted
+    // iters (`in_win`/`died_win`; `post_win`/`died_post` are
+    // empty under `= 3` by construction). Classification:
+    // 4 `window_exhausted` (kind-2 walls inside rip-up
+    // universes — all 4 also inside the §6 w4-input set) + 1
+    // `pocket_geometric` (`Obs`-only walls), 0 `ripupable` —
+    // coverage theorem 2 holds (no `pinwall`-sourced uncovered
+    // kind-2 owner). `w4 owners=7` — a 4th window would fire on
+    // this posture.
+    assert_eq!(nw.pins, 5);
+    assert_eq!(nw.missing, 0);
+    assert_eq!(nw.diag_missing, 0);
+    assert_eq!(nw.death_none, 0);
+    assert_eq!(nw.death_exhausted, 5);
+    assert_eq!(nw.death_backtrack, 0);
+    assert_eq!(nw.pinwall_kind, [1, 0, 4, 0]);
+    assert_eq!(nw.pinwall_none, 0);
+    assert_eq!(nw.pinwall_unpaired, 0);
+    assert_eq!(nw.pocketwall_kind, [3, 0, 2, 0]);
+    assert_eq!(nw.pocketwall_none, 0);
+    assert_eq!(nw.ext_hit, 4);
+    assert_eq!(nw.ext_attach, 1);
+    assert_eq!(nw.ext_wave, 4);
+    assert_eq!(nw.ext_surv, 4);
+    assert_eq!(nw.ext_att_only, 1);
+    assert_eq!(nw.ext_miss, 1);
+    assert_eq!(nw.walls, [3, 1, 0, 0, 0, 0]);
+    assert_eq!(nw.att_in_win, 5);
+    assert_eq!(nw.att_post_win, 0);
+    assert_eq!(nw.att_died_win, 5);
+    assert_eq!(nw.att_died_post, 0);
+    assert_eq!(nw.att_winless, 0);
+    assert_eq!(nw.class_ripupable, 0);
+    assert_eq!(nw.class_window_exhausted, 4);
+    assert_eq!(nw.class_pocket_geometric, 1);
+    assert_eq!(nw.class_unattributed, 0);
+    assert_eq!(nw.cause_class["neg_wave"], [0, 4, 0, 0]);
+    assert_eq!(nw.cause_class["neg_wave_obs_frontier"], [0, 0, 1, 0]);
+    assert!(!nw.cause_class.contains_key("neg_wave_unattributed"));
+    assert_eq!(nw.ripup_src_pinwall, 0);
+    assert_eq!(nw.ripup_src_pocketwall, 0);
+    assert_eq!(nw.ripup_src_both, 0);
+    assert_eq!(nw.wex_cov_ext, 4);
+    assert_eq!(nw.wex_cov_surv, 0);
+    assert_eq!(nw.wex_cov_att_only, 0);
+    assert_eq!(nw.wex_multi, 4);
+    assert_eq!(nw.wex_w4cov, 4);
+    assert_eq!(nw.wex_w4uncov, 0);
+    assert_eq!(nw.w4_attach, 3);
+    assert_eq!(nw.w4_wave, 4);
+    assert_eq!(nw.w4_owners, 7);
     // `drt-neg-attach-residual` B1 re-pin: 10 unrouted nets / 12
     // failed pins — down from the pre-B1 12 / 23 (`neg_wave`
     // 15 -> 4 as the bounded clean-miss tree extension lets more
@@ -4738,6 +5518,7 @@ fn test_unrouted_probe_picorv32_s4() {
     let wb = wave_blocker_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let wr = wave_residual_census("picorv32-s4", &rep, &leg.route, true);
     let wd = wave_death_census("picorv32-s4", &leg.route, &leg.attach);
+    let nw = wave_neg_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
     // Output invariant: the s4 route is produced by `MazeConfig`
     // alone — the probe is a post-pass and cannot move it. The DEF
     // emit + xxh3 pin guards byte-identity against the CLI s4 leg's
@@ -4830,6 +5611,59 @@ fn test_unrouted_probe_picorv32_s4() {
     assert_eq!(wd.wall_ext_overlap, 58);
     assert_eq!(wd.wall_routed, 110);
     assert_eq!(wd.reached_attach_pins, 0);
+    // `drt-neg-wave-postb1` Phase-A wave census (`NW|` lines): the
+    // 1,620-pin `neg_wave*` population — all `Exhausted` deaths,
+    // every pin attempted and wave-died inside the last window's
+    // granted iters (`in_win`/`died_win`; `post_win`/`died_post`
+    // are empty under `= 3` by construction). Classification:
+    // `pocket_geometric` dominates (1,022 — `Obs`-only walls, the
+    // `k0`-heavy `pinwall`/`pocketwall` reads), `window_exhausted`
+    // 559 (covered kind-2 walls — 461 also inside the §6
+    // w4-input set), `ripupable` 39 — every one pocketwall-sourced
+    // (`ripup src pinwall=0`, coverage theorem 2 holds).
+    // `w4 owners=1030` — a 4th window would fire on this posture.
+    assert_eq!(nw.pins, 1620);
+    assert_eq!(nw.missing, 0);
+    assert_eq!(nw.diag_missing, 0);
+    assert_eq!(nw.death_none, 0);
+    assert_eq!(nw.death_exhausted, 1620);
+    assert_eq!(nw.death_backtrack, 0);
+    assert_eq!(nw.pinwall_kind, [70, 8, 465, 7]);
+    assert_eq!(nw.pinwall_none, 1070);
+    assert_eq!(nw.pinwall_unpaired, 1070);
+    assert_eq!(nw.pocketwall_kind, [1403, 0, 217, 0]);
+    assert_eq!(nw.pocketwall_none, 0);
+    assert_eq!(nw.ext_hit, 507);
+    assert_eq!(nw.ext_attach, 277);
+    assert_eq!(nw.ext_wave, 455);
+    assert_eq!(nw.ext_surv, 481);
+    assert_eq!(nw.ext_att_only, 44);
+    assert_eq!(nw.ext_miss, 1037);
+    assert_eq!(nw.walls, [209, 81, 0, 22, 0, 17]);
+    assert_eq!(nw.att_in_win, 1620);
+    assert_eq!(nw.att_post_win, 0);
+    assert_eq!(nw.att_died_win, 1620);
+    assert_eq!(nw.att_died_post, 0);
+    assert_eq!(nw.att_winless, 0);
+    assert_eq!(nw.class_ripupable, 39);
+    assert_eq!(nw.class_window_exhausted, 559);
+    assert_eq!(nw.class_pocket_geometric, 1022);
+    assert_eq!(nw.class_unattributed, 0);
+    assert_eq!(nw.cause_class["neg_wave"], [34, 551, 939, 0]);
+    assert_eq!(nw.cause_class["neg_wave_obs_frontier"], [3, 3, 73, 0]);
+    assert_eq!(nw.cause_class["neg_wave_unattributed"], [2, 5, 10, 0]);
+    assert_eq!(nw.ripup_src_pinwall, 0);
+    assert_eq!(nw.ripup_src_pocketwall, 39);
+    assert_eq!(nw.ripup_src_both, 0);
+    assert_eq!(nw.wex_cov_ext, 484);
+    assert_eq!(nw.wex_cov_surv, 38);
+    assert_eq!(nw.wex_cov_att_only, 37);
+    assert_eq!(nw.wex_multi, 463);
+    assert_eq!(nw.wex_w4cov, 461);
+    assert_eq!(nw.wex_w4uncov, 98);
+    assert_eq!(nw.w4_attach, 235);
+    assert_eq!(nw.w4_wave, 875);
+    assert_eq!(nw.w4_owners, 1030);
     // The measured s4 decomposition after the attach-blocker rip-up
     // extension (`drt-neg-attach-stub`), the wall-capable scoping
     // (`drt-attach-blocker-scope`), the wave-death owner union

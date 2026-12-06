@@ -1,0 +1,191 @@
+    Finished `release` profile [optimized] target(s) in 0.08s
+     Running tests/drt.rs (target/release/build/grus-eda-core/2ab9449d560d4787/out/drt-2ab9449d560d4787)
+
+running 1 test
+gcd-s4: route_ms=8325
+gcd-s4: route_digest=0x85ac2f39ccdef8b8
+== gcd-s4 unrouted probe ==
+gcd-s4: unrouted_nets=10 unrouted_pins=12 unguided_io_only=0 probe_ms=77
+gcd-s4: geom_disjoint=0 nets=0
+gcd-s4: geom_met3_bridge=0 nets=0
+gcd-s4: geom_no_in_region=0 nets=0
+gcd-s4: geom_obs_sealed=0 nets=0
+gcd-s4: geom_off_track=0 nets=0
+gcd-s4: geom_pocket=4 nets=4
+gcd-s4: neg_attach_port=0 nets=0
+gcd-s4: neg_attach_stub=3 nets=2
+gcd-s4: neg_wave=4 nets=4
+gcd-s4: neg_wave_obs_frontier=1 nets=1
+gcd-s4: neg_wave_unattributed=0 nets=0
+gcd-s4: residual_attach_inconsistent=0 nets=0
+gcd-s4: residual_missing_pin=0 nets=0
+  _043_ pins=["_190_/B:geom_pocket"]
+  _047_ pins=["_195_/B:geom_pocket", "_206_/A2:neg_wave"]
+  _111_ pins=["_271_/B:geom_pocket"]
+  _124_ pins=["_288_/A2:neg_wave"]
+  _130_ pins=["_332_/A2:neg_wave_obs_frontier"]
+  _132_ pins=["_372_/A2:neg_wave"]
+  _155_ pins=["_364_/B1:neg_attach_stub", "_354_/B1:neg_attach_stub"]
+  dpath.a_lt_b$in0[7] pins=["_222_/B:geom_pocket"]
+  dpath.a_lt_b$in1[11] pins=["_370_/B2:neg_wave"]
+  req_rdy pins=["_289_/A2:neg_attach_stub"]
+gcd-s4: bridged_union_nets=2 geom_met3_bridge_pins=0 rescued_pins=3
+== gcd-s4 attach crosstab ==
+gcd-s4: census_missing=0
+gcd-s4: geom_pocket × not_attempted_pre_attach = 4
+gcd-s4: neg_attach_stub × empty = 3
+gcd-s4: neg_wave × not_attempted_pre_attach = 4
+gcd-s4: neg_wave_obs_frontier × not_attempted_pre_attach = 1
+gcd-s4: neg_attach_stub refusal-skip foreign_gate_off = 6
+gcd-s4: neg_attach_stub refusal-skip immovable = 0
+gcd-s4: neg_attach_stub refusal-skip layer_mismatch = 0
+gcd-s4: neg_attach_stub refusal-skip mask_skip = 0
+gcd-s4: neg_attach_stub refusal-skip no_access = 0
+gcd-s4: neg_attach_stub refusal-skip no_arc = 0
+gcd-s4: neg_attach_stub refusal-skip no_proj_window = 0
+gcd-s4: neg_attach_stub refusal-skip nonadjacent = 0
+gcd-s4: neg_attach_stub refusal-skip not_in_tree = 18
+gcd-s4: neg_attach_stub refusal-skip tried = 0
+gcd-s4: neg_attach_stub refusal-pin-skip foreign_gate_off = 3
+gcd-s4: neg_attach_stub refusal-pin-skip not_in_tree = 3
+gcd-s4: geom_pocket offer-dominant no_offers = 4
+gcd-s4: neg_attach_stub offer-dominant clean_miss = 3
+gcd-s4: neg_wave offer-dominant no_offers = 4
+gcd-s4: neg_wave_obs_frontier offer-dominant no_offers = 1
+gcd-s4: geom_pocket offer-nodes clean_miss = 0
+gcd-s4: geom_pocket offer-nodes clean_tree = 0
+gcd-s4: geom_pocket offer-nodes foreign = 0
+gcd-s4: geom_pocket offer-nodes immovable = 0
+gcd-s4: geom_pocket offer-nodes none = 0
+gcd-s4: neg_attach_stub offer-nodes clean_miss = 5
+gcd-s4: neg_attach_stub offer-nodes clean_tree = 0
+gcd-s4: neg_attach_stub offer-nodes foreign = 12
+gcd-s4: neg_attach_stub offer-nodes immovable = 0
+gcd-s4: neg_attach_stub offer-nodes none = 0
+gcd-s4: neg_wave offer-nodes clean_miss = 0
+gcd-s4: neg_wave offer-nodes clean_tree = 0
+gcd-s4: neg_wave offer-nodes foreign = 0
+gcd-s4: neg_wave offer-nodes immovable = 0
+gcd-s4: neg_wave offer-nodes none = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes clean_miss = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes clean_tree = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes foreign = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes immovable = 0
+gcd-s4: neg_wave_obs_frontier offer-nodes none = 0
+gcd-s4: geom_pocket offer-blk blk_net = 0
+gcd-s4: geom_pocket offer-blk blk_pin = 0
+gcd-s4: neg_attach_stub offer-blk blk_net = 3
+gcd-s4: neg_attach_stub offer-blk blk_pin = 0
+gcd-s4: neg_wave offer-blk blk_net = 0
+gcd-s4: neg_wave offer-blk blk_pin = 0
+gcd-s4: neg_wave_obs_frontier offer-blk blk_net = 0
+gcd-s4: neg_wave_obs_frontier offer-blk blk_pin = 0
+gcd-s4: geom_pocket traj n_clean = 0
+gcd-s4: geom_pocket traj n_notatt = 80
+gcd-s4: geom_pocket traj n_prov = 0
+gcd-s4: geom_pocket traj n_refused = 0
+gcd-s4: neg_attach_stub traj n_clean = 23
+gcd-s4: neg_attach_stub traj n_notatt = 8
+gcd-s4: neg_attach_stub traj n_prov = 26
+gcd-s4: neg_attach_stub traj n_refused = 3
+gcd-s4: neg_wave traj n_clean = 19
+gcd-s4: neg_wave traj n_notatt = 30
+gcd-s4: neg_wave traj n_prov = 26
+gcd-s4: neg_wave traj n_refused = 5
+gcd-s4: neg_wave_obs_frontier traj n_clean = 16
+gcd-s4: neg_wave_obs_frontier traj n_notatt = 4
+gcd-s4: neg_wave_obs_frontier traj n_prov = 0
+gcd-s4: neg_wave_obs_frontier traj n_refused = 0
+gcd-s4: AR| pin _364_/B1 net=_155_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+gcd-s4: AR| pin _354_/B1 net=_155_ skip=not_in_tree offer=clean_miss ext=miss walls=- fai=1 paf=0 class=retryable
+gcd-s4: AR| pin _289_/A2 net=req_rdy skip=not_in_tree offer=clean_miss ext=hit1/0/m walls=- fai=1 paf=0 class=retryable
+gcd-s4: AR| pins=3 missing=0
+gcd-s4: AR| skip tried=0
+gcd-s4: AR| skip immovable=0
+gcd-s4: AR| skip foreign_gate_off=0
+gcd-s4: AR| skip mask_skip=0
+gcd-s4: AR| skip nonadjacent=0
+gcd-s4: AR| skip not_in_tree=3
+gcd-s4: AR| skip layer_mismatch=0
+gcd-s4: AR| skip no_arc=0
+gcd-s4: AR| skip no_proj_window=0
+gcd-s4: AR| skip no_access=0
+gcd-s4: AR| offer clean_miss=3
+gcd-s4: AR| offer foreign=0
+gcd-s4: AR| offer immovable=0
+gcd-s4: AR| offer none=0
+gcd-s4: AR| offer clean_tree=0
+gcd-s4: AR| offer no_offers=0
+gcd-s4: AR| ext hit=1 attach=1 wave=0 miss=2 moved=1 recommitted=0 failed=0
+gcd-s4: AR| walls ext_moved=0 ext_recommitted=0 ext_failed=0 window_new=0 window_recommit=0 standing=0 pins=0
+gcd-s4: AR| class retryable=3 structural=0 migrant=0
+gcd-s4: AR| migrant first_attach_iter none
+gcd-s4: AR| traj prov=3 refused=3 clean=3 notatt=3 pre_fail=0
+gcd-s4: AR| retry clean_miss=3 foreign_blknet=0 foreign_ext_miss=0 ext_miss=2
+gcd-s4: WB| nets paired=8 unpaired=2
+gcd-s4: WB| pin geom_pocket k0=4
+gcd-s4: WB| pin neg_wave k2=4
+gcd-s4: WB| pin neg_wave_obs_frontier k0=1
+gcd-s4: WB| records entries=9 k0=5 k1=0 k2=4 k3=0
+gcd-s4: WB| ext owners=4 entries=4 committed=4 attach_overlap=0 attach_universe=49
+gcd-s4: WB| neg_wave paired=4 kind2_owners=4 attach_overlap=0
+gcd-s4: WB| top _051_=1
+gcd-s4: WB| top _123_=1
+gcd-s4: WB| top _176_=1
+gcd-s4: WB| top dpath.a_lt_b$in1[12]=1
+gcd-s4: WX| unpaired nopath0=2 all_unattr=0 partial=0 unattributed_pins=0
+gcd-s4: WX| bucket attributed=9
+gcd-s4: WX| bucket attach_unseen=0
+gcd-s4: WX| bucket reached_attach=0
+gcd-s4: WX| bucket no_frontier_arc=0
+gcd-s4: WX| bucket frontier_clean=0
+gcd-s4: WX| bucket pocket_clean=0
+gcd-s4: WX| bucket blocked_nohit=0
+gcd-s4: WX| bucket other_clean=0
+gcd-s4: WX| cause geom_pocket attr=4 unseen=0 reached=0 nofrontier=0 clean=0 pocket=0 nohito=0 other=0
+gcd-s4: WX| cause neg_wave attr=4 unseen=0 reached=0 nofrontier=0 clean=0 pocket=0 nohito=0 other=0
+gcd-s4: WX| cause neg_wave_obs_frontier attr=1 unseen=0 reached=0 nofrontier=0 clean=0 pocket=0 nohito=0 other=0
+gcd-s4: WE| windows=3
+gcd-s4: WE| window fired_iter=8 soft_iters=3 owners=33 moved=33 recommitted=0 failed=0
+gcd-s4: WE| window fired_iter=12 soft_iters=3 owners=20 moved=19 recommitted=1 failed=0
+gcd-s4: WE| window fired_iter=16 soft_iters=3 owners=10 moved=9 recommitted=1 failed=0
+gcd-s4: WE| owners=63 moved=61 recommitted=2 failed=0 commit_iter=9..20
+gcd-s4: WE| walls ext_moved=3 nw=3
+gcd-s4: WE| walls ext_recommitted=1 nw=1
+gcd-s4: WE| walls ext_failed=0 nw=0
+gcd-s4: WE| walls window_new=0 nw=0
+gcd-s4: WE| walls window_recommit=0 nw=0
+gcd-s4: WE| walls standing=0 nw=0
+gcd-s4: WD| deaths=8 exhausted=8 backtrack=0
+gcd-s4: WD| partition reached=30176 seen=41798 unreached=11622 boundary=11026 reached_unseen=0
+gcd-s4: WD| wave pops=37193 settled=30176 costs=245900 blocked=57302 clean=188598 relaxed=36342
+gcd-s4: WD| wall_hops 1=9 2=0 3=0 4=0 5_8=0 9p=0 max=0
+gcd-s4: WD| pins frontier_attach=9 reached_attach=0
+gcd-s4: WD| pockets n=8 pins=9 boundary=3842 arcs=8/8 truncated=0 wall k0=6 k1=0 k2=2 k3=0 unattributed=0
+gcd-s4: WD| wall_owners=2 attach_overlap=1 ext_overlap=1 routed=2
+gcd-s4: WD| pc_wall pins=0 k0=0 k1=0 k2=0 k3=0 none=0 net_unattr=0 net_unattr_owners=0
+gcd-s4: WI| iter=1 attempted=269 routed=265 prov=7165 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=2 attempted=181 routed=173 prov=4716 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=3 attempted=132 routed=122 prov=3327 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=4 attempted=99 routed=89 prov=4752 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=5 attempted=91 routed=79 prov=4165 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=6 attempted=81 routed=70 prov=2865 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=7 attempted=77 routed=66 prov=2615 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=8 attempted=71 routed=26 prov=0 deaths=21 exhausted=21 backtrack=0 nopath=26 frontier_attach=23 reached_attach=0 pocket=1 frontier_true=0
+gcd-s4: WI| iter=9 attempted=78 routed=74 prov=3949 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=10 attempted=60 routed=55 prov=2242 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=11 attempted=46 routed=41 prov=1677 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=12 attempted=37 routed=15 prov=0 deaths=15 exhausted=15 backtrack=0 nopath=25 frontier_attach=17 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=13 attempted=42 routed=38 prov=2362 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=14 attempted=33 routed=29 prov=2247 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=15 attempted=29 routed=25 prov=2355 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=16 attempted=26 routed=11 prov=0 deaths=11 exhausted=11 backtrack=0 nopath=16 frontier_attach=13 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=17 attempted=25 routed=21 prov=1152 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=18 attempted=21 routed=17 prov=911 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=19 attempted=18 routed=13 prov=168 deaths=4 exhausted=4 backtrack=0 nopath=4 frontier_attach=4 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: WI| iter=20 attempted=15 routed=5 prov=0 deaths=8 exhausted=8 backtrack=0 nopath=9 frontier_attach=9 reached_attach=0 pocket=0 frontier_true=0
+gcd-s4: def=/var/folders/5h/kx0r9mr51rgghtj3srsnb79c0000gn/T/grus-drt-emit-18968-gcd-s4.def bytes=331874 xxh3=0xd8e88abc9f07d2a6
+test test_unrouted_probe_gcd_s4 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 8.41s
+

@@ -19243,3 +19243,309 @@ legs `*.drt.neg-attach-residual.baseline.{s4,default}.log`
 `picorv32.drt.neg-attach-residual.post-b1.s4.confirm.log`
 (determinism rerun) and `.prove-red.s4.log` (Step-7
 neutered-gate run).
+
+### 2026-12-07 — drt-neg-wave-postb1: post-B1 `neg_wave` census — geometric-dominated residual, measurement-only (v0.18.17)
+
+Attribution ticket in the `drt-neg-attach-residual` shape: Phase A
+adds two `u64` bitmasks (`attempt_iters`, `pre_attach_fail_iters`)
+to `AttachPinRecord` plus a test-side `NW|` wave-neg census join
+(probe report × `UnroutedNet` × `AttachCensus` × `blocker_ext`),
+then a pre-registered decision gate selects at most one bounded
+Phase-B mechanism. Routing is untouched — the new fields are
+write-only on the attribution path.
+
+#### What was run (serial, attended)
+
+- Step 0 baseline legs in the **main checkout** (`dev` @
+  `5aadb20`, same routing tree as the worktree HEAD):
+  `picorv32.s4` (~65 min), `gcd.s4`, `picorv32` default,
+  `gcd` default — all completed ~19:02Z, every pinned literal
+  reproduced.
+- Step 1: `cargo test --workspace --profile verify` +
+  `cargo clippy --workspace --all-targets -- -D warnings` —
+  green.
+- Step 1 gate: worktree `gcd.s4` leg — `route_digest`
+  `0x85ac2f39ccdef8b8`, DEF xxh3 `0xd8e88abc9f07d2a6`,
+  `unrouted=10/12` identical to baseline; only `NW|` lines
+  added.
+- Step 2 (worktree, serial): `picorv32.s4`, `gcd.s4`,
+  `picorv32` default, `gcd` default — all four reproduced every
+  pre-existing line byte-identically (digests, DEF xxh3,
+  `unrouted`, all census lines); s4 legs gained `NW|` lines
+  only, default legs gained none.
+- Step 3: decision gate → **D1 measurement-only** (below).
+- Step 7 prove-red: `maze.rs` bitmask-fold neutered → gcd s4
+  red at `NW| att`/`class` asserts while all route literals
+  held; restored green. Evidence:
+  `gcd.drt.neg-wave-postb1.prove-red.s4.log` (gcd only — the
+  cheap leg; the picorv32 s4 census is 1,620 pins deep and the
+  fold is the same code path).
+
+Committed extracts (green runs only):
+`tests/designs/picorv32/picorv32.drt.neg-wave-postb1.{baseline.,}{s4,default}.log`,
+`tests/designs/gcd/gcd.drt.neg-wave-postb1.{baseline.,}{s4,default}.log`,
+`tests/designs/gcd/gcd.drt.neg-wave-postb1.prove-red.s4.log`.
+
+#### Phase A non-regression (output-invariance proof)
+
+All four worktree legs diffed against their Step-0 baselines:
+`route_digest`, DEF xxh3, `unrouted` nets/pins, every `xt.cells`,
+skip/offer/blk/traj literal, and every `WB|`/`WX|`/`WE|`/`WD|`/
+`AR|` line byte-identical. The only added output is `NW|` on the
+two s4 legs (the census does not run on `BothParties` legs, per
+the wave-side census convention). `route_fresh` double-run
+`AttachCensus` equality — now including the bitmask fields —
+holds.
+
+#### Phase A tables — `NW|` aggregates (the deliverable)
+
+picorv32 s4 (post-B1, `unrouted=752` nets / 2,536 probe pins;
+`neg_wave*` population = 1,524 + 79 + 17 = **1,620 pins**):
+
+```
+NW| pins=1620 missing=0 diag_missing=0 death_none=0
+NW| death exhausted=1620 backtrack=0 none=0
+NW| pinwall k0=70 k1=8 k2=465 k3=7 none=1070 unpaired=1070
+NW| pocketwall k0=1403 k1=0 k2=217 k3=0 none=0
+NW| ext hit=507 attach=277 wave=455 surv=481 att_only=44 miss=1037
+NW| walls ext_moved=209 ext_recommitted=81 ext_failed=0
+         window_new=22 window_recommit=0 standing=17
+NW| att in_win=1620 post_win=0 died_win=1620 died_post=0 winless=0
+NW| class ripupable=39 window_exhausted=559 pocket_geometric=1022 unattributed=0
+NW| class neg_wave ripupable=34 window_exhausted=551 pocket_geometric=939 unattributed=0
+NW| class neg_wave_obs_frontier ripupable=3 window_exhausted=3 pocket_geometric=73 unattributed=0
+NW| class neg_wave_unattributed ripupable=2 window_exhausted=5 pocket_geometric=10 unattributed=0
+NW| ripup src pinwall=0 pocketwall=39 both=0
+NW| wex cov ext=484 surv=38 att_only=37 multi=463
+NW| wex w4cov=461 w4uncov=98
+NW| w4 attach=235 wave=875 owners=1030
+```
+
+Totals check: `39+559+1022+0 = 1,620 == pins`; every pin
+`PreAttachFailure` on the final hard iter; `missing == 0`;
+`ripup src pinwall == 0` — coverage theorem 2 holds (a
+pin-adjacent kind-2 owner is a `u.blockers` entry, hence in
+`surviving_walls` ⊆ `U_surv`; only `pocket_walls` can name an
+uncovered movable wall, and all 39 `ripupable` pins trace to
+`pocketwall`).
+
+Reading: **1,022 of 1,620 (63%) are `pocket_geometric`** —
+their entire wall evidence is immovable kinds {0 Obs, 1
+ObsPin, 3 Pin}: cell blockages and foreign-pin premiffs no
+rip-up universe can move. 559 `window_exhausted` pins have a
+named kind-2 owner inside a rip-up universe but the wave still
+died through the last window's granted iters (`died_win=1620`
+— every pin died inside a window's range; `in_win=1620` —
+every net attempted during the last window). Only 39 pins
+name a movable wall no universe ever saw, and all 39 come from
+the pocket-wall read.
+
+`NW| w4 owners=1030` — a 4th extension window **would** fire on
+picorv32 s4 (nonzero input ⇒ `= 4` reaches the fire gate). K5
+can only be answered by the `= 4` measurement itself, which is
+branch D2 — but see the decision below.
+
+gcd s4 (control; `unrouted=10` nets / 12 pins; `neg_wave*` =
+4 + 1 + 0 = **5 pins**):
+
+```
+NW| pins=5 missing=0 diag_missing=0 death_none=0
+NW| death exhausted=5 backtrack=0 none=0
+NW| pinwall k0=1 k1=0 k2=4 k3=0 none=0 unpaired=0
+NW| pocketwall k0=3 k1=0 k2=2 k3=0 none=0
+NW| ext hit=4 attach=1 wave=4 surv=4 att_only=1 miss=1
+NW| walls ext_moved=3 ext_recommitted=1 ext_failed=0
+         window_new=0 window_recommit=0 standing=0
+NW| att in_win=5 post_win=0 died_win=5 died_post=0 winless=0
+NW| class ripupable=0 window_exhausted=4 pocket_geometric=1 unattributed=0
+NW| class neg_wave ripupable=0 window_exhausted=4 pocket_geometric=0 unattributed=0
+NW| class neg_wave_obs_frontier ripupable=0 window_exhausted=0 pocket_geometric=1 unattributed=0
+NW| ripup src pinwall=0 pocketwall=0 both=0
+NW| wex cov ext=4 surv=0 att_only=0 multi=4
+NW| wex w4cov=4 w4uncov=0
+NW| w4 attach=3 wave=4 owners=7
+```
+
+(`cause_class` has no `neg_wave_unattributed` entry — zero pins
+carry the cause, so no key exists; the assert uses
+`!contains_key`.)
+
+On the cheap control the split is actionable-dominant —
+`window_exhausted=4 > pocket_geometric=1` and `w4cov=4/4` —
+but the gate's primary posture is picorv32 s4, where the
+non-actionable classes dominate. gcd's `w4 owners=7` confirms
+a 4th window would also fire there.
+
+#### Pre-B1 vs post-B1 comparison (picorv32 s4+displacer)
+
+Pre-B1 = `picorv32.drt.neg-attach-residual.baseline.s4.log`
+(code v0.18.15, before `extend_clean_miss`); post-B1 = this
+ticket's baseline (v0.18.16 tree = this worktree's HEAD,
+identical routing). `neg_wave` grew **1,325 → 1,524 (+199)**.
+
+`WX|` wave-residual buckets:
+
+| bucket | pre-B1 | post-B1 | Δ |
+|---|---|---|---|
+| attributed | 1,607 | 1,793 | +186 |
+| attach_unseen | 78 | 78 | 0 |
+| pocket_clean | 288 | 288 | 0 |
+| unattributed_pins | 366 | 366 | 0 |
+
+`WB|` blocker-owner composition (records = per-pin kind
+histogram entries):
+
+| cell | pre-B1 | post-B1 | Δ |
+|---|---|---|---|
+| nets paired / unpaired | 321 / 469 | 325 / 427 | +4 / −42 |
+| records entries | 1,607 | 1,793 | +186 |
+| records k0 (Obs) | 470 | 457 | −13 |
+| records k1 (ObsPin) | 25 | 24 | −1 |
+| records k2 (Net) | 1,103 | 1,301 | **+198** |
+| records k3 (Pin) | 9 | 11 | +2 |
+| ext owners / entries / committed | 744 / 1,103 / 744 | 875 / 1,301 / 875 | +131 / +198 / +131 |
+| ext attach_overlap | 201 | 224 | +23 |
+| attach_universe | 989 | 1,021 | +32 |
+| neg_wave paired | 424 | 472 | +48 |
+| neg_wave kind2_owners | 298 | 318 | +20 |
+| neg_wave attach_overlap | 107 | 111 | +4 |
+| neg_wave pin k2 / k3 | 421 / 3 | 465 / 7 | +44 / +4 |
+| neg_wave_obs_frontier pin k0 / k1 | 77 / 13 | 70 / 8 | −7 / −5 |
+| geom_met3_bridge pin k0 / k1 / k2 | 167 / 1 / 1 | 159 / 0 / 2 | −8 / −1 / +1 |
+| geom_pocket pin k0 / k1 / k2 | 17 / 1 / 0 | 16 / 1 / 4 | −1 / 0 / +4 |
+
+`WE|` extension-window outcomes:
+
+| cell | pre-B1 | post-B1 | Δ |
+|---|---|---|---|
+| windows | 3 | 3 | 0 |
+| owners (total) | 3,169 | 3,056 | −113 |
+| moved | 2,531 | 2,426 | −105 |
+| recommitted | 523 | 530 | +7 |
+| failed | 115 | 100 | −15 |
+| w1 owners (iter 8) | 1,128 | 1,086 | −42 |
+| w2 owners (iter 12) | 1,129 | 1,092 | −37 |
+| w3 owners (iter 16) | 912 | 878 | −34 |
+| walls ext_moved (nw) | 453 (194) | 502 (202) | +49 (+8) |
+| walls ext_recommitted (nw) | 203 (74) | 222 (78) | +19 (+4) |
+| walls window_new (nw) | 54 (21) | 62 (21) | +8 (0) |
+| walls standing (nw) | 34 (9) | 89 (17) | **+55 (+8)** |
+
+The growth is almost entirely **attributed kind-2 (`Net`)
+records**: `records k2` +198 of the +186 attributed-bucket
+growth, `pocket_clean` flat at 288. Kind-2 owners inside
+rip-up universes grew (`ext owners` +131, `attach_universe`
++32) — the extension inputs *did* widen — yet `surviving_walls`
+`standing` grew 34 → 89 and `window_new` 54 → 62: more walls
+formed or stood during the episode than before. The grown
+population is named-owner-walled pins whose owners mostly sit
+inside universes that already spent their rip-up chances —
+the `window_exhausted` mechanism input covers 559/1,620, and
+the only truly uncovered movable walls are the 39 pocket-wall
+pins.
+
+gcd s4 (control): `WB|` records 19 → 9 (k2 14 → 4), ext owners
+13 → 4, `WE|` owners 91 → 63, `standing` 2 → 0 — same
+posture, smaller scale.
+
+#### The w4/K5 answer (explicit, per the pre-registered gate)
+
+**Would a 4th window fire?** Yes — `NW| w4 owners=1030`
+(picorv32 s4) and `7` (gcd s4): the final-hard-iter ext input
+is far from empty, so `= 4` reaches the fire gate on both
+displacer postures. `w4 attach=235` / `wave=875` (picorv32)
+are the committed-filtered per-side counts.
+
+**Would it pass K5?** Cannot be answered without the `= 4`
+measurement — the marginal-gain-per-route-ms clause needs real
+legs, and there is no cheaper instrument. The Phase-A
+marginal-landscape read: pre-B1 the w4 fire saw 939 owners →
+−84 nets and failed K5 on gcd (`G4/G3 ≈ 0.18` vs the
+`G3_p ≈ 3.88 nets/s` reference). Post-B1 the w4 input is
+*larger* (1,030 owners picorv32, 7 gcd) but per-window owner
+counts *shrank* every window (−42/−37/−34) and `standing`
+walls nearly tripled — the landscape is not obviously better.
+K5 remains unmeasured; it would have been branch D2's job to
+measure, and D2 was not selected (below), so **K5 stays
+unanswered by design** — recorded here as the explicit answer.
+
+#### Decision gate → D1 measurement-only
+
+`decision.md` first-match-wins on the picorv32 s4 `NW|`
+tables: `pocket_geometric + unattributed` = 1,022 + 0 ≥
+`ripupable + window_exhausted` = 39 + 559 = 598 —
+**non-actionable classes dominate** → D1. No Phase-B
+mechanism shipped; the residual is named:
+
+- **pocket_geometric 1,022** (63%): immovable walls only —
+  `Obs`/`ObsPin` cell blockages and `Pin` premiffs.
+  `pinwall` alone contributes k0=70 + k1=8 + k3=7 = 85
+  immovable-evidence pins; `pocketwall` contributes k0=1,403
+  + k3=0 immovable entries across the population (a pin can
+  carry both reads, so the per-class counts are the census's
+  own join, not a sum of the histograms).
+- **window_exhausted 559** (34.5%): named kind-2 owners
+  inside rip-up universes — `wex cov ext=484 surv=38
+  att_only=37` (multi=463 overlapping) — but the wave kept
+  dying through the last window's granted iters
+  (`died_win=1620`, `in_win=1620` on the whole population).
+  Iterations, not mechanisms, ran out; `w4cov=461` says a 4th
+  window would see most of them, but the class is covered —
+  the owners were already rip-up inputs.
+- **ripupable 39** (2.4%): the only uncovered movable walls,
+  all `pocketwall`-sourced (`ripup src pinwall=0
+  pocketwall=39`), all on `neg_wave`/`obs_frontier`/
+  `unattributed` causes split 34/3/2 — far below the
+  actionable majority the gate requires.
+- **unattributed 0**.
+
+The grown `neg_wave` (+199) is therefore **not** a rip-up
+opportunity: it is geometric blockage plus already-covered
+owners that outlasted three windows. The `drt-blocker-ext-w4`
+precedent applies — land the census, name the residual, ship
+no mechanism.
+
+#### Phase-B outcome: none (D1)
+
+No mechanism commit. Routing byte-identical to v0.18.16 on
+every posture — verified by the four Step-2 legs reproducing
+all Step-0 literals. Unrouted nets/pins unchanged:
+picorv32 s4 752 nets / 2,536 pins (`neg_wave` 1,524,
+`neg_wave_obs_frontier` 79, `neg_wave_unattributed` 17,
+`neg_attach_stub` 377, `geom_met3_bridge` 466,
+`geom_pocket` 73); gcd s4 10 nets / 12 pins (`neg_wave` 4,
+`neg_wave_obs_frontier` 1, `neg_attach_stub` 3,
+`geom_pocket` 4); both defaults byte-identical.
+
+`route_ms`: picorv32 s4 baseline 3,867,482 → worktree
+3,079,742 (−20%). The added work is two ORs per pin-fold —
+O(1) per record, cannot plausibly move route time; prior legs
+of this test span ~2.7M–4.1M route_ms across sessions, so the
+delta is load noise, disclosed as such. gcd s4 and both
+default legs are within their usual spread.
+
+DRC findings + antenna: **vacuously zero delta** — every
+posture's DEF xxh3 is byte-identical to its Step-0 baseline,
+so the emitted DEFs are bit-for-bit the same files; the
+same-rule instance deltas are 0 on every rule. Step-6
+DRC/antenna legs were not run — per steps.md they are
+Phase-B-only, and no mechanism shipped.
+
+Determinism: `route_fresh` in-process double-run asserts
+identical digests and `AttachCensus` equality (now including
+the bitmask fields) on every leg; two separate-process
+invocations of each posture produced identical `route_digest`
+values (the s4 legs were each run twice across Step 1/Step 2
+with identical digests).
+
+#### Files
+
+- `crates/grus-eda-core/src/drt/maze.rs` —
+  `AttachPinRecord.{attempt_iters,pre_attach_fail_iters}` +
+  fold updates in `fold_attach_census`.
+- `crates/grus-eda-core/tests/drt.rs` — `WaveNegCx`,
+  `nw_wall`, `wave_neg_census`, `NW|` lines + asserts in both
+  s4 legs.
+- `docs/results.md` (this entry), `docs/e6-drt.md` §7,
+  `docs/e6-negotiation.md`, `docs/status.md`.
+- `Cargo.toml` / `Cargo.lock` — 0.18.16 → 0.18.17.
