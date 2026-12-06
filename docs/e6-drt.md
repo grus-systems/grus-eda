@@ -952,7 +952,7 @@ the `close_self_spacing` fixpoint on res-altered routes (iter-2
 `BTreeMap::insert`), not the read side.
 `drt-s4-posture-eval` (2026-12-06, `docs/results.md`) measured
 the posture pair on all five routed designs: unrouted **nets**
-fall under s4 everywhere (−35.1% aes to −82.9% gcd; picorv32
+fall under s4 everywhere (−35.0% aes to −82.9% gcd; picorv32
 −56.4%, ibex −50.2%, jpeg-capped@2 −65.1%) but unrouted **pins**
 only −2.2% to −11.8% on the three largest designs (`NoPath`
 rises as `Unattachable` collapses — nets become stubs),

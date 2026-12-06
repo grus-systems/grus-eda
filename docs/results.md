@@ -18757,7 +18757,7 @@ re-opens the bad set (iters 9, 13, 17 climb). Window fires: w1
 w3 `587/1169/2155`.
 
 Net-vs-pin split is notable: unrouted **nets** fall 3,122 →
-2,028 (−35.1%) but unrouted **pins** only 4,505 → 4,366 (−3.1%)
+2,028 (−35.0%) but unrouted **pins** only 4,505 → 4,366 (−3.1%)
 — the s4 posture converts whole unrouted nets into partially
 routed ones (`Unattachable` 1,269 → 660 while `NoPath` rises
 3,236 → 3,706). `unrouted_blockers`: default `l0Obs=49
@@ -18878,7 +18878,7 @@ log, preserved at
 | `default-i2` | 46,568 | 33,921 | 12,647 | 22,719 (`NoPath`=16,613 + `Unattachable`=6,106) | 2 | — | 2,198,462 | `43f146a1…` |
 | `s4-i2` | 46,568 | 42,157 | 4,411 | 20,029 (`NoPath`=18,775 + `Unattachable`=1,254) | 14 | 3 fired at iters 2/6/10 | 13,663,058 | `f9fbac0e…` |
 
-`route_ms` ratio s4/default = **6.22×** this session — between aes
+`route_ms` ratio s4/default = **6.21×** this session — between aes
 (7.3×) and picorv32 (5.4×); the s4 leg's `drt: total` was
 13,663.3 s wall including load/emit. The extension windows all
 fired: w1 `attach_blk=5523 wave_blk=7369 failed=12614` at iter 2,
@@ -18890,8 +18890,9 @@ posture allows. `iter_progress` s4 `46568,34735,24074,16208,
 9,752 bad, temporarily above iter 9's 8,465) before the hard
 iter-14 landed the final 4,411. Straggler profile is the same
 multi-million-node tail seen on every jpeg leg (`net[42184]`
-3.4 M nodes ~600–880 s, `net[42219]` 2.4 M nodes ~320–1,040 s per
-iteration). `unrouted_blockers`: default `l0Obs=191 l0ObsPin=447
+3.4 M nodes, per-iteration wall 487–1,172 s; `net[42219]` 2.4 M
+nodes, 418–1,037 s — attempt-2 ranges across the 10 logged
+iterations each). `unrouted_blockers`: default `l0Obs=191 l0ObsPin=447
 l1Obs=1779 l1ObsPin=178 l1Net=8361 l2Obs=28 l2Net=1474 l3Pin=1`;
 s4 `l0Obs=208 l0ObsPin=671 l0Net=6 l1Obs=2410 l1ObsPin=170
 l1Net=8359 l2Obs=38 l2Net=2462 l3Pin=1`.
@@ -18948,17 +18949,17 @@ sha256 pairs, and extract filenames.
 
 | design | unrouted nets d→s4 (Δ%) | unrouted pins d→s4 (Δ%) | route_ms d→s4 | ratio | iterations d→s4 (ext windows) | DRC findings d→s4 | antenna nets/pins d→s4 | cap | recommendation |
 |---|---|---|---|---|---|---|---|---|---|
-| gcd | 70→12 (−82.9%) | 84→23 (−72.6%) | 2,216→8,058 | 3.64× | 8→20 (3 @ 8/12/16) | 0→0 | 0/0→0/0 | — | preset-eligible |
-| picorv32 | 1,814→790 (−56.4%) | 3,188→2,431 (−23.8%) | 562,273→3,028,504 | 5.38× | 8→20 (3 @ 8/12/16) | 4→3 | 119/236→122/156 | — | preset |
-| aes | 3,122→2,028 (−35.1%) | 4,505→4,366 (−3.1%) | 246,208→1,789,413 | 7.27× | 8→20 (3 @ 8/12/16) | 3→9 | 205/214→235/266 | — | keep opt-in |
-| ibex | 3,175→1,581 (−50.2%) | 5,837→5,706 (−2.2%) | 1,028,381→4,776,106 | 4.64× | 8→20 (3 @ 8/12/16) | 9→4 | 152/272→131/195 | — | preset-leaning |
-| jpeg | 12,647→4,411 (−65.1%) | 22,719→20,029 (−11.8%) | 2,198,462→13,663,058 | 6.22× | 2→14 (3 @ 2/6/10) | 29→39 | 377/550→417/618 | capped@2 | keep opt-in |
+| gcd | 70→12 (−82.9%) | 84→23 (−72.6%) | 2,216→8,058 | 3.64× | 8→20 (3 @ 8/12/16) | 0→0 | 0/0→0/0 | — | preset |
+| picorv32 | 1,814→790 (−56.4%) | 3,188→2,431 (−23.7%) | 562,273→3,028,504 | 5.39× | 8→20 (3 @ 8/12/16) | 4→3 | 119/236→122/156 | — | preset |
+| aes | 3,122→2,028 (−35.0%) | 4,505→4,366 (−3.1%) | 246,208→1,789,413 | 7.27× | 8→20 (3 @ 8/12/16) | 3→9 | 205/214→235/266 | — | keep opt-in |
+| ibex | 3,175→1,581 (−50.2%) | 5,837→5,706 (−2.2%) | 1,028,381→4,776,106 | 4.64× | 8→20 (3 @ 8/12/16) | 9→4 | 152/272→131/195 | — | preset |
+| jpeg | 12,647→4,411 (−65.1%) | 22,719→20,029 (−11.8%) | 2,198,462→13,663,058 | 6.21× | 2→14 (3 @ 2/6/10) | 29→39 | 377/550→417/618 | capped@2 | keep opt-in |
 
 **Reading the table.** Unrouted **nets** fall under s4 on every
-design (−35.1% to −82.9%) — the negotiation arc's win is real
+design (−35.0% to −82.9%) — the negotiation arc's win is real
 and universal. Unrouted **pins** — the census that decides how
 many pin endpoints still lack a route — tell a different story
-by scale: −72.6% on gcd, −23.8% on picorv32, but only −3.1%
+by scale: −72.6% on gcd, −23.7% on picorv32, but only −3.1%
 (aes), −2.2% (ibex), −11.8% (jpeg). On the three largest designs
 the s4 route converts whole unrouted nets into partially-routed
 stubs: `Unattachable` collapses everywhere (e.g. jpeg 6,106→
@@ -18977,24 +18978,24 @@ absolute violation load.
 
 **Per-design recommendations.**
 
-- **gcd — preset-eligible.** Cleanest data in the table: −83%
+- **gcd — preset.** Cleanest data in the table: −83%
   nets / −73% pins, zero DRC/antenna delta, `route_ms` 8.1 s vs
   2.2 s — the 3.64× ratio is meaningless at this absolute scale.
   It rides the preset rather than driving it.
 - **picorv32 — preset.** The negotiation-arc precedent stands:
   −56% nets / −24% pins, DRC improved, antenna pin count falls
   236→156 (net count +3 disclosed as route churn per the w3 K4
-  standard). 5.38× `route_ms` is the price.
+  standard). 5.39× `route_ms` is the price.
 - **aes — keep opt-in.** Pin yield −3.1% is within noise of the
   stub-conversion effect, and s4 is worse on every DRC/antenna
   axis at the second-highest cost ratio (7.27×). The extension
   windows buy nets, not cleanliness.
-- **ibex — preset-leaning.** −50% nets with DRC better on every
+- **ibex — preset.** −50% nets with DRC better on every
   axis is the strongest quality argument after picorv32, but
   pins move only −2.2% and the cost is 4.64× — it belongs to
   the preset's evidence, not to a default argument.
 - **jpeg (capped@2) — keep opt-in.** The largest relative net
-  gain (−65.1%) but the weakest pin yield (−11.8%) at 6.22×
+  gain (−65.1%) but the weakest pin yield (−11.8%) at 6.21×
   `route_ms`, with DRC/antenna regressing on every axis on the
   design that already carries 29 findings / 377 antenna nets
   under default. Even capped, the posture spends ~3.8 h to buy
