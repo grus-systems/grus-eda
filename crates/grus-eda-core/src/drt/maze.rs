@@ -734,6 +734,19 @@ pub struct AttachPinRecord {
     /// while still attach-invisible. `NoAttachWindow` never counts:
     /// that attempt genuinely had no attach candidates.
     pub n_pre_attach_fail: u32,
+    /// Rip-up iterations the pin's net attempted — bit `iter - 1`
+    /// set on every `fold_attach_census` fold
+    /// (`drt-neg-wave-postb1` Phase A). `u64` covers `iter <= 64`;
+    /// wider postures trip the wave census's `iterations <= 64`
+    /// guard rather than silently truncating.
+    pub attempt_iters: u64,
+    /// `NotAttempted(PreAttachFailure)` folds' iteration bits —
+    /// same layout as `attempt_iters`, set on every such fold
+    /// (unlike `n_pre_attach_fail` there is no `first_attach_iter`
+    /// guard: the mask records *which* iterations died before
+    /// extraction, including ones after a mid-episode attach).
+    /// `NoAttachWindow` never sets a bit.
+    pub pre_attach_fail_iters: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -934,6 +947,8 @@ fn fold_attach_census(
             n_notatt: 0,
             first_attach_iter: 0,
             n_pre_attach_fail: 0,
+            attempt_iters: 0,
+            pre_attach_fail_iters: 0,
         });
         rec.outcome = outcome;
         rec.consumed_reject = t.reject;
@@ -941,6 +956,20 @@ fn fold_attach_census(
         rec.hard = hard;
         rec.prov_enabled = prov_enabled;
         rec.iter = iter;
+        // Attempt-iteration bitmasks (`drt-neg-wave-postb1` Phase A)
+        // — pure functions of `(outcome, iter)`, so nothing on the
+        // routing path can observe them. `iter` is 1-based; bits
+        // past 64 cannot be represented (the census guards
+        // `iterations <= 64` instead of truncating).
+        if (1..=64).contains(&iter) {
+            rec.attempt_iters |= 1u64 << (iter - 1);
+            if matches!(
+                outcome,
+                AttachPinOutcome::NotAttempted(AttachAbsent::PreAttachFailure)
+            ) {
+                rec.pre_attach_fail_iters |= 1u64 << (iter - 1);
+            }
+        }
         rec.offer_clean = t.offer_clean;
         rec.offer_clean_tree = t.offer_clean_tree;
         rec.offer_clean_miss = t.offer_clean_miss;
