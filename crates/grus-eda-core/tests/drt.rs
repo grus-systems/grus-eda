@@ -2499,8 +2499,8 @@ const GCD_OCC_OFF_DIGEST: u64 = 0xb774792adf87d13e;
 /// guards byte-identity against the CLI s4 legs' `--out-def`
 /// (DEF sha256 `2d5b0088…` gcd / `9306eea7…` picorv32 verified
 /// once by `shasum`, recorded in `docs/results.md`).
-const GCD_S4_ROUTE_DIGEST: u64 = 0xb3eefae28e7839d1;
-const GCD_S4_DEF_XXH3: u64 = 0x98ecdd548d243e1f;
+const GCD_S4_ROUTE_DIGEST: u64 = 0x85ac2f39ccdef8b8;
+const GCD_S4_DEF_XXH3: u64 = 0xd8e88abc9f07d2a6;
 const PICORV32_S4_ROUTE_DIGEST: u64 = 0x563453930385593c;
 const PICORV32_S4_DEF_XXH3: u64 = 0x8e0e722dd396bd71;
 
@@ -4061,7 +4061,7 @@ fn test_unrouted_probe_gcd() {
         &leg.vias,
         &leg.route,
     );
-    let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0, leg.cfg.wave_steer, leg.cfg.attach_block_price, leg.cfg.steer_surcharge);
+    let rep = probe_unrouted(db, tech, tracks, join, LOADED_OPTS, vias, r, 0, leg.cfg.wave_steer, leg.cfg.attach_block_price, leg.cfg.steer_surcharge, leg.cfg.displacer());
     probe_report_lines("gcd", &rep, db);
     assert_probe_coverage(&rep, db, r);
     // `drt-neg-wave-residual`: the blocker extension is
@@ -4148,6 +4148,7 @@ fn test_unrouted_probe_gcd_steer() {
         leg.cfg.wave_steer,
         leg.cfg.attach_block_price,
         leg.cfg.steer_surcharge,
+        leg.cfg.displacer(),
     );
     probe_report_lines("gcd-steer", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
@@ -4172,6 +4173,7 @@ fn test_unrouted_probe_deterministic_gcd() {
             leg.cfg.wave_steer,
             leg.cfg.attach_block_price,
             leg.cfg.steer_surcharge,
+            leg.cfg.displacer(),
         )
     };
     let (a, b) = (run(), run());
@@ -4204,7 +4206,7 @@ fn test_unrouted_probe_pin_collision() {
     );
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 1, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default());
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default(), cfg.displacer());
     probe_report_lines("pin_collision", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n1", "u0/A");
@@ -4251,7 +4253,7 @@ fn test_unrouted_probe_geom_disjoint() {
     );
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 2, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default());
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default(), cfg.displacer());
     probe_report_lines("geom_disjoint", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n1", "u0/A");
@@ -4299,7 +4301,7 @@ fn test_unrouted_probe_geom_obs_sealed() {
     let join = maze_guide(&db, &tech, guide);
     let r = route_nets(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &cfg);
     assert_eq!(r.unrouted.len(), 1, "{:?}", r.unrouted);
-    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default());
+    let rep = probe_unrouted(&db, &tech, &tracks, &join, GRAPHS_OPTS, &vias, &r, 0, false, ATTACH_BLOCK_PRICE, SteerSurcharge::default(), cfg.displacer());
     probe_report_lines("geom_obs_sealed", &rep, &db);
     assert_probe_coverage(&rep, &db, &r);
     let p = probe_find(&rep, &db, "n3", "u2/C");
@@ -4347,6 +4349,7 @@ fn test_unrouted_probe_picorv32() {
         leg.cfg.wave_steer,
         leg.cfg.attach_block_price,
         leg.cfg.steer_surcharge,
+        leg.cfg.displacer(),
     );
     probe_report_lines("picorv32", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
@@ -4465,6 +4468,7 @@ fn test_unrouted_probe_picorv32_steer() {
         leg.cfg.wave_steer,
         leg.cfg.attach_block_price,
         leg.cfg.steer_surcharge,
+        leg.cfg.displacer(),
     );
     probe_report_lines("picorv32-steer", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
@@ -4501,6 +4505,7 @@ fn test_unrouted_probe_gcd_s4() {
         leg.cfg.wave_steer,
         leg.cfg.attach_block_price,
         leg.cfg.steer_surcharge,
+        leg.cfg.displacer(),
     );
     probe_report_lines("gcd-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
@@ -4514,100 +4519,110 @@ fn test_unrouted_probe_gcd_s4() {
     let wb = wave_blocker_census("gcd-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let wr = wave_residual_census("gcd-s4", &rep, &leg.route, true);
     let wd = wave_death_census("gcd-s4", &leg.route, &leg.attach);
+    // Output invariant: the s4 route is produced by `MazeConfig`
+    // alone — the probe is a post-pass and cannot move it. The DEF
+    // emit + xxh3 pin guards byte-identity against the CLI s4 leg's
+    // `--out-def` (the spec-named sha256 is a one-time external
+    // check, recorded in `docs/results.md`). Runs before the
+    // literal asserts so a re-pin leg captures every pinned value
+    // — route digest, DEF xxh3, census aggregates — in one pass.
+    let (db, _emit) = emit_leg(leg);
+    let out = tmp_def("gcd-s4");
+    write_routed_def(&db, &leg.tech, &placed_def("gcd"), &out, 0)
+        .expect("write s4 DEF");
+    let bytes = std::fs::read(&out).expect("read s4 DEF");
+    println!(
+        "gcd-s4: def={} bytes={} xxh3={:#x}",
+        out.display(),
+        bytes.len(),
+        xxh3_64(&bytes)
+    );
+    assert_eq!(xxh3_64(&bytes), GCD_S4_DEF_XXH3);
     assert!(
         wr.violations.is_empty(),
         "gcd-s4 wave-death invariant violations:\n{}",
         wr.violations.join("\n")
     );
     // The Phase-B owner attribution (`drt-neg-wave-blockers`),
-    // re-pinned after `drt-blocker-ext-w3`'s third bounded
-    // extension window: the surviving 12 unrouted nets' records
-    // show 8 paired / 4 unpaired, 19 record entries (5 kind-0 +
-    // 14 kind-2), and the kind-2 extension input is 13 distinct
-    // committed owners over 14 entries — 3 of them also named by
-    // the attach census (47 owners). Of the 15 surviving
-    // `neg_wave` pins, 11 pair with kind-2 evidence naming 10
-    // distinct owners (3 attach-overlap).
+    // re-pinned after `drt-neg-attach-residual`'s B1 bounded
+    // clean-miss tree extension: the surviving 10 unrouted nets'
+    // records show 8 paired / 2 unpaired, 9 record entries
+    // (5 kind-0 + 4 kind-2), and the kind-2 extension input is 4
+    // distinct committed owners over 4 entries — none also named
+    // by the attach census (49 owners). Of the 4 surviving
+    // `neg_wave` pins, 4 pair with kind-2 evidence naming 4
+    // distinct owners (0 attach-overlap).
     assert_eq!(wb.paired_nets, 8);
-    assert_eq!(wb.unpaired_nets, 4);
-    assert_eq!(wb.nw_paired, 11);
-    assert_eq!(wb.nw_kind2_owners, 10);
-    assert_eq!(wb.nw_overlap, 3);
-    assert_eq!(wb.ext_owners, 13);
-    assert_eq!(wb.ext_entries, 14);
-    assert_eq!(wb.ext_committed, 13);
-    assert_eq!(wb.ext_overlap, 3);
-    assert_eq!(wb.attach_universe, 47);
-    assert_eq!(wb.rec_entries, 19);
-    assert_eq!(wb.rec_kind, [5, 0, 14, 0]);
+    assert_eq!(wb.unpaired_nets, 2);
+    assert_eq!(wb.nw_paired, 4);
+    assert_eq!(wb.nw_kind2_owners, 4);
+    assert_eq!(wb.nw_overlap, 0);
+    assert_eq!(wb.ext_owners, 4);
+    assert_eq!(wb.ext_entries, 4);
+    assert_eq!(wb.ext_committed, 4);
+    assert_eq!(wb.ext_overlap, 0);
+    assert_eq!(wb.attach_universe, 49);
+    assert_eq!(wb.rec_entries, 9);
+    assert_eq!(wb.rec_kind, [5, 0, 4, 0]);
     // `drt-blocker-ext-w3` census aggregates: three extension
-    // windows fired (iters 8, 12, 16), re-queueing 91
-    // owner-window entries — 83 moved, 5 recommitted, 3 failed
+    // windows fired (iters 8, 12, 16), re-queueing 63
+    // owner-window entries — 61 moved, 2 recommitted, 0 failed
     // reroute, last commits spanning iters 9..20. The surviving
-    // kind-2 walls classify 5 ext_moved + 4 ext_recommitted +
-    // 2 window_new + 2 standing; unpaired nets attribute except
-    // one partial (3 nets had zero `NoPath` pins, 1 partial, 1
-    // unattributed pin).
+    // kind-2 walls classify 3 ext_moved + 1 ext_recommitted;
+    // unpaired nets all attribute (2 nets had zero `NoPath` pins,
+    // 0 partial, 0 unattributed pins).
     assert!(wr.ext_present);
     assert_eq!(wr.ext_windows, 3);
-    assert_eq!(wr.ext_owners, 91);
-    assert_eq!(wr.ext_moved, 83);
-    assert_eq!(wr.ext_recommitted, 5);
-    assert_eq!(wr.ext_failed, 3);
+    assert_eq!(wr.ext_owners, 63);
+    assert_eq!(wr.ext_moved, 61);
+    assert_eq!(wr.ext_recommitted, 2);
+    assert_eq!(wr.ext_failed, 0);
     assert_eq!((wr.ext_commit_lo, wr.ext_commit_hi), (9, 20));
-    assert_eq!(wr.wall_classes, [5, 4, 0, 2, 0, 2]);
-    assert_eq!(wr.wall_nw, [4, 4, 0, 1, 0, 1]);
-    assert_eq!(wr.nopath0_nets, 3);
+    assert_eq!(wr.wall_classes, [3, 1, 0, 0, 0, 0]);
+    assert_eq!(wr.wall_nw, [3, 1, 0, 0, 0, 0]);
+    assert_eq!(wr.nopath0_nets, 2);
     assert_eq!(wr.all_unattributed_nets, 0);
-    assert_eq!(wr.partial_nets, 1);
-    assert_eq!(wr.unattributed_pins, 1);
-    // `drt-neg-wave-frontier-clean` 8-bucket histogram — the one
-    // clean pin moved buckets: the old `frontier_clean` pin is
-    // `pocket_clean` under the redefined taxonomy (its attach set
-    // sits strictly inside an unreached pocket, `wall_hops >= 2`).
-    assert_eq!(wr.buckets, [19, 0, 0, 0, 0, 1, 0, 0]);
-    // `drt-neg-wave-frontier-clean` Phase-A death census: 9
+    assert_eq!(wr.partial_nets, 0);
+    assert_eq!(wr.unattributed_pins, 0);
+    // `drt-neg-wave-frontier-clean` 8-bucket histogram — every
+    // surviving pin attributes (`attributed` = 9).
+    assert_eq!(wr.buckets, [9, 0, 0, 0, 0, 0, 0, 0]);
+    // `drt-neg-wave-frontier-clean` Phase-A death census: 8
     // wave-death nets on the final unrouted set, all `Exhausted`
     // (no `BacktrackOverflow` — the named "other" mechanism stays
     // at 0), `reached ⇒ seen` held everywhere, every death left
-    // an unreached pocket, and the 9 pocket walls attribute 8
-    // `Obs` + 1 kind-2 `Net` owner — that owner is committed,
-    // attach-census-named, and outside the ext windows.
-    assert_eq!(wd.deaths, 9);
-    assert_eq!(wd.exhausted, 9);
+    // an unreached pocket, and the 8 pocket walls attribute 6
+    // `Obs` + 2 kind-2 `Net` owners.
+    assert_eq!(wd.deaths, 8);
+    assert_eq!(wd.exhausted, 8);
     assert_eq!(wd.backtrack, 0);
     assert_eq!(wd.reached_unseen, 0);
-    assert_eq!(wd.pockets, 9);
-    assert_eq!(wd.pocket_wall_kind, [8, 0, 1, 0]);
+    assert_eq!(wd.pockets, 8);
+    assert_eq!(wd.pocket_wall_kind, [6, 0, 2, 0]);
     assert_eq!(wd.pocket_unattributed, 0);
     assert_eq!(wd.pocket_truncated, 0);
-    assert_eq!(wd.wall_owners.len(), 1);
+    assert_eq!(wd.wall_owners.len(), 2);
     assert_eq!(wd.wall_attach_overlap, 1);
-    assert_eq!(wd.wall_ext_overlap, 0);
-    assert_eq!(wd.wall_routed, 1);
-    // The measured s4 decomposition after the attach-blocker rip-up
-    // extension (`drt-neg-attach-stub`), the wall-capable scoping
-    // (`drt-attach-blocker-scope`), the wave-death owner union
-    // (`drt-neg-wave-blockers`), and the bounded extension windows
-    // (`drt-neg-wave-residual` Phase B, `drt-blocker-ext-w3`'s
-    // third): 12 unrouted nets / 23 failed pins — down from the
-    // two-window 17 / 34. `neg_attach_stub` collapses 15 -> 3
-    // pins as the third window finishes placing walls the second
-    // moved but could not; `neg_wave` holds ~level 14 -> 15.
-    // Every surviving `neg_attach_stub` pin's last attempt is
-    // again the hard iteration (`foreign_gate_off` /
-    // `not_in_tree` only, zero `Reject`/`Immovable` consumes);
-    // the geom deaths never reached extraction.
+    assert_eq!(wd.wall_ext_overlap, 1);
+    assert_eq!(wd.wall_routed, 2);
+    // `drt-neg-attach-residual` B1 re-pin: 10 unrouted nets / 12
+    // failed pins — down from the pre-B1 12 / 23 (`neg_wave`
+    // 15 -> 4 as the bounded clean-miss tree extension lets more
+    // nets finish inside the same iteration budget;
+    // `neg_attach_stub` holds at 3 — every surviving pin's last
+    // attempt is the hard iteration (`foreign_gate_off` /
+    // `not_in_tree` only, zero `Reject`/`Immovable` consumes).
+    // The geom deaths never reached extraction.
     // `neg_wave_obs_frontier` (1) persists where the steered
     // default carried none — `Obs`-only wave evidence — and the
     // 2 bridged-union nets' failed pins all probe-rescued to
     // negotiation (`geom_met3_bridge` = 0).
-    assert_eq!(leg.route.unrouted.len(), 12);
+    assert_eq!(leg.route.unrouted.len(), 10);
     assert_eq!(xt.cells.len(), 4, "{:?}", xt.cells);
     assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 3);
     assert_eq!(
         xt.cells[&("neg_wave", "not_attempted_pre_attach")],
-        15
+        4
     );
     assert_eq!(
         xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
@@ -4638,8 +4653,8 @@ fn test_unrouted_probe_gcd_s4() {
     // Summed distinct foreign `Net` owners on wall-capable offer
     // nodes — 3 vs the two-window s4's 16.
     assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 3);
-    assert_eq!(rep.nets.len(), 12);
-    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 23);
+    assert_eq!(rep.nets.len(), 10);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 12);
     assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
     // `unguided` joins the golden `ours_router.unguided` by name
     // (gcd's golden list is empty).
@@ -4664,7 +4679,7 @@ fn test_unrouted_probe_gcd_s4() {
     // included (a named class at 0 is evidence).
     let class_counts = rep.class_counts();
     assert_eq!(class_counts["neg_attach_stub"], 3);
-    assert_eq!(class_counts["neg_wave"], 15);
+    assert_eq!(class_counts["neg_wave"], 4);
     assert_eq!(class_counts["geom_pocket"], 4);
     assert_eq!(class_counts["neg_wave_obs_frontier"], 1);
     assert_eq!(class_counts["neg_attach_port"], 0);
@@ -4677,23 +4692,6 @@ fn test_unrouted_probe_gcd_s4() {
     // Output-unchanged by construction, pinned anyway — the probe ran
     // against `&RouteDb` and cannot move the digest.
     assert_eq!(route_digest(&leg.route), GCD_S4_ROUTE_DIGEST);
-    // Output invariant: the s4 route is produced by `MazeConfig`
-    // alone — the probe is a post-pass and cannot move it. The DEF
-    // emit + xxh3 pin guards byte-identity against the CLI s4 leg's
-    // `--out-def` (the spec-named sha256 is a one-time external
-    // check, recorded in `docs/results.md`).
-    let (db, _emit) = emit_leg(leg);
-    let out = tmp_def("gcd-s4");
-    write_routed_def(&db, &leg.tech, &placed_def("gcd"), &out, 0)
-        .expect("write s4 DEF");
-    let bytes = std::fs::read(&out).expect("read s4 DEF");
-    println!(
-        "gcd-s4: def={} bytes={} xxh3={:#x}",
-        out.display(),
-        bytes.len(),
-        xxh3_64(&bytes)
-    );
-    assert_eq!(xxh3_64(&bytes), GCD_S4_DEF_XXH3);
 }
 
 /// Ignored (measurement): the root-cause probe on the picorv32
@@ -4726,6 +4724,7 @@ fn test_unrouted_probe_picorv32_s4() {
         leg.cfg.wave_steer,
         leg.cfg.attach_block_price,
         leg.cfg.steer_surcharge,
+        leg.cfg.displacer(),
     );
     probe_report_lines("picorv32-s4", &rep, &leg.db);
     assert_probe_coverage(&rep, &leg.db, &leg.route);
@@ -4739,6 +4738,25 @@ fn test_unrouted_probe_picorv32_s4() {
     let wb = wave_blocker_census("picorv32-s4", &leg.db, &rep, &leg.route, &leg.attach);
     let wr = wave_residual_census("picorv32-s4", &rep, &leg.route, true);
     let wd = wave_death_census("picorv32-s4", &leg.route, &leg.attach);
+    // Output invariant: the s4 route is produced by `MazeConfig`
+    // alone — the probe is a post-pass and cannot move it. The DEF
+    // emit + xxh3 pin guards byte-identity against the CLI s4 leg's
+    // `--out-def` (the spec-named sha256 is a one-time external
+    // check, recorded in `docs/results.md`). Runs before the
+    // literal asserts so a re-pin leg captures every pinned value
+    // — route digest, DEF xxh3, census aggregates — in one pass.
+    let (db, _emit) = emit_leg(leg);
+    let out = tmp_def("picorv32-s4");
+    write_routed_def(&db, &leg.tech, &placed_def("picorv32"), &out, 0)
+        .expect("write s4 DEF");
+    let bytes = std::fs::read(&out).expect("read s4 DEF");
+    println!(
+        "picorv32-s4: def={} bytes={} xxh3={:#x}",
+        out.display(),
+        bytes.len(),
+        xxh3_64(&bytes)
+    );
+    assert_eq!(xxh3_64(&bytes), PICORV32_S4_DEF_XXH3);
     assert!(
         wr.violations.is_empty(),
         "picorv32-s4 wave-death invariant violations:\n{}",
@@ -4914,23 +4932,6 @@ fn test_unrouted_probe_picorv32_s4() {
     // Output-unchanged by construction, pinned anyway — the probe ran
     // against `&RouteDb` and cannot move the digest.
     assert_eq!(route_digest(&leg.route), PICORV32_S4_ROUTE_DIGEST);
-    // Output invariant: the s4 route is produced by `MazeConfig`
-    // alone — the probe is a post-pass and cannot move it. The DEF
-    // emit + xxh3 pin guards byte-identity against the CLI s4 leg's
-    // `--out-def` (the spec-named sha256 is a one-time external
-    // check, recorded in `docs/results.md`).
-    let (db, _emit) = emit_leg(leg);
-    let out = tmp_def("picorv32-s4");
-    write_routed_def(&db, &leg.tech, &placed_def("picorv32"), &out, 0)
-        .expect("write s4 DEF");
-    let bytes = std::fs::read(&out).expect("read s4 DEF");
-    println!(
-        "picorv32-s4: def={} bytes={} xxh3={:#x}",
-        out.display(),
-        bytes.len(),
-        xxh3_64(&bytes)
-    );
-    assert_eq!(xxh3_64(&bytes), PICORV32_S4_DEF_XXH3);
 }
 
 /// Occupancy fail-proof (AGENTS §7.7): identical inputs, `Enabled` vs

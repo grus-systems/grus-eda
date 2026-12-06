@@ -183,6 +183,21 @@ impl Default for MazeConfig {
     }
 }
 
+impl MazeConfig {
+    /// Resolved `RipupMode` displacer rule — `ResHistOnly` keys on
+    /// the configured step, not `res_hist.enabled()` (same truth
+    /// today, but the resolution stays a pure config function).
+    /// Gates the B1 clean-miss tree extension
+    /// (`drt-neg-attach-residual`) and the rip-up machinery.
+    pub fn displacer(&self) -> bool {
+        match self.ripup {
+            RipupMode::BothParties => false,
+            RipupMode::Displacer => true,
+            RipupMode::ResHistOnly => self.res_hist_step > 0,
+        }
+    }
+}
+
 /// One committed wire segment in track coordinates — axis-aligned,
 /// `x1 == x2` or `y1 == y2`, and `(x1,y1) <= (x2,y2)` so the order is
 /// canonical. Width lives at emit time; occupancy rasterizes `± w/2`
@@ -985,6 +1000,9 @@ pub(crate) struct RoutePhases {
     pub hop_bfs: std::time::Duration,
     /// `extend_once` weighted PQ + `edge_cost` wave.
     pub wave: std::time::Duration,
+    /// `extend_clean_miss` post-wave extension (`drt-neg-attach-residual`
+    /// B1) — displacer postures only.
+    pub extend: std::time::Duration,
     /// Wave-death reachability BFS + blocker attribution.
     pub death: std::time::Duration,
     /// `used_edges` → hlines/vlines/vplaced extraction.
@@ -1107,6 +1125,7 @@ impl std::ops::AddAssign for RoutePhases {
         self.commit_route += o.commit_route;
         self.hop_bfs += o.hop_bfs;
         self.wave += o.wave;
+        self.extend += o.extend;
         self.death += o.death;
         self.extract += o.extract;
         self.attach += o.attach;
@@ -4936,6 +4955,184 @@ impl<'t> NetRun<'t> {
         self.last_round = rd;
         None
     }
+
+    /// `drt-neg-attach-residual` Phase B (B1) — bounded post-wave
+    /// tree extension toward clean-miss attach nodes. Runs after
+    /// the wave loop connects every attachable pin and before
+    /// extraction/`try_pin_paint`: for each connected pin whose
+    /// offer table shows `OFFER_CLEAN` nodes outside the tree and
+    /// none inside (`offer_clean_miss > 0 && offer_clean_tree ==
+    /// 0`, evaluated live — earlier pins' extensions can retire a
+    /// later pin's eligibility), a best-first `edge_cost` search
+    /// from the current `tree_nodes` settles the cheapest path to
+    /// any of the pin's clean-miss nodes; the backtracked path
+    /// joins `in_tree`/`tree_nodes`/`used_edges` so extraction
+    /// paints it and `try_pin_paint` finds a `Clean` candidate
+    /// in-tree. One shared `budget` of PQ pops covers the whole
+    /// attempt (`g.nodes.len()`, the `backtrack` guard precedent —
+    /// graph-bounded, no arbitrary constant); pins process in
+    /// `pin_nodes` order. `ecost` memo entries stay valid —
+    /// `edge_cost` cannot observe attempt-mutating state. No
+    /// attach surcharge: the wave's `attach_w` prices pin-entry
+    /// for *unconnected* targets; here every pin is already
+    /// connected and the search only grows the tree. Displacer
+    /// gate lives at the call site — `BothParties` never reaches
+    /// this.
+    #[allow(clippy::too_many_arguments)]
+    fn extend_clean_miss(
+        &mut self,
+        g: &NetGraph,
+        tracks: &[LayerTracks],
+        tech: &TechDb,
+        vias: &ViaTable,
+        occ: &Occupancy,
+        own: u32,
+        hist: u32,
+        hard: bool,
+        mode: OccMode,
+        res_hist: &ResHist,
+        offers: &[Vec<AttachOffer>],
+        budget: &mut u64,
+    ) {
+        let topo = self.topo;
+        let adj = self.adj;
+        let mut pops = 0u64;
+        let mut cost_calls = 0u64;
+        let mut cost_hits = 0u64;
+        let mut hits: Vec<Hit> = Vec::new();
+        let mut keys: Vec<ResKey> = Vec::new();
+        for pi in 0..self.connected.len() {
+            if *budget == 0 {
+                break;
+            }
+            if !self.connected[pi] || !topo.attachable[pi] {
+                continue;
+            }
+            let mut tree_clean = false;
+            let mut targets: BTreeSet<u32> = BTreeSet::new();
+            for (k, &v) in topo.attach[pi].iter().enumerate() {
+                if offers[pi][k].cls != OFFER_CLEAN {
+                    continue;
+                }
+                if self.in_tree[v as usize] {
+                    tree_clean = true;
+                } else {
+                    targets.insert(v);
+                }
+            }
+            if targets.is_empty() || tree_clean {
+                continue;
+            }
+            self.stamp += 1;
+            let stamp = self.stamp;
+            let mut pq: BinaryHeap<Reverse<(u32, u32)>> =
+                BinaryHeap::with_capacity(self.tree_nodes.len());
+            for &v in &self.tree_nodes {
+                self.dist[v as usize] = 0;
+                self.dstamp[v as usize] = stamp;
+                pq.push(Reverse((0, v)));
+            }
+            let mut found = None;
+            while *budget > 0 {
+                let Some(Reverse((d, v))) = pq.pop() else {
+                    break;
+                };
+                *budget -= 1;
+                pops += 1;
+                let vi = v as usize;
+                if self.dstamp[vi] != stamp || self.dist[vi] < d {
+                    continue; // stale entry — a better `dist` was pushed later
+                }
+                if targets.contains(&v) {
+                    found = Some(v);
+                    break;
+                }
+                for pos in adj.adj_start[vi] as usize..adj.adj_start[vi + 1] as usize {
+                    let to = adj.adj_to[pos];
+                    if self.in_tree[to as usize] {
+                        continue;
+                    }
+                    let eidx = adj.adj_eidx[pos];
+                    cost_calls += 1;
+                    let cached = self.ecost[eidx as usize];
+                    let ec = if cached == u64::MAX {
+                        let val = edge_cost(
+                            g,
+                            tracks,
+                            tech,
+                            vias,
+                            occ,
+                            &adj.relax,
+                            &topo.cover,
+                            eidx,
+                            own,
+                            hist,
+                            hard,
+                            mode,
+                            &mut hits,
+                            res_hist,
+                            &mut keys,
+                        );
+                        self.ecost[eidx as usize] = val.map_or(u64::MAX - 1, u64::from);
+                        val
+                    } else {
+                        cost_hits += 1;
+                        if cached == u64::MAX - 1 {
+                            None
+                        } else {
+                            Some(cached as u32)
+                        }
+                    };
+                    let Some(ec) = ec else {
+                        continue;
+                    };
+                    let nd = d.saturating_add(ec);
+                    let ti = to as usize;
+                    let cur = if self.dstamp[ti] == stamp {
+                        self.dist[ti]
+                    } else {
+                        u32::MAX
+                    };
+                    if nd < cur {
+                        self.dist[ti] = nd;
+                        self.dstamp[ti] = stamp;
+                        self.parent[ti] = eidx;
+                        self.pstamp[ti] = stamp;
+                        pq.push(Reverse((nd, to)));
+                    }
+                }
+            }
+            let Some(v) = found else {
+                continue;
+            };
+            // Two-pass backtrack: collect the parent chain first and
+            // only mark when it provably terminates on the tree —
+            // a broken chain must leave `in_tree` untouched, never
+            // half-mark a path that reaches no seed.
+            let mut path: Vec<(u32, u32)> = Vec::new();
+            let mut x = v;
+            let mut ok = false;
+            for _ in 0..g.nodes.len() {
+                if self.in_tree[x as usize] {
+                    ok = true;
+                    break;
+                }
+                let e = self.parent[x as usize];
+                path.push((x, e));
+                x = other_end(g, &adj.relax, e, x);
+            }
+            if ok {
+                for &(n, e) in &path {
+                    self.in_tree[n as usize] = true;
+                    self.tree_nodes.push(n);
+                    self.used_edges.push(e);
+                }
+            }
+        }
+        res_hist.stats.bump(|s| &s.pops, pops);
+        res_hist.stats.bump(|s| &s.cost_calls, cost_calls);
+        res_hist.stats.bump(|s| &s.cost_hits, cost_hits);
+    }
 }
 
 /// Routes one `NetGraph` over its cached `NetTopo`: seed at the
@@ -4963,6 +5160,10 @@ pub(crate) fn route_one_net(
     wave_steer: bool,
     attach_block_price: u32,
     steer_surcharge: SteerSurcharge,
+    // Resolved `RipupMode` displacer rule — gates the B1
+    // clean-miss tree extension (`drt-neg-attach-residual`).
+    // `BothParties` callers pass `false`.
+    displacer: bool,
     phases: &mut RoutePhases,
 ) -> NetOutcome {
     let m = g.pin_nodes.len();
@@ -5713,6 +5914,24 @@ pub(crate) fn route_one_net(
             Vec::new(),
             None,
         );
+    }
+
+    // `drt-neg-attach-residual` Phase B (B1) — displacer-gated bounded
+    // post-wave extension toward clean-miss attach nodes (the
+    // `neg_attach_stub` residual's dominant class: clean offers the
+    // wave never grew to). `attach_offers` is `Some` only under
+    // `wave_steer && Enabled`, so `Disabled`/unsteered attempts skip
+    // it even on displacer postures; `BothParties` never reaches it.
+    if displacer
+        && let Some((offers, _)) = &attach_offers
+    {
+        let t = std::time::Instant::now();
+        let mut budget = g.nodes.len() as u64;
+        run.extend_clean_miss(
+            g, tracks, tech, vias, occ, g.net.0, hist, hard, mode, res_hist, offers,
+            &mut budget,
+        );
+        phases.extend += t.elapsed();
     }
 
     // Attach-offer attribution (`drt-neg-attach-stub` Phase A): with
@@ -8340,11 +8559,7 @@ fn route_prepared(
     // `RipupMode` resolved once — `ResHistOnly` keys on the configured
     // step, not `res_hist.enabled()` (same truth today, but the
     // resolution stays a pure config function).
-    let displacer = match cfg.ripup {
-        RipupMode::BothParties => false,
-        RipupMode::Displacer => true,
-        RipupMode::ResHistOnly => cfg.res_hist_step > 0,
-    };
+    let displacer = cfg.displacer();
     let mut bad: Vec<usize> = (0..n).collect();
     // `perf-drt-jpeg-2` S5b: size-gated `(NetGraph, NetAdj)` reuse
     // across attempts and iterations — a pure-function cache, so a
@@ -8562,7 +8777,7 @@ fn route_prepared(
                     route_one_net(
                         db, tech, tracks, g, &topos[i], adj, vias, &occ, hull, hist[i], true,
                         cfg.occ, &res_hist, &mut attach_iter, &mut ac, cfg.wave_steer,
-                        cfg.attach_block_price, cfg.steer_surcharge, &mut ph,
+                        cfg.attach_block_price, cfg.steer_surcharge, displacer, &mut ph,
                     )
                 });
                 ph.route = tr.elapsed();
@@ -8729,7 +8944,7 @@ fn route_prepared(
                         let out = route_one_net(
                             db, tech, tracks, g, &topos[i], adj, vias, &occ, hull, hist[i],
                             hard, cfg.occ, &res_hist, &mut st, &mut ac, cfg.wave_steer,
-                            cfg.attach_block_price, cfg.steer_surcharge, &mut ph,
+                            cfg.attach_block_price, cfg.steer_surcharge, displacer, &mut ph,
                         );
                         ph.route = tr.elapsed();
                         if timing {
@@ -10238,6 +10453,7 @@ mod tests {
             false,
             ATTACH_BLOCK_PRICE,
             SteerSurcharge::default(),
+            false,
             &mut RoutePhases::default(),
         );
         let NetOutcome::Routed(route, _, _) = outcome else {
@@ -11706,6 +11922,7 @@ mod tests {
             false,
             ATTACH_BLOCK_PRICE,
             SteerSurcharge::default(),
+            false,
             &mut RoutePhases::default(),
         );
         let NetOutcome::Routed(route, probes, res) = outcome else {
@@ -11975,6 +12192,7 @@ mod tests {
             false,
             ATTACH_BLOCK_PRICE,
             SteerSurcharge::default(),
+            false,
             &mut RoutePhases::default(),
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
@@ -12019,6 +12237,7 @@ mod tests {
             false,
             ATTACH_BLOCK_PRICE,
             SteerSurcharge::default(),
+            false,
             &mut RoutePhases::default(),
         );
         let NetOutcome::Failed { stub_blocked, .. } = outcome else {
@@ -12087,6 +12306,7 @@ mod tests {
             false,
             ATTACH_BLOCK_PRICE,
             SteerSurcharge::default(),
+            false,
             &mut RoutePhases::default(),
         );
         assert!(matches!(outcome, NetOutcome::Failed { .. }));
@@ -12132,6 +12352,7 @@ mod tests {
             false,
             ATTACH_BLOCK_PRICE,
             SteerSurcharge::default(),
+            false,
             &mut RoutePhases::default(),
         );
         assert!(matches!(outcome, NetOutcome::Routed(..)));
@@ -12843,6 +13064,7 @@ mod tests {
             false,
             ATTACH_BLOCK_PRICE,
             SteerSurcharge::default(),
+            false,
             &mut RoutePhases::default(),
         );
         let NetOutcome::Routed(route, probes, _res) = outcome else {
@@ -12914,6 +13136,7 @@ mod tests {
                 false,
                 ATTACH_BLOCK_PRICE,
                 SteerSurcharge::default(),
+                false,
                 &mut RoutePhases::default(),
             );
             assert!(
