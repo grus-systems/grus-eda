@@ -3861,6 +3861,67 @@ mod tests {
         }
     }
 
+    /// `--preset quality` must emit the byte-identical DEF of the
+    /// explicit `--res-hist-step 4 --ripup-mode displacer` argv it
+    /// stands for — the preset is sugar, not a new posture. Self-DRC
+    /// stays default-on: gcd's s4 posture emits 0 findings, so both
+    /// legs exit 0 through the real verdict path.
+    #[test]
+    fn cli_drt_preset_quality_byte_identical() {
+        let hd = sky130_hd();
+        let tlef = require(hd.join("techlef/sky130_fd_sc_hd__nom.tlef"));
+        let lef = require(hd.join("lef/sky130_fd_sc_hd.lef"));
+        let gcd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/designs/gcd");
+        let placed = gcd.join("gcd.placed.def");
+        let guide = gcd.join("gcd.guide");
+
+        let drt_argv = |out: &Path, extra: &[&str]| {
+            let mut argv = vec![
+                "grus-eda",
+                "drt",
+                "--tlef",
+                tlef.to_str().unwrap(),
+                "--lef",
+                lef.to_str().unwrap(),
+                "--def",
+                placed.to_str().unwrap(),
+                "--guide",
+                guide.to_str().unwrap(),
+                "--out-def",
+                out.to_str().unwrap(),
+            ];
+            argv.extend_from_slice(extra);
+            Cli::try_parse_from(argv).unwrap()
+        };
+
+        let preset_def = std::env::temp_dir().join("grus_cli_test_drt_preset.def");
+        let explicit_def = std::env::temp_dir().join("grus_cli_test_drt_explicit.def");
+        run(drt_argv(&preset_def, &["--preset", "quality"]))
+            .expect("preset leg must exit 0");
+        run(drt_argv(
+            &explicit_def,
+            &["--res-hist-step", "4", "--ripup-mode", "displacer"],
+        ))
+        .expect("explicit-flag leg must exit 0");
+
+        let preset_bytes = std::fs::read(&preset_def).unwrap();
+        let explicit_bytes = std::fs::read(&explicit_def).unwrap();
+        println!(
+            "preset bytes={} explicit bytes={}",
+            preset_bytes.len(),
+            explicit_bytes.len()
+        );
+        assert_eq!(
+            preset_bytes, explicit_bytes,
+            "--preset quality must emit the byte-identical DEF of \
+             --res-hist-step 4 --ripup-mode displacer"
+        );
+
+        for p in [&preset_def, &explicit_def] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
     #[test]
     fn check_top_name_matching_rules() {
         let actual = "$paramod$abc\\sub\\picorv32";
