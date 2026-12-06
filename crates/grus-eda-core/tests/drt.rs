@@ -5611,10 +5611,59 @@ fn test_unrouted_probe_picorv32_s4() {
     assert_eq!(wd.wall_ext_overlap, 58);
     assert_eq!(wd.wall_routed, 110);
     assert_eq!(wd.reached_attach_pins, 0);
-    // `drt-neg-wave-postb1` Phase-A wave census (`NW|` lines) — the
-    // aggregate literals pin after the Step-2 measurement leg; the
-    // coverage invariants assert inside `wave_neg_census`.
+    // `drt-neg-wave-postb1` Phase-A wave census (`NW|` lines): the
+    // 1,620-pin `neg_wave*` population — all `Exhausted` deaths,
+    // every pin attempted and wave-died inside the last window's
+    // granted iters (`in_win`/`died_win`; `post_win`/`died_post`
+    // are empty under `= 3` by construction). Classification:
+    // `pocket_geometric` dominates (1,022 — `Obs`-only walls, the
+    // `k0`-heavy `pinwall`/`pocketwall` reads), `window_exhausted`
+    // 559 (covered kind-2 walls — 461 also inside the §6
+    // w4-input set), `ripupable` 39 — every one pocketwall-sourced
+    // (`ripup src pinwall=0`, coverage theorem 2 holds).
+    // `w4 owners=1030` — a 4th window would fire on this posture.
     assert_eq!(nw.pins, 1620);
+    assert_eq!(nw.missing, 0);
+    assert_eq!(nw.diag_missing, 0);
+    assert_eq!(nw.death_none, 0);
+    assert_eq!(nw.death_exhausted, 1620);
+    assert_eq!(nw.death_backtrack, 0);
+    assert_eq!(nw.pinwall_kind, [70, 8, 465, 7]);
+    assert_eq!(nw.pinwall_none, 1070);
+    assert_eq!(nw.pinwall_unpaired, 1070);
+    assert_eq!(nw.pocketwall_kind, [1403, 0, 217, 0]);
+    assert_eq!(nw.pocketwall_none, 0);
+    assert_eq!(nw.ext_hit, 507);
+    assert_eq!(nw.ext_attach, 277);
+    assert_eq!(nw.ext_wave, 455);
+    assert_eq!(nw.ext_surv, 481);
+    assert_eq!(nw.ext_att_only, 44);
+    assert_eq!(nw.ext_miss, 1037);
+    assert_eq!(nw.walls, [209, 81, 0, 22, 0, 17]);
+    assert_eq!(nw.att_in_win, 1620);
+    assert_eq!(nw.att_post_win, 0);
+    assert_eq!(nw.att_died_win, 1620);
+    assert_eq!(nw.att_died_post, 0);
+    assert_eq!(nw.att_winless, 0);
+    assert_eq!(nw.class_ripupable, 39);
+    assert_eq!(nw.class_window_exhausted, 559);
+    assert_eq!(nw.class_pocket_geometric, 1022);
+    assert_eq!(nw.class_unattributed, 0);
+    assert_eq!(nw.cause_class["neg_wave"], [34, 551, 939, 0]);
+    assert_eq!(nw.cause_class["neg_wave_obs_frontier"], [3, 3, 73, 0]);
+    assert_eq!(nw.cause_class["neg_wave_unattributed"], [2, 5, 10, 0]);
+    assert_eq!(nw.ripup_src_pinwall, 0);
+    assert_eq!(nw.ripup_src_pocketwall, 39);
+    assert_eq!(nw.ripup_src_both, 0);
+    assert_eq!(nw.wex_cov_ext, 484);
+    assert_eq!(nw.wex_cov_surv, 38);
+    assert_eq!(nw.wex_cov_att_only, 37);
+    assert_eq!(nw.wex_multi, 463);
+    assert_eq!(nw.wex_w4cov, 461);
+    assert_eq!(nw.wex_w4uncov, 98);
+    assert_eq!(nw.w4_attach, 235);
+    assert_eq!(nw.w4_wave, 875);
+    assert_eq!(nw.w4_owners, 1030);
     // The measured s4 decomposition after the attach-blocker rip-up
     // extension (`drt-neg-attach-stub`), the wall-capable scoping
     // (`drt-attach-blocker-scope`), the wave-death owner union
