@@ -9165,7 +9165,8 @@ fn route_prepared(
                  cl_build={:?} cl_fill={:?} cl_void={:?} cl_pairs={} cl_fills={} \
                  cl_rejects={} cl_fixr={} cl_fpr={} cl_voids={} cl_solid={} \
                  cl_tests={} cl_notch={} cl_skips={} cl_trys={} cl_mapmax={} \
-                 cl_candmax={} offers={:?} surcharge={:?} seeds={:?} seeds_max={}",
+                 cl_candmax={} offers={:?} surcharge={:?} seeds={:?} seeds_max={} \
+                 extend={:?}",
                 p.graph,
                 p.adj,
                 p.hop_bfs,
@@ -9205,6 +9206,7 @@ fn route_prepared(
                 p.surcharge,
                 p.seeds,
                 p.seeds_max,
+                p.extend,
             );
         }
         // Wave-death census (`drt-neg-wave-frontier-clean` Phase A)
@@ -9262,7 +9264,7 @@ fn route_prepared(
                      cl_rejects={} cl_fixr={} cl_fpr={} cl_voids={} cl_solid={} \
                      cl_tests={} cl_notch={} cl_skips={} cl_trys={} cl_mapmax={} \
                      cl_candmax={} offers={:?} surcharge={:?} seeds={:?} seeds_max={} \
-                     elapsed={:?}",
+                     extend={:?} elapsed={:?}",
                     bad.len(),
                     p.graph,
                     p.adj,
@@ -9300,6 +9302,7 @@ fn route_prepared(
                     p.surcharge,
                     p.seeds,
                     p.seeds_max,
+                    p.extend,
                     ti.elapsed(),
                 );
                 let mut order: Vec<&SlowNet> = slow.iter().collect();
