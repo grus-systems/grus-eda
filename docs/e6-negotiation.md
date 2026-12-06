@@ -407,6 +407,25 @@ Mitigations, in order of preference:
   and numbers are in `docs/results.md` 2026-12-06; progress
   needs a mechanism that sees past the 1-hop horizon, not
   another window.
+- **Post-wave clean-miss tree extension** (`drt-neg-attach-residual`,
+  shipped): the `neg_attach_stub` Phase-A census (`AR|` probe
+  lines) showed the residual is still `clean_miss`-dominant —
+  `OFFER_CLEAN` attach nodes outside the wave-grown tree —
+  split by `ext_hit` into pins whose blocker walls entered a
+  rip-up window and pins that never did. On `displacer`
+  postures the router now grows each failed net's tree toward
+  those nodes after the wave loop (`NetRun::extend_clean_miss`:
+  best-first from all tree nodes at `edge_cost`, one shared
+  `g.nodes.len()`-pop budget, commit only on a provable
+  tree-anchored chain). The pass rides the same
+  `wave_steer && OccMode::Enabled` offer-table gate as the
+  extension windows, so `BothParties`/unsteered routes are
+  byte-identical. Measured: picorv32 s4 unrouted 790 → 752
+  nets at −17.5% `route_ms` (`neg_attach_stub` 458 → 377
+  pins), gcd s4 12 → 10 nets; antenna improved on picorv32 s4
+  (122 → 110 violating nets / 156 → 137 pins) with +1
+  intra-net `met1.2` DRC finding vs the s4 baseline — the
+  delta is recorded in `docs/results.md` 2026-12-07.
 - `route_digest` will move; goldens regenerate via the committed
   scripts per AGENTS.md §2.
 
