@@ -18857,3 +18857,78 @@ Extracts: `tests/designs/ibex/ibex.drt.s4-posture-eval.{default,
 s4}.log`, `tests/designs/ibex/ibex.drc.s4-posture-eval.{default,
 s4}.log`. Raw artifacts:
 `tests/designs/ibex/runs/drt-s4-posture-eval/` (gitignored).
+
+### 2026-12-06 — drt-s4-posture-eval: jpeg posture pair (capped@2)
+
+Both legs carry the existing jpeg baseline cap `--max-iters 2`
+(perf-jpeg-2 R1 convention; the `i2` leg suffix makes the cap
+explicit). Same argv templates as the other entries (`--no-self-drc`
+on both route legs; **no** `--reference` on the DRC legs — jpeg has
+no `jpeg.drc.reference.json`). Serial legs in the main checkout on
+`dev` @ `5f572a0` (v0.18.13). The s4 leg ran ~3.8 h wall; a first
+attempt was killed mid-iter-8 by a session restart and restarted
+from scratch — the completed run is attempt 2, and every
+iteration marker through iter 7 (`iter bad=` counts and all three
+window fires through window 2) is identical to attempt 1's partial
+log, preserved at
+`tests/designs/jpeg/runs/drt-s4-posture-eval/jpeg.s4-i2.attempt1.log`.
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default-i2` | 46,568 | 33,921 | 12,647 | 22,719 (`NoPath`=16,613 + `Unattachable`=6,106) | 2 | — | 2,198,462 | `43f146a1…` |
+| `s4-i2` | 46,568 | 42,157 | 4,411 | 20,029 (`NoPath`=18,775 + `Unattachable`=1,254) | 14 | 3 fired at iters 2/6/10 | 13,663,058 | `f9fbac0e…` |
+
+`route_ms` ratio s4/default = **6.22×** this session — between aes
+(7.3×) and picorv32 (5.4×); the s4 leg's `drt: total` was
+13,663.3 s wall including load/emit. The extension windows all
+fired: w1 `attach_blk=5523 wave_blk=7369 failed=12614` at iter 2,
+w2 `3935/6898/7420` at iter 6, w3 `1892/8678/5139` at iter 10 —
+`iterations` 2 → 14 = cap 2 + 3 windows × 4, the maximum the
+posture allows. `iter_progress` s4 `46568,34735,24074,16208,
+12535,10824,17391,11979,9676,8465,14984,9752,8011,7066` — window
+3's rip-up re-opened the bad set at iter 11 (14,984 processed →
+9,752 bad, temporarily above iter 9's 8,465) before the hard
+iter-14 landed the final 4,411. Straggler profile is the same
+multi-million-node tail seen on every jpeg leg (`net[42184]`
+3.4 M nodes ~600–880 s, `net[42219]` 2.4 M nodes ~320–1,040 s per
+iteration). `unrouted_blockers`: default `l0Obs=191 l0ObsPin=447
+l1Obs=1779 l1ObsPin=178 l1Net=8361 l2Obs=28 l2Net=1474 l3Pin=1`;
+s4 `l0Obs=208 l0ObsPin=671 l0Net=6 l1Obs=2410 l1ObsPin=170
+l1Net=8359 l2Obs=38 l2Net=2462 l3Pin=1`.
+
+The biggest relative unrouted-net gain of the five designs:
+12,647 → 4,411 (**−65.1%**), and `routed` 33,921 → 42,157
+(+24.3%). But the pin census repeats the aes/ibex shape:
+`Unattachable` collapses 6,106 → 1,254 while `NoPath` *rises*
+16,613 → 18,775, so unrouted pins fall only 22,719 → 20,029
+(**−11.8%**) — the s4 route converts whole unrouted nets into
+partially-routed stubs whose surviving pins still count, and on
+jpeg the `NoPath` population grows enough to eat most of the pin
+gain. Three `area_residual`s + one `notch_residual` on s4 vs zero
+on default.
+
+**DRC** (no `--reference`; 50-rule lef_expressible subset +
+antenna): default **29 findings**, all `met1.2` spacing —
+antenna **377 net / 550 pin violations**. s4 **39 findings** —
+`met1.2` ×36, `li.6` area ×1, `met1.6` area ×2 — antenna **417
+net / 618 pin violations**. The s4 posture is **worse on every
+DRC axis**, the aes pattern at larger scale: more findings, and
+antenna violations up on both nets (+40) and pins (+68) despite
+the large routed-net gain. jpeg's absolute DRC/antenna counts are
+an order of magnitude above the other four designs (29–39
+findings vs 0–9; 377–417 antenna nets vs 0–235) — this design
+carries the heaviest residual violation load of the suite.
+
+**Sanity anchors.** `default-i2` reproduces the perf-jpeg-2 R1
+anchor **exactly**: unrouted 12,647 / routed 33,921, pins
+16,613 + 6,106 = 22,719, `iterations` 2, and DEF sha256
+`43f146a1e7038d85aa18dd35145f6869b7aa8fb27126b7e5905de36f3cd13e64`
+byte-matches the committed R1 anchor — the conditional anchor
+holds on this HEAD. `s4-i2` is a new same-head data point: 4,411
+unrouted nets at `iterations` 14 (cap 2 + all 3 windows), the
+posture maximum.
+
+Extracts: `tests/designs/jpeg/jpeg.drt.s4-posture-eval.{default-
+i2,s4-i2}.log`, `tests/designs/jpeg/jpeg.drc.s4-posture-eval.{
+default-i2,s4-i2}.log`. Raw artifacts:
+`tests/designs/jpeg/runs/drt-s4-posture-eval/` (gitignored).

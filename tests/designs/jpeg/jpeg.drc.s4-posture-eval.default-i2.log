@@ -1,0 +1,436 @@
+Loading technology from "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef" and "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef"
+lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)
+Loading DEF from "tests/designs/jpeg/runs/drt-s4-posture-eval/jpeg.default-i2.def"
+DRC jpeg_encoder: 50 rules, 29 findings (assemble=38.57ms, check=391761.72ms)
+  rule     family    layer bound candidates findings
+  li.c1    width     li1   170        63077        0
+  li.1     width     li1   170        63077        0
+  li.7     width     li1   170        63077        0
+  mcon.1   width     mcon  170        66949        0
+  met1.1   width     met1  140       129994        0
+  met2.1   width     met2  140        82435        0
+  met3.1   width     met3  300        23105        0
+  met4.1   width     met4  300          337        0
+  met5.1   width     met5  1600         445        0
+  via.1a   width     via   150       107924        0
+  via2.1a  width     via2  200        38672        0
+  via3.1   width     via3  200        10670        0
+  via4.1   width     via4  800          332        0
+  li.3     spacing   li1   170            0        0
+  li.c2    spacing   li1   170            0        0
+  mcon.2   spacing   mcon  190            0        0
+  via.2    spacing   via   170            0        0
+  via2.2   spacing   via2  200            0        0
+  via3.2   spacing   via3  200            0        0
+  via4.2   spacing   via4  800            0        0
+  met1.2   spacing   met1  140           29       29
+  met2.2   spacing   met2  140            0        0
+  met3.2   spacing   met3  300            0        0
+  met4.2   spacing   met4  300            0        0
+  met5.2   spacing   met5  1600           0        0
+  met1.3a  spacing   met1  280       115641        0
+  met1.3b  spacing   met1  280       115641        0
+  met2.3a  spacing   met2  280        69864        0
+  met2.3b  spacing   met2  280        69864        0
+  met3.3c  spacing   met3  400        20925        0
+  met3.3d  spacing   met3  400        20925        0
+  met4.5a  spacing   met4  400            0        0
+  met4.5b  spacing   met4  400            0        0
+  met1.4   enclosure met1  30         66949        0
+  met1.5   enclosure met1  60         66949        0
+  via.5a   enclosure met1  85        107924        0
+  met2.5   enclosure met2  85        107924        0
+  via2.4a  enclosure met2  85         38672        0
+  met3.4   enclosure met3  65         38672        0
+  via3.5   enclosure met3  90         10670        0
+  met4.3   enclosure met4  65         10670        0
+  met5.3   enclosure met5  310          332        0
+  li.6     area      li1   56100      70657        0
+  met1.6   area      met1  83000      92611        0
+  met2.6   area      met2  67600      56822        0
+  met3.6   area      met3  240000      15576        0
+  met4.4a  area      met4  240000        279        0
+  met5.4   area      met5  4000000        130        0
+  met1.7   hole      met1  140000          2        0
+  met2.7   hole      met2  140000          0        0
+claim boundary: 55 of 278 Magic drc(full) statements implemented (50 unique rules); 223 magic_only statements (wells, diffusion, taps, poly, FETs, caps, angle rules) are not checkable from LEF+DEF and are not claimed — 29 findings is not a full-deck clean result
+antenna jpeg_encoder: 377 net violations, 550 pin violations
+  Net: _04097_
+  Net: _04245_
+  Net: _04416_
+  Net: _04745_
+  Net: _04820_
+  Net: _04941_
+  Net: _05452_
+  Net: _05487_
+  Net: _05525_
+  Net: _05897_
+  Net: _06663_
+  Net: _07167_
+  Net: _07168_
+  Net: _07473_
+  Net: _07537_
+  Net: _08394_
+  Net: _08681_
+  Net: _09279_
+  Net: _09284_
+  Net: _09362_
+  Net: _09390_
+  Net: _09778_
+  Net: _09808_
+  Net: _09892_
+  Net: _09999_
+  Net: _10000_
+  Net: _10398_
+  Net: _10418_
+  Net: _10449_
+  Net: _10472_
+  Net: _10495_
+  Net: _10609_
+  Net: _10708_
+  Net: _10934_
+  Net: _10971_
+  Net: _11005_
+  Net: _11034_
+  Net: _11102_
+  Net: _11178_
+  Net: _11204_
+  Net: _11518_
+  Net: _11551_
+  Net: _11587_
+  Net: _11708_
+  Net: _11816_
+  Net: _11860_
+  Net: _12309_
+  Net: _12470_
+  Net: _12482_
+  Net: _12558_
+  Net: _12802_
+  Net: _13026_
+  Net: _13028_
+  Net: _13221_
+  Net: _13659_
+  Net: _14506_
+  Net: _14533_
+  Net: _14590_
+  Net: _15254_
+  Net: _15359_
+  Net: _16535_
+  Net: _16940_
+  Net: _17151_
+  Net: _17287_
+  Net: _18513_
+  Net: _18581_
+  Net: _18613_
+  Net: _18700_
+  Net: _19532_
+  Net: _19533_
+  Net: _19612_
+  Net: _19946_
+  Net: _19974_
+  Net: _20308_
+  Net: _20341_
+  Net: _20467_
+  Net: _20544_
+  Net: _21768_
+  Net: _21769_
+  Net: _22247_
+  Net: _22407_
+  Net: _22535_
+  Net: _22634_
+  Net: _23037_
+  Net: _23143_
+  Net: _23144_
+  Net: _23434_
+  Net: _23498_
+  Net: _23552_
+  Net: _23574_
+  Net: _23590_
+  Net: _24024_
+  Net: _24060_
+  Net: _24767_
+  Net: _24776_
+  Net: _25554_
+  Net: _26276_
+  Net: _26278_
+  Net: _26395_
+  Net: _26698_
+  Net: _26808_
+  Net: _27886_
+  Net: _27999_
+  Net: _28586_
+  Net: _28588_
+  Net: _29346_
+  Net: _29382_
+  Net: _29420_
+  Net: _29521_
+  Net: _29552_
+  Net: _29719_
+  Net: _30184_
+  Net: _30770_
+  Net: _30777_
+  Net: _30887_
+  Net: _30889_
+  Net: _32151_
+  Net: _32654_
+  Net: _32683_
+  Net: _32766_
+  Net: _32772_
+  Net: _33072_
+  Net: _33102_
+  Net: _33130_
+  Net: _33693_
+  Net: _33729_
+  Net: _33759_
+  Net: _35007_
+  Net: _35058_
+  Net: _36136_
+  Net: _36137_
+  Net: _36557_
+  Net: _36597_
+  Net: _36712_
+  Net: _37039_
+  Net: _37108_
+  Net: _37167_
+  Net: _37197_
+  Net: _37724_
+  Net: _37830_
+  Net: _37832_
+  Net: _38310_
+  Net: _38782_
+  Net: _38898_
+  Net: _39389_
+  Net: _39421_
+  Net: _39468_
+  Net: _39479_
+  Net: _39483_
+  Net: _39490_
+  Net: _39494_
+  Net: _39495_
+  Net: _39497_
+  Net: _39517_
+  Net: _39518_
+  Net: _39520_
+  Net: _39521_
+  Net: _39540_
+  Net: _39541_
+  Net: _39559_
+  Net: _39562_
+  Net: _39573_
+  Net: _39575_
+  Net: _39576_
+  Net: _39577_
+  Net: _39578_
+  Net: _39596_
+  Net: _39597_
+  Net: _39598_
+  Net: _39599_
+  Net: _39600_
+  Net: _39603_
+  Net: _39604_
+  Net: _39605_
+  Net: _39606_
+  Net: _39609_
+  Net: _39616_
+  Net: _39642_
+  Net: _39643_
+  Net: _39668_
+  Net: _39683_
+  Net: _39695_
+  Net: _39697_
+  Net: _39698_
+  Net: _39704_
+  Net: _39705_
+  Net: _39706_
+  Net: _39708_
+  Net: _39709_
+  Net: _39710_
+  Net: _39712_
+  Net: _39713_
+  Net: _39714_
+  Net: _39715_
+  Net: _39719_
+  Net: _39737_
+  Net: _39740_
+  Net: _39780_
+  Net: _39800_
+  Net: _39801_
+  Net: _39802_
+  Net: _39803_
+  Net: _39804_
+  Net: _39805_
+  Net: _39807_
+  Net: _39808_
+  Net: _39809_
+  Net: _39810_
+  Net: _39812_
+  Net: _39815_
+  Net: _39816_
+  Net: _39817_
+  Net: _39818_
+  Net: _39820_
+  Net: _39821_
+  Net: _39822_
+  Net: _39823_
+  Net: _39849_
+  Net: _39852_
+  Net: _39853_
+  Net: _39855_
+  Net: _39859_
+  Net: _39867_
+  Net: _39872_
+  Net: _39873_
+  Net: _39874_
+  Net: _39876_
+  Net: _39877_
+  Net: _39886_
+  Net: _39930_
+  Net: _39931_
+  Net: _39932_
+  Net: _39934_
+  Net: _39935_
+  Net: _39936_
+  Net: _39937_
+  Net: _39986_
+  Net: _39987_
+  Net: _39989_
+  Net: _39990_
+  Net: _39996_
+  Net: _40028_
+  Net: _40029_
+  Net: _40030_
+  Net: _40054_
+  Net: _40055_
+  Net: _40056_
+  Net: _40057_
+  Net: _40077_
+  Net: _40078_
+  Net: _40079_
+  Net: _40082_
+  Net: _40094_
+  Net: _40095_
+  Net: _40096_
+  Net: _40097_
+  Net: _40131_
+  Net: _40136_
+  Net: _40138_
+  Net: _40141_
+  Net: _40142_
+  Net: _40157_
+  Net: _40158_
+  Net: _40177_
+  Net: _40178_
+  Net: _40220_
+  Net: _40229_
+  Net: _40342_
+  Net: _40425_
+  Net: _40426_
+  Net: _40434_
+  Net: _40507_
+  Net: _40516_
+  Net: _40525_
+  Net: _40533_
+  Net: _40576_
+  Net: _40608_
+  Net: _40628_
+  Net: _40648_
+  Net: _40695_
+  Net: _40733_
+  Net: _40759_
+  Net: _40778_
+  Net: _40782_
+  Net: _40815_
+  Net: _40819_
+  Net: _40838_
+  Net: _40839_
+  Net: _40861_
+  Net: _40876_
+  Net: _40886_
+  Net: _40895_
+  Net: _40896_
+  Net: _40905_
+  Net: _40906_
+  Net: _40952_
+  Net: _40982_
+  Net: _40983_
+  Net: _41027_
+  Net: _41033_
+  Net: _41041_
+  Net: _41063_
+  Net: _41071_
+  Net: _41073_
+  Net: _41091_
+  Net: _41098_
+  Net: _41099_
+  Net: _41114_
+  Net: _41127_
+  Net: _41131_
+  Net: _41191_
+  Net: fdct_zigzag.dct_mod.dct_block_0.dct_unit_6.macu.ext_mult_res[15]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_0.dout[1]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_0.dout[5]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_2.dout[4]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_2.dout[5]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_3.dout[5]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_5.dout[1]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_5.dout[4]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_5.dout[5]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_5.dout[6]
+  Net: fdct_zigzag.dct_mod.dct_block_1.dct_unit_5.dout[7]
+  Net: fdct_zigzag.dct_mod.dct_block_2.dct_unit_0.dout[0]
+  Net: fdct_zigzag.dct_mod.dct_block_2.dct_unit_1.macu.ext_mult_res[12]
+  Net: fdct_zigzag.dct_mod.dct_block_2.dct_unit_2.dout[4]
+  Net: fdct_zigzag.dct_mod.dct_block_2.dct_unit_4.dout[4]
+  Net: fdct_zigzag.dct_mod.dct_block_2.dct_unit_6.macu.ext_mult_res[16]
+  Net: fdct_zigzag.dct_mod.dct_block_3.dct_unit_1.dout[1]
+  Net: fdct_zigzag.dct_mod.dct_block_3.dct_unit_1.macu.ext_mult_res[16]
+  Net: fdct_zigzag.dct_mod.dct_block_3.dct_unit_2.dout[9]
+  Net: fdct_zigzag.dct_mod.dct_block_3.dct_unit_4.dout[1]
+  Net: fdct_zigzag.dct_mod.dct_block_4.dct_unit_1.dout[0]
+  Net: fdct_zigzag.dct_mod.dct_block_4.dct_unit_1.dout[1]
+  Net: fdct_zigzag.dct_mod.dct_block_4.dct_unit_1.dout[2]
+  Net: fdct_zigzag.dct_mod.dct_block_4.dct_unit_1.dout[5]
+  Net: fdct_zigzag.dct_mod.dct_block_4.dct_unit_2.dout[10]
+  Net: fdct_zigzag.dct_mod.dct_block_4.dct_unit_2.dout[2]
+  Net: fdct_zigzag.dct_mod.dct_block_4.dct_unit_2.dout[3]
+  Net: fdct_zigzag.dct_mod.dct_block_4.dct_unit_6.dout[10]
+  Net: fdct_zigzag.dct_mod.dct_block_4.dct_unit_7.dout[5]
+  Net: fdct_zigzag.dct_mod.dct_block_5.dct_unit_2.dout[5]
+  Net: fdct_zigzag.dct_mod.dct_block_5.dct_unit_4.dout[1]
+  Net: fdct_zigzag.dct_mod.dct_block_5.dct_unit_4.dout[4]
+  Net: fdct_zigzag.dct_mod.dct_block_5.dct_unit_5.macu.ext_mult_res[12]
+  Net: fdct_zigzag.dct_mod.dct_block_5.dct_unit_6.dout[4]
+  Net: fdct_zigzag.dct_mod.dct_block_5.dct_unit_6.dout[5]
+  Net: fdct_zigzag.dct_mod.dct_block_5.dct_unit_6.dout[6]
+  Net: fdct_zigzag.dct_mod.dct_block_6.dct_unit_0.dout[0]
+  Net: fdct_zigzag.dct_mod.dct_block_6.dct_unit_0.dout[4]
+  Net: fdct_zigzag.dct_mod.dct_block_6.dct_unit_5.macu.ext_mult_res[16]
+  Net: fdct_zigzag.dct_mod.dct_block_7.dct_unit_2.dout[2]
+  Net: fdct_zigzag.dct_mod.dct_block_7.dct_unit_3.coef[23]
+  Net: fdct_zigzag.dct_mod.dct_block_7.dct_unit_7.macu.ext_mult_res[11]
+  Net: fdct_zigzag.zigzag_mod.sresult[19][0]
+  Net: fdct_zigzag.zigzag_mod.sresult[28][1]
+  Net: fdct_zigzag.zigzag_mod.sresult[28][6]
+  Net: fdct_zigzag.zigzag_mod.sresult[32][0]
+  Net: fdct_zigzag.zigzag_mod.sresult[32][10]
+  Net: fdct_zigzag.zigzag_mod.sresult[32][2]
+  Net: fdct_zigzag.zigzag_mod.sresult[32][5]
+  Net: fdct_zigzag.zigzag_mod.sresult[32][6]
+  Net: fdct_zigzag.zigzag_mod.sresult[32][7]
+  Net: fdct_zigzag.zigzag_mod.sresult[41][2]
+  Net: fdct_zigzag.zigzag_mod.sresult[43][2]
+  Net: fdct_zigzag.zigzag_mod.sresult[44][1]
+  Net: fdct_zigzag.zigzag_mod.sresult[55][3]
+  Net: fdct_zigzag.zigzag_mod.sresult[59][1]
+  Net: fdct_zigzag.zigzag_mod.sresult[61][1]
+  Net: fdct_zigzag.zigzag_mod.sresult[62][5]
+  Net: fdct_zigzag.zigzag_mod.sresult[6][2]
+  Net: fdct_zigzag.zigzag_mod.sresult[6][3]
+  Net: fdct_zigzag.zigzag_mod.sresult[9][2]
+  Net: qnr.dep[2]
+  Net: qnr.divider.divider.q_pipe[1][0]
+  Net: qnr.divider.divider.s_pipe[0][4]
+  Net: qnr.divider.divider.s_pipe[11][11]
+  Net: qnr.divider.divider.s_pipe[6][8]
+Wrote DRC report JSON to "tests/designs/jpeg/runs/drt-s4-posture-eval/jpeg.default-i2.drc.json"
+Runtime: load=128.55ms assemble=38.57ms check=391761.72ms antenna=238.29ms
