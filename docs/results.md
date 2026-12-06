@@ -19235,6 +19235,11 @@ s4 `route_digest` `0x3d563ebd…` → `0x56345393…`, DEF xxh3
 (`route_ms` 3,339,189 — pre-B1 pace restored). Causation
 proven; gate restored and the tree re-verified.
 
-Committed extracts (green runs only; `runs/` stays
-gitignored): `tests/designs/{gcd,picorv32}/*.drt.
-neg-attach-residual.{s4,default}.log`.
+Committed extracts (`runs/` stays gitignored): the
+post-B1 legs `tests/designs/{gcd,picorv32}/*.drt.
+neg-attach-residual.{s4,default}.log`, the Phase-A baseline
+legs `*.drt.neg-attach-residual.baseline.{s4,default}.log`
+(the 458-pin `AR|` census evidence), plus
+`picorv32.drt.neg-attach-residual.post-b1.s4.confirm.log`
+(determinism rerun) and `.prove-red.s4.log` (Step-7
+neutered-gate run).

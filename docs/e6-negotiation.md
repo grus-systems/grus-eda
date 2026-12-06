@@ -410,9 +410,11 @@ Mitigations, in order of preference:
 - **Post-wave clean-miss tree extension** (`drt-neg-attach-residual`,
   shipped): the `neg_attach_stub` Phase-A census (`AR|` probe
   lines) showed the residual is still `clean_miss`-dominant —
-  `OFFER_CLEAN` attach nodes outside the wave-grown tree —
-  split by `ext_hit` into pins whose blocker walls entered a
-  rip-up window and pins that never did. On `displacer`
+  `OFFER_CLEAN` attach nodes outside the wave-grown tree,
+  every pin classified `retryable` (none structural or
+  migrant) — split by `ext_hit` into pins whose blocker walls
+  entered a rip-up window (418/458 pre-B1, 351/377 post-B1)
+  and pins that never did. On `displacer`
   postures the router now grows each failed net's tree toward
   those nodes after the wave loop (`NetRun::extend_clean_miss`:
   best-first from all tree nodes at `edge_cost`, one shared
