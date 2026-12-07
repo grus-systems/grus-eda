@@ -19978,3 +19978,78 @@ default-i2.log`,
 Raw artifacts:
 `tests/designs/jpeg/runs/drt-s4-posture-eval-head/` (main
 checkout, gitignored).
+
+### 2026-12-08 — drt-s4-posture-eval-head: jpeg s4-i2 on HEAD
+
+Second leg of the HEAD pair: the opt-in quality-frontier
+posture (`--res-hist-step 4 --ripup-mode displacer`) under the
+same `--max-iters 2` cap, same argv template plus the two
+posture flags, same serial main-checkout setup on `dev` @
+`95043d0` (v0.18.17, post-B1 tree), `GRUS_DRT_TIMING=1`:
+
+```sh
+grus-eda drt --tlef "$TLEF" --lef "$LEF" \
+  --def   tests/designs/jpeg/jpeg.placed.def \
+  --guide tests/designs/jpeg/jpeg.guide \
+  --out-def tests/designs/jpeg/runs/drt-s4-posture-eval-head/jpeg.s4-i2.def \
+  --no-self-drc --max-iters 2 \
+  --res-hist-step 4 --ripup-mode displacer
+```
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default-i2` | 46,568 | 33,921 | 12,647 | 22,719 (`NoPath`=16,613 + `Unattachable`=6,106) | 2 | — | 2,187,767 | `43f146a1…` |
+| `s4-i2` | 46,568 | 42,445 | 4,123 | 22,302 (`NoPath`=21,347 + `Unattachable`=955) | 14 | 3 fired at iters 2/6/10 | 14,452,839 | `9661816a…` |
+
+`route_ms` ratio s4/default = **6.60×** this session (eval:
+6.21×); the s4 leg's `drt: total` was 14,453.1 s wall
+including load/emit. All three extension windows fired — w1
+`attach_blk=4726 wave_blk=7485 failed=11777` at iter 2, w2
+`3027/7213/6596` at iter 6, w3 `1461/8942/4705` at iter 10 —
+`iterations` 2 → 14 = cap 2 + 3 windows × 4, the posture
+maximum, same shape as the eval. `iter_progress` s4
+`46568,34735,22773,15260,11657,9938,16132,10965,8887,7699,
+14520,9227,7496,6607` — window 3 again re-opened the bad set
+at iter 11 (14,520 processed → 9,227 bad) before iter 14
+landed the final 4,123. `unrouted_blockers` s4 `l0Obs=208
+l0ObsPin=743 l0Net=8 l1Obs=2965 l1ObsPin=174 l1Net=9907
+l2Obs=36 l2Net=2824 l3Pin=1`; `attach-census pins=166102
+attached=131026 refused=955 not_attempted=34121`;
+`area_patches=123 area_residuals=2`.
+
+**Post-B1 delta vs the eval s4 leg** (same posture, same cap,
+different tree): unrouted nets 4,411 → **4,123** (−288,
+B1's `extend_clean_miss` converting more nets), routed
+42,157 → 42,445 (+288), but unrouted pins 20,029 → **22,302**
+(+2,273) — `NoPath` grew 18,775 → 21,347 while `Unattachable`
+collapsed further 1,254 → 955. The partially-routed stub
+population is larger on HEAD: more nets routed, more pins
+left hanging on stubs. DEF sha256 `9661816a…` ≠ eval
+`f9fbac0e…` — expected post-B1 routing drift, not a
+reproducibility failure (the `default-i2` leg above is the
+byte-stability control).
+
+**d→s4 census on HEAD:** unrouted nets 12,647 → 4,123
+(**−67.4%**; eval −65.1%), unrouted pins 22,719 → 22,302
+(**−1.8%**; eval −11.8%) — the pin yield is *weaker* on HEAD:
+`Unattachable` collapses 6,106 → 955 but `NoPath` rises
+16,613 → 21,347, so stub conversion now eats essentially
+the entire pin gain.
+
+**DRC** (no `--reference`; 50-rule lef_expressible subset +
+antenna): default **29 findings**, all `met1.2` — antenna
+**377 net / 550 pin** (unchanged, byte-identical DEF).
+s4 **37 findings** — `met1.2` ×35, `met1.6` area ×2 —
+antenna **433 net / 646 pin violations** (`check=778,048 ms`).
+d→s4 on HEAD: findings 29 → 37 (+8; eval +10), antenna nets
+377 → 433 (+56; eval +40), pins 550 → 646 (+96; eval +68).
+The s4 posture is still **worse on every DRC axis** — the
+regression is smaller in findings count but *larger* in
+absolute antenna growth than the eval measured.
+
+Extracts: `tests/designs/jpeg/jpeg.drt.s4-posture-eval-head.
+s4-i2.log`,
+`tests/designs/jpeg/jpeg.drc.s4-posture-eval-head.s4-i2.log`.
+Raw artifacts:
+`tests/designs/jpeg/runs/drt-s4-posture-eval-head/` (main
+checkout, gitignored).
