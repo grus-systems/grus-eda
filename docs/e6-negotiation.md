@@ -463,6 +463,25 @@ Mitigations, in order of preference:
   by the `res` census (`cells_write` declines monotonically,
   no window-phase spike). Numbers in
   `docs/results.md` 2026-12-07.
+- **jpeg `capped@2` residual census — named, no mechanism**
+  (`drt-jpeg-residual-census`, measurement-only): the first
+  `probe_unrouted` census on jpeg (s4+displacer
+  `--max-iters 2`; 4,123 unrouted nets / 22,302 failed pins,
+  routes byte-identical to the committed CLI DEFs) decomposes
+  `neg_wave*`-dominant — 17,063 pins (76.5 %), of which
+  `pocket_geometric` 12,927 / `window_exhausted` 3,854 /
+  `ripupable` 282 / `unattributed` 0 — the same
+  immovable-wall floor shape as picorv32's post-B1 census at
+  ~4× scale (`NW| pocketwall` k0=14,149 of 17,063 = 82.9 %
+  `Obs`). `ripupable` is 1.3 % of the residual — below the
+  picorv32 4.9 % gate floor; `window_exhausted` is a
+  meaningful 17.3 % and `w4 owners=9,313` says a 4th window
+  would fire — the largest w4 input measured — recorded as a
+  named follow-up (`drt-blocker-ext-w4-jpeg` candidate; the
+  w4 bound stays 3 per `drt-blocker-ext-w4-postb1`, and each
+  jpeg s4 leg costs ~4 h). The `geom_*` floor is pin-identical
+  across postures (4,284 pins). Numbers in
+  `docs/results.md` 2026-12-08.
 - `route_digest` will move; goldens regenerate via the committed
   scripts per AGENTS.md §2.
 
