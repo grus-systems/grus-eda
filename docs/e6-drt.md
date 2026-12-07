@@ -926,6 +926,35 @@ still all `retryable`/`clean_miss`; `route_ms` −17.5%), gcd s4
 double-runs, and the DRC/antenna delta are in
 `docs/results.md` 2026-12-07.
 
+**Post-B1 wave-death census** (`drt-neg-wave-postb1`): the
+`neg_wave*` residual got the wave-side counterpart of `AR|`.
+`AttachPinRecord` carries two more observational `u64`
+bitmasks — `attempt_iters` (bit `iter-1` on every
+`fold_attach_census` fold) and `pre_attach_fail_iters` (same,
+`NotAttempted(PreAttachFailure)` folds only, no
+`first_attach_iter` guard) — pure functions of
+`(outcome, iter)` that `route_digest` never hashes. The
+`wave_neg_census` test helper joins each `neg_wave*` probe
+pin's record, `WavePinDiag`, `wave_death`/`PocketWall`,
+`wave_evidence`, and the `blocker_ext` report, then prints
+`NW|` lines on the two s4 probe legs: per-pin wall pairing
+and rip-up-universe coverage (`U_ext` fired-window owners ∪
+`U_surv` `surviving_walls` ∪ `U_att` the attach blocker
+pool), attempt/death status vs the last fired window's
+granted iters, and a first-match-wins residual class —
+`ripupable` (uncovered kind-2 wall owner),
+`window_exhausted` (covered kind-2 owner),
+`pocket_geometric` (immovable kinds only), `unattributed`
+(no wall evidence) — plus the w4-input census mirroring the
+router's ext computation at the final rip-up iteration. The
+measured split on picorv32 s4 (1,620 pins, all `Exhausted`):
+`pocket_geometric` 1,022 / `window_exhausted` 559 /
+`ripupable` 39 / `unattributed` 0 — non-actionable classes
+dominate, so the pre-registered gate selected measurement-
+only (D1); `w4 owners=1030` says a 4th window *would* fire
+but was never measured. Per-leg tables and the w4/K5 answer
+are in `docs/results.md` 2026-12-07.
+
 **Per-resource congestion history** (Mechanism A,
 `docs/e6-negotiation.md` §2, `drt-res-hist`): alongside the
 per-net `hist` escalation, a `ResHist` store prices the *resources*
