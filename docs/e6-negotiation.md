@@ -448,6 +448,21 @@ Mitigations, in order of preference:
   wall-input widening can move; `w4 owners=1030` records
   that a 4th window would fire but K5 was never measured.
   Numbers in `docs/results.md` 2026-12-07.
+- **s4 DRC/antenna attribution — named, no mechanism**
+  (`drt-s4-drc-regression`, measurement-only): the eval-era
+  aes s4 finding regression (3 → 9) decomposes into
+  extension-window churn — 6/9 new findings sit on `EO|`
+  owner nets (vs the 37 % owner∩routed base rate) and all 3
+  resolved findings are owner nets — plus `met1.6`/`met3.6`
+  area findings co-located with logged `area_residual`
+  regions. The churn class is already flat on HEAD (probe
+  leg 3 → 3 vs default); the antenna delta is mostly
+  coverage/composition (54/72 new violating nets were
+  unrouted under default) with a diffuse `changed_both`
+  residual, and a res-hist window-gate candidate was refuted
+  by the `res` census (`cells_write` declines monotonically,
+  no window-phase spike). Numbers in
+  `docs/results.md` 2026-12-07.
 - `route_digest` will move; goldens regenerate via the committed
   scripts per AGENTS.md §2.
 
