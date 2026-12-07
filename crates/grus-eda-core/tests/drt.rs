@@ -3703,13 +3703,11 @@ struct WaveNegCx {
     wex_cov_att_only: usize,
     wex_multi: usize,
     /// `window_exhausted` pins with ≥1 kind-2 wall owner inside
-    /// the §6 next-window input set vs not.
+    /// the §6 w4-input set vs not.
     wex_w4cov: usize,
     wex_w4uncov: usize,
-    /// §6 next-window input census — committed-filtered per-side
-    /// sizes and their union (the exact set the next extension
-    /// window would re-queue; `w4_*` names kept for pin
-    /// stability).
+    /// §6 w4-input census — committed-filtered per-side sizes and
+    /// their union (the exact set a 4th window would re-queue).
     w4_attach: usize,
     w4_wave: usize,
     w4_owners: usize,
@@ -3735,9 +3733,8 @@ fn nw_wall(db: &DesignDb, w: Option<WaveBlocker>) -> String {
 /// `wave_evidence`, and the `blocker_ext` window report, then
 /// applies the `design/model.md` §5 first-match-wins residual
 /// classification (rip-up-able / window-exhausted /
-/// pocket-geometric / unattributed) plus the §6 next-window
-/// input census — the exact owner set the next extension window
-/// would see. Prints
+/// pocket-geometric / unattributed) plus the §6 w4-input census —
+/// the exact owner set a 4th extension window would see. Prints
 /// `NW|` lines; observational only, nothing on the route path
 /// reads it. Runs on the displacer s4 legs only (the `WB|`/`WX|`/
 /// `WE|`/`WD|` call-site convention — `blocker_ext` is `Some` iff
@@ -3796,11 +3793,10 @@ fn wave_neg_census(
         }
     }
     let surviving = r.blocker_ext.as_ref().map(|e| &e.surviving_walls);
-    // §6 next-window-input census — the router's ext computation
-    // mirrored at the final rip-up iteration (the
+    // §6 w4-input census — the router's ext computation mirrored at
+    // the final rip-up iteration (under `= 3` the
     // `ext_windows < ATTACH_EXT_MAX_WINDOWS` gate is already false
-    // there, so this is exactly the input the next window would
-    // see).
+    // there, so this is exactly the input `= 4` would see).
     let mut w4_attach: BTreeSet<u32> = BTreeSet::new();
     for (pin, rec) in &census.pins {
         if rec.iter == r.iterations
@@ -3829,9 +3825,9 @@ fn wave_neg_census(
     cx.w4_owners = w4_owners.len();
     // Post-window attempt status compares against the last fired
     // window's granted range `F+1..=F+soft_iters+1` — bit indices
-    // `F..=F+soft_iters`; `post` is every bit beyond (empty by
-    // construction — the last granted iter is the final hard
-    // iter).
+    // `F..=F+soft_iters`; `post` is every bit beyond (empty under
+    // `= 3` by construction — the last granted iter is the final
+    // hard iter).
     let last_win = r
         .blocker_ext
         .as_ref()
