@@ -5840,6 +5840,7 @@ const JPEG_DEFAULT_I2_DEF_SHA256: &str =
 /// `route_digest` literals — pin-after-measure per house convention
 /// (printed on the first measured run, asserted from then on).
 const JPEG_S4_I2_ROUTE_DIGEST: u64 = 0xa7ed00d649b3ae91;
+const JPEG_DEFAULT_I2_ROUTE_DIGEST: u64 = 0x240552c2308a71c1;
 
 /// The assertable aggregates `jpeg_route_census` prints — the
 /// pre-registered route-parity literals each leg pins.
@@ -6556,6 +6557,79 @@ fn test_unrouted_probe_jpeg() {
         xt.cells.get(&("neg_attach_stub", "empty")).copied().unwrap_or(0),
         "jpeg-default-i2: AR| census must cover exactly the neg_attach_stub cell"
     );
+    // Output-unchanged by construction, pinned anyway — the probe
+    // ran against `&RouteDb` and cannot move the digest.
+    assert_eq!(route_digest(r), JPEG_DEFAULT_I2_ROUTE_DIGEST);
+    // The measured decomposition — every named class pinned, zeros
+    // included, transcribed from `jpeg.default-i2.probe.log`
+    // (extract `tests/designs/jpeg/jpeg.drt.jpeg-residual-census.
+    // default-i2.log`). The `geom_*` floor is pin-identical to the
+    // s4 leg's (2,698 + 1,586) — posture-invariant, as on picorv32.
+    assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 6106);
+    assert_eq!(
+        xt.cells[&("neg_wave", "not_attempted_pre_attach")],
+        11487
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
+        533
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
+        309
+    );
+    assert_eq!(
+        xt.cells[&("geom_met3_bridge", "not_attempted_pre_attach")],
+        2698
+    );
+    assert_eq!(
+        xt.cells[&("geom_pocket", "not_attempted_pre_attach")],
+        1586
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
+        36718
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
+        12079
+    );
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
+        6083
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
+        6106
+    );
+    // Summed distinct foreign `Net` owners on wall-capable offer
+    // nodes — 6,263 at jpeg default scale.
+    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 6263);
+    assert_eq!(rep.nets.len(), 12647);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 22719);
+    assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
+    assert_eq!(
+        rep.nets.iter().filter(|n| n.union == GuideUnion::Bridged).count(),
+        355
+    );
+    assert_eq!(rep.net_counts()["geom_met3_bridge"], 136);
+    let class_counts = rep.class_counts();
+    assert_eq!(class_counts["neg_attach_stub"], 6106);
+    assert_eq!(class_counts["neg_wave"], 11487);
+    assert_eq!(class_counts["geom_met3_bridge"], 2698);
+    assert_eq!(class_counts["geom_pocket"], 1586);
+    assert_eq!(class_counts["neg_wave_obs_frontier"], 533);
+    assert_eq!(class_counts["neg_wave_unattributed"], 309);
+    assert_eq!(class_counts["neg_attach_port"], 0);
+    assert_eq!(class_counts["geom_disjoint"], 0);
+    assert_eq!(class_counts["geom_no_in_region"], 0);
+    assert_eq!(class_counts["geom_obs_sealed"], 0);
+    assert_eq!(class_counts["geom_off_track"], 0);
+    assert_eq!(class_counts["residual_attach_inconsistent"], 0);
+    assert_eq!(class_counts["residual_missing_pin"], 0);
 }
 
 /// `EO|` extension-window owner census (`drt-s4-drc-regression`
