@@ -730,6 +730,13 @@ not regenerated (the committed reference JSON records OpenROAD
 115/184; spec text quoting 106/152 is stale). `grus-eda drc` prints
 an `antenna` section and an additive `"antenna"` JSON object;
 `IMPLEMENTED_RULES`/`magic_per_rule`/claim boundary are unchanged.
+Posture-attributed residuals: the opt-in s4+displacer route
+posture's aes DRC/antenna regression was decomposed per rule /
+net / bbox by `tests/designs/drc_posture_diff.py`
+(`drt-s4-drc-regression`, `docs/results.md` 2026-12-07) —
+extension-window churn plus `area_residual`-co-located area
+findings and a coverage/composition antenna delta; the
+mechanism record lives in `docs/e6-negotiation.md`.
 
 ## 21. Residual census (tests.md §21–23)
 

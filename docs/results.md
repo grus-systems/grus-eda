@@ -19742,3 +19742,186 @@ new antenna-violating nets on picorv32, and fails the
 same-state `G3_p/4` efficiency floor there — three clauses,
 one global bound, revert. Shipped tree byte-identical to
 v0.18.17: no version bump.
+
+### 2026-12-07 — drt-s4-drc-regression: aes s4 DRC/antenna attribution — window-churn findings already fixed on HEAD, antenna coverage/composition — measurement-only (no version bump)
+
+`drt-s4-drc-regression` Phase-A attributed the
+`drt-s4-posture-eval` cross-design verdict's aes/jpeg clause
+("DRC/antenna regresses on every axis on aes+jpeg"). Phase A
+built `tests/designs/drc_posture_diff.py` — a DEF-vs-DEF
+finding diff (per-net routed-status tagging: `same_net` /
+`changed_both` / `s4_only_routed` / `default_only_routed` /
+`moved`, plus optional extension-window owner join) — and a
+probe leg `test_drc_regression_probe_aes_s4` in
+`tests/drt.rs` that re-runs the aes s4 posture
+(`--res-hist-step 4 --ripup-mode displacer`) on the current
+tree with the CLI-identical census plus an `EO|` report of
+`RouteDb.blocker_ext` (extension-window owners, moved /
+recommitted / failed outcomes, surviving wall classes). The
+probe DEF is written under `GRUS_DRT_REGRESSION_OUT` (or the
+gitignored `runs/drt-s4-drc-regression/` fallback).
+
+**Determinism.** Two separate-process probe runs: identical
+`route_digest 0x9365ae938656c58c`, DEF 8,647,024 B with
+xxh3 `0xf58106925e175aea` and sha256
+`4703c6b5df84be0d590d7ab460b51c92a8bf6a811c896ff5f7a195a170001df5`,
+unrouted 1,923 nets / `unrouted_kinds NoPath=3734
+Unattachable=465` (4,199 pins), EO summary identical
+(`windows=3 owners=4886 moved=3694 recommitted=719 failed=473
+walls=1334`); `route_ms` 1,678,356 / 1,674,944 — session noise.
+The probe DEF sha256 differs from the eval `aes.s4.def`
+(`987e072d…`) — expected, the eval ran on the pre-B1 tree —
+so the eval-pair diff runs in `ext_window_proxy` mode
+(EO membership joined by net name from the probe leg's own
+`EO|` census); a second diff pairs eval default vs the probe
+DEF in `ext_window` exact mode. Committed extracts:
+`aes.drt.s4-drc-regression.s4.log` + `.s4.run2.log`
+(231-line census extracts, one per process),
+`aes.drt.s4-drc-regression.s4.eo.log` (full `EO|` census),
+`aes.drc.s4-drc-regression.diff.log` (primary, proxy),
+`aes.drc.s4-drc-regression.diff-heads4.log` (secondary, exact).
+
+**Route state, eval → HEAD probe** (same `--res-hist-step 4
+--ripup-mode displacer` posture; unrouted pins =
+`unrouted_kinds` sum):
+
+| leg | routed / unrouted nets | unrouted pins | area_residuals | `route_ms` | iters |
+|---|---|---|---|---|---|
+| eval default | 5,917 / 3,122 | 4,505 | 1 | 246,208 | 8 |
+| eval s4 | 7,011 / 2,028 | 4,366 | 4 | 1,789,413 | 20 |
+| HEAD s4 probe | 7,116 / 1,923 | 4,199 | 1 | 1,678,356 / 1,674,944 | 20 |
+
+The post-eval tree (B1 `extend_clean_miss` + wave/post-B1
+censuses; blocker-ext bound still 3) routes **105 fewer**
+unrouted nets and leaves **3 fewer** area residuals than the
+eval s4 leg on the same posture.
+
+**EO census (probe leg).** Three extension windows fired
+(`fired_iter` 8/12/16, `iterations` 20): 4,886 owner records →
+3,694 `Moved` / 719 `Recommitted` / 473 `FailedReroute`;
+surviving walls `ExtRecommitted` 315 / `ExtMoved` 818 /
+`Standing` 98 / `WindowNew` 103. 3,015 distinct owner nets;
+2,593 of them routed on the probe DEF (base rate 37.0 % of
+eval s4's 7,011 routed nets).
+
+**Finding diff — eval pair (default vs eval s4 DEF,
+`ext_window_proxy`)**: `lef_expressible` findings 3 → 9.
+Nine new, all `same_net`: `met1.2` ×5 (`_00883_`, `_03805_`,
+`_01901_`, `_04360_`, `_08014_`), `met1.6` ×1 (`_04057_`),
+`met3.6` ×3 (`_00028_`, `_06880_`, `key[19]`). Routed-status:
+6 `s4_only_routed` + 3 `changed_both`; no `moved`. EO join:
+**6/9 new findings sit on extension-window owner nets**
+(the five `met1.2` + `key[19`) vs the 37.0 % owner∩routed
+base rate — enriched ~1.8×; per-net outcomes name the
+mechanism: `_00883_`/`_03805_` are `FailedReroute` owners,
+the rest `Moved`. All **3 resolved** findings are
+`changed_both` **and** EO-member — the windows both create
+and clear same-net findings. The three non-EO new findings
+(`_04057_` met1.6, `_00028_`/`_06880_` met3.6) are all
+**area** findings — 4 area findings total (`met1.6`×1 +
+`met3.6`×3), the fourth (`key[19]`, met3.6) being the
+EO-member one — and all four co-locate with logged
+`area_residual` regions in the s4 log (`_04057_` met1
+region 62,180–62,470 × 199,975–200,205 dbu etc.) — a
+separate congestion-residual signature, not window churn.
+
+**Antenna — eval pair**: violating nets 205 → 235
+(new=72 resolved=42 persisting=163), pins 214 → 266.
+Decomposition of the 72 new violating nets: **54 are
+`s4_only_routed` with `dwl=0.0`** — nets unrouted under
+default that could not violate before (coverage, not
+degradation); **18 are `changed_both`** (genuinely worsened
+shared nets, of which the EO-proxy tag is sparse). Violated
+cells per layer d→s4: met2 23→18 (−5), met3 113→148 (+35),
+met4 9→28 (+19), met5 74→79 (+5), via4 0→1 — the growth is
+upper-metal `psr` cells (+54). Wirelength decomposition
+(committed DEF parser, per-net `wirelength_um`; unrouted
+nets carry zero DEF geometry): the +15,161.5 µm net delta
+splits three ways — **+57,918.1 µm on 1,451
+`s4_only_routed` nets** (no default geometry at all),
+**−42,139.9 µm on 357 `lost_in_s4` nets** (routed under
+default, fully unrouted under s4), and only **−616.6 µm on
+the 5,560 shared nets** (−0.3 % — shared-route wirelength
+is essentially unchanged). The growth is therefore pure
+route *composition*, not longer shared routes.
+**Lost-net census**: s4's 2,028 unrouted nets = 357
+`lost_in_s4` (6.0 % of default's 5,917 routed set, 17.6 %
+of s4's unrouted census) + 1,671 `unrouted_both`; the 357
+carry 159 `EO|` owner memberships (proxy) — last window
+outcome Moved 92 / FailedReroute 54 / Recommitted 13 /
+non-owner 198, 54 nets with ≥1 `FailedReroute` record; name
+classes 346 scalar `_NNNNN_` / 8 bus-bit / 3 other — no
+concentration. 17 persisting nets changed violation cells.
+New-cell severity: 114 new violated cells,
+actual/required ratio min 1.003 / median 1.596 / max
+5.663, 25/114 marginal (<1.2).
+
+**Finding diff — HEAD secondary (eval default vs probe DEF,
+`ext_window` exact)**: findings 3 → 3 — two new (`met1.2`
+`_04925_` `changed_both` non-EO; `met1.6` `_04057_
+`s4_only_routed` non-EO, residual-co-located), two resolved
+(`met1.2` `_00646_`, `met3.6` `_04487_`, both `ext_window`).
+Antenna 205 → 225 nets / 214 → 258 pins — better than the
+eval s4 DEF's 235/266 on every axis. On HEAD the s4 posture's
+finding surface is **flat vs default**; the eval-era 3→9
+regression does not reproduce.
+
+**Corroboration.** picorv32 (`drc_posture_diff.py` on the
+committed eval pair): findings 4 → 3 — 2 new `met1.2`
+`same_net` (`cpuregs[26][20]` `changed_both`,
+`decoded_imm[29]` `s4_only_routed`), 3 resolved `same_net`
+all `changed_both`; antenna 119 → 122 violating nets
+(new=30 resolved=27) but pins 236 → 156. gcd: findings
+0 → 0, antenna 0 → 0 — flat. Same signature as aes: window
+churn moves individual same-net findings both directions;
+antenna net-count noise with pin-count improvement.
+
+**Verdict: measurement-only — Phase-B gate fails on both
+clauses.** (a) The mechanism-attributable part — extension-
+window churn creating/resolving same-net findings — is
+already mitigated on HEAD by `drt-neg-attach-residual` B1
+(unrouted 2,028→1,923, residuals 4→1, findings 9→3 =
+default): there is no live footprint left to bound. (b) The
+residual is coverage/composition (54/72 new antenna nets had
+no default route at all; shared-net wirelength is flat at
+−0.6 Kµm while the net total grows +15.2 Kµm purely through
+newly-routed vs `lost_in_s4` composition) plus diffuse
+same-net churn — including the 357-net `lost_in_s4` routing
+regression (159 EO-member, outcome-mixed) — with no named
+fixable mechanism; a
+res-hist window-gate candidate was checked against the probe
+leg's `res` census and refuted: `cells_write` declines
+monotonically across the whole leg (peak 3.96 M at iter 4 →
+0.86 M at iter 19) and the window phases (iters 9–11,
+13–15, 17–19) continue the same downward trend
+(1.62 M → 0.86 M) with no accumulation spike, so
+window-phase res-hist growth is not an amplifier. No bounded
+fix targets a named mechanism → no Phase B, no version bump.
+
+**What was run**: `grus-eda drc` freshness re-runs on aes /
+picorv32 / gcd eval DEFs (WP1 gate: finding sets identical
+to the eval JSONs); `drc_posture_diff.py` on the aes eval
+pair (proxy + exact EO modes) and the picorv32/gcd eval
+pairs; aes s4 probe leg ×2 separate processes (~28 min each,
+release test binary, `GRUS_DRT_TIMING=1`); ad-hoc wirelength
+/ via / antenna-cell decomposition joins on the probe DEF.
+**Not run**: jpeg legs — the artifact-diff gate was
+conditioned on a transferable mechanism and did not trigger;
+a jpeg s4 probe leg would cost ~3.8 h route time for a
+posture whose DRC surface is already covered by the preset
+verdict; OpenROAD-side DRC (the `lef_expressible` subset +
+antenna surface remains the committed comparison bar).
+
+**Named residuals** (recorded in `docs/e6-negotiation.md`):
+(a) `ext_window_proxy` joins are by net name — exact owner
+identity requires the probe DEF's own `EO|` census, which
+the proxy mode approximates; (b) the 18 `changed_both` new
+antenna nets and the persisting-cell churn (17 nets) are
+diffuse — no per-net mechanism named; (c) area findings
+co-located with `area_residual` regions are a congestion-
+residual signature owned by the residual-patch machinery,
+not the extension windows; (d) the 357 `lost_in_s4` nets —
+s4 drops 6.0 % of default's routed set while gaining 1,451 —
+are EO-enriched but outcome-mixed (Moved-dominant, 54
+`FailedReroute`), recorded as a routing-composition
+residual.

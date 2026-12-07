@@ -1,0 +1,229 @@
+== picorv32 default vs s4 (corroboration) ==
+default_drc=tests/designs/picorv32/runs/drt-s4-drc-regression/picorv32.default.drc.json
+s4_drc=tests/designs/picorv32/runs/drt-s4-drc-regression/picorv32.s4.drc.json
+default_log=tests/designs/picorv32/runs/drt-s4-posture-eval/picorv32.default.log
+s4_log=tests/designs/picorv32/runs/drt-s4-posture-eval/picorv32.s4.log
+default_def=tests/designs/picorv32/runs/drt-s4-posture-eval/picorv32.default.def sha256=cc96fe38a035446d542d8337a4f5f5306a65714f0a9a4b55e0c8a9c974f89dc8
+s4_def=tests/designs/picorv32/runs/drt-s4-posture-eval/picorv32.s4.def sha256=0b9d6ccd29ebe59e0f026be259551002e475d41260805eef9e8e4a88889a5be9
+dbu_per_micron=1000
+
+-- DEF self-check --
+  default: nets=6811 with_geometry=4930 log guided=6744 routed=4930 unrouted=1814
+       wirelength_um def=159383.660 log=159381.276
+       via_by_cut={'mcon': 9569, 'via': 15300, 'via2': 4591, 'via3': 142, 'via4': 72} unmapped={}
+       log via_ours={'mcon': 9569, 'via': 15300, 'via2': 4591, 'via3': 142, 'via4': 72}
+  s4: nets=6811 with_geometry=5954 log guided=6744 routed=5954 unrouted=790
+       wirelength_um def=151235.443 log=151232.673
+       via_by_cut={'mcon': 13453, 'via': 18817, 'via2': 6075, 'via3': 232, 'via4': 85} unmapped={}
+       log via_ours={'mcon': 13453, 'via': 18817, 'via2': 6075, 'via3': 232, 'via4': 85}
+
+-- route census --
+  default: guided=6744 routed=4930 unrouted=1814 iterations=8 route_ms=562273 iter_progress=6744,6261,6261,6261,6261,6261,6261,6261
+       unrouted_kinds={'NoPath': 2111, 'Unattachable': 1077} blockers={'l0Obs': 8, 'l0ObsPin': 30, 'l1Obs': 420, 'l1ObsPin': 2, 'l1Net': 929, 'l2Obs': 2, 'l2Net': 340, 'l3Pin': 11}
+  s4: guided=6744 routed=5954 unrouted=790 iterations=20 route_ms=3028504 iter_progress=6744,4778,4087,3700,3457,3288,3166,3018,2580,2143,1909,1758,2180,1906,1769,1641,1804,1561,1420,1317
+       unrouted_kinds={'NoPath': 1973, 'Unattachable': 458} blockers={'l0Obs': 10, 'l0ObsPin': 22, 'l1Obs': 458, 'l1ObsPin': 3, 'l1Net': 890, 'l2Obs': 2, 'l2Net': 212, 'l3Net': 1, 'l3Pin': 9}
+       blocker-ext window=1 iter=8 attach_blk=600 wave_blk=647 failed=1452
+       blocker-ext window=2 iter=12 attach_blk=400 wave_blk=832 failed=1051
+       blocker-ext window=3 iter=16 attach_blk=309 wave_blk=697 failed=892
+
+-- extension-window owners (EO|) --
+  (no --eo file: ext_window tags all 'none' — window attribution pending)
+
+-- per-rule finding diff (default -> s4) --
+  rule       family    layer  cand_d  cand_s  same  movd  new rsld
+  li.1       width     li1     14791   23616     0     0    0    0
+  li.6       area      li1     10504   14084     0     0    0    0
+  li.7       width     li1     14791   23616     0     0    0    0
+  li.c1      width     li1     14791   23616     0     0    0    0
+  mcon.1     width     mcon     9569   13453     0     0    0    0
+  met1.1     width     met1    19606   37858     0     0    0    0
+  met1.2     spacing   met1        3       3     1     0    2    2
+  met1.3a    spacing   met1    12826   30579     0     0    0    0
+  met1.3b    spacing   met1    12826   30579     0     0    0    0
+  met1.4     enclosure met1     9569   13453     0     0    0    0
+  met1.5     enclosure met1     9569   13453     0     0    0    0
+  met1.6     area      met1    14436   18128     0     0    0    0
+  met2.1     width     met2    13104   17936     0     0    0    0
+  met2.3a    spacing   met2    13855   14605     0     0    0    0
+  met2.3b    spacing   met2    13855   14605     0     0    0    0
+  met2.5     enclosure met2    17910   21427     0     0    0    0
+  met2.6     area      met2     9584   11945     0     0    0    0
+  met3.1     width     met3     3992    6627     0     0    0    0
+  met3.3c    spacing   met3     3848    5473     0     0    0    0
+  met3.3d    spacing   met3     3848    5473     0     0    0    0
+  met3.4     enclosure met3     6679    8163     0     0    0    0
+  met3.6     area      met3     2631    3361     0     0    0    1
+  met4.1     width     met4      123     330     0     0    0    0
+  met4.3     enclosure met4     2230    2320     0     0    0    0
+  met4.4a    area      met4      102     154     0     0    0    0
+  met5.1     width     met5      138     163     0     0    0    0
+  met5.3     enclosure met5       90     103     0     0    0    0
+  met5.4     area      met5       38      45     0     0    0    0
+  via.1a     width     via     17910   21427     0     0    0    0
+  via.5a     enclosure met1    17910   21427     0     0    0    0
+  via2.1a    width     via2     6679    8163     0     0    0    0
+  via2.4a    enclosure met2     6679    8163     0     0    0    0
+  via3.1     width     via3     2230    2320     0     0    0    0
+  via3.5     enclosure met3     2230    2320     0     0    0    0
+  via4.1     width     via4       90     103     0     0    0    0
+  TOTAL                                          1     0    2    3
+
+-- candidates delta (rules with nonzero delta) --
+  li.1       width li1: 14791 -> 23616 (+8825)
+  li.6       area li1: 10504 -> 14084 (+3580)
+  li.7       width li1: 14791 -> 23616 (+8825)
+  li.c1      width li1: 14791 -> 23616 (+8825)
+  mcon.1     width mcon: 9569 -> 13453 (+3884)
+  met1.1     width met1: 19606 -> 37858 (+18252)
+  met1.3a    spacing met1: 12826 -> 30579 (+17753)
+  met1.3b    spacing met1: 12826 -> 30579 (+17753)
+  met1.4     enclosure met1: 9569 -> 13453 (+3884)
+  met1.5     enclosure met1: 9569 -> 13453 (+3884)
+  met1.6     area met1: 14436 -> 18128 (+3692)
+  met2.1     width met2: 13104 -> 17936 (+4832)
+  met2.3a    spacing met2: 13855 -> 14605 (+750)
+  met2.3b    spacing met2: 13855 -> 14605 (+750)
+  met2.5     enclosure met2: 17910 -> 21427 (+3517)
+  met2.6     area met2: 9584 -> 11945 (+2361)
+  met3.1     width met3: 3992 -> 6627 (+2635)
+  met3.3c    spacing met3: 3848 -> 5473 (+1625)
+  met3.3d    spacing met3: 3848 -> 5473 (+1625)
+  met3.4     enclosure met3: 6679 -> 8163 (+1484)
+  met3.6     area met3: 2631 -> 3361 (+730)
+  met4.1     width met4: 123 -> 330 (+207)
+  met4.3     enclosure met4: 2230 -> 2320 (+90)
+  met4.4a    area met4: 102 -> 154 (+52)
+  met5.1     width met5: 138 -> 163 (+25)
+  met5.3     enclosure met5: 90 -> 103 (+13)
+  met5.4     area met5: 38 -> 45 (+7)
+  via.1a     width via: 17910 -> 21427 (+3517)
+  via.5a     enclosure met1: 17910 -> 21427 (+3517)
+  via2.1a    width via2: 6679 -> 8163 (+1484)
+  via2.4a    enclosure met2: 6679 -> 8163 (+1484)
+  via3.1     width via3: 2230 -> 2320 (+90)
+  via3.5     enclosure met3: 2230 -> 2320 (+90)
+  via4.1     width via4: 90 -> 103 (+13)
+
+-- new findings: tag counts (2) --
+  net_scope: {'same_net': 2}
+  primary:   {'same_net': 2}
+  routed_status(any-net): {'changed_both': 1, 's4_only_routed': 1}
+  eo_member(any-net):      {}
+  routed_status(per-net):  {'changed_both': 1, 's4_only_routed': 1}
+  top clusters (rule,layer,bx,by): count
+    ('met1.2', 'met1', 1, 3): 1
+    ('met1.2', 'met1', 3, 2): 1
+
+-- resolved findings: tag counts (3) --
+  net_scope: {'same_net': 3}
+  primary:   {'same_net': 3}
+  routed_status(any-net): {'changed_both': 3}
+  eo_member(any-net):      {}
+  routed_status(per-net):  {'changed_both': 3}
+  top clusters (rule,layer,bx,by): count
+    ('met1.2', 'met1', 3, 3): 1
+    ('met1.2', 'met1', 4, 2): 1
+    ('met3.6', 'met3', 2, 0): 1
+
+-- new findings detail --
+  met1.2 nets=[cpuregs[26][20]] primary=same_net scope=same_net statuses={'cpuregs[26][20]': 'changed_both'} eo={'cpuregs[26][20]': 'none'} cluster=('met1.2', 'met1', 1, 3)
+      bbox dbu=(155640,322080)-(157320,322220)
+      bbox dbu=(157390,322020)-(157710,322280)
+  met1.2 nets=[decoded_imm[29]] primary=same_net scope=same_net statuses={'decoded_imm[29]': 's4_only_routed'} eo={'decoded_imm[29]': 'none'} cluster=('met1.2', 'met1', 3, 2)
+      bbox dbu=(336880,262240)-(338540,262380)
+      bbox dbu=(338630,262180)-(338950,262440)
+
+-- resolved findings detail --
+  met1.2 nets=[_04161_] primary=same_net statuses={'_04161_': 'changed_both'} eo={'_04161_': 'none'}
+  met1.2 nets=[_02942_] primary=same_net statuses={'_02942_': 'changed_both'} eo={'_02942_': 'none'}
+  met3.6 nets=[_02807_] primary=same_net statuses={'_02807_': 'changed_both'} eo={'_02807_': 'none'}
+
+-- antenna --
+  violating nets 119 -> 122 (new=30 resolved=27 persisting=92)
+  violating pins 236 -> 156
+  violated cells per layer d->s4:
+    met2: 85 -> 39 (-46)
+    met3: 130 -> 92 (-38)
+    met4: 6 -> 7 (+1)
+    met5: 16 -> 22 (+6)
+  violated cells per ratio d->s4:
+    par: 0 -> 0 (+0)
+    car: 0 -> 0 (+0)
+    psr: 237 -> 160 (-77)
+    csr: 0 -> 0 (+0)
+  persisting nets with changed violation cells: 12
+
+-- new antenna-violating nets (30) --
+  _01632_ status=changed_both eo=none dwl=919.5 swl=892.8 (d108->s116 vias) new_cells=1
+      _05865_/B (sky130_fd_sc_hd__or2_2) [sky130_fd_sc_hd__or2_2] met2/psr
+  _01666_ status=changed_both eo=none dwl=1811.6 swl=845.8 (d122->s120 vias) new_cells=1
+      _08772_/A1 (sky130_fd_sc_hd__a31o_2) [sky130_fd_sc_hd__a31o_2] met2/psr
+  _02195_ status=s4_only_routed eo=none dwl=0.0 swl=96.3 (d0->s5 vias) new_cells=1
+      _05652_/C1 (sky130_fd_sc_hd__a211o_2) [sky130_fd_sc_hd__a211o_2] met3/psr
+  _02371_ status=s4_only_routed eo=none dwl=0.0 swl=80.4 (d0->s5 vias) new_cells=1
+      _05842_/B1 (sky130_fd_sc_hd__a31o_2) [sky130_fd_sc_hd__a31o_2] met3/psr
+  _02561_ status=changed_both eo=none dwl=159.6 swl=159.1 (d5->s5 vias) new_cells=1
+      _06076_/A1 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met2/psr
+  _02647_ status=changed_both eo=none dwl=518.8 swl=502.5 (d95->s102 vias) new_cells=1
+      _06610_/A0 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met2/psr
+  _02662_ status=changed_both eo=none dwl=836.3 swl=785.4 (d90->s89 vias) new_cells=1
+      _06680_/A1 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met3/psr
+  _03027_ status=changed_both eo=none dwl=359.5 swl=357.1 (d25->s27 vias) new_cells=6
+      _07743_/A (sky130_fd_sc_hd__nor2_2) [sky130_fd_sc_hd__nor2_2] met5/psr
+      _07744_/A2 (sky130_fd_sc_hd__a21oi_2) [sky130_fd_sc_hd__a21oi_2] met5/psr
+      _07745_/A2 (sky130_fd_sc_hd__o21a_2) [sky130_fd_sc_hd__o21a_2] met5/psr
+      _07746_/A2 (sky130_fd_sc_hd__a21o_2) [sky130_fd_sc_hd__a21o_2] met5/psr
+      _07747_/C (sky130_fd_sc_hd__and3_2) [sky130_fd_sc_hd__and3_2] met5/psr
+      _07749_/D (sky130_fd_sc_hd__and4_2) [sky130_fd_sc_hd__and4_2] met5/psr
+  _03456_ status=s4_only_routed eo=none dwl=0.0 swl=697.8 (d0->s57 vias) new_cells=1
+      _08962_/B (sky130_fd_sc_hd__and2_2) [sky130_fd_sc_hd__and2_2] met2/psr
+  _03631_ status=changed_both eo=none dwl=185.3 swl=183.8 (d10->s9 vias) new_cells=1
+      _08446_/B1 (sky130_fd_sc_hd__a221o_2) [sky130_fd_sc_hd__a221o_2] met3/psr
+  _03715_ status=changed_both eo=none dwl=165.8 swl=163.7 (d10->s7 vias) new_cells=1
+      _08533_/B1 (sky130_fd_sc_hd__a221o_2) [sky130_fd_sc_hd__a221o_2] met3/psr
+  _03985_ status=s4_only_routed eo=none dwl=0.0 swl=182.5 (d0->s17 vias) new_cells=1
+      _08813_/B1 (sky130_fd_sc_hd__a221o_2) [sky130_fd_sc_hd__a221o_2] met3/psr
+  _04373_ status=changed_both eo=none dwl=105.2 swl=104.5 (d7->s5 vias) new_cells=1
+      _09221_/B1 (sky130_fd_sc_hd__o22a_2) [sky130_fd_sc_hd__o22a_2] met3/psr
+  _04520_ status=changed_both eo=none dwl=117.3 swl=115.0 (d7->s7 vias) new_cells=1
+      _09376_/B2 (sky130_fd_sc_hd__a221o_2) [sky130_fd_sc_hd__a221o_2] met3/psr
+  _04651_ status=s4_only_routed eo=none dwl=0.0 swl=118.3 (d0->s5 vias) new_cells=1
+      _09516_/B1 (sky130_fd_sc_hd__o22a_2) [sky130_fd_sc_hd__o22a_2] met3/psr
+  alu_out[18] status=changed_both eo=none dwl=105.2 swl=96.9 (d6->s5 vias) new_cells=1
+      _09965_/D (sky130_fd_sc_hd__dfxtp_2) [sky130_fd_sc_hd__dfxtp_2] met3/psr
+  alu_out[6] status=changed_both eo=none dwl=54.0 swl=52.7 (d8->s7 vias) new_cells=1
+      _09953_/D (sky130_fd_sc_hd__dfxtp_2) [sky130_fd_sc_hd__dfxtp_2] met3/psr
+  mem_la_addr[11] status=s4_only_routed eo=none dwl=0.0 swl=222.0 (d0->s9 vias) new_cells=1
+      _06210_/A0 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met2/psr
+  mem_la_addr[21] status=s4_only_routed eo=none dwl=0.0 swl=73.7 (d0->s5 vias) new_cells=1
+      _06220_/A0 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met3/psr
+  mem_la_addr[29] status=s4_only_routed eo=none dwl=0.0 swl=126.9 (d0->s6 vias) new_cells=1
+      _06228_/A0 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met3/psr
+  mem_la_addr[3] status=s4_only_routed eo=none dwl=0.0 swl=270.8 (d0->s14 vias) new_cells=2
+      _06202_/A0 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met3/psr
+      _06202_/A0 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met5/psr
+  mem_rdata[21] status=s4_only_routed eo=none dwl=0.0 swl=264.6 (d0->s16 vias) new_cells=2
+      _06050_/A1 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met3/psr
+      _06050_/A1 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met4/psr
+  pcpi_rs2[11] status=s4_only_routed eo=none dwl=0.0 swl=489.6 (d0->s27 vias) new_cells=1
+      _05336_/A1 (sky130_fd_sc_hd__a22o_2) [sky130_fd_sc_hd__a22o_2] met2/psr
+  pcpi_rs2[12] status=s4_only_routed eo=none dwl=0.0 swl=344.2 (d0->s26 vias) new_cells=1
+      _05226_/A_N (sky130_fd_sc_hd__and2b_2) [sky130_fd_sc_hd__and2b_2] met2/psr
+  pcpi_rs2[15] status=s4_only_routed eo=none dwl=0.0 swl=332.8 (d0->s24 vias) new_cells=1
+      _09393_/A1 (sky130_fd_sc_hd__o22a_2) [sky130_fd_sc_hd__o22a_2] met2/psr
+  pcpi_rs2[19] status=s4_only_routed eo=none dwl=0.0 swl=242.0 (d0->s22 vias) new_cells=1
+      _05349_/A1 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met2/psr
+  pcpi_rs2[20] status=s4_only_routed eo=none dwl=0.0 swl=259.3 (d0->s20 vias) new_cells=1
+      _05350_/A1 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met2/psr
+  pcpi_rs2[22] status=s4_only_routed eo=none dwl=0.0 swl=191.3 (d0->s21 vias) new_cells=1
+      _05352_/A1 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met2/psr
+  pcpi_rs2[23] status=s4_only_routed eo=none dwl=0.0 swl=211.0 (d0->s22 vias) new_cells=1
+      _05353_/A1 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met3/psr
+  reg_out[4] status=s4_only_routed eo=none dwl=0.0 swl=149.1 (d0->s10 vias) new_cells=2
+      _06063_/A0 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met3/psr
+      _06254_/A0 (sky130_fd_sc_hd__mux2_1) [sky130_fd_sc_hd__mux2_1] met3/psr
+
+-- residual co-location (s4 log) --
+  residual records: 0
+  new area findings: 0, co-located with a logged residual region (same layer, bbox overlap): 0
+

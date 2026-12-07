@@ -1471,6 +1471,7 @@ static GCD_OCC_OFF_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::ne
 static PICORV32_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
 static GCD_S4_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
 static PICORV32_S4_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
+static AES_S4_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
 
 /// Resolves `cell` once per process. The init deliberately skips
 /// `build_route_graphs_ext`: `route_nets` rebuilds per-net graphs
@@ -1571,6 +1572,7 @@ fn s4_leg_for(name: &str) -> &'static RoutedLeg {
     let (name, cell) = match name {
         "gcd" => ("gcd", &GCD_S4_LEG),
         "picorv32" => ("picorv32", &PICORV32_S4_LEG),
+        "aes" => ("aes", &AES_S4_LEG),
         _ => panic!("no s4 leg for {name}"),
     };
     shared_leg_cfg(
@@ -5766,6 +5768,231 @@ fn test_unrouted_probe_picorv32_s4() {
     // Output-unchanged by construction, pinned anyway — the probe ran
     // against `&RouteDb` and cannot move the digest.
     assert_eq!(route_digest(&leg.route), PICORV32_S4_ROUTE_DIGEST);
+}
+
+/// `EO|` extension-window owner census (`drt-s4-drc-regression`
+/// legs.md §format): one line per `(window, owner)` in stored order
+/// plus one per `surviving_walls` entry and a summary — the owner
+/// names/outcomes `RouteDb.blocker_ext` carries that no CLI log
+/// prints. Lines start at column 0 with no leg-name prefix: the
+/// format contract `drc_posture_diff.py` anchors on `^EO\|`, and
+/// the committed extract is a `grep '^EO|'` of the run log.
+fn print_eo_census(name: &str, db: &DesignDb, r: &RouteDb) {
+    let Some(ext) = &r.blocker_ext else {
+        println!("{name}: EO| absent");
+        return;
+    };
+    let mut owners = 0usize;
+    let (mut moved, mut recommitted, mut failed) = (0usize, 0usize, 0usize);
+    for (wi, w) in ext.windows.iter().enumerate() {
+        for o in &w.owners {
+            owners += 1;
+            match o.outcome {
+                ExtOutcome::Moved => moved += 1,
+                ExtOutcome::Recommitted => recommitted += 1,
+                ExtOutcome::FailedReroute => failed += 1,
+            }
+            println!(
+                "EO| window={} fired_iter={} net={} attach_src={} \
+                 wave_src={} outcome={:?} commit_iter={}",
+                wi + 1,
+                w.fired_iter,
+                guide_net_name(db, o.net),
+                u8::from(o.attach_src),
+                u8::from(o.wave_src),
+                o.outcome,
+                o.commit_iter,
+            );
+        }
+    }
+    for (net, class) in &ext.surviving_walls {
+        println!("EO| wall class={class:?} net={}", guide_net_name(db, *net));
+    }
+    println!(
+        "EO| summary windows={} owners={owners} moved={moved} \
+         recommitted={recommitted} failed={failed} walls={}",
+        ext.windows.len(),
+        ext.surviving_walls.len(),
+    );
+}
+
+/// The aes s4+displacer route leg for `drt-s4-drc-regression`
+/// Phase A: the eval posture pair
+/// (`--res-hist-step 4 --ripup-mode displacer`) routed in-process
+/// so `RouteDb.blocker_ext` — the extension-window owner
+/// names/outcomes no CLI log prints — is available for the
+/// posture-diff attribution. Prints the CLI-identical unrouted
+/// census (`guided=`/`unrouted`/`unrouted_kinds`/
+/// `unrouted_blockers`/residual/`wirelength_um`/`via.*` lines —
+/// every field `drc_posture_diff.py`'s census parser consumes;
+/// `hull_masked` and the per-pin `fail` lines need `RouteGraphs`,
+/// which the shared leg does not retain, and the parser does not
+/// read them), the `EO|` owner census, and emits the routed DEF.
+///
+/// Output DEF: `$GRUS_DRT_REGRESSION_OUT/aes.s4.def` when the env
+/// var is set (long-leg artifacts belong in the main checkout's
+/// gitignored `runs/`), else
+/// `tests/designs/aes/runs/drt-s4-drc-regression/aes.s4.def`.
+/// Prints `def=`/`bytes=`/`xxh3=`/`sha256=` — the sha256 gate vs
+/// eval `aes.s4.def` (`987e072d…`) picks `ext_window` vs
+/// `ext_window_proxy` in the diff (legs.md §gate).
+///
+/// Determinism: two separate processes must print identical
+/// `route_digest` and DEF `sha256` (acceptance); a divergence is
+/// a determinism finding — stop and root-cause.
+///
+/// Release leg: the eval route_ms was 1,789,413 ms (~30 min).
+/// Run: `GRUS_DRT_REGRESSION_OUT=<main>/tests/designs/aes/runs/drt-s4-drc-regression \
+/// cargo test --release -p grus-eda-core --test drt \
+/// test_drc_regression_probe_aes_s4 -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn test_drc_regression_probe_aes_s4() {
+    use sha2::Digest as _;
+
+    let leg = s4_leg_for("aes");
+    let r = &leg.route;
+    let (db, report) = emit_leg(leg);
+    println!("aes-s4: route_ms={}", leg.route_ms);
+    println!("aes-s4: route_digest={:#x}", route_digest(r));
+    // CLI-identical emit census (`main.rs` `== drt emit` block):
+    // every field the posture diff's log parser reads. `hull_masked`
+    // is the only dropped field — it lives on `RouteGraphs`, which
+    // `shared_leg_cfg` does not retain.
+    let projected: usize = r.nets.iter().map(|n| n.projected.len()).sum();
+    let notch_fills: usize = r.nets.iter().map(|n| n.fills.len()).sum();
+    println!(
+        "guided={} routed={} unrouted={} projected={projected} collisions={} \
+         area_patches={} area_residuals={} iterations={} route_ms={:.0} \
+         notch_fills={notch_fills} notch_residuals={} hole_residuals={}",
+        leg.join.nets.len(),
+        report.routed,
+        report.unrouted.len(),
+        r.collisions.len(),
+        r.area_patches,
+        r.area_residuals.len(),
+        r.iterations,
+        leg.route_ms as f64,
+        r.notch_residuals.len(),
+        r.hole_residuals.len(),
+    );
+    println!(
+        "iter_progress={}",
+        r.iter_stats
+            .iter()
+            .map(|s| s.attempted.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    println!(
+        "iter_prov={}",
+        r.iter_stats
+            .iter()
+            .map(|s| s.prov_collisions.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let (mut nopath, mut unatt) = (0usize, 0usize);
+    for u in &r.unrouted {
+        for &(_, k) in &u.failed {
+            match k {
+                FailKind::NoPath => nopath += 1,
+                FailKind::Unattachable => unatt += 1,
+            }
+        }
+    }
+    println!("unrouted_kinds NoPath={nopath} Unattachable={unatt}");
+    {
+        let kind = ["Obs", "ObsPin", "Net", "Pin"];
+        let mut blk: std::collections::BTreeMap<(u8, u8), usize> =
+            std::collections::BTreeMap::new();
+        for u in &r.unrouted {
+            for b in &u.blockers {
+                *blk.entry((b.layer, b.kind)).or_default() += 1;
+            }
+        }
+        if !blk.is_empty() {
+            let s = blk
+                .iter()
+                .map(|(&(l, k), &n)| format!("l{l}{}={n}", kind[k as usize]))
+                .collect::<Vec<_>>()
+                .join(" ");
+            println!("unrouted_blockers {s}");
+        }
+    }
+    for u in &r.unrouted {
+        println!("  unrouted {}", guide_net_name(&leg.db, u.net));
+    }
+    for &(net, pin) in &r.stub_outside_cover {
+        println!(
+            "  stub_outside_cover {} {}",
+            guide_net_name(&leg.db, net),
+            pin_label(&leg.db, pin),
+        );
+    }
+    for res in &r.area_residuals {
+        println!(
+            "  area_residual {} {} area={} bound={} region={:?}",
+            guide_net_name(&leg.db, res.net),
+            leg.tech.strings
+                .resolve(leg.tech.routing_layers[res.layer.0 as usize].name),
+            res.area_dbu2,
+            res.bound_dbu2,
+            res.region,
+        );
+    }
+    for res in &r.notch_residuals {
+        println!(
+            "  notch_residual {} {} a={:?} b={:?}",
+            guide_net_name(&leg.db, res.net),
+            leg.tech.strings
+                .resolve(leg.tech.routing_layers[res.layer.0 as usize].name),
+            res.a,
+            res.b,
+        );
+    }
+    for res in &r.hole_residuals {
+        println!(
+            "  hole_residual {} {} area={} bound={} region={:?}",
+            guide_net_name(&leg.db, res.net),
+            leg.tech.strings
+                .resolve(leg.tech.routing_layers[res.layer.0 as usize].name),
+            res.area_dbu2,
+            res.bound_dbu2,
+            res.region,
+        );
+    }
+    let ours_um = report.wire_length_dbu as f64 / db.dbu_per_micron.max(1) as f64;
+    println!("wirelength_um ours={ours_um:.3} delegated=- delta=- baseline=-");
+    for (cut, n) in &report.vias_per_cut {
+        println!("via.{cut} ours={n}");
+    }
+    print_eo_census("aes-s4", &leg.db, r);
+
+    let out_dir = std::env::var_os("GRUS_DRT_REGRESSION_OUT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| design_dir("aes").join("runs/drt-s4-drc-regression"));
+    std::fs::create_dir_all(&out_dir).expect("create regression out dir");
+    let out = out_dir.join("aes.s4.def");
+    write_routed_def(&db, &leg.tech, &placed_def("aes"), &out, 0)
+        .expect("write aes s4 DEF");
+    let bytes = std::fs::read(&out).expect("read aes s4 DEF");
+    let sha256 = format!("{:x}", sha2::Sha256::digest(&bytes));
+    println!(
+        "aes-s4: def={} bytes={} xxh3={:#x} sha256={}",
+        out.display(),
+        bytes.len(),
+        xxh3_64(&bytes),
+        sha256,
+    );
+
+    // Structural asserts only — every numeric literal waits for the
+    // measured extract (house convention: pin-after-measure).
+    let ext = r.blocker_ext.as_ref().expect("aes s4: no blocker_ext report");
+    assert!(
+        !ext.windows.is_empty(),
+        "aes s4: blocker_ext present but no window fired — EO census would be empty"
+    );
 }
 
 /// Occupancy fail-proof (AGENTS §7.7): identical inputs, `Enabled` vs
