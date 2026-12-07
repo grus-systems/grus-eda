@@ -19549,3 +19549,196 @@ with identical digests).
 - `docs/results.md` (this entry), `docs/e6-drt.md` §7,
   `docs/e6-negotiation.md`, `docs/status.md`.
 - `Cargo.toml` / `Cargo.lock` — 0.18.16 → 0.18.17.
+
+### 2026-12-07 — drt-blocker-ext-w4-postb1: fourth extension window re-measured on the post-B1 tree — reverted to 3 (no version bump)
+
+`drt-blocker-ext-w4-postb1` re-ran the pre-registered
+keep-4-vs-revert experiment on `ATTACH_EXT_MAX_WINDOWS`
+(`3 → 4`) against the post-B1 route state (v0.18.17 — the
+`drt-neg-attach-residual` B1 tree extension plus the
+`drt-neg-wave-postb1` census). Unlike the pre-B1 ticket, the
+window-3 marginal reference `G3_p` was **measured on this
+tree**: scratch `= 2` legs isolate the post-B1 window-3
+marginal in the same session as the `= 3`/`= 4` legs, per
+`design/decision.md` (fixed before any candidate leg ran).
+The `= 2` state was never committed.
+
+**Measurement** (same-session triples per s4 posture;
+`= 3` baselines on the main checkout's v0.18.17 code,
+`= 2`/`= 4` legs in the worktree; every `= 4` leg's
+pinned-literal asserts failed **by design** — the printed
+census is the measurement):
+
+| posture | state | unrouted nets/pins | `route_ms` | `route_digest` | DEF xxh3 | iters |
+|---|---|---|---|---|---|---|
+| gcd s4 | =2 | 15/20 | 7,054 | `0x6827…` | `0xe2d9…` (305,590 B) | 16 |
+| gcd s4 | =3 | 10/12 | 8,211 | `0x85ac…` | `0xd8e8…` (331,874 B) | 20 |
+| gcd s4 | =4 | 10/12 | 12,720 (run 2: 15,828) | `0x180b…` | `0x0619…` (349,962 B) | 24 |
+| picorv32 s4 | =2 | 870/2,513 | 2,203,383 | `0xaf0b…` | `0x3acb…` (7,154,905 B) | 16 |
+| picorv32 s4 | =3 | 752/2,536 | 3,349,437 | `0x3d56…` | `0x36a3…` (7,473,124 B) | 20 |
+| picorv32 s4 | =4 | 659/2,343 | 3,330,162 (run 2: 3,772,139) | `0x8f14…` | `0xcee1…` (7,657,041 B) | 24 |
+
+Window fire evidence: both s4 postures fired a **fourth**
+window at `fired_iter=20` under `= 4` (`iterations` 20 → 24,
+commit span 9..24). The `= 2` legs fired only windows 1–2
+(`fired_iter` 8/12, `iterations` 16) and left strictly more
+unrouted nets than `= 3` on both postures — the `G3_p`
+isolation is clean. Window-4 outcomes: gcd 7 owners → 3
+moved / 2 recommitted / 2 failed; picorv32 1,030 owners →
+696 moved / 297 recommitted / 37 failed (the 1,030 exactly
+matches the `= 3` leg's `NW| w4 owners=1030` would-be
+fourth-window prediction). Episode totals: gcd 70 owners →
+63 moved / 4 recommitted / 3 failed; picorv32 4,086 owners →
+3,253 moved / 711 recommitted / 122 failed.
+
+**Marginal gains** — the acceptance's required figures,
+per fired posture, with `G3_p` provenance stated:
+
+- `G3_p` (post-B1 window-3 marginal, this ticket's `= 2`→`= 3`
+  same-session pair): gcd `(15−10) / ((8211−7054)/1000)` =
+  **4.321 nets/s**; picorv32 `(870−752) /
+  ((3349437−2203383)/1000)` = **0.1030 nets/s**. For
+  comparison the pre-B1 committed w3 references were
+  ≈ 3.88 (gcd) / ≈ 0.193 (picorv32) nets/s — the post-B1
+  window-3 marginal is slightly *better* on gcd and ~half on
+  picorv32.
+- `G4_p` (window-4 marginal, `= 3`→`= 4`): gcd
+  `(10−10) / 4.509 s` = **0.000 nets/s** (run 2: 0/7.617 s =
+  0); picorv32 numerator 93 nets — run 1 `Δms = −19,275 ≤ 0`
+  hits the pre-registered degenerate case (`G4_p` unbounded,
+  recorded ∞); run 2 `93 / 422.702 s` = **0.220 nets/s**.
+- `G4_p / G3_p`: gcd **0**; picorv32 run 2 ≈ **2.14**
+  (run 1 ∞) — on picorv32 the fourth window actually
+  converted *better* per added route-second than window 3
+  did, because `route_ms` did not measurably grow despite
+  four extra iterations (session noise band on this leg is
+  ~±13%; both runs' digests/DEFs are identical).
+
+**Gate: REVERT to `= 3` — K3, K4, and K5 each fail on at
+least one posture.** K1 unrouted nets non-increasing on
+every measured posture (gcd 10→10, picorv32 752→659; pins
+2,536→2,343 on picorv32, flat 12 on gcd) — pass. K2 strict
+gain on ≥1 fired posture — pass (picorv32 −93 nets).
+**K3** `route_ms` budget `Δms ≤ 0.5 · ms^B3` per s4 posture:
+gcd fails on **both** runs (+4,509 ms = +55% vs budget
++4,105.5 ms; run 2 +7,617 ms = +93%); picorv32 passes
+(−19,275 ms run 1; +422,702 ms = +12.6% vs budget
++1,674,718.5 ms run 2). **K4** DRC/antenna vs the
+same-posture `= 3` DEFs: gcd 0→0 findings on all 50
+`lef_expressible` rules, antenna 0→0 — pass; picorv32
+`findings_total` 4→3 (all `met1.2`, improvement) **but**
+antenna violating nets 110→117 / pins 137→144 with 12 new
+violating net names (`_01622_`, `_02570_`, `_02571_`,
+`_03851_`, `_04101_`, `latched_stalu`, `mem_addr[12]`,
+`mem_la_addr[29]`, `mem_la_wdata[6]`, `mem_rdata[27]`,
+`pcpi_rs2[12]`, `pcpi_rs2[15]`; 5 resolved) — new antenna
+findings → fail. **K5** `G4_p ≥ G3_p/4` on every fired
+posture: gcd fails (0.000 < 4.321/4 = 1.080); picorv32
+passes (∞ run 1; 0.220 ≥ 0.1030/4 = 0.0257 run 2). First
+failing clause decides per posture, and the bound is
+global: gcd-s4's window 4 churned 7 owners into 3 moves / 2
+recommits / 2 failed reroutes at +55–93% `route_ms` for zero
+nets — the same fired-but-flat signature that reverted the
+pre-B1 attempt, now with a *same-state* `G3_p` behind it.
+
+**Class recounts** (= 3 → = 4). picorv32 s4:
+`neg_attach_stub` 377→305 pins / 313→257 nets, `neg_wave`
+1,524→1,408 pins / 369→334 nets, `neg_wave_obs_frontier`
+79→73 pins / 41→38 nets, `neg_wave_unattributed` 17→18
+pins / 16→17 nets; the geometric floor held pin/net-exact
+(`geom_met3_bridge` 466/32, `geom_pocket` 73/30); bridged
+unions 125→123, rescued pins 968→990. gcd s4: `neg_attach_stub`
+3→2 pins / 2→2 nets, `neg_wave` 4→5 pins / 4→5 nets,
+`neg_wave_obs_frontier` 1→1, `geom_pocket` 4/4 invariant;
+bridged unions 2→1, rescued pins 3→1 — the net count is
+unchanged but the survivor composition churned. Surviving
+kind-2 walls (`NW|`): picorv32 `standing` 17→6
+(`ext_moved` 209→169, `ext_recommitted` 81→58,
+`window_new` 22→15), gcd `standing` 0→0
+(`ext_moved` 3→1, `ext_recommitted` 1→2,
+`window_new` 0→1). Post-B1 census re-run on the `= 4`
+legs: picorv32 `neg_wave*` population 1,620→1,499 pins —
+`ripupable` 39→76 / `window_exhausted` 559→489 /
+`pocket_geometric` 1,022→934 / `unattributed` 0; `w4cov`
+461→398, `w4uncov` 98→91, would-be fifth-window input
+`w4 owners` 1,030→807 (attach 235→195 / wave 875→681);
+gcd 5→6 pins, `ripupable` 0 / `window_exhausted` 4→5 /
+`pocket_geometric` 1→1, `w4 owners` 7→6. The `w4_*` lines'
+referent shifted to the would-be **fifth** window under
+`= 4` (disclosed semantics per `tests.md`).
+
+**Posture non-regression.** The extension is
+`displacer`-gated (`maze.rs`: `ext_windows <
+ATTACH_EXT_MAX_WINDOWS && displacer`), so default/steer
+postures cannot reach it; on the shipped tree this is moot
+anyway — `git diff v0.18.17 HEAD` under `crates/`,
+`Cargo.toml`, `Cargo.lock` is empty. Empirical check on the
+reverted (= 3) worktree: `test_unrouted_probe_gcd` green
+(pinned literals reproduce) and the picorv32
+default+steer `--exact` pair green — both legs' literals
+are the v0.18.17 pins by byte-identity (unrouted 1,814
+nets / 3,188 pins on each, shared OnceLock route).
+
+**Prove-red / revert confirmation (AGENTS §7.7).** The `= 4`
+legs went red on their pinned literals — the asserts caught
+the moved routes (sensitivity proof). Post-revert
+(`ATTACH_EXT_MAX_WINDOWS = 3`, revert commit `db03325`):
+gcd s4 in the worktree reproduced `route_digest
+=0x85ac2f39ccdef8b8`, unrouted 10/12, `WE| windows=3`
+(fired iters 8, 12, 16) and DEF xxh3 `0xd8e88abc9f07d2a6`
+— every v0.18.17 literal, `cmp`-class identical to the
+main-checkout baseline DEF (331,874 bytes). A dedicated
+picorv32 worktree `= 3` s4 re-leg was not run: the tree is
+byte-identical to the main checkout's measured baseline
+and the ~55 min leg would re-measure the same binary.
+
+**Determinism / DRC.** Both changed postures got the
+required two separate-process `= 4` runs: gcd s4
+`0x180bbb298dcb27dd` + DEF `0x061932a539d28d29` identical
+across runs (route_ms 12,720 / 15,828 — session noise);
+picorv32 s4 `0x8f1440c224aad7f2` + DEF
+`0xcee1eb55ba829959` identical across runs (route_ms
+3,330,162 / 3,772,139 — the wider spread is the same
+session-noise band the `= 3` baseline's 3.0–4.1 M ms
+observations already span). `grus-eda drc` (50-rule
+`lef_expressible` subset + antenna) on the `= 3`/`= 4` s4
+DEFs, both designs: gcd 0→0 findings, antenna 0→0;
+picorv32 findings 4→3 (`met1.2` only), antenna
+110→117 violating nets / 137→144 pins with the 12-new/5-
+resolved net-level delta disclosed above — recorded against
+the *rejected* candidate; shipped DEFs are the `= 3`
+baselines byte-for-byte.
+
+**What was run**: `= 3` baselines in the main checkout
+(v0.18.17): gcd s4 (~8 s route + probe), picorv32 s4
+(~57 min); worktree `= 2` scratch legs (never committed):
+gcd s4 (~7 s), picorv32 s4 (~37 min, 16 iters); worktree
+`= 4` legs: gcd s4 ×2 (~13–16 s each), picorv32 s4 ×2
+(~56 and ~64 min); post-revert controls on the `= 3`
+tree: gcd default (~2 s), gcd s4 literal reproduction
+(~8 s), picorv32 default+steer one `--exact` invocation
+(~10 min total, shared route + 2 probes); `grus-eda drc` ×4 (gcd +
+picorv32 × base/w4 DEFs); `cargo test --workspace
+--profile verify` + clippy `-D warnings` green on the
+`= 4` bump commit; post-revert tree verified byte-identical
+to v0.18.17 under `crates/`+manifests. Committed extracts:
+`tests/designs/gcd/gcd.drt.blocker-ext-w4-postb1.{base,
+w2,w4,det,postrevert}.s4.log` + `.default.log`,
+`tests/designs/picorv32/picorv32.drt.blocker-ext-w4-postb1.
+{base,w2,w4,det}.s4.log` + `.default-steer.log`. Not run:
+OpenROAD-side DRC (the lef_expressible subset + antenna
+surface is the committed comparison bar); `= 2`
+determinism re-runs (reference-only state, single leg per
+plan); jpeg/aes/ibex legs (gate covers the two s4
+postures); `MAX_WINDOWS > 4` or per-posture bounds (a
+separate ticket per the gate's rules — the global-bound
+question is exactly what K5 priced).
+
+**Outcome: 3 is the measured sweet spot on the post-B1
+tree.** The fourth window still fires and still buys nets
+on picorv32 (−93, its best per-second yield of the episode)
+but converts nothing on gcd at +55–93% `route_ms`, adds 12
+new antenna-violating nets on picorv32, and fails the
+same-state `G3_p/4` efficiency floor there — three clauses,
+one global bound, revert. Shipped tree byte-identical to
+v0.18.17: no version bump.

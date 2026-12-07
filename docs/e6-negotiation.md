@@ -379,7 +379,14 @@ Mitigations, in order of preference:
   (picorv32 790→706 at +34.5%, gcd 12→11 at +18.6%) but gcd's
   marginal yield per added route-second fell to 0.70 nets/s,
   below the pre-registered `G3/4` = 0.97 floor, so the
-  negotiation budget stays at 3 windows) windows, so
+  negotiation budget stays at 3 windows; `drt-blocker-ext-w4-postb1`
+  re-ran the gate on the post-B1 tree with `G3_p` measured
+  in-session — the fourth window fired again at
+  `fired_iter=20` on both s4 postures, picorv32 s4 fell
+  752→659 nets while gcd s4 stayed flat at 10 nets for
+  +55–93% `route_ms` (G4_p 0.000 < G3_p/4 1.080 nets/s,
+  route-time budget breached, 12 new picorv32 antenna
+  nets) → bound stays 3) windows, so
   `iterations ≤ max_iters + 12`. Each window's outcome is recorded
   observationally in `RouteDb.blocker_ext`: per window the owner
   nets' `Moved`/`Recommitted`/`FailedReroute` split against the
