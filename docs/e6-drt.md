@@ -1045,6 +1045,22 @@ to the explicit argv on gcd (in-suite
 the recorded explicit-flag anchor — `docs/results.md`
 2026-12-06). The posture stays opt-in, no default flip; the
 aes/jpeg keep-opt-in caveat stands.
+`drt-s4-posture-eval-head` (2026-12-08, `docs/results.md`)
+re-measured jpeg `capped@2` on HEAD (v0.18.17, post-B1) and
+folded the `drt-s4-drc-regression` aes HEAD numbers into the
+decision table: jpeg unrouted nets 12,647→4,123 (−67.4%) but
+pins only −1.8% (22,719→22,302 — `NoPath` grows as
+`Unattachable` collapses), findings 29→37 and antenna
+377/550→433/646 decompose coverage/churn-dominated per
+`drc_posture_diff.py` (120/145 new antenna nets
+`s4_only_routed` `dwl=0.0`; findings ~+1 net on shared
+routes), aes findings flat 3→3 with antenna +20/+44 at 80%
+coverage. Under the criterion-3 standard neither contested
+design genuinely regresses on every DRC axis → the
+aes/jpeg keep-opt-in caveat **empties**: all five designs
+recommend **preset**, with the cost disclosure unchanged
+(`route_ms` ~3.6–6.8×, all windows firing, weak pin yield on
+the large designs).
 
 **Provisional attach** (Mechanism B,
 `docs/e6-negotiation.md` §3, `drt-provisional-attach`): the attach
