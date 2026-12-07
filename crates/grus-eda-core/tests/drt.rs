@@ -5837,6 +5837,9 @@ const JPEG_S4_I2_DEF_SHA256: &str =
     "9661816a836cdcd979527b430ab52f12821f7364de17147afd744e88455592d1";
 const JPEG_DEFAULT_I2_DEF_SHA256: &str =
     "43f146a1e7038d85aa18dd35145f6869b7aa8fb27126b7e5905de36f3cd13e64";
+/// `route_digest` literals — pin-after-measure per house convention
+/// (printed on the first measured run, asserted from then on).
+const JPEG_S4_I2_ROUTE_DIGEST: u64 = 0xa7ed00d649b3ae91;
 
 /// The assertable aggregates `jpeg_route_census` prints — the
 /// pre-registered route-parity literals each leg pins.
@@ -6231,18 +6234,224 @@ fn test_unrouted_probe_jpeg_s4() {
         xt.cells.get(&("neg_attach_stub", "empty")).copied().unwrap_or(0),
         "jpeg-s4-i2: AR| census must cover exactly the neg_attach_stub cell"
     );
-    // The wave censuses print-only here — their aggregate fields
-    // pin as literals once the leg has run (the sibling field set:
-    // wb.*/wr.*/wd.*/nw.* incl. the nw.class_* split and wr.buckets).
-    wave_blocker_census("jpeg-s4-i2", &leg.db, &rep, r, &leg.attach);
+    // The wave censuses' aggregate fields pin as literals — the
+    // sibling field set (`wb.*`/`wr.*`/`wd.*`/`nw.*` incl. the
+    // `nw.class_*` split and `wr.buckets`), transcribed from the
+    // measured `jpeg.s4-i2.probe.log` (extract
+    // `tests/designs/jpeg/jpeg.drt.jpeg-residual-census.s4-i2.log`).
+    let wb = wave_blocker_census("jpeg-s4-i2", &leg.db, &rep, r, &leg.attach);
     let wr = wave_residual_census("jpeg-s4-i2", &rep, r, true);
-    wave_death_census("jpeg-s4-i2", r, &leg.attach);
-    wave_neg_census("jpeg-s4-i2", &leg.db, &rep, r, &leg.attach);
+    let wd = wave_death_census("jpeg-s4-i2", r, &leg.attach);
+    let nw = wave_neg_census("jpeg-s4-i2", &leg.db, &rep, r, &leg.attach);
     assert!(
         wr.violations.is_empty(),
         "jpeg-s4-i2 wave-death invariant violations:\n{}",
         wr.violations.join("\n")
     );
+    // Output-unchanged by construction, pinned anyway — the probe
+    // ran against `&RouteDb` and cannot move the digest.
+    assert_eq!(route_digest(r), JPEG_S4_I2_ROUTE_DIGEST);
+    // `WB|` owner census: 2,925 paired / 1,198 unpaired unrouted
+    // nets; 16,866 record entries (3,209 k0 + 917 k1 + 12,739 k2 +
+    // 1 k3) — the kind-2 (`Net`) owner population is 75.6% of all
+    // blocker records. The extension input is 8,843 distinct
+    // committed kind-2 owners over 12,739 entries (2,262 also named
+    // by the attach census; universe 12,338). Of the 16,596
+    // `neg_wave` pins, 1,664 pair — naming 1,435 distinct kind-2
+    // owners (544 attach-overlap).
+    assert_eq!(wb.paired_nets, 2925);
+    assert_eq!(wb.unpaired_nets, 1198);
+    assert_eq!(wb.nw_paired, 1664);
+    assert_eq!(wb.nw_kind2_owners, 1435);
+    assert_eq!(wb.nw_overlap, 544);
+    assert_eq!(wb.ext_owners, 8843);
+    assert_eq!(wb.ext_entries, 12739);
+    assert_eq!(wb.ext_committed, 8843);
+    assert_eq!(wb.ext_overlap, 2262);
+    assert_eq!(wb.attach_universe, 12338);
+    assert_eq!(wb.rec_entries, 16866);
+    assert_eq!(wb.rec_kind, [3209, 917, 12739, 1]);
+    // `WX|`/`WE|` wave-residual census: 808 unpaired nets had zero
+    // `NoPath` pins, 190 all-unattributed, 200 partial (4,481
+    // unattributed pins total). Bucket histogram — `pocket_clean`
+    // carries 2,566 pins, `attributed` 16,866, `attach_unseen`
+    // 1,915, every other bucket empty. Three extension windows
+    // fired (iters 2/6/10): 30,347 owner-window entries — 25,634
+    // moved, 3,685 recommitted, 1,028 failed reroute, last commits
+    // spanning iters 3..14. Surviving kind-2 walls: 5,549
+    // ext_moved + 2,181 ext_recommitted + 599 window_new + 514
+    // standing (968/293/115/59 of them `neg_wave`-paired).
+    assert!(wr.ext_present);
+    assert_eq!(wr.ext_windows, 3);
+    assert_eq!(wr.ext_owners, 30347);
+    assert_eq!(wr.ext_moved, 25634);
+    assert_eq!(wr.ext_recommitted, 3685);
+    assert_eq!(wr.ext_failed, 1028);
+    assert_eq!((wr.ext_commit_lo, wr.ext_commit_hi), (3, 14));
+    assert_eq!(wr.wall_classes, [5549, 2181, 0, 599, 0, 514]);
+    assert_eq!(wr.wall_nw, [968, 293, 0, 115, 0, 59]);
+    assert_eq!(wr.nopath0_nets, 808);
+    assert_eq!(wr.all_unattributed_nets, 190);
+    assert_eq!(wr.partial_nets, 200);
+    assert_eq!(wr.unattributed_pins, 4481);
+    assert_eq!(wr.buckets, [16866, 1915, 0, 0, 0, 2566, 0, 0]);
+    // `WD|` wave-death census: 3,315 wave-death nets on the final
+    // unrouted set, all `Exhausted`; 3,388 pockets / 19,432 pins,
+    // 1,965,206 boundary arcs fully evaluated (0 truncated),
+    // pocket-wall kinds 2,750 k0 + 116 k1 + 522 k2 (0 unattributed).
+    // 497 distinct kind-2 wall owners — all routed, 185
+    // attach-overlap, 242 ext-overlap. `pocket_clean` pins' primary
+    // pockets: 2,566 pins, walls 2,133 k0 + 433 k2, 53 unattributed
+    // `Net` owners over 36 nets.
+    assert_eq!(wd.deaths, 3315);
+    assert_eq!(wd.exhausted, 3315);
+    assert_eq!(wd.backtrack, 0);
+    assert_eq!(wd.reached_unseen, 0);
+    assert_eq!(wd.pockets, 3388);
+    assert_eq!(wd.pocket_wall_kind, [2750, 116, 522, 0]);
+    assert_eq!(wd.pocket_unattributed, 0);
+    assert_eq!(wd.pocket_truncated, 0);
+    assert_eq!(wd.wall_owners.len(), 497);
+    assert_eq!(wd.wall_attach_overlap, 185);
+    assert_eq!(wd.wall_ext_overlap, 242);
+    assert_eq!(wd.wall_routed, 497);
+    assert_eq!(wd.reached_attach_pins, 0);
+    assert_eq!(wd.pc_pins, 2566);
+    assert_eq!(wd.pc_wall_kind, [2133, 0, 433, 0]);
+    assert_eq!(wd.pc_wall_none, 0);
+    assert_eq!(wd.pc_net_unattr, 53);
+    assert_eq!(wd.pc_net_unattr_owners.len(), 36);
+    // `NW|` wave-side residual census (`drt-neg-wave-postb1`
+    // Phase A): the 17,063-pin `neg_wave*` population — all
+    // `Exhausted` deaths, every pin attempted and wave-died inside
+    // the last window's granted iters. Classification:
+    // `pocket_geometric` dominates at 12,927 (75.8% — `Obs`-heavy
+    // walls: pocketwall k0=14,149 of 17,063), `window_exhausted`
+    // 3,854 (covered kind-2 walls; 2,174 inside the §6 w4-input
+    // set), `ripupable` only 282 — every one pocketwall-sourced
+    // (`ripup src pinwall=0`, coverage theorem 2 holds).
+    // `w4 owners=9313` — a 4th window would fire on this posture.
+    assert_eq!(nw.pins, 17063);
+    assert_eq!(nw.missing, 0);
+    assert_eq!(nw.diag_missing, 0);
+    assert_eq!(nw.death_none, 0);
+    assert_eq!(nw.death_exhausted, 17063);
+    assert_eq!(nw.death_backtrack, 0);
+    assert_eq!(nw.pinwall_kind, [142, 156, 1663, 1]);
+    assert_eq!(nw.pinwall_none, 15101);
+    assert_eq!(nw.pinwall_unpaired, 15101);
+    assert_eq!(nw.pocketwall_kind, [14149, 3, 2911, 0]);
+    assert_eq!(nw.pocketwall_none, 0);
+    assert_eq!(nw.ext_hit, 3772);
+    assert_eq!(nw.ext_attach, 1769);
+    assert_eq!(nw.ext_wave, 3711);
+    assert_eq!(nw.ext_surv, 2336);
+    assert_eq!(nw.ext_att_only, 191);
+    assert_eq!(nw.ext_miss, 13000);
+    assert_eq!(nw.walls, [1052, 307, 0, 123, 0, 66]);
+    assert_eq!(nw.att_in_win, 17063);
+    assert_eq!(nw.att_post_win, 0);
+    assert_eq!(nw.att_died_win, 17063);
+    assert_eq!(nw.att_died_post, 0);
+    assert_eq!(nw.att_winless, 0);
+    assert_eq!(nw.class_ripupable, 282);
+    assert_eq!(nw.class_window_exhausted, 3854);
+    assert_eq!(nw.class_pocket_geometric, 12927);
+    assert_eq!(nw.class_unattributed, 0);
+    assert_eq!(nw.cause_class["neg_wave"], [224, 3766, 12606, 0]);
+    assert_eq!(
+        nw.cause_class["neg_wave_obs_frontier"],
+        [36, 50, 263, 0]
+    );
+    assert_eq!(
+        nw.cause_class["neg_wave_unattributed"],
+        [22, 38, 58, 0]
+    );
+    assert_eq!(nw.ripup_src_pinwall, 0);
+    assert_eq!(nw.ripup_src_pocketwall, 282);
+    assert_eq!(nw.ripup_src_both, 0);
+    assert_eq!(nw.wex_cov_ext, 3602);
+    assert_eq!(nw.wex_cov_surv, 164);
+    assert_eq!(nw.wex_cov_att_only, 88);
+    assert_eq!(nw.wex_multi, 2416);
+    assert_eq!(nw.wex_w4cov, 2174);
+    assert_eq!(nw.wex_w4uncov, 1680);
+    assert_eq!(nw.w4_attach, 926);
+    assert_eq!(nw.w4_wave, 8843);
+    assert_eq!(nw.w4_owners, 9313);
+    // The measured decomposition — every named class pinned, zeros
+    // included (a named class at 0 is evidence). `neg_wave*` pins
+    // carry 76.5% of the 22,302-pin residual; the geometric floor
+    // (`geom_*`) is 19.1%; `neg_attach_stub` 4.3%.
+    assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 955);
+    assert_eq!(
+        xt.cells[&("neg_wave", "not_attempted_pre_attach")],
+        16596
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
+        349
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
+        118
+    );
+    assert_eq!(
+        xt.cells[&("geom_met3_bridge", "not_attempted_pre_attach")],
+        2698
+    );
+    assert_eq!(
+        xt.cells[&("geom_pocket", "not_attempted_pre_attach")],
+        1586
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
+        5766
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
+        1862
+    );
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
+        954
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
+        955
+    );
+    // Summed distinct foreign `Net` owners on wall-capable offer
+    // nodes — 980 at jpeg scale.
+    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 980);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 22302);
+    // The guide covers every jpeg pin — no io-only unguided nets.
+    assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
+    // The met3-bridge anchor: 290 bridged unions over the s4 unrouted
+    // set, 136 nets still carry `geom_met3_bridge` pins.
+    assert_eq!(
+        rep.nets.iter().filter(|n| n.union == GuideUnion::Bridged).count(),
+        290
+    );
+    assert_eq!(rep.net_counts()["geom_met3_bridge"], 136);
+    // The measured decomposition — every named class pinned, zeros
+    // included (a named class at 0 is evidence).
+    let class_counts = rep.class_counts();
+    assert_eq!(class_counts["neg_attach_stub"], 955);
+    assert_eq!(class_counts["neg_wave"], 16596);
+    assert_eq!(class_counts["geom_met3_bridge"], 2698);
+    assert_eq!(class_counts["geom_pocket"], 1586);
+    assert_eq!(class_counts["neg_wave_obs_frontier"], 349);
+    assert_eq!(class_counts["neg_wave_unattributed"], 118);
+    assert_eq!(class_counts["neg_attach_port"], 0);
+    assert_eq!(class_counts["geom_disjoint"], 0);
+    assert_eq!(class_counts["geom_no_in_region"], 0);
+    assert_eq!(class_counts["geom_obs_sealed"], 0);
+    assert_eq!(class_counts["geom_off_track"], 0);
+    assert_eq!(class_counts["residual_attach_inconsistent"], 0);
+    assert_eq!(class_counts["residual_missing_pin"], 0);
 }
 
 /// Ignored (measurement): the root-cause probe on the jpeg shipped-
