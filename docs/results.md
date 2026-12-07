@@ -20078,8 +20078,9 @@ via mapping clean. Committed extract:
   **120 `s4_only_routed` with `dwl=0.0`** (coverage —
   unrouted under default, mechanically added by routing
   8,524 more nets) vs **25 `changed_both`** (genuinely
-  worsened shared routes; their wirelength grows only
-  ~2 %, 4,346.7 → 4,435.3 um summed); `resolved`=89,
+  worsened shared routes; summed over the 25 nets their
+  wirelength grows only ~2 % — 4,346.7 → 4,435.3 um
+  aggregate); `resolved`=89,
   `persisting`=288 with 22 nets showing changed violation
   cells. Violated-cell growth concentrates in the `met3`
   layer (+95 cells) / `psr` ratio (+94) — composition, not
@@ -20191,9 +20192,10 @@ re-measured post-B1** — its row is eval-era end to end.
   Disclosed residuals: suite-weakest pin yield (−1.8%),
   suite-highest absolute violation load (37 findings / 433
   antenna nets), largest absolute findings delta (+8), and
-  the suite's highest `route_ms` ratio on a same-session
-  pair — the preset's quality claim on jpeg is
-  net-count-driven, not cleanliness-driven.
+  the suite's highest `route_ms` ratio on a HEAD-measured
+  same-session pair (6.61×; the eval-era aes pair's 7.27×
+  remains the suite maximum) — the preset's quality claim
+  on jpeg is net-count-driven, not cleanliness-driven.
 
 **jpeg verdict, explicitly.** The pre-registered rule
 (`design/decision.md`): keep-opt-in stands only if HEAD

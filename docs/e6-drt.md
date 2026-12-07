@@ -1043,8 +1043,9 @@ hard parse-error on the constituent flags), DEF byte-identical
 to the explicit argv on gcd (in-suite
 `cli_drt_preset_quality_byte_identical`) and picorv32 (sha256 vs
 the recorded explicit-flag anchor — `docs/results.md`
-2026-12-06). The posture stays opt-in, no default flip; the
-aes/jpeg keep-opt-in caveat stands.
+2026-12-06). The posture stays opt-in, no default flip; at
+ship time the aes/jpeg keep-opt-in caveat stood (superseded
+by the eval-head re-measurement below).
 `drt-s4-posture-eval-head` (2026-12-08, `docs/results.md`)
 re-measured jpeg `capped@2` on HEAD (v0.18.17, post-B1) and
 folded the `drt-s4-drc-regression` aes HEAD numbers into the
@@ -1059,8 +1060,9 @@ coverage. Under the criterion-3 standard neither contested
 design genuinely regresses on every DRC axis → the
 aes/jpeg keep-opt-in caveat **empties**: all five designs
 recommend **preset**, with the cost disclosure unchanged
-(`route_ms` ~3.6–6.8×, all windows firing, weak pin yield on
-the large designs).
+(`route_ms` 3.64×–7.27× eval / 6.61–6.81× HEAD-measured
+pairs, all windows firing, weak pin yield on the large
+designs).
 
 **Provisional attach** (Mechanism B,
 `docs/e6-negotiation.md` §3, `drt-provisional-attach`): the attach
