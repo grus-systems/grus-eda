@@ -19775,7 +19775,8 @@ so the eval-pair diff runs in `ext_window_proxy` mode
 (EO membership joined by net name from the probe leg's own
 `EO|` census); a second diff pairs eval default vs the probe
 DEF in `ext_window` exact mode. Committed extracts:
-`aes.drt.s4-drc-regression.s4.log` (231-line census extract),
+`aes.drt.s4-drc-regression.s4.log` + `.s4.run2.log`
+(231-line census extracts, one per process),
 `aes.drt.s4-drc-regression.s4.eo.log` (full `EO|` census),
 `aes.drc.s4-drc-regression.diff.log` (primary, proxy),
 `aes.drc.s4-drc-regression.diff-heads4.log` (secondary, exact).
@@ -19816,12 +19817,13 @@ mechanism: `_00883_`/`_03805_` are `FailedReroute` owners,
 the rest `Moved`. All **3 resolved** findings are
 `changed_both` **and** EO-member — the windows both create
 and clear same-net findings. The three non-EO new findings
-(`_04057_` met1.6, `_00028_`/`_06880_` met3.6) are exactly
-the **area** findings, and all four new area findings
-co-locate with logged `area_residual` regions in the s4 log
-(`_04057_` met1 region 62,180–62,470 × 199,975–200,205 dbu
-etc.) — a separate congestion-residual signature, not
-window churn.
+(`_04057_` met1.6, `_00028_`/`_06880_` met3.6) are all
+**area** findings — 4 area findings total (`met1.6`×1 +
+`met3.6`×3), the fourth (`key[19]`, met3.6) being the
+EO-member one — and all four co-locate with logged
+`area_residual` regions in the s4 log (`_04057_` met1
+region 62,180–62,470 × 199,975–200,205 dbu etc.) — a
+separate congestion-residual signature, not window churn.
 
 **Antenna — eval pair**: violating nets 205 → 235
 (new=72 resolved=42 persisting=163), pins 214 → 266.
@@ -19832,13 +19834,26 @@ degradation); **18 are `changed_both`** (genuinely worsened
 shared nets, of which the EO-proxy tag is sparse). Violated
 cells per layer d→s4: met2 23→18 (−5), met3 113→148 (+35),
 met4 9→28 (+19), met5 74→79 (+5), via4 0→1 — the growth is
-upper-metal `psr` cells (+54), consistent with s4's wirelength
-growth (228,134 → 243,296 µm, +6.6 %) being mostly
-**composition**: ad-hoc join shows the +15.2 Kµm delta =
-+57.9 Kµm on the 1,451 newly-routed nets vs −42.8 Kµm on
-shared nets (shared nets got *shorter*). 17 persisting nets
-changed violation cells. New-cell severity: 114 new violated
-cells, actual/required ratio min 1.003 / median 1.596 / max
+upper-metal `psr` cells (+54). Wirelength decomposition
+(committed DEF parser, per-net `wirelength_um`; unrouted
+nets carry zero DEF geometry): the +15,161.5 µm net delta
+splits three ways — **+57,918.1 µm on 1,451
+`s4_only_routed` nets** (no default geometry at all),
+**−42,139.9 µm on 357 `lost_in_s4` nets** (routed under
+default, fully unrouted under s4), and only **−616.6 µm on
+the 5,560 shared nets** (−0.3 % — shared-route wirelength
+is essentially unchanged). The growth is therefore pure
+route *composition*, not longer shared routes.
+**Lost-net census**: s4's 2,028 unrouted nets = 357
+`lost_in_s4` (6.0 % of default's 5,917 routed set, 17.6 %
+of s4's unrouted census) + 1,671 `unrouted_both`; the 357
+carry 159 `EO|` owner memberships (proxy) — last window
+outcome Moved 92 / FailedReroute 54 / Recommitted 13 /
+non-owner 198, 54 nets with ≥1 `FailedReroute` record; name
+classes 346 scalar `_NNNNN_` / 8 bus-bit / 3 other — no
+concentration. 17 persisting nets changed violation cells.
+New-cell severity: 114 new violated cells,
+actual/required ratio min 1.003 / median 1.596 / max
 5.663, 25/114 marginal (<1.2).
 
 **Finding diff — HEAD secondary (eval default vs probe DEF,
@@ -19868,8 +19883,12 @@ already mitigated on HEAD by `drt-neg-attach-residual` B1
 (unrouted 2,028→1,923, residuals 4→1, findings 9→3 =
 default): there is no live footprint left to bound. (b) The
 residual is coverage/composition (54/72 new antenna nets had
-no default route at all; shared-net wirelength shrank) plus
-diffuse same-net churn with no named fixable mechanism — a
+no default route at all; shared-net wirelength is flat at
+−0.6 Kµm while the net total grows +15.2 Kµm purely through
+newly-routed vs `lost_in_s4` composition) plus diffuse
+same-net churn — including the 357-net `lost_in_s4` routing
+regression (159 EO-member, outcome-mixed) — with no named
+fixable mechanism; a
 res-hist window-gate candidate was checked against the probe
 leg's `res` census and refuted: `cells_write` declines
 monotonically across the whole leg (peak 3.96 M at iter 4 →
@@ -19901,4 +19920,8 @@ antenna nets and the persisting-cell churn (17 nets) are
 diffuse — no per-net mechanism named; (c) area findings
 co-located with `area_residual` regions are a congestion-
 residual signature owned by the residual-patch machinery,
-not the extension windows.
+not the extension windows; (d) the 357 `lost_in_s4` nets —
+s4 drops 6.0 % of default's routed set while gaining 1,451 —
+are EO-enriched but outcome-mixed (Moved-dominant, 54
+`FailedReroute`), recorded as a routing-composition
+residual.
