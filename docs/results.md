@@ -19925,3 +19925,56 @@ s4 drops 6.0 % of default's routed set while gaining 1,451 —
 are EO-enriched but outcome-mixed (Moved-dominant, 54
 `FailedReroute`), recorded as a routing-composition
 residual.
+
+### 2026-12-07 — drt-s4-posture-eval-head: jpeg default-i2 on HEAD
+
+HEAD re-measurement of the `drt-s4-posture-eval` jpeg pair —
+measurement-only, no routing-code changes. First leg of the
+pair: the shipped steered default posture with the eval's jpeg
+baseline cap `--max-iters 2` (the `i2` suffix makes the cap
+explicit). Serial leg in the **main checkout** on `dev` @
+`95043d0` (v0.18.17; `git diff HEAD -- crates/` empty — the
+routing tree is the post-B1 HEAD), release binary
+`target/release/grus-eda`, `GRUS_DRT_TIMING=1`:
+
+```sh
+grus-eda drt --tlef "$TLEF" --lef "$LEF" \
+  --def   tests/designs/jpeg/jpeg.placed.def \
+  --guide tests/designs/jpeg/jpeg.guide \
+  --out-def tests/designs/jpeg/runs/drt-s4-posture-eval-head/jpeg.default-i2.def \
+  --no-self-drc --max-iters 2
+```
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default-i2` | 46,568 | 33,921 | 12,647 | 22,719 (`NoPath`=16,613 + `Unattachable`=6,106) | 2 | — | 2,187,767 | `43f146a1…` |
+
+`drt: total` 2,188.1 s wall (route + load/emit), `topos`
+179.8 s. `iter_progress=46568,43142`,
+`iter_prov=1326557,0`, `unrouted_blockers l0Obs=191
+l0ObsPin=447 l1Obs=1779 l1ObsPin=178 l1Net=8361 l2Obs=28
+l2Net=1474 l3Pin=1` — every census literal reproduces the
+eval's `default-i2` entry verbatim; `route_ms` 2,187,767 vs
+the eval's 2,198,462 is session noise (~0.5 %).
+
+**Sanity anchor — exact match.** DEF sha256
+`43f146a1e7038d85aa18dd35145f6869b7aa8fb27126b7e5905de36f3cd13e64`
+byte-equals the eval `jpeg.default-i2.def` and the
+perf-jpeg-2 R1 committed anchor: the BothParties route path is
+byte-stable on HEAD, exactly as the pre-registered anchor
+argued (`extend_clean_miss` is displacer-gated). This also
+transitively re-proves the DRC surface — a byte-identical DEF
+must reproduce the eval's 29 findings / 377-net / 550-pin
+antenna counts, and it does: `grus-eda drc` (no
+`--reference`; jpeg has no `jpeg.drc.reference.json`)
+reports **29 findings, all `met1.2` spacing**, `claim
+boundary:` unchanged, antenna **377 net / 550 pin
+violations** (`check=390,709 ms`). Any delta would have been
+DRC-code drift; there is none.
+
+Extracts: `tests/designs/jpeg/jpeg.drt.s4-posture-eval-head.
+default-i2.log`,
+`tests/designs/jpeg/jpeg.drc.s4-posture-eval-head.default-i2.log`.
+Raw artifacts:
+`tests/designs/jpeg/runs/drt-s4-posture-eval-head/` (main
+checkout, gitignored).
