@@ -20053,3 +20053,33 @@ s4-i2.log`,
 Raw artifacts:
 `tests/designs/jpeg/runs/drt-s4-posture-eval-head/` (main
 checkout, gitignored).
+
+**Posture diff** (`tests/designs/drc_posture_diff.py`, no
+`--eo` — CLI legs emit no `EO|` census, so every `eo_member`
+tag is `none`; the finding diff, antenna decomposition, and
+residual co-location are EO-independent). DEF self-checks
+all pass: nets-with-geometry == `routed=` both legs, wirelength
+within 0.003 %, via totals == `via.* ours=` sums exactly, TLEF
+via mapping clean. Committed extract:
+`tests/designs/jpeg/jpeg.drc.s4-posture-eval-head.diff.log`
+(658 lines, script stdout verbatim); `--out` JSON sidecar at
+`runs/drt-s4-posture-eval-head/jpeg.diff.json`.
+
+- Findings 29 → 37: `same`=12, `moved`=5, `new`=20
+  (13 `changed_both` + 7 `s4_only_routed`), `resolved`=12
+  (all `changed_both`). On shared routes the net is ≈ +1 —
+  churn-neutral; the +8 headline is 7 coverage findings on
+  nets unrouted under default (no geometry → no findings
+  possible) plus churn. The 2 `met1.6` area findings
+  co-locate with logged `area_residual` regions (nets
+  `_21745_`, `_41030_`) — the congestion-residual signature
+  the regression ticket named for aes.
+- Antenna 377/550 → 433/646: `new_violating`=145 of which
+  **120 `s4_only_routed` with `dwl=0.0`** (coverage —
+  unrouted under default, mechanically added by routing
+  8,524 more nets) vs **25 `changed_both`** (genuinely
+  worsened shared routes; their wirelength grows only
+  ~2 %, 4,346.7 → 4,435.3 um summed); `resolved`=89,
+  `persisting`=288 with 22 nets showing changed violation
+  cells. Violated-cell growth concentrates in `met3/psr`
+  (+95 cells) — composition, not a new mechanism.
