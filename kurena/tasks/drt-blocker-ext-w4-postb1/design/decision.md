@@ -255,4 +255,22 @@ before → after:
 
 ## Outcome (filled after measurement)
 
-<!-- filled in Step 4 from measurement.md legs -->
+**Outcome: revert to `= 3`** — the post-B1 tree's measured
+sweet spot is unchanged. Window 4 fired on both s4
+postures at `fired_iter=20` (`iterations` 20→24, commit
+span 9..24): picorv32 s4 752→659 nets / 2,536→2,343 pins
+(two identical-digest runs), gcd s4 flat at 10/12 with
+composition churn only. `G3_p` measured in-session via the
+scratch `= 2` legs (never committed): gcd 4.321 nets/s,
+picorv32 0.1030 nets/s. `G4_p`: gcd 0.000 (both runs —
++55%/+93% `route_ms` for zero nets), picorv32 unbounded on
+run 1 (`Δms` −19,275 ≤ 0, degenerate case) / 0.220 nets/s
+on run 2. Gate: K1 pass, K2 pass, **K3 fail** (gcd
++4,509 ms > +4,105.5 ms budget run 1; +7,617 ms run 2),
+**K4 fail** (picorv32 antenna violating nets 110→117 with
+12 new net names; `findings_total` 4→3 `met1.2` improved —
+gcd 0→0/0→0 pass), **K5 fail** (gcd 0.000 < 1.080;
+picorv32 pass). Three clauses fail → revert; shipped tree
+byte-identical to v0.18.17, no version bump. Full table in
+`docs/results.md` 2026-12-07 `drt-blocker-ext-w4-postb1`
+entry.
