@@ -19925,3 +19925,318 @@ s4 drops 6.0 % of default's routed set while gaining 1,451 —
 are EO-enriched but outcome-mixed (Moved-dominant, 54
 `FailedReroute`), recorded as a routing-composition
 residual.
+
+### 2026-12-07 — drt-s4-posture-eval-head: jpeg default-i2 on HEAD
+
+HEAD re-measurement of the `drt-s4-posture-eval` jpeg pair —
+measurement-only, no routing-code changes. First leg of the
+pair: the shipped steered default posture with the eval's jpeg
+baseline cap `--max-iters 2` (the `i2` suffix makes the cap
+explicit). Serial leg in the **main checkout** on `dev` @
+`95043d0` (v0.18.17; `git diff HEAD -- crates/` empty — the
+routing tree is the post-B1 HEAD), release binary
+`target/release/grus-eda`, `GRUS_DRT_TIMING=1`:
+
+```sh
+grus-eda drt --tlef "$TLEF" --lef "$LEF" \
+  --def   tests/designs/jpeg/jpeg.placed.def \
+  --guide tests/designs/jpeg/jpeg.guide \
+  --out-def tests/designs/jpeg/runs/drt-s4-posture-eval-head/jpeg.default-i2.def \
+  --no-self-drc --max-iters 2
+```
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default-i2` | 46,568 | 33,921 | 12,647 | 22,719 (`NoPath`=16,613 + `Unattachable`=6,106) | 2 | — | 2,187,767 | `43f146a1…` |
+
+`drt: total` 2,188.1 s wall (route + load/emit), `topos`
+179.8 s. `iter_progress=46568,43142`,
+`iter_prov=1326557,0`, `unrouted_blockers l0Obs=191
+l0ObsPin=447 l1Obs=1779 l1ObsPin=178 l1Net=8361 l2Obs=28
+l2Net=1474 l3Pin=1` — every census literal reproduces the
+eval's `default-i2` entry verbatim; `route_ms` 2,187,767 vs
+the eval's 2,198,462 is session noise (~0.5 %).
+
+**Sanity anchor — exact match.** DEF sha256
+`43f146a1e7038d85aa18dd35145f6869b7aa8fb27126b7e5905de36f3cd13e64`
+byte-equals the eval `jpeg.default-i2.def` and the
+perf-jpeg-2 R1 committed anchor: the BothParties route path is
+byte-stable on HEAD, exactly as the pre-registered anchor
+argued (`extend_clean_miss` is displacer-gated). This also
+transitively re-proves the DRC surface — a byte-identical DEF
+must reproduce the eval's 29 findings / 377-net / 550-pin
+antenna counts, and it does: `grus-eda drc` (no
+`--reference`; jpeg has no `jpeg.drc.reference.json`)
+reports **29 findings, all `met1.2` spacing**, `claim
+boundary:` unchanged, antenna **377 net / 550 pin
+violations** (`check=390,709 ms`). Any delta would have been
+DRC-code drift; there is none.
+
+Extracts: `tests/designs/jpeg/jpeg.drt.s4-posture-eval-head.
+default-i2.log`,
+`tests/designs/jpeg/jpeg.drc.s4-posture-eval-head.default-i2.log`.
+Raw artifacts:
+`tests/designs/jpeg/runs/drt-s4-posture-eval-head/` (main
+checkout, gitignored).
+
+### 2026-12-08 — drt-s4-posture-eval-head: jpeg s4-i2 on HEAD
+
+Second leg of the HEAD pair: the opt-in quality-frontier
+posture (`--res-hist-step 4 --ripup-mode displacer`) under the
+same `--max-iters 2` cap, same argv template plus the two
+posture flags, same serial main-checkout setup on `dev` @
+`95043d0` (v0.18.17, post-B1 tree), `GRUS_DRT_TIMING=1`:
+
+```sh
+grus-eda drt --tlef "$TLEF" --lef "$LEF" \
+  --def   tests/designs/jpeg/jpeg.placed.def \
+  --guide tests/designs/jpeg/jpeg.guide \
+  --out-def tests/designs/jpeg/runs/drt-s4-posture-eval-head/jpeg.s4-i2.def \
+  --no-self-drc --max-iters 2 \
+  --res-hist-step 4 --ripup-mode displacer
+```
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default-i2` | 46,568 | 33,921 | 12,647 | 22,719 (`NoPath`=16,613 + `Unattachable`=6,106) | 2 | — | 2,187,767 | `43f146a1…` |
+| `s4-i2` | 46,568 | 42,445 | 4,123 | 22,302 (`NoPath`=21,347 + `Unattachable`=955) | 14 | 3 fired at iters 2/6/10 | 14,452,839 | `9661816a…` |
+
+`route_ms` ratio s4/default = **6.61×** this session (eval:
+6.21×); the s4 leg's `drt: total` was 14,453.1 s wall
+including load/emit. All three extension windows fired — w1
+`attach_blk=4726 wave_blk=7485 failed=11777` at iter 2, w2
+`3027/7213/6596` at iter 6, w3 `1461/8942/4705` at iter 10 —
+`iterations` 2 → 14 = cap 2 + 3 windows × 4, the posture
+maximum, same shape as the eval. `iter_progress` s4
+`46568,34735,22773,15260,11657,9938,16132,10965,8887,7699,
+14520,9227,7496,6607` — window 3 again re-opened the bad set
+at iter 11 (14,520 processed → 9,227 bad) before iter 14
+landed the final 4,123. `unrouted_blockers` s4 `l0Obs=208
+l0ObsPin=743 l0Net=8 l1Obs=2965 l1ObsPin=174 l1Net=9907
+l2Obs=36 l2Net=2824 l3Pin=1`; `attach-census pins=166102
+attached=131026 refused=955 not_attempted=34121`;
+`area_patches=123 area_residuals=2`.
+
+**Post-B1 delta vs the eval s4 leg** (same posture, same cap,
+different tree): unrouted nets 4,411 → **4,123** (−288,
+B1's `extend_clean_miss` converting more nets), routed
+42,157 → 42,445 (+288), but unrouted pins 20,029 → **22,302**
+(+2,273) — `NoPath` grew 18,775 → 21,347 while `Unattachable`
+collapsed further 1,254 → 955. The partially-routed stub
+population is larger on HEAD: more nets routed, more pins
+left hanging on stubs. DEF sha256 `9661816a…` ≠ eval
+`f9fbac0e…` — expected post-B1 routing drift, not a
+reproducibility failure (the `default-i2` leg above is the
+byte-stability control).
+
+**d→s4 census on HEAD:** unrouted nets 12,647 → 4,123
+(**−67.4%**; eval −65.1%), unrouted pins 22,719 → 22,302
+(**−1.8%**; eval −11.8%) — the pin yield is *weaker* on HEAD:
+`Unattachable` collapses 6,106 → 955 but `NoPath` rises
+16,613 → 21,347, so stub conversion now eats essentially
+the entire pin gain.
+
+**DRC** (no `--reference`; 50-rule lef_expressible subset +
+antenna): default **29 findings**, all `met1.2` — antenna
+**377 net / 550 pin** (unchanged, byte-identical DEF).
+s4 **37 findings** — `met1.2` ×35, `met1.6` area ×2 —
+antenna **433 net / 646 pin violations** (`check=778,048 ms`).
+d→s4 on HEAD: findings 29 → 37 (+8; eval +10), antenna nets
+377 → 433 (+56; eval +40), pins 550 → 646 (+96; eval +68).
+The s4 posture is still **worse on every DRC axis** — the
+regression is smaller in findings count but *larger* in
+absolute antenna growth than the eval measured.
+
+Extracts: `tests/designs/jpeg/jpeg.drt.s4-posture-eval-head.
+s4-i2.log`,
+`tests/designs/jpeg/jpeg.drc.s4-posture-eval-head.s4-i2.log`.
+Raw artifacts:
+`tests/designs/jpeg/runs/drt-s4-posture-eval-head/` (main
+checkout, gitignored).
+
+**Posture diff** (`tests/designs/drc_posture_diff.py`, no
+`--eo` — CLI legs emit no `EO|` census, so every `eo_member`
+tag is `none`; the finding diff, antenna decomposition, and
+residual co-location are EO-independent). DEF self-checks
+all pass: nets-with-geometry == `routed=` both legs, wirelength
+within 0.003 %, via totals == `via.* ours=` sums exactly, TLEF
+via mapping clean. Committed extract:
+`tests/designs/jpeg/jpeg.drc.s4-posture-eval-head.diff.log`
+(658 lines, script stdout verbatim); `--out` JSON sidecar at
+`runs/drt-s4-posture-eval-head/jpeg.diff.json`.
+
+- Findings 29 → 37: `same`=12, `moved`=5, `new`=20
+  (13 `changed_both` + 7 `s4_only_routed`), `resolved`=12
+  (all `changed_both`). On shared routes the net is ≈ +1 —
+  churn-neutral; the +8 headline is 7 coverage findings on
+  nets unrouted under default (no geometry → no findings
+  possible) plus churn. The 2 `met1.6` area findings
+  co-locate with logged `area_residual` regions (nets
+  `_21745_`, `_41030_`) — the congestion-residual signature
+  the regression ticket named for aes.
+- Antenna 377/550 → 433/646: `new_violating`=145 of which
+  **120 `s4_only_routed` with `dwl=0.0`** (coverage —
+  unrouted under default, mechanically added by routing
+  8,524 more nets) vs **25 `changed_both`** (genuinely
+  worsened shared routes; their wirelength grows only
+  ~2 %, 4,346.7 → 4,435.3 um summed); `resolved`=89,
+  `persisting`=288 with 22 nets showing changed violation
+  cells. Violated-cell growth concentrates in the `met3`
+  layer (+95 cells) / `psr` ratio (+94) — composition, not
+  a new mechanism.
+
+### 2026-12-08 — drt-s4-posture-eval-head: refreshed posture decision
+
+Close-out of the HEAD re-measurement. The 2026-12-06
+`drt-s4-posture-eval` decision table was measured on the pre-B1
+tree (`dev` @ `5f572a0`, v0.18.13); four later tickets moved
+the ground — `drt-quality-preset` (v0.18.14, `--preset
+quality` = the s4 flags byte-identically),
+`drt-neg-attach-residual` (v0.18.16, B1 `extend_clean_miss`,
+displacer-gated), `drt-neg-wave-postb1` (v0.18.17,
+write-only `NW|` census), `drt-blocker-ext-w4-postb1`
+(measured-and-reverted; shipped tree = v0.18.17). This
+ticket re-measured **jpeg** `capped@2` on HEAD (`dev` @
+`95043d0`, v0.18.17) under both postures — entries above —
+and folded the `drt-s4-drc-regression` aes HEAD numbers into
+the table. The eval entries stay as history; every row below
+carries a **vintage** marker. `d` = shipped steered default;
+`s4` = `--res-hist-step 4 --ripup-mode displacer`. Pins =
+`unrouted_kinds NoPath + Unattachable`. DRC = 50-rule
+lef_expressible subset findings; antenna = net/pin
+violations. jpeg rows are `capped@2` (`--max-iters 2` on
+both postures).
+
+| design | unrouted nets d→s4 (Δ%) | unrouted pins d→s4 (Δ%) | route_ms d→s4 | ratio | iterations d→s4 (ext windows) | DRC findings d→s4 | antenna nets/pins d→s4 | cap | vintage | recommendation |
+|---|---|---|---|---|---|---|---|---|---|---|
+| gcd | 70→12 (−82.9%) | 84→23 (−72.6%) | 2,216→8,058 | 3.64× | 8→20 (3 @ 8/12/16) | 0→0 | 0/0→0/0 | — | eval v0.18.13 (pre-B1 s4) | preset |
+| picorv32 | 1,814→790 (−56.4%) | 3,188→2,431 (−23.7%) | 562,273→3,028,504 | 5.39× | 8→20 (3 @ 8/12/16) | 4→3 | 119/236→122/156 | — | eval v0.18.13 (pre-B1 s4) | preset |
+| aes | 3,122→1,923 (−38.4%) | 4,505→4,199 (−6.8%) | 246,208→1,676,650 | ~6.8× | 8→20 (3 @ 8/12/16) | 3→3 | 205/214→225/258 | — | s4=HEAD probe / d=eval DEF | preset |
+| ibex | 3,175→1,581 (−50.2%) | 5,837→5,706 (−2.2%) | 1,028,381→4,776,106 | 4.64× | 8→20 (3 @ 8/12/16) | 9→4 | 152/272→131/195 | — | eval v0.18.13 (pre-B1 s4) | preset |
+| jpeg | 12,647→4,123 (−67.4%) | 22,719→22,302 (−1.8%) | 2,187,767→14,452,839 | 6.61× | 2→14 (3 @ 2/6/10) | 29→37 | 377/550→433/646 | capped@2 | HEAD v0.18.17 | preset |
+
+**Dated correction note.** The eval's aes row cells —
+unrouted 3,122→2,028 nets / 4,505→4,366 pins, findings
+3→9, antenna 205/214→235/266, `keep opt-in` — are superseded
+on the s4 side by the HEAD probe numbers above (artifacts:
+`drt-s4-drc-regression` probe DEF sha256 `4703c6b5…`,
+`route_digest 0x9365ae938656c58c`, two digest-identical
+runs). The pair is **mixed-era**: the s4 side is the HEAD
+in-process probe leg (CLI-identical census), the default
+side is the eval DEF — valid because the BothParties route
+path is byte-stable since v0.18.13 (this ticket's jpeg
+`default-i2` leg re-proved the same anchor, sha256
+`43f146a1…`). The eval's jpeg row is likewise superseded by
+the HEAD pair above. Both eval rows stay in the 2026-12-06
+entry as history.
+
+**Row vintages.** gcd/picorv32/ibex keep their eval pairs —
+no fresh same-session pair exists and nothing this ticket
+measured contradicts them; the post-B1 s4 deltas recorded in
+their own tickets are direction-of-travel context, not table
+cells: gcd s4 unrouted 12→10 nets / 23→12 pins and
+picorv32 s4 790→752 nets / 2,431→2,536 pins with DRC 3→4
+intra-net `met1.2` findings and antenna 122/156→110/137
+(`drt-neg-attach-residual` DEF legs). **ibex s4 was never
+re-measured post-B1** — its row is eval-era end to end.
+
+**Per-design recommendations.**
+
+- **gcd — preset** (carried forward). −83% nets / −73% pins,
+  zero DRC/antenna delta; 3.64× is meaningless at 8 s
+  absolute. Post-B1 it got *better* (10 unrouted nets).
+- **picorv32 — preset** (carried forward). −56% nets / −24%
+  pins, DRC 4→3, antenna pins 236→156 on the eval pair; the
+  post-B1 route kept the net win (752) at a small findings
+  cost (+1 intra-net `met1.2`, antenna improved).
+- **aes — preset** (was keep opt-in). HEAD evidence: unrouted
+  nets 3,122→1,923 (−38.4%), pins 4,505→4,199 (−6.8%;
+  `NoPath`=3,734 + `Unattachable`=465), `route_ms` ~6.8×
+  (probe mean 1,676,650 ms vs eval default 246,208 —
+  mixed-era, session-dependent), iterations 20 with all
+  three windows. DRC findings **3→3 flat** — the eval-era
+  3→9 regression does not reproduce on HEAD (churned
+  membership: 1 same + 2 new − 2 resolved). Antenna
+  205/214→225/258 (+20/+44) decomposes **44/55 = 80%
+  `s4_only_routed` `dwl=0.0` coverage** + 11 `changed_both`
+  (`drt-s4-drc-regression`). Under criterion 3 the posture
+  does not genuinely regress on any DRC axis → the
+  keep-opt-in condition fails.
+- **ibex — preset** (carried forward). −50% nets with DRC
+  better on every axis (9→4, antenna 152/272→131/195) is the
+  strongest quality argument after picorv32; pins −2.2% and
+  4.64× keep it in the preset's evidence, not a default
+  argument. s4 never re-measured post-B1 — disclosed.
+- **jpeg (capped@2) — preset** (was keep opt-in). HEAD pair:
+  unrouted nets 12,647→4,123 (**−67.4%**, suite-best), but
+  unrouted pins 22,719→22,302 (**−1.8%**, suite-weakest —
+  `NoPath` 16,613→21,347 grows as `Unattachable` 6,106→955
+  collapses; stub conversion eats the pin gain and the
+  residual mass concentrates in giant nets — clk 4,376 pins,
+  ena 3,357). `route_ms` 6.61× same-session, iterations 14
+  (all three windows @ 2/6/10), ~4 h wall. DRC findings
+  29→37 (+8) decomposes churn/coverage-dominated: 20 new =
+  13 `changed_both` + 7 `s4_only_routed` vs 12 resolved (all
+  `changed_both`) → ~+1 net on shared routes; the 7
+  `s4_only_routed` findings sit on nets unrouted under
+  default (no geometry → no findings possible); the 2
+  `met1.6` area findings co-locate with `area_residual`
+  regions. Antenna 377/550→433/646 (+56/+96): 145 new
+  violating nets = **120 `s4_only_routed` `dwl=0.0`**
+  (83% coverage — mechanically added by routing 8,524 more
+  nets) vs **25 `changed_both`** (~2% wirelength growth);
+  89 resolved, 22 persisting-changed. Under criterion 3 the
+  posture does not genuinely regress on every axis → the
+  pre-registered keep-opt-in condition fails → **preset**.
+  Disclosed residuals: suite-weakest pin yield (−1.8%),
+  suite-highest absolute violation load (37 findings / 433
+  antenna nets), largest absolute findings delta (+8), and
+  the suite's highest `route_ms` ratio on a same-session
+  pair — the preset's quality claim on jpeg is
+  net-count-driven, not cleanliness-driven.
+
+**jpeg verdict, explicitly.** The pre-registered rule
+(`design/decision.md`): keep-opt-in stands only if HEAD
+DRC/antenna still regresses on every axis *and* the pin
+yield stays weak. Pin yield is weak (−1.8%, below the
+−2%…−12% band), but the DRC/antenna axes do **not**
+genuinely regress on every axis under criterion 3 — both
+decompose as coverage/churn-dominant, the same mechanism
+`drt-s4-drc-regression` named for aes. Keep-opt-in does not
+stand; jpeg moves to preset.
+
+**Cross-design verdict: preset — now unanimous.** The eval's
+keep-opt-in calls for aes and jpeg rested on raw-count
+DRC/antenna regression; on HEAD both designs' deltas decompose
+as coverage/composition-dominant, so no design's data
+sustains a keep-opt-in exception under the criterion-3
+standard. The preset's cost disclosure stands unchanged:
+`route_ms` 3.64×–7.27× (eval) / 6.61–6.81× (HEAD-measured
+pairs) with all three extension windows firing every s4 leg —
+far past any default-candidate bound — and pin-level yield
+stays weak on the large designs (jpeg −1.8% weakest,
+aes −6.8%, ibex −2.2%). `--preset quality` buys
+unrouted-net count, not pin completion or cleanliness; on
+the highest-load designs users should expect
+coverage-attributed violation growth. No shipped-behavior
+or documented-default change → **no version bump** (stays
+v0.18.17; the eval/w4-revert precedent).
+
+**Determinism spot-check (acceptance).** Pre-registered rule:
+jpeg s4-i2 rerun only if ~4 h attended budget clearly remains
+after WP5; it did not — the s4-i2 leg alone consumed ~4 h
+wall and the docs + verify gate still had to run, so the
+**gcd s4 fallback** ran instead (one CLI leg, ~8 s). Result:
+DEF **byte-identical** (`cmp` clean) to the post-B1 HEAD
+anchor `runs/drt-blocker-ext-w4-postb1/gcd.s4.base.def` —
+sha256 `0b2b74b1e76f3e2f2de0060bde70e4d98223c123ac3b5836e8b25e1cef45c020`,
+331,874 B; census unrouted 10 nets / 12 pins
+(`NoPath`=9 + `Unattachable`=3), `iterations`=20, windows at
+8/12/16, `route_ms`=7,515 — every pre-registered literal
+reproduced. Extract:
+`tests/designs/gcd/gcd.drt.s4-posture-eval-head.s4-det.log`.
+Additionally the `default-i2` sha256 anchor (`43f146a1…`,
+byte-equal to the v0.18.13-produced eval DEF) is
+cross-session determinism evidence for the default posture.
+
+**Version decision: none** — measurement + docs only.
