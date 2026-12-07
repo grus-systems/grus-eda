@@ -20242,3 +20242,232 @@ byte-equal to the v0.18.13-produced eval DEF) is
 cross-session determinism evidence for the default posture.
 
 **Version decision: none** — measurement + docs only.
+
+### 2026-12-08 — drt-jpeg-residual-census: jpeg `capped@2` unrouted census — `neg_wave` pocket-geometric floor, measurement-only (v0.18.17)
+
+First `probe_unrouted` census on jpeg — the largest absolute
+unrouted residual in the suite. Two new `#[ignore]`d test legs
+(`test_unrouted_probe_jpeg`, `test_unrouted_probe_jpeg_s4`)
+reproduce the committed CLI `capped@2` routes byte-identically
+and run the root-cause probe **chunked**
+(`JPEG_PROBE_THREADS=4`, `JPEG_PROBE_CHUNKS=8`; chunk 0 is a
+canary of the 8 heaviest nets ∪ the first 64 unrouted nets) so
+per-chunk summary lines survive a late OOM as partial-census
+evidence. Routing untouched — measurement-only.
+
+#### What was run (serial, attended; legs in worktree, artifacts in main checkout)
+
+- WP1 `ef73771` `test: add jpeg unrouted probe legs` — legs +
+  chunked driver; `cargo test --workspace --profile verify` +
+  clippy `-D warnings` green.
+- **s4-i2 REQUIRED leg** — `caffeinate -i /usr/bin/time -l env
+  GRUS_DRT_JPEG_OUT=<main>/tests/designs/jpeg/runs/drt-jpeg-
+  residual-census cargo test --release -p grus-eda-core --test
+  drt test_unrouted_probe_jpeg_s4 -- --ignored --nocapture`:
+  **14,453.8 s wall (~4.02 h)** = `route_ms` 13,732,110 +
+  emit + `probe_ms` 720,340; peak RSS **3,996,958,720 B
+  (~3.72 GiB)**. Every pre-registered route assert reproduced
+  (unrouted 4,123; `NoPath`=21,347 + `Unattachable`=955;
+  `iterations`=14; both iter series; blocker histogram;
+  attach-census 166,102/131,026/955/34,121; three
+  `blocker_ext` windows @ iters 2/6/10); DEF sha256
+  `9661816a…92d1` **byte-identical** to
+  `runs/drt-s4-posture-eval-head/jpeg.s4-i2.def`;
+  `route_digest 0xa7ed00d649b3ae91`.
+- **default-i2 leg** — affordability rule passed (s4 wall
+  4.02 h ≤ ~6 h and ~4 h attended budget remained), same
+  instrumentation with `--skip test_unrouted_probe_jpeg_s4`:
+  **3,092.7 s wall** = `route_ms` 2,199,399 + emit +
+  `probe_ms` 892,052; peak RSS **3,037,478,912 B (~2.83 GiB)**.
+  `blocker_ext` absent asserted (BothParties); DEF sha256
+  `43f146a1…3e64` byte-identical;
+  `route_digest 0x240552c2308a71c1`.
+- Commits: `f30fdc7` (s4 literals + extract), `f396a8c`
+  (default literals + extract). Extracts (filtered verbatim per
+  measurement.md §extract contract):
+  `tests/designs/jpeg/jpeg.drt.jpeg-residual-census.s4-i2.log`
+  (231 lines), `…default-i2.log` (148 lines). Raw logs, DEFs
+  and 30 s RSS samples stay in the main checkout's gitignored
+  `tests/designs/jpeg/runs/drt-jpeg-residual-census/`.
+
+#### Feasibility record
+
+The chunked driver was never stressed — peak RSS stayed under
+4 GB of the 16 GB host and every chunk completed:
+
+| leg | chunk 1 canary | chunk 7 | other bulk chunks | probe_ms total |
+|---|---|---|---|---|
+| s4-i2 | 635,259 (72 nets / 13,084 pins = 58.7 % of all failed pins) | 47,743 (4,503 pins) | 5,772–6,631 | 720,340 |
+| default-i2 | 83,003 (72 nets / 5,385 pins) | 764,514 (4,646 pins — second giant cluster) | 6,231–10,485 | 892,052 |
+
+The giant-net graphs dominate probe cost superlinearly: on
+s4 the canary's 72 nets (mostly the clk/ena clusters) are
+~88 % of probe wall; on default the cost splits across two
+chunks. `JPEG_PROBE_THREADS=4` (per-worker transient ~0.5–1.5 GB
+at clk scale; 10 rayon workers was the named OOM risk) proved
+sufficient. **Census is feasible at jpeg scale** — the
+infeasibility branch's measured-limit record is not needed.
+
+#### Per-class pin/net census
+
+s4-i2 (22,302 failed pins / 4,123 unrouted nets):
+
+| class | pins | nets | share of pins |
+|---|---|---|---|
+| `neg_wave` | 16,596 | 1,509 | 74.4 % |
+| `neg_wave_obs_frontier` | 349 | 305 | 1.6 % |
+| `neg_wave_unattributed` | 118 | 107 | 0.5 % |
+| **`neg_wave*` total** | **17,063** | | **76.5 %** |
+| `neg_attach_stub` | 955 | 808 | 4.3 % |
+| `geom_met3_bridge` | 2,698 | 136 | 12.1 % |
+| `geom_pocket` | 1,586 | 1,571 | 7.1 % |
+| **`geom_*` total** | **4,284** | | **19.2 %** |
+| `neg_attach_port` / `residual_*` | 0 | 0 | 0 |
+
+default-i2 (22,719 pins / 12,647 nets):
+
+| class | pins | nets | share of pins |
+|---|---|---|---|
+| `neg_wave` | 11,487 | 5,270 | 50.6 % |
+| `neg_wave_obs_frontier` | 533 | 449 | 2.3 % |
+| `neg_wave_unattributed` | 309 | 250 | 1.4 % |
+| **`neg_wave*` total** | **12,329** | | **54.3 %** |
+| `neg_attach_stub` | 6,106 | 5,325 | 26.9 % |
+| `geom_met3_bridge` | 2,698 | 136 | 11.9 % |
+| `geom_pocket` | 1,586 | 1,571 | 7.0 % |
+| **`geom_*` total** | **4,284** | | **18.9 %** |
+| `neg_attach_port` / `residual_*` | 0 | 0 | 0 |
+
+The `geom_*` floor is **pin-identical across postures**
+(2,698 + 1,586 — same as picorv32's posture-invariant floor).
+s4's entire pin delta vs default (−417) is composition, not
+completion: `neg_attach_stub` collapses 6,106 → 955 while
+`neg_wave*` grows 12,329 → 17,063 — the windows + B1 pass move
+pins from the attach-refusal stage into the wave-death stage
+faster than they rescue them. `pocket_clean` (the `WX|` bucket
+over the 21,347 `NoPath` pins — `attributed` 16,866 +
+`attach_unseen` 1,915 + `pocket_clean` 2,566) carries
+**2,566 pins**; every other bucket is empty.
+
+#### `WB|` owner-kind histogram (s4-i2)
+
+```
+WB| nets paired=2925 unpaired=1198
+WB| records entries=16866 k0=3209 k1=917 k2=12739 k3=1
+WB| ext owners=8843 entries=12739 committed=8843 attach_overlap=2262 attach_universe=12338
+WB| neg_wave paired=1664 kind2_owners=1435 attach_overlap=544
+```
+
+Kind-2 (`Net`, committed-route) owners are **75.6 %** of all
+16,866 blocker-record entries — the wave-death walls at jpeg
+scale are overwhelmingly other nets' routes, not cell
+blockages at the record level (the pocket-wall read below
+reverses that impression — see `NW|`).
+
+#### `WX|`/`WE|` window outcomes (s4-i2)
+
+```
+WX| unpaired nopath0=808 all_unattr=190 partial=200 unattributed_pins=4481
+WX| bucket attributed=16866 / attach_unseen=1915 / reached_attach=0
+    no_frontier_arc=0 / frontier_clean=0 / pocket_clean=2566
+    blocked_nohit=0 / other_clean=0
+WE| windows=3 (fired_iter 2/6/10, soft_iters=3)
+WE| per-window owners/moved/recommitted/failed:
+    iter2  10996/10418/363/215; iter6 9536/8193/971/372;
+    iter10 9815/7023/2351/441
+WE| owners=30347 moved=25634 recommitted=3685 failed=1028 commit_iter=3..14
+WE| walls ext_moved=5549(nw=968) ext_recommitted=2181(nw=293)
+    ext_failed=0 window_new=599(nw=115) window_recommit=0 standing=514(nw=59)
+```
+
+#### `WD|`/`NW|` — the ripupable/window_exhausted/pocket_geometric split (s4-i2)
+
+```
+WD| deaths=3315 exhausted=3315 backtrack=0
+WD| pockets n=3388 pins=19432 boundary=1965206 arcs=3388/3388 truncated=0
+    wall k0=2750 k1=116 k2=522 k3=0 unattributed=0
+WD| wall_owners=497 attach_overlap=185 ext_overlap=242 routed=497
+WD| pc_wall pins=2566 k0=2133 k1=0 k2=433 k3=0 none=0 net_unattr=53 net_unattr_owners=36
+NW| pins=17063 missing=0 diag_missing=0 death_none=0
+NW| pinwall k0=142 k1=156 k2=1663 k3=1 none=15101 unpaired=15101
+NW| pocketwall k0=14149 k1=3 k2=2911 k3=0 none=0
+NW| ext hit=3772 attach=1769 wave=3711 surv=2336 att_only=191 miss=13000
+NW| walls ext_moved=1052 ext_recommitted=307 ext_failed=0 window_new=123 window_recommit=0 standing=66
+NW| att in_win=17063 post_win=0 died_win=17063 died_post=0 winless=0
+NW| class ripupable=282 window_exhausted=3854 pocket_geometric=12927 unattributed=0
+NW| class neg_wave        ripupable=224 window_exhausted=3766 pocket_geometric=12606 unattributed=0
+NW| class neg_wave_obs_frontier ripupable=36 window_exhausted=50 pocket_geometric=263 unattributed=0
+NW| class neg_wave_unattributed ripupable=22 window_exhausted=38 pocket_geometric=58 unattributed=0
+NW| ripup src pinwall=0 pocketwall=282 both=0
+NW| wex cov ext=3602 surv=164 att_only=88 multi=2416
+NW| wex w4cov=2174 w4uncov=1680
+NW| w4 attach=926 wave=8843 owners=9313
+```
+
+Reading: every `neg_wave*` pin is an `Exhausted` wave death
+that attempted and died **inside** the last window's granted
+iters (`in_win`/`died_win` = 17,063; `post_win`/`died_post`/
+`winless` all 0) — the residual is not starving for windows,
+it is walled. The pocket-wall read (the 1-hop `pinwall`
+histogram sees almost nothing — `none`=15,101) shows **82.9 %
+kind-0 `Obs`** cell blockages among the 17,063 pocket walls.
+`ripup src pinwall=0` — coverage theorem 2 holds: every
+`ripupable` pin's uncovered kind-2 owner came from the
+pocket-wall read.
+
+#### `AR|` attach-side residual census
+
+s4-i2 (955 `neg_attach_stub` pins — the class the B1
+clean-miss extension targeted): all `retryable`,
+`offer clean_miss=955`, `ext hit=860` (653 attach-src /
+207 wave-src owners; moved=819 recommitted=41 failed=0),
+`miss=95` never entered a window universe; skip histogram
+`not_in_tree`=947 `foreign_gate_off`=8. default-i2 (6,106
+pins): same `clean_miss`/`retryable` shape at 6.4× scale,
+`ext` all-zero by construction (no windows on BothParties).
+
+#### Verdict (decision.md §census verdict criteria)
+
+1. **Dominant residual class**: `neg_wave*` — **17,063 pins
+   (76.5 % of 22,302)** on s4-i2, led by `neg_wave` proper
+   (16,596). On default-i2 the same family is 12,329 (54.3 %)
+   with `neg_attach_stub` the runner-up at 6,106 (26.9 %).
+2. **Mechanism coverage** (meaningful = double-digit share of
+   22,302 pins):
+   - `ripupable` **282 pins = 1.3 %** — a bounded rip-up
+     cannot meaningfully reach the residual (below the
+     picorv32 4.9 % C2 gate floor; all pocketwall-sourced).
+   - `window_exhausted` **3,854 pins = 17.3 % of all failed
+     pins** (22.6 % of `neg_wave*`) — the one class a further
+     mechanism input covers a meaningful share of, and
+     `w4 owners=9,313` confirms a 4th extension window *would*
+     fire — the largest w4-input set measured (picorv32 1,030,
+     gcd 7).
+   - `pocket_geometric` **12,927 = 58.0 %** of all failed pins
+     plus the `geom_*` floor 4,284 (19.2 %) — **77.2 %** of the
+     residual is immovable-wall/geometry; no negotiation input
+     covers it.
+   - `unattributed` **0** in the `NW|` first-match-wins split
+     (the 118 `neg_wave_unattributed`-caused pins still
+     classify into the three real classes); `WX|`
+     `unattributed_pins`=4,481 sit on unpaired nets whose
+     `blockers` never paired — an evidence-completeness gap,
+     not a mechanism gap.
+   - `neg_attach_stub` 955 (4.3 %) — all `retryable`
+     `clean_miss`; the B1 extension already consumed the
+     actionable share (default's 6,106 → 955).
+3. **`pocket_clean` = 2,566 pins** reported above; the other
+   seven `WX|` buckets are `attributed`=16,866,
+   `attach_unseen`=1,915, and zero elsewhere.
+4. **Named follow-up (not implemented)**: a jpeg-scale
+   measurement of a 4th blocker rip-up window — `w4
+   owners=9,313` / `wex w4cov=2,174` is the largest w4 input
+   on record, but `drt-blocker-ext-w4-postb1` already
+   measured+reverted w4 on the smaller postures (bound stays
+   3) and each jpeg s4 leg costs ~4 h wall. Whether w4 buys
+   pins at jpeg scale is genuinely unknown — candidate ticket
+   `drt-blocker-ext-w4-jpeg` if the ~4 h/leg budget is ever
+   justified. No other mechanism input covers a meaningful
+   share; the residual is geometric-floor-dominated.
+
+**Version decision: none** — measurement + docs only.

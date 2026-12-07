@@ -1,0 +1,231 @@
+jpeg-s4-i2: route_ms=13732110
+jpeg-s4-i2: route_digest=0xa7ed00d649b3ae91
+guided=46568 routed=42445 unrouted=4123 projected=0 collisions=0 area_patches=123 area_residuals=2 iterations=14 route_ms=13732110 notch_fills=198996 notch_residuals=2 hole_residuals=0
+iter_progress=46568,34735,22773,15260,11657,9938,16132,10965,8887,7699,14520,9227,7496,6607
+iter_prov=1326557,0,616305,545284,565477,0,803256,683142,611980,0,820027,650477,560117,0
+unrouted_kinds NoPath=21347 Unattachable=955
+unrouted_blockers l0Obs=208 l0ObsPin=743 l0Net=8 l1Obs=2965 l1ObsPin=174 l1Net=9907 l2Obs=36 l2Net=2824 l3Pin=1
+attach-census pins=166102 attached=131026 refused=955 not_attempted=34121
+jpeg-s4-i2: def=/Users/q0tzly/dev/github.com/grus-systems/grus-eda/tests/designs/jpeg/runs/drt-jpeg-residual-census/jpeg.s4-i2.def bytes=48393971 xxh3=0x5899659e316b563b sha256=9661816a836cdcd979527b430ab52f12821f7364de17147afd744e88455592d1
+jpeg-s4-i2: chunk 1/8 nets=72 pins=13084 probe_ms=635259 geom_disjoint=0 geom_met3_bridge=1681 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=27 neg_attach_port=0 neg_attach_stub=5 neg_wave=11367 neg_wave_obs_frontier=2 neg_wave_unattributed=2 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-s4-i2: chunk 2/8 nets=578 pins=773 probe_ms=6631 geom_disjoint=0 geom_met3_bridge=38 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=314 neg_attach_port=0 neg_attach_stub=69 neg_wave=282 neg_wave_obs_frontier=59 neg_wave_unattributed=11 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-s4-i2: chunk 3/8 nets=579 pins=723 probe_ms=5867 geom_disjoint=0 geom_met3_bridge=23 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=304 neg_attach_port=0 neg_attach_stub=69 neg_wave=252 neg_wave_obs_frontier=64 neg_wave_unattributed=11 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-s4-i2: chunk 4/8 nets=579 pins=737 probe_ms=5901 geom_disjoint=0 geom_met3_bridge=26 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=313 neg_attach_port=0 neg_attach_stub=50 neg_wave=265 neg_wave_obs_frontier=71 neg_wave_unattributed=12 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-s4-i2: chunk 5/8 nets=578 pins=679 probe_ms=5772 geom_disjoint=0 geom_met3_bridge=8 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=316 neg_attach_port=0 neg_attach_stub=66 neg_wave=204 neg_wave_obs_frontier=69 neg_wave_unattributed=16 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-s4-i2: chunk 6/8 nets=579 pins=899 probe_ms=6362 geom_disjoint=0 geom_met3_bridge=40 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=239 neg_attach_port=0 neg_attach_stub=52 neg_wave=487 neg_wave_obs_frontier=37 neg_wave_unattributed=44 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-s4-i2: chunk 7/8 nets=579 pins=4503 probe_ms=47743 geom_disjoint=0 geom_met3_bridge=755 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=55 neg_attach_port=0 neg_attach_stub=231 neg_wave=3419 neg_wave_obs_frontier=28 neg_wave_unattributed=15 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-s4-i2: chunk 8/8 nets=579 pins=904 probe_ms=6801 geom_disjoint=0 geom_met3_bridge=127 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=18 neg_attach_port=0 neg_attach_stub=413 neg_wave=320 neg_wave_obs_frontier=19 neg_wave_unattributed=7 residual_attach_inconsistent=0 residual_missing_pin=0
+== jpeg-s4-i2 unrouted probe ==
+jpeg-s4-i2: unrouted_nets=4123 unrouted_pins=22302 unguided_io_only=0 probe_ms=720340
+jpeg-s4-i2: geom_disjoint=0 nets=0
+jpeg-s4-i2: geom_met3_bridge=2698 nets=136
+jpeg-s4-i2: geom_no_in_region=0 nets=0
+jpeg-s4-i2: geom_obs_sealed=0 nets=0
+jpeg-s4-i2: geom_off_track=0 nets=0
+jpeg-s4-i2: geom_pocket=1586 nets=1571
+jpeg-s4-i2: neg_attach_port=0 nets=0
+jpeg-s4-i2: neg_attach_stub=955 nets=808
+jpeg-s4-i2: neg_wave=16596 nets=1509
+jpeg-s4-i2: neg_wave_obs_frontier=349 nets=305
+jpeg-s4-i2: neg_wave_unattributed=118 nets=107
+jpeg-s4-i2: residual_attach_inconsistent=0 nets=0
+jpeg-s4-i2: residual_missing_pin=0 nets=0
+jpeg-s4-i2: bridged_union_nets=290 geom_met3_bridge_pins=2698 rescued_pins=12629
+== jpeg-s4-i2 attach crosstab ==
+jpeg-s4-i2: census_missing=0
+jpeg-s4-i2: geom_met3_bridge × not_attempted_pre_attach = 2698
+jpeg-s4-i2: geom_pocket × not_attempted_pre_attach = 1586
+jpeg-s4-i2: neg_attach_stub × empty = 955
+jpeg-s4-i2: neg_wave × not_attempted_pre_attach = 16596
+jpeg-s4-i2: neg_wave_obs_frontier × not_attempted_pre_attach = 349
+jpeg-s4-i2: neg_wave_unattributed × not_attempted_pre_attach = 118
+jpeg-s4-i2: neg_attach_stub refusal-skip foreign_gate_off = 1862
+jpeg-s4-i2: neg_attach_stub refusal-skip immovable = 0
+jpeg-s4-i2: neg_attach_stub refusal-skip layer_mismatch = 0
+jpeg-s4-i2: neg_attach_stub refusal-skip mask_skip = 0
+jpeg-s4-i2: neg_attach_stub refusal-skip no_access = 0
+jpeg-s4-i2: neg_attach_stub refusal-skip no_arc = 0
+jpeg-s4-i2: neg_attach_stub refusal-skip no_proj_window = 0
+jpeg-s4-i2: neg_attach_stub refusal-skip nonadjacent = 0
+jpeg-s4-i2: neg_attach_stub refusal-skip not_in_tree = 5766
+jpeg-s4-i2: neg_attach_stub refusal-skip tried = 0
+jpeg-s4-i2: neg_attach_stub refusal-pin-skip foreign_gate_off = 955
+jpeg-s4-i2: neg_attach_stub refusal-pin-skip not_in_tree = 954
+jpeg-s4-i2: geom_met3_bridge offer-dominant no_offers = 2698
+jpeg-s4-i2: geom_pocket offer-dominant no_offers = 1586
+jpeg-s4-i2: neg_attach_stub offer-dominant clean_miss = 955
+jpeg-s4-i2: neg_wave offer-dominant no_offers = 16596
+jpeg-s4-i2: neg_wave_obs_frontier offer-dominant no_offers = 349
+jpeg-s4-i2: neg_wave_unattributed offer-dominant no_offers = 118
+jpeg-s4-i2: geom_met3_bridge offer-nodes clean_miss = 0
+jpeg-s4-i2: geom_met3_bridge offer-nodes clean_tree = 0
+jpeg-s4-i2: geom_met3_bridge offer-nodes foreign = 0
+jpeg-s4-i2: geom_met3_bridge offer-nodes immovable = 0
+jpeg-s4-i2: geom_met3_bridge offer-nodes none = 0
+jpeg-s4-i2: geom_pocket offer-nodes clean_miss = 0
+jpeg-s4-i2: geom_pocket offer-nodes clean_tree = 0
+jpeg-s4-i2: geom_pocket offer-nodes foreign = 0
+jpeg-s4-i2: geom_pocket offer-nodes immovable = 0
+jpeg-s4-i2: geom_pocket offer-nodes none = 0
+jpeg-s4-i2: neg_attach_stub offer-nodes clean_miss = 2209
+jpeg-s4-i2: neg_attach_stub offer-nodes clean_tree = 0
+jpeg-s4-i2: neg_attach_stub offer-nodes foreign = 4023
+jpeg-s4-i2: neg_attach_stub offer-nodes immovable = 0
+jpeg-s4-i2: neg_attach_stub offer-nodes none = 0
+jpeg-s4-i2: neg_wave offer-nodes clean_miss = 0
+jpeg-s4-i2: neg_wave offer-nodes clean_tree = 0
+jpeg-s4-i2: neg_wave offer-nodes foreign = 0
+jpeg-s4-i2: neg_wave offer-nodes immovable = 0
+jpeg-s4-i2: neg_wave offer-nodes none = 0
+jpeg-s4-i2: neg_wave_obs_frontier offer-nodes clean_miss = 0
+jpeg-s4-i2: neg_wave_obs_frontier offer-nodes clean_tree = 0
+jpeg-s4-i2: neg_wave_obs_frontier offer-nodes foreign = 0
+jpeg-s4-i2: neg_wave_obs_frontier offer-nodes immovable = 0
+jpeg-s4-i2: neg_wave_obs_frontier offer-nodes none = 0
+jpeg-s4-i2: neg_wave_unattributed offer-nodes clean_miss = 0
+jpeg-s4-i2: neg_wave_unattributed offer-nodes clean_tree = 0
+jpeg-s4-i2: neg_wave_unattributed offer-nodes foreign = 0
+jpeg-s4-i2: neg_wave_unattributed offer-nodes immovable = 0
+jpeg-s4-i2: neg_wave_unattributed offer-nodes none = 0
+jpeg-s4-i2: geom_met3_bridge offer-blk blk_net = 0
+jpeg-s4-i2: geom_met3_bridge offer-blk blk_pin = 0
+jpeg-s4-i2: geom_pocket offer-blk blk_net = 0
+jpeg-s4-i2: geom_pocket offer-blk blk_pin = 0
+jpeg-s4-i2: neg_attach_stub offer-blk blk_net = 980
+jpeg-s4-i2: neg_attach_stub offer-blk blk_pin = 0
+jpeg-s4-i2: neg_wave offer-blk blk_net = 0
+jpeg-s4-i2: neg_wave offer-blk blk_pin = 0
+jpeg-s4-i2: neg_wave_obs_frontier offer-blk blk_net = 0
+jpeg-s4-i2: neg_wave_obs_frontier offer-blk blk_pin = 0
+jpeg-s4-i2: neg_wave_unattributed offer-blk blk_net = 0
+jpeg-s4-i2: neg_wave_unattributed offer-blk blk_pin = 0
+jpeg-s4-i2: geom_met3_bridge traj n_clean = 0
+jpeg-s4-i2: geom_met3_bridge traj n_notatt = 37772
+jpeg-s4-i2: geom_met3_bridge traj n_prov = 0
+jpeg-s4-i2: geom_met3_bridge traj n_refused = 0
+jpeg-s4-i2: geom_pocket traj n_clean = 0
+jpeg-s4-i2: geom_pocket traj n_notatt = 22204
+jpeg-s4-i2: geom_pocket traj n_prov = 0
+jpeg-s4-i2: geom_pocket traj n_refused = 0
+jpeg-s4-i2: neg_attach_stub traj n_clean = 7480
+jpeg-s4-i2: neg_attach_stub traj n_notatt = 588
+jpeg-s4-i2: neg_attach_stub traj n_prov = 1640
+jpeg-s4-i2: neg_attach_stub traj n_refused = 2117
+jpeg-s4-i2: neg_wave traj n_clean = 32942
+jpeg-s4-i2: neg_wave traj n_notatt = 194216
+jpeg-s4-i2: neg_wave traj n_prov = 3262
+jpeg-s4-i2: neg_wave traj n_refused = 739
+jpeg-s4-i2: neg_wave_obs_frontier traj n_clean = 2257
+jpeg-s4-i2: neg_wave_obs_frontier traj n_notatt = 1656
+jpeg-s4-i2: neg_wave_obs_frontier traj n_prov = 404
+jpeg-s4-i2: neg_wave_obs_frontier traj n_refused = 433
+jpeg-s4-i2: neg_wave_unattributed traj n_clean = 1129
+jpeg-s4-i2: neg_wave_unattributed traj n_notatt = 465
+jpeg-s4-i2: neg_wave_unattributed traj n_prov = 7
+jpeg-s4-i2: neg_wave_unattributed traj n_refused = 5
+jpeg-s4-i2: AR| pins=955 missing=0
+jpeg-s4-i2: AR| skip tried=0
+jpeg-s4-i2: AR| skip immovable=0
+jpeg-s4-i2: AR| skip foreign_gate_off=8
+jpeg-s4-i2: AR| skip mask_skip=0
+jpeg-s4-i2: AR| skip nonadjacent=0
+jpeg-s4-i2: AR| skip not_in_tree=947
+jpeg-s4-i2: AR| skip layer_mismatch=0
+jpeg-s4-i2: AR| skip no_arc=0
+jpeg-s4-i2: AR| skip no_proj_window=0
+jpeg-s4-i2: AR| skip no_access=0
+jpeg-s4-i2: AR| offer clean_miss=955
+jpeg-s4-i2: AR| offer foreign=0
+jpeg-s4-i2: AR| offer immovable=0
+jpeg-s4-i2: AR| offer none=0
+jpeg-s4-i2: AR| offer clean_tree=0
+jpeg-s4-i2: AR| offer no_offers=0
+jpeg-s4-i2: AR| ext hit=860 attach=653 wave=207 miss=95 moved=819 recommitted=41 failed=0
+jpeg-s4-i2: AR| walls ext_moved=413 ext_recommitted=40 ext_failed=0 window_new=27 window_recommit=0 standing=2 pins=479
+jpeg-s4-i2: AR| class retryable=955 structural=0 migrant=0
+jpeg-s4-i2: AR| migrant first_attach_iter none
+jpeg-s4-i2: AR| traj prov=488 refused=955 clean=955 notatt=366 pre_fail=0
+jpeg-s4-i2: AR| retry clean_miss=955 foreign_blknet=0 foreign_ext_miss=0 ext_miss=95
+jpeg-s4-i2: WB| nets paired=2925 unpaired=1198
+jpeg-s4-i2: WB| pin geom_met3_bridge k0=5
+jpeg-s4-i2: WB| pin geom_met3_bridge k1=2
+jpeg-s4-i2: WB| pin geom_met3_bridge k2=19
+jpeg-s4-i2: WB| pin geom_pocket k0=1408
+jpeg-s4-i2: WB| pin geom_pocket k1=137
+jpeg-s4-i2: WB| pin neg_wave k2=1663
+jpeg-s4-i2: WB| pin neg_wave k3=1
+jpeg-s4-i2: WB| pin neg_wave_obs_frontier k0=142
+jpeg-s4-i2: WB| pin neg_wave_obs_frontier k1=156
+jpeg-s4-i2: WB| records entries=16866 k0=3209 k1=917 k2=12739 k3=1
+jpeg-s4-i2: WB| ext owners=8843 entries=12739 committed=8843 attach_overlap=2262 attach_universe=12338
+jpeg-s4-i2: WB| neg_wave paired=1664 kind2_owners=1435 attach_overlap=544
+jpeg-s4-i2: WB| top _27666_=5
+jpeg-s4-i2: WB| top _40432_=5
+jpeg-s4-i2: WB| top _40446_=5
+jpeg-s4-i2: WB| top _16741_=4
+jpeg-s4-i2: WB| top _22881_=4
+jpeg-s4-i2: WB| top _40464_=4
+jpeg-s4-i2: WB| top _40508_=4
+jpeg-s4-i2: WB| top _05308_=3
+jpeg-s4-i2: WX| unpaired nopath0=808 all_unattr=190 partial=200 unattributed_pins=4481
+jpeg-s4-i2: WX| bucket attributed=16866
+jpeg-s4-i2: WX| bucket attach_unseen=1915
+jpeg-s4-i2: WX| bucket reached_attach=0
+jpeg-s4-i2: WX| bucket no_frontier_arc=0
+jpeg-s4-i2: WX| bucket frontier_clean=0
+jpeg-s4-i2: WX| bucket pocket_clean=2566
+jpeg-s4-i2: WX| bucket blocked_nohit=0
+jpeg-s4-i2: WX| bucket other_clean=0
+jpeg-s4-i2: WX| cause geom_met3_bridge attr=680 unseen=1879 reached=0 nofrontier=0 clean=0 pocket=139 nohito=0 other=0
+jpeg-s4-i2: WX| cause geom_pocket attr=1550 unseen=36 reached=0 nofrontier=0 clean=0 pocket=0 nohito=0 other=0
+jpeg-s4-i2: WX| cause neg_wave attr=14308 unseen=0 reached=0 nofrontier=0 clean=0 pocket=2288 nohito=0 other=0
+jpeg-s4-i2: WX| cause neg_wave_obs_frontier attr=328 unseen=0 reached=0 nofrontier=0 clean=0 pocket=21 nohito=0 other=0
+jpeg-s4-i2: WX| cause neg_wave_unattributed attr=0 unseen=0 reached=0 nofrontier=0 clean=0 pocket=118 nohito=0 other=0
+jpeg-s4-i2: WE| windows=3
+jpeg-s4-i2: WE| window fired_iter=2 soft_iters=3 owners=10996 moved=10418 recommitted=363 failed=215
+jpeg-s4-i2: WE| window fired_iter=6 soft_iters=3 owners=9536 moved=8193 recommitted=971 failed=372
+jpeg-s4-i2: WE| window fired_iter=10 soft_iters=3 owners=9815 moved=7023 recommitted=2351 failed=441
+jpeg-s4-i2: WE| owners=30347 moved=25634 recommitted=3685 failed=1028 commit_iter=3..14
+jpeg-s4-i2: WE| walls ext_moved=5549 nw=968
+jpeg-s4-i2: WE| walls ext_recommitted=2181 nw=293
+jpeg-s4-i2: WE| walls ext_failed=0 nw=0
+jpeg-s4-i2: WE| walls window_new=599 nw=115
+jpeg-s4-i2: WE| walls window_recommit=0 nw=0
+jpeg-s4-i2: WE| walls standing=514 nw=59
+jpeg-s4-i2: WD| deaths=3315 exhausted=3315 backtrack=0
+jpeg-s4-i2: WD| partition reached=9399832 seen=30202852 unreached=20803020 boundary=2983147 reached_unseen=0
+jpeg-s4-i2: WD| wave pops=14539005 settled=12272509 costs=92379677 blocked=16390785 clean=75988892 relaxed=14267908
+jpeg-s4-i2: WD| wall_hops 1=2702 2=314 3=269 4=172 5_8=982 9p=14993 max=1915
+jpeg-s4-i2: WD| pins frontier_attach=2702 reached_attach=0
+jpeg-s4-i2: WD| pockets n=3388 pins=19432 boundary=1965206 arcs=3388/3388 truncated=0 wall k0=2750 k1=116 k2=522 k3=0 unattributed=0
+jpeg-s4-i2: WD| wall_owners=497 attach_overlap=185 ext_overlap=242 routed=497
+jpeg-s4-i2: WD| pc_wall pins=2566 k0=2133 k1=0 k2=433 k3=0 none=0 net_unattr=53 net_unattr_owners=36
+jpeg-s4-i2: WI| iter=1 attempted=46568 routed=44861 prov=1326557 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=2 attempted=34735 routed=22958 prov=0 deaths=7461 exhausted=7461 backtrack=0 nopath=17102 frontier_attach=7494 reached_attach=0 pocket=2266 frontier_true=0
+jpeg-s4-i2: WI| iter=3 attempted=22773 routed=20874 prov=616305 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=4 attempted=15260 routed=13230 prov=545284 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=5 attempted=11657 routed=9578 prov=565477 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=6 attempted=9938 routed=3342 prov=0 deaths=4129 exhausted=4129 backtrack=0 nopath=16598 frontier_attach=3799 reached_attach=0 pocket=1927 frontier_true=0
+jpeg-s4-i2: WI| iter=7 attempted=16132 routed=14326 prov=803256 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=8 attempted=10965 routed=9135 prov=683142 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=9 attempted=8887 routed=7045 prov=611980 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=10 attempted=7699 routed=2994 prov=0 deaths=3456 exhausted=3456 backtrack=0 nopath=20505 frontier_attach=2806 reached_attach=0 pocket=2766 frontier_true=0
+jpeg-s4-i2: WI| iter=11 attempted=14520 routed=12714 prov=820027 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=12 attempted=9227 routed=7397 prov=650477 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=13 attempted=7496 routed=5653 prov=560117 deaths=1707 exhausted=1707 backtrack=0 nopath=4284 frontier_attach=1560 reached_attach=0 pocket=780 frontier_true=0
+jpeg-s4-i2: WI| iter=14 attempted=6607 routed=2484 prov=0 deaths=3315 exhausted=3315 backtrack=0 nopath=21347 frontier_attach=2702 reached_attach=0 pocket=2566 frontier_true=0
+jpeg-s4-i2: NW| pins=17063 missing=0 diag_missing=0 death_none=0
+jpeg-s4-i2: NW| death exhausted=17063 backtrack=0 none=0
+jpeg-s4-i2: NW| pinwall k0=142 k1=156 k2=1663 k3=1 none=15101 unpaired=15101
+jpeg-s4-i2: NW| pocketwall k0=14149 k1=3 k2=2911 k3=0 none=0
+jpeg-s4-i2: NW| ext hit=3772 attach=1769 wave=3711 surv=2336 att_only=191 miss=13000
+jpeg-s4-i2: NW| walls ext_moved=1052 ext_recommitted=307 ext_failed=0 window_new=123 window_recommit=0 standing=66
+jpeg-s4-i2: NW| att in_win=17063 post_win=0 died_win=17063 died_post=0 winless=0
+jpeg-s4-i2: NW| class ripupable=282 window_exhausted=3854 pocket_geometric=12927 unattributed=0
+jpeg-s4-i2: NW| class neg_wave ripupable=224 window_exhausted=3766 pocket_geometric=12606 unattributed=0
+jpeg-s4-i2: NW| class neg_wave_obs_frontier ripupable=36 window_exhausted=50 pocket_geometric=263 unattributed=0
+jpeg-s4-i2: NW| class neg_wave_unattributed ripupable=22 window_exhausted=38 pocket_geometric=58 unattributed=0
+jpeg-s4-i2: NW| ripup src pinwall=0 pocketwall=282 both=0
+jpeg-s4-i2: NW| wex cov ext=3602 surv=164 att_only=88 multi=2416
+jpeg-s4-i2: NW| wex w4cov=2174 w4uncov=1680
+jpeg-s4-i2: NW| w4 attach=926 wave=8843 owners=9313
