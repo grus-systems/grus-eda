@@ -8269,13 +8269,20 @@ fn test_emit_unrouted_fixture() {
 /// `ours == placed`. `(design, rule_id, ours)` — mechanism-named
 /// ours-only `lef_expressible` residuals; empty for gcd since the r5
 /// met1.2 attribution closed all 7 sites (`docs/results.md`).
-/// picorv32 (v0.12.9 emit, DEF sha `505baea2f937702f`, docs/results.md
-/// 2026-11-25): `li.3` = our li1 pin-access paint vs LEF-declared OBS
-/// li1 inside host hulls — the masked-layer class (4 sites); `met1.2`
-/// = same-net disjoint met1 edges of one net's pin-access cluster
-/// < 0.14um (21 sites, all X3 — no cell-internal metal1 at any site).
-const PINNED_LEF_RESIDUALS: &[(&str, &str, i64)] =
-    &[("picorv32", "li.3", 19), ("picorv32", "met1.2", 150)];
+/// picorv32 (v0.18.20 emit, DEF sha256_16 `cc96fe38a035446d`,
+/// docs/results.md 2026-12-09): `li.3` = our li1 pin-access paint vs
+/// LEF-declared OBS li1 inside host hulls — the masked-layer class;
+/// `met1.2` = same-net disjoint met1 edges of one net's pin-access
+/// cluster < 0.14um; `met3.6` = the emit's named `area_residual`
+/// `_02807_` — one routed met3 component at 190500 < 240000 DBU^2
+/// that Magic tiles into 5 bbox fragments (self_drc counts the one
+/// component; the emit exits VIOLATIONS findings=4 = 3 met1.2 sites
+/// + this area residual, over the pinned tolerance 3).
+const PINNED_LEF_RESIDUALS: &[(&str, &str, i64)] = &[
+    ("picorv32", "li.3", 19),
+    ("picorv32", "met1.2", 198),
+    ("picorv32", "met3.6", 5),
+];
 
 /// Magic's two built-in hierarchy-boundary messages — no tech-file
 /// rule id, so the deck's `classification` never covers them. Mirrors
@@ -8611,12 +8618,13 @@ fn test_e2e_ours_def_deterministic_gcd() {
     );
 }
 
-/// The picorv32 e2e gate (v0.12.9, DEF sha `505baea2f937702f`):
-/// `li.3`=19/`met1.2`=146 pinned ours-only residuals (see
-/// `PINNED_LEF_RESIDUALS`), `unrouted`=2016, `unguided`=67 io-pin-only
-/// nets. No byte-compare determinism test — the routed DEF is ≥1 MB
-/// and stays gitignored; `generate_drt_ours.sh picorv32 --verify`
-/// demonstrates the property script-side.
+/// The picorv32 e2e gate (v0.18.20 emit, DEF sha256_16
+/// `cc96fe38a035446d`): `li.3`=19/`met1.2`=198/`met3.6`=5 pinned
+/// ours-only residuals (see `PINNED_LEF_RESIDUALS`),
+/// `unrouted`=1814, `unguided`=67 io-pin-only nets. No byte-compare
+/// determinism test — the routed DEF is ≥1 MB and stays gitignored;
+/// `generate_drt_ours.sh picorv32 --verify` demonstrates the property
+/// script-side.
 #[test]
 fn test_e2e_ours_reference_picorv32() {
     ours_reference_gate("picorv32");
