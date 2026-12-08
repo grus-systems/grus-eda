@@ -10,13 +10,13 @@ Summary table (updated as legs land):
 
 | # | item | magnitude (prior → measured) | tolerance / bound | fixture | verdict |
 |---|------|------------------------------|-------------------|---------|---------|
-| 1 | cap misses @96 | 3 density + 3 prob_one misses + 1 trickle (committed trajectory) → TBD re-derived | r_d ∈ [0.67, 1.5], \|ΔP\| ≤ 0.05 per pin; 32-pin band | trajectory.tsv + golden (committed) | candidate: named-residual-sharpen |
-| 2 | zero-wire switching | −2.1 % total switching on gcd VCD (AP4 re-measure) → TBD per-mode | ~2 %/group documented class; no committed gcd bound | gcd.vcd + gcd.placed.def | candidate: named-residual-sharpen |
-| 3 | state-weighted `when` leakage | gcd comb +23 % @ ~1.9e-10 abs; mbw ~1e-7 % → TBD arithmetic | leakage 1 % + 1.5e-12 floor (microbench) | gcd power JSONs + mbw golden | candidate: out-of-scope / sharpen |
-| 4 | `s_full` `y` pin/net gap | pin read {3e6, 0.25} vs net {6e6, 0.47}; zero watt impact → confirmed | n/a — pin-read only | mba golden (committed) | candidate: out-of-scope |
-| 5 | `unknown` `when` weight | unmeasured → TBD (mbwu legs) | print-precision on `u_t` internal_w | mbwu (new) + OR probe | candidate: TBD |
-| 6 | precedence ×3 | unmeasured → TBD (mba OR probes) | resolved-activity equality | mba (committed) + OR probe | candidate: TBD |
-| 7 | `user` under `input N` | golden split `input 2` vs our `user 2`; values identical → confirmed | n/a — label shape | mba golden (committed) | candidate: out-of-scope |
+| 1 | cap misses @96 | 3 density + 3 prob_one misses + 1 trickle (committed trajectory) → confirmed at s96; O-pico `total_w` = 1.4380144e-2 W | r_d ∈ [0.67, 1.5], \|ΔP\| ≤ 0.05 per pin; 32-pin band | trajectory.tsv + golden (committed) | **named-residual-sharpen** — Stage-1 trajectory observability fails |
+| 2 | zero-wire switching | −2.1 % total switching on gcd VCD → mode-independent gap confirmed: ours spef 1.188e-4 vs OR spef 1.209e-4 (−1.7 %); OR default == `estimate_parasitics -placement` bit-identical (EST-0018 zero wire cap) | ~2 %/group documented class; no committed gcd bound | gcd.vcd + gcd.placed.def | **named-residual-sharpen** — activity/cell-model term, not wire RC |
+| 3 | state-weighted `when` leakage | gcd comb +23 % @ ~1.9e-10 abs → Δ ≈ +1e-14 ≈ 0 after clock-group attribution | leakage 1 % + 1.5e-12 floor (microbench) | gcd power JSONs + mbw golden | **out-of-scope** — `when`-weight error nil; +23 % is the named clock-attribution shift |
+| 4 | `s_full` `y` pin/net gap | pin read {3e6, 0.25} vs net {6e6, 0.47}; zero watt impact → confirmed | n/a — pin-read only | mba golden (committed) | **out-of-scope** |
+| 5 | `unknown` `when` weight | unmeasured → OR `report_power` **bit-identical** incl. negative `u_t` internal −1.395897e-7 and `unknown {0,0}` cone | print-precision on `u_t` internal_w | mbwu (new, deleted — no consumer) + OR probe | **out-of-scope** — semantics verified identical |
+| 6 | precedence ×3 | unmeasured → OR: dump beats `-input_ports` (shared last-wins slot), `-pins` above both order-insensitive, duplicate `-pins` last-wins; our `input_ports`-above-annotation diverged → **fixed** | resolved-activity equality | mba (committed) + OR probe | **bounded-fixable → resolved** (seed-order swap + pin test) |
+| 7 | `user` under `input N` | golden split `input 2` vs our `user 2`; values identical → confirmed | n/a — label shape | mba golden (committed) | **out-of-scope** |
 
 ## Item 1 — per-pin cap misses at `CYCLIC_MAX_SWEEPS = 96`
 
@@ -68,10 +68,23 @@ shipped values come from trajectory `s96` rows + the O-pico leg.
   no band membership either way (`in_band=0` is a degenerate-r_d
   artifact of the band formula, not a miss).
 
-**Verdict slot**: candidate `named-residual-sharpen`; flips to
-`bounded-fixable` only if Stage-2 legs show a per-net rule
-strictly improving the 32-pin band without regressing
-`inst_feed_total_w`.
+**Stage-1 result (trajectory observability)**: no iterate-
+observable signal separates the misses from the in-band pins.
+`_05254_/Y` density grows monotonically through s1536 (crosses
+out of band upward ~s64, never returns); `_05257_/Y` jumps
+r_d 0.61→1.96 between s16–s32 — skips the band entirely, min
+post-peak ≈10.4; `_08961_/X`/`_09581_/X` show ΔP ≈ −0.97/−0.49
+at *every* checkpoint (prob_one model divergence, not cap).
+Distance-to-band is not observable without the golden → Stage 1
+fails for every pre-registered rule family; Stage 2 not entered.
+
+**O-pico control**: `total_w` = 1.4380144e-2 W — cap-96 shipped
+operating point confirmed (cmp-clean ×2).
+
+**Verdict**: `named-residual-sharpen`. The misses are real
+(3 density + 3 prob_one + 1 converged trickle) but no bounded
+per-net rule is derivable from iterate-observable signals; the
+prob_one-side divergence is partly model-semantics, not cap.
 
 ## Item 2 — zero-wire-parasitics switching term
 
@@ -98,8 +111,24 @@ differ — so the gcd VCD legs measure the wire-model term for
 both; the committed `mb` SAIF golden supplies the SAIF-side
 activity context.
 
-**Verdict slot**: candidate `named-residual-sharpen` (mode
-difference) unless a bounded cap defect is isolated.
+**Measured** (all legs cmp-clean ×2, `-digits 6`):
+
+- OR `vcd_def` ≡ OR `vcd_placement` **bit-identical** —
+  `estimate_parasitics -placement` emits EST-0018 "wire
+  capacitance is zero" → OR's default already produces zero wire
+  cap here. **Refutes the AP4 hypothesis** that OR estimates
+  wire parasitics by default.
+- OR spef total switching 1.209e-4 vs ours spef 1.188e-4
+  (−1.7 %); OR def-mode switching 9.999e-5 vs ours zero-wire
+  9.789e-5 (−2.1 %).
+- The gap is **mode-independent**: Seq −3.3..−4.5 %, Comb
+  −1.5..−1.8 % in both OR modes → an activity/cell-model term,
+  not wire RC. Our wire-cap share (`spef − zero` = +2.09e-5)
+  is real and mode-consistent.
+
+**Verdict**: `named-residual-sharpen` — residual renamed to the
+mode-independent switching/activity-model term (Seq-dominant),
+measured −1.7..−2.1 % total switching on gcd VCD.
 
 ## Item 3 — state-weighted `when` leakage attribution
 
@@ -119,9 +148,18 @@ already ~exact (state-weighted `when` verified when-power task).
 residual from the committed test; per-instance `leakage_w`
 decomposition only if a residual survives.
 
-**Verdict slot**: candidate `out-of-scope` (sub-floor, group
-attribution) or `named-residual-sharpen` folded into the
-clock-network attribution residual.
+**Measured**: OR `vcd_def` group table — comb leakage
+8.138065e-10 + clock-group leakage 1.879221e-10 =
+1.0017286e-9 vs ours comb leakage 1.001729e-9 → Δ ≈ +4e-15 ≈ 0.
+The +23 % comb-group figure is **wholly** the clock-group
+attribution shift (mid-tree clock cells → Combinational, the
+`power.rs` `group_of` named residual); the `when`-weight error
+itself is nil. mbw leakage stays ~exact (committed golden,
+~1e-7 % class).
+
+**Verdict**: `out-of-scope` — `when`-weight magnitude nil; the
+surviving group-level delta is the already-named clock-network
+attribution residual, not a `when` defect.
 
 ## Item 4 — per-pin/per-net annotation gap (`s_full` `y`)
 
@@ -138,7 +176,10 @@ with OR's *propagated* values, so ours-net-y ≈ {6e6, 0.47}.
 `report_power` consumes the net/driver value in both tools →
 zero watt impact (group asserts pass on `s_full`).
 
-**Verdict slot**: `out-of-scope` (expected).
+**Verdict**: `out-of-scope` — confirmed from the committed
+`mba.activity.reference.json` (`PER_PIN_RESIDUAL =
+[("s_full","y")]`); pin-read vs net-value semantic, no watt
+column can move.
 
 ## Item 5 — `unknown`-net `prob_one: Some(0.0)` / `when` semantics
 
@@ -159,8 +200,21 @@ unannotated in *both* models.
 `u_t` internal_w under when-weight hypotheses {0, 1, OR-prob,
 marginal} to name the semantics.
 
-**Verdict slot**: TBD — `bounded-fixable` iff OR's weight ≠ ours
-with a one-place fix; else `named-residual-sharpen`.
+**Measured** (all legs cmp-clean ×2): the `mbwu` fixture (ebufn
+`u_t` with `A` on an ungrounded dfxtp+inv cone, VCD annotating
+`teb`/`z`/`clk` only) puts the whole cone at `unknown {0,0}` in
+**both** models — OR's `report_power` is **bit-identical** to
+ours, including the negative Combinational internal −1.395897e-7
+on `u_t` and `unknown {0,0}` on every cone pin. OR's `when`
+weight on an `unknown` net therefore equals ours:
+`prob_one = Some(0.0)` → the `when:"A"`/`when:"!A"` literal
+weights resolve 0/1 exactly (`eval_when`, `power.rs`).
+
+**Verdict**: `out-of-scope` — measured magnitude nil (bit-
+identical); OpenSTA's `when`-on-`unknown` semantics are now
+measured and confirmed equal to ours, closing the AP3 "unmeasured"
+recording. `mbwu.*` deleted uncommitted — no consumer
+(`phase-b.md` §4b).
 
 ## Item 6 — unmeasured precedence choices
 
@@ -180,9 +234,38 @@ Unknown; `-pins` beats `-input_ports` on overlap; duplicate
 (`measurement.md` §OR-6) — user+dump on `a`/`b`, pins+input_ports
 overlap, duplicate `-pins`. ×2 filtered-stdout compare.
 
-**Verdict slot**: TBD — all-match closes the item
-(`out-of-scope`); any mismatch that changes resolved activity →
-`bounded-fixable` candidate.
+**Measured** (all probes cmp-clean ×2, filtered stdout):
+
+- `prec_ud`/`prec_ud_rev`: `set_power_activity -input_ports` then
+  `read_vcd` (and the reverse order) → port `a`/`b` read the
+  **dump** values — dump ≡ `-input_ports` share one last-wins
+  slot; under the canonical defaults-then-annotate flow the dump
+  wins. Order-sensitive within the slot.
+- `prec_pud`/`prec_pud_rev`/`prec_pi_a`/`prec_pi_b`: `-pins`
+  strictly above dump **and** above `-input_ports`,
+  order-insensitive (pin reads `user` in both command orders).
+- `prec_pi`: `-pins` > `-input_ports` order-insensitive —
+  matches our recorded choice.
+- `prec_dup`: two `-pins` calls on one pin → **last-wins** —
+  matches our map-insert.
+- `prec_gd`: `-global` above dump (order-insensitive) —
+  matches.
+
+**Divergence**: our seed ladder put `input_ports` **above**
+annotation, so our `-input_ports` beat the dump where OR's dump
+wins the shared slot. Everything else matched.
+
+**Verdict**: `bounded-fixable` → **resolved in Phase B**. Fix:
+`resolve_activity` seed ladder reordered — annotation arm above
+`input_ports` (`-pins`/`-global` stay above both); module doc +
+`ActivityOverrides` field docs updated to the measured order.
+Pin test `test_input_ports_vs_annotation_precedence` (power.rs)
+asserts dump-beats-`-input_ports` and `-pins`-beats-dump;
+prove-red verified (red under the pre-fix order: `a` read
+`User` instead of `Annotated`). No committed golden moves — no
+session mixes `-input_ports` with a dump, and the CLI hardcodes
+`ActivityOverrides::default()`. gcd/picorv32 control legs
+byte-identical pre/post fix.
 
 ## Item 7 — `user`-under-`input N` accounting
 
@@ -195,7 +278,11 @@ same golden's per-pin `get_property` sources read `user` on
 `a`/`b`. Ours reports `origin_counts {user: 2}` per *net*.
 Activity values identical (strict asserts pass).
 
-**Verdict slot**: `out-of-scope` (expected).
+**Verdict**: `out-of-scope` — confirmed: OpenSTA's annotation
+split buckets user-set pins under `input` while its own
+per-pin source says `user`; ours reports `user` per net.
+Identical activity values, zero watt impact — a reporting-shape
+difference.
 
 ## Files
 
