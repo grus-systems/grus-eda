@@ -20713,16 +20713,22 @@ exact-enumeration probe), saved as `/tmp/n7-model-instr.patch`
 (sha256 `5e8cd2e89806111c54767af38c62cd45f78ceff3fb54fc0ccc0c28be5a8f187c`,
 1,176-line diff on `activity.rs`) and **reverted** after the legs
 (`git stash` + `git apply --check` verified the patch re-applies;
-`git status` clean of `crates/`). Debug build, this machine,
-sequential runs. Every leg's `power --json` was produced by two
-independent processes and `cmp`-clean (**DETERMINISTIC**); the
-comb-probe TSV/census/input files were likewise byte-identical
-across the two dump prefixes. gcd control: `total_w` =
-1.0304542415947935e-3 W, `cyclic_unconverged = 0` on every leg —
-except the two jacobi legs, which land at
+`git status` clean of `crates/`). Patch stat: +986/−21 on
+`activity.rs` (1,176-line patch file). Tree-drift check
+`git diff 47e668f..HEAD -- crates/` is empty — `crates/` is
+identical to the `n7-cyclic-convergence` landing. Debug build,
+this machine, sequential runs. Every leg's `power --json` was
+produced by two independent processes and `cmp`-clean
+(**DETERMINISTIC**); the comb-probe TSV/census/input files were
+likewise byte-identical across the two dump prefixes. gcd
+control ran on **every** leg (all 9 picorv32 legs, both S2048
+legs included — the clip×8-S2048 gcd leg was added during
+review repair to complete the set): `total_w` =
+1.0304542415947935e-3 W, `cyclic_unconverged = 0`, `cmp`-clean
+on every leg — except the two jacobi legs, which land at
 1.0304542425575848e-3 W (~1e-9 relative, converged and
-deterministic: jacobi reaches a last-ulp-different fixed point on
-gcd's small cyclic cone; recorded, not disqualifying).
+deterministic: jacobi reaches a last-ulp-different fixed point
+on gcd's small cyclic cone; recorded, not disqualifying).
 
 L0 consistency gate passed against the previous ticket's census:
 `cyclic_unconverged = 5922`, `still_moving = 5922`, giant SCC id 64
@@ -20733,17 +20739,58 @@ bit-identical to the prior run.
 
 #### Phase-A legs (picorv32)
 
-| leg | env | `total_w` | `cyclic_unconverged` | `s(512)` | outcome |
-|---|---|---|---|---|---|
-| L0 | shipped | 1.689834e-2 | 5,922 | +0.000 | baseline |
-| A-clip-off | `GRUS_SEQ_CLIP=off` | 6.78e+78 | 6,046 | — | **failed leg — iterate diverged** (clip is load-bearing) |
-| A-clip-k8 | `GRUS_SEQ_CLIP=8` | 7.565231e-2 | 5,923 | **−23.478** | ~4.5× worse |
-| A-jacobi | `GRUS_CYCLIC_ORDER=jacobi` | 1.626455e-2 | 5,993 | **+0.253** | clears 0.20 bar → persistence tested |
-| A-unknown-fair | `GRUS_UNKNOWN_SUPPLY=fair` | 1.719025e-2 | 5,922 | −0.117 | away from OpenSTA |
-| A-unknown-seed | `GRUS_UNKNOWN_SUPPLY=seed` | 1.719947e-2 | 5,922 | −0.120 | away from OpenSTA |
-| A-comb | `GRUS_MODEL_COMB=1` | 1.689834e-2 | 5,922 | +0.000 | probe is post-pass; bit-identical to L0 |
-| V-A-jacobi-S2048 | jacobi + cap 2048 | 1.903008e-2 | 5,944 | **−0.852** | **iterate-shift — disqualified** |
-| V-A-clip-k8-S2048 | clip×8 + cap 2048 | 9.470787e-2 | 5,864 | **−31.092** | exploratory: worse still at the higher cap |
+Gap metric `s = (ours_L0 − ours_leg) / (ours_L0 − opensta)`,
+`opensta` = 1.439582e-2 W, gap = 2.50252e-3 W (`s > 0` = toward
+OpenSTA). `cap` = `GRUS_CYCLIC_MAX_SWEEPS` (512 shipped default,
+2048 for the V legs); `sweeps` = sweeps actually run — every
+picorv32 leg hit its cap. Group feed columns give ours vs the
+committed OpenSTA `power_groups` (Combinational STA
+4.254322e-3 W, Sequential 1.014144e-2 W, Clock ~0 — ours' Clock
+group is 0.0 on every leg, STA's is leakage-only 1.1e-9 W).
+`cyclic ms` = `power.activity.cyclic` phase time from the leg
+log; `wall` = single-process wall (rep1, log birth → json
+mtime, warm cache, second resolution); `gcd total_w` = the
+gcd control run under the same env (bit-identical
+1.0304542415947935e-3 W except the jacobi legs'
+1.0304542425575848e-3 W, ~1e-9 relative last-ulp); `cmp` =
+byte-compare of the two independent `power --json` processes,
+clean on every leg.
+
+| leg | env | cap | sweeps | `cyclic_unconverged` | ours `total_w` | OpenSTA−ours | `s` | comb feed ours vs STA | seq feed ours vs STA | cyclic ms | wall s | gcd `total_w` | cmp |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| L0 | shipped | 512 | 512 | 5,922 | 1.689834e-2 | −2.503e-3 | +0.000 | 6.1580e-3 (1.45×) | 1.0740e-2 (1.06×) | 1,359 | ~2.3 | 1.0304542415947935e-3 | clean |
+| A-clip-off | `GRUS_SEQ_CLIP=off` | 512 | 512 | 6,046 | 6.78e+78 | −6.78e+78 | — | diverged | diverged | 1,366 | ~1.8 | 1.0304542415947935e-3 | clean |
+| A-clip-k8 | `GRUS_SEQ_CLIP=8` | 512 | 512 | 5,923 | 7.565231e-2 | −6.126e-2 | **−23.478** | 4.7276e-2 (11.1×) | 2.8376e-2 (2.80×) | 1,366 | ~1.8 | 1.0304542415947935e-3 | clean |
+| A-jacobi | `GRUS_CYCLIC_ORDER=jacobi` | 512 | 512 | 5,993 | 1.626455e-2 | −1.869e-3 | **+0.253** | 5.8353e-3 (1.37×) | 1.0429e-2 (1.03×) | 1,407 | ~1.8 | 1.0304542425575848e-3 | clean |
+| A-unknown-fair | `GRUS_UNKNOWN_SUPPLY=fair` | 512 | 512 | 5,922 | 1.719025e-2 | −2.794e-3 | −0.117 | 6.4152e-3 (1.51×) | 1.0775e-2 (1.06×) | 1,365 | ~1.8 | 1.0304542415947935e-3 | clean |
+| A-unknown-seed | `GRUS_UNKNOWN_SUPPLY=seed` | 512 | 512 | 5,922 | 1.719947e-2 | −2.804e-3 | −0.120 | 6.4241e-3 (1.51×) | 1.0775e-2 (1.06×) | 1,376 | ~1.8 | 1.0304542415947935e-3 | clean |
+| A-comb | `GRUS_MODEL_COMB=1` | 512 | 512 | 5,922 | 1.689834e-2 | −2.503e-3 | +0.000 | 6.1580e-3 (1.45×) | 1.0740e-2 (1.06×) | 1,419 | ~2.4 | 1.0304542415947935e-3 | clean |
+| V-A-jacobi-S2048 | jacobi + `MAX_SWEEPS=2048` | 2048 | 2,048 | 5,944 | 1.903008e-2 | −4.634e-3 | **−0.852** | 7.5615e-3 (1.78×) | 1.1469e-2 (1.13×) | 5,593 | ~6.0 | 1.0304542425575848e-3 | clean |
+| V-A-clip-k8-S2048 | clip×8 + `MAX_SWEEPS=2048` | 2048 | 2,048 | 5,864 | 9.470787e-2 | −8.031e-2 | **−31.092** | 5.7284e-2 (13.5×) | 3.7424e-2 (3.69×) | 5,442 | ~5.9 | 1.0304542415947935e-3 | clean |
+
+Per-leg census deltas (`GRUS_MODEL_DUMP` summary scalars;
+`unk_cyc_still` = `candidates_reading_unknown_cyclic_still_moving`
+= 64 on every leg — the supply substitutions change the
+*values* fed to unknown-reading candidates, not which
+candidates read them; `giant_scc_size` = 6,061 on every leg):
+
+| leg | `clip_bound_evals` | `clip_bound_candidates` | `still_moving` | `sweeps_run` |
+|---|---|---|---|---|
+| L0 | 53,473 | 142 | 5,922 | 512 |
+| A-clip-off | **0** | **0** | 6,046 | 512 |
+| A-clip-k8 | 51,327 | 126 | 5,923 | 512 |
+| A-jacobi | 45,806 | 118 | 5,993 | 512 |
+| A-unknown-fair | 53,704 | 142 | 5,922 | 512 |
+| A-unknown-seed | 53,704 | 142 | 5,922 | 512 |
+| A-comb | 53,473 | 142 | 5,922 | 512 |
+| V-A-jacobi-S2048 | 271,951 | 180 | 5,944 | 2,048 |
+| V-A-clip-k8-S2048 | 314,188 | 206 | 5,864 | 2,048 |
+
+`clip_bound_evals = 0` under `GRUS_SEQ_CLIP=off` is the knob
+self-check — the clip path was never entered. The relaxed
+clip×8 bound engages *less* often than shipped (126 vs 142
+candidates at cap 512) yet lands far worse, so the divergence
+is not a binding-count artifact.
 
 Element readings:
 
@@ -20820,8 +20867,10 @@ unknown-supplies-{0,0} rule is the closest of its variants;
 O-jacobi is an iterate-shift (s(2048) = −0.85); the surviving
 carrier class is the **comb prob/sensitivity map's
 local-marginal independence assumption** — C2 shows per-gate
-errors up to `ΔS_i` = 0.25 and `P` errors of ~4–5 orders of
-magnitude on reconvergent cones (19.6 % of still-moving comb
+errors up to `ΔS_i` = 0.25 and `P` errors of ~5–7.6 orders of
+magnitude on reconvergent cones (net 3565: `P_model` 0.125 vs
+`P_exact` 1.3e-6 ≈ 5.0 orders; net 4649: 0.125 vs 3.0e-9 ≈
+7.6 orders; 19.6 % of still-moving comb
 candidates have in-set reconvergent inputs; leaf-level
 reconvergence is a further, census-invisible channel).
 Discriminating measurement for the next ticket (pre-registered
