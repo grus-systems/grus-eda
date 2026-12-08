@@ -21822,3 +21822,130 @@ print("wrote classification.md")
 print("verdict:", verdict, "| on-trajectory:", n_ot, "/32")
 print("hist:", dict(hist))
 ```
+
+### 2026-12-08 — n7-residual-sweep: seven named N7 residuals measured against goldens — one bounded fix ships (`input_ports`/dump precedence), v0.18.19
+
+Phase-A census of the seven residuals named by the N7 row
+(`kurena/tasks/n7-residual-sweep/design/preregistration.md`
+committed before any leg; verdicts in `design/census.md`).
+All ours legs debug build, this machine, sequential, every
+artifact `cmp`-clean ×2; OR probes in the librelane 3.0.16
+container, filtered stdout `cmp`-clean ×2. Artifacts in `/tmp`
+(`/tmp/n7rs-*`, `~/n7rs-or/`), nothing under `tests/` modified.
+
+**Ours legs** (`power --json`, `$PDK` sky130A tt_025C_1v80):
+
+| leg | design/input | wall | `total_w` | switching_w | `cmp` |
+|---|---|---|---|---|---|
+| O-pico | picorv32 placed+sdc | 0.98 s | 1.4380144e-2 | 2.567660e-3 | clean ×2 |
+| O-gcd-0 | gcd placed+sdc+`power/gcd.vcd` | 2.31 s | 4.550525e-4 | 9.789302e-5 | clean ×2 |
+| O-gcd-p | + `--parasitics placement` | 2.32 s | 4.663166e-4 | 1.089789e-4 | clean ×2 |
+| O-gcd-s | + `--spef gcd.rcx.spef` | 2.34 s | 4.762716e-4 | 1.187973e-4 | clean ×2 |
+| O-gcd-g | + `--spef gcd.guide.ours.spef` (guide-RC-via-SPEF substitute — `power` has no guide mode) | 2.34 s | 4.724900e-4 | 1.150021e-4 | clean ×2 |
+| O-mbwu | mbwu def/sdc/vcd (ephemeral fixture) | ~ms | 2.234856e-6 | 3.386448e-7 | clean ×2 |
+
+O-pico `total_w` = 1.4380144e-2 W confirms the cap-96 shipped
+operating point (−0.11 % vs OR feed 1.4395823e-2). O-mbwu group
+table: Sequential int 2.035790e-6, **Combinational int
+−1.395897e-7** (the `when`-on-`unknown` signature), sw
+3.386448e-7.
+
+**OR probes** (`-digits 6` where printed; filtered stdout
+`cmp`-clean ×2):
+
+- **OR-2 gcd parasitic modes** — `vcd_def` ≡ `vcd_placement`
+  **bit-identical** (EST-0018 "wire capacitance is zero":
+  `estimate_parasitics -placement` is a no-op → OR's default
+  already yields zero wire cap on this DEF — **refutes the AP4
+  hypothesis**). Group table `vcd_def`: Seq int 2.984318e-4 /
+  sw 1.071986e-5 / leak 2.986440e-10; Comb int 5.875818e-5 /
+  sw 8.927376e-5 / leak 8.138065e-10; Clock leak 1.879221e-10;
+  total sw 9.999359e-5, total 4.571849e-4. `vcd_spef`: Seq sw
+  1.470073e-5, Comb sw 1.061972e-4, total sw 1.208979e-4,
+  total 4.784160e-4.
+- **OR-5 mbwu `when`-on-unknown** — `report_power` **bit-identical**
+  to ours including the negative Combinational internal
+  −1.395897e-7 on `u_t`; `u_t/A` and the whole cone read
+  `unknown {0,0}` in both models.
+- **OR-6 precedence** (committed `mba`, `get_property` ACT rows):
+  `prec_ud` (`-input_ports` → `read_vcd`) ports `a`/`b` = `vcd`
+  {3e6, 0.55/0.8}; `prec_ud_rev` (`read_vcd` → `-input_ports`)
+  `a`/`b` = `user` {1e7, 0.4} → dump ≡ `-input_ports` share **one
+  last-command-wins slot**; canonical defaults-then-annotate
+  flow → dump wins. `prec_pud`/`prec_pud_rev` (`-pins u_and/A`
+  ± `read_vcd mba_full.vcd`): `u_and/A` = `user` 4.5e7/0.9 in
+  both orders → `-pins` strictly above dump, order-insensitive.
+  `prec_pi_a`/`prec_pi_b` (both `-pins`/`-input_ports` orders):
+  `u_and/A` = `user` 4.5e7/0.9 → `-pins` > `-input_ports`,
+  order-insensitive. `prec_dup` (two `-pins` on `u_and/A`,
+  0.9 then 0.3): final `user` 1.5e7/0.3 → **last-wins**.
+  `prec_gd` (`-global` → `read_vcd`): all non-clock nets `global`
+  1e7/0.4 → `-global` above dump.
+
+**Item verdicts** (full rows in `design/census.md`):
+
+1. **cap misses @96 — `named-residual-sharpen`.** s96 rows
+   re-derived: 3 density misses (`_05254_` r_d 3.99, `_05257_`
+   8.11, `_08961_` 0.218), 3 prob_one misses (`_05257_` +0.39,
+   `_08961_` −0.99, `_09581_` −0.49), `_04922_` converged
+   trickle. Stage-1 trajectory observability **fails**: no
+   iterate-computable signal at/before s96 separates the misses
+   (`_05257_` skips the band entirely s16→s32; `_08961_`/
+   `_09581_` carry ΔP ≈ −0.97/−0.49 at *every* checkpoint —
+   model divergence, not cap). Stage 2 not entered.
+2. **zero-wire switching — `named-residual-sharpen`.** The gap
+   is **mode-independent**: ours-vs-OR switching −2.10 % total
+   in def mode (Seq −4.48 %, Comb −1.81 %) and −1.74 % in spef
+   mode (Seq −3.27 %, Comb −1.53 %) → an activity/cell-model
+   term (Seq-dominant), not wire RC. Residual renamed
+   accordingly.
+3. **`when` leakage — `out-of-scope`.** OR comb leak
+   8.138065e-10 + clock 1.879221e-10 = 1.0017286e-9 vs ours
+   comb 1.001729e-9 → Δ ≈ +4e-15 ≈ 0; the +23 % comb-group
+   figure is wholly the named clock-group attribution shift.
+4. **`s_full` `y` pin/net gap — `out-of-scope`.** Committed
+   golden only; `report_power` consumes the net value in both
+   tools — zero watt impact.
+5. **`unknown` `when` weight — `out-of-scope`.** OR bit-identical
+   (above); `prob_one Some(0.0)` → literal 0/1 weights match
+   OpenSTA. `mbwu.*` fixture deleted uncommitted — no consumer
+   (`phase-b.md` §4b).
+6. **precedence — `bounded-fixable` → resolved (Phase B below).**
+7. **`user`-under-`input N` — `out-of-scope`.** Reporting-shape
+   difference; values identical.
+
+**Phase B — the one bounded fix** (`v0.18.19`): OR resolves
+`set_power_activity -input_ports` and dump annotation in one
+last-wins slot; under the canonical defaults-then-annotate flow
+the dump wins, while our seed ladder put `input_ports` **above**
+annotation. `resolve_activity` (`activity.rs`) reordered:
+annotation arm above `input_ports`; `-pins`/`-global` stay above
+both (measured order-insensitive). Module doc +
+`ActivityOverrides` field docs updated from "unmeasured" to the
+measured order. New pin test
+`test_input_ports_vs_annotation_precedence` (power.rs) asserts
+dump-beats-`-input_ports` ({3e6, 0.55/0.8}) and
+`-pins`-beats-dump ({9e6, 0.9}) on `mba_ports.vcd`.
+
+- **Prove-red** (AGENTS.md §7.7): arm order reverted → test red
+  (`a: dump must beat -input_ports`, left `User` right
+  `Annotated`) → restored → green.
+- **No golden moves**: no committed session mixes
+  `-input_ports` with a dump; the CLI hardcodes
+  `ActivityOverrides::default()` (`main.rs`) — the reordered
+  arms are unreachable from shipped legs. Golden re-pin not
+  required; prove-red applies to the new assertion (named per
+  `phase-b.md` §2).
+- **Controls**: gcd `--vcd` leg and picorv32 `power` leg
+  **byte-identical** pre/post fix (`cmp` clean, ×2 each);
+  picorv32 `total_w` 1.4380144e-2 W unchanged; gcd group table
+  unchanged (sw 9.789302e-5, comb leak 1.001729e-9).
+- **E8 gate**: `cargo test -p grus-eda-core --test irdrop` —
+  3/3 green (`test_n7_power_decomposition` included).
+- **Determinism**: every changed-behavior surface is
+  library-API-only; both control legs `cmp`-clean ×2.
+- **Residual order note**: OR's dump≡`-input_ports` slot is
+  last-*command*-wins — the reverse order (`read_vcd` then
+  `set_power_activity`) yields `user`, an order-dependence the
+  one-shot `resolve_activity` API cannot express; the shipped
+  order matches the canonical defaults-then-annotate flow.

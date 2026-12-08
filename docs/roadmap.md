@@ -519,16 +519,26 @@ Remaining:
   reader bugs the pin-namespace comparison exposed — flat-name
   `pin_signals` folding and dropped short `b` writes — fixed, and the
   gcd `report_power` gap narrowed to within ~2% on every group).
-  Remaining named residuals: the per-pin/per-net annotation gap
-  (`s_full` `y`), the `unknown`-net `prob_one: Some(0.0)` /
-  `when`-literal semantics note (OpenSTA's own `when` weight on
-  `unknown` unmeasured), the unmeasured precedence choices
-  (`user`-vs-dump, `-pins`-vs-`-input_ports`, duplicate `-pins`
-  last-wins), OpenSTA counting `user` under its `input N` split where
-  we report `user N` per net, and the zero-wire parasitics switching
-  plus state-weighted `when` leakage residuals on gcd. See
-  `docs/results.md` 2026-11-22 and
-  `kurena/tasks/ap4-activity-precedence/design/`.
+  `n7-residual-sweep` (2026-12-08, v0.18.19) measured the residual
+  list against committed goldens and OpenROAD probes
+  (`kurena/tasks/n7-residual-sweep/design/census.md`): the
+  per-pin/per-net annotation gap (`s_full` `y`), the `when` weight
+  on `unknown` nets (bit-identical to OpenSTA — `prob_one
+  Some(0.0)` → literal 0/1), OpenSTA counting `user` under its
+  `input N` split, and the state-weighted `when` leakage term (the
+  gcd comb +23 % is wholly clock-group attribution — `when`-weight
+  error measured nil) all closed `out-of-scope`; the precedence
+  choices resolved to one real divergence — dump annotation vs
+  `-input_ports` — shipped as a `resolve_activity` seed-order swap
+  (annotation above `input_ports`; `-pins`/`-global` above both,
+  duplicate `-pins` last-wins confirmed); the gcd switching
+  residual sharpened to a **mode-independent** activity/cell-model
+  term (−1.7..−2.1 % total switching in both OR parasitic modes —
+  OR's default ≡ `estimate_parasitics -placement` bit-identical,
+  refuting the wire-RC hypothesis); and the cap-96 per-pin misses
+  stay `named-residual-sharpen` — Stage-1 trajectory observability
+  fails (`_05257_` skips the band, prob_one misses are model
+  divergence). See `docs/results.md` 2026-12-08.
 
 ### N8. Performance (measured baseline — 2026-11-22, v0.3.2)
 
