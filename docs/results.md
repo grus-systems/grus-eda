@@ -22009,3 +22009,118 @@ reverted. Quoted residuals: `mbw` vcd/saif totals
 precision); `mb` Sequential switching −2.880e-10 (−3.68 % of the
 group — the named driver-pin-cap delta), `mb` Combinational
 internal +7.4e-11, `mb` total −2.1e-10.
+
+### 2026-12-09 — e7-antenna-refresh: ours routed DEFs regenerated at v0.18.20 — antenna surface measured, no version bump
+
+Artifact + docs refresh only (no `src/` changes, `Cargo.toml`
+untouched). Both `<d>.drt.ours.routed.def` re-emitted at HEAD
+with `generate_drt_ours.sh <d>` (release binary, default
+posture — `OccMode::Enabled`, `MAX_ITERS = 8`, wave-steer on,
+no extra flags) and re-scored by `check_drt_ours.sh <d>`
+inside the pinned librelane 3.0.16 container; `grus-eda drc`
+measured the `drc::antenna` sibling check on both DEFs — the
+surface `docs/e7-drc.md` §20 had left untested for
+`picorv32.drt.ours`. Logs under `tests/designs/<d>/runs/drt-ours/`.
+
+**Emit legs** (host, release `grus-eda` v0.18.20):
+
+| design | command | DEF sha256_16 / size | `guided=` census | self_drc | wall vs route_ms | verify arm |
+|---|---|---|---|---|---|---|
+| gcd | `generate_drt_ours.sh gcd --verify` | `ec48baaf68881b1f` / 190,843 B — **byte-identical to the committed DEF** | `guided=269 routed=199 unrouted=70 projected=8 collisions=0 area_patches=0 area_residuals=0 iterations=8 route_ms=3171 hull_masked=227182 notch_fills=417 notch_residuals=0 hole_residuals=0` | CLEAN findings=0 | ~10 s script time after the cargo-lock wait (route_ms 3171 emit / 2237 rerun) | `OURS-DETERMINISTIC ec48baaf68881b1f…` — emit and rerun DEFs byte-equal and equal to the committed artifact |
+| picorv32 | `generate_drt_ours.sh picorv32` (no `--verify`) | `cc96fe38a035446d` / 5,380,125 B (gitignored, on disk) | `guided=6744 routed=4930 unrouted=1814 projected=135 collisions=0 area_patches=13 area_residuals=1 iterations=8 route_ms=713898 hull_masked=8912407 notch_fills=18005 notch_residuals=0 hole_residuals=0` | **VIOLATIONS findings=4 > tolerance 3** — exits nonzero after writing the DEF | ~12.6 min wall (02:21:52→02:34:29 JST: ~24 s build + ~11.9 min route + self_drc/write) | not run — spec releases it and a second ~12 min route was not spent; determinism stays pinned by `test_e2e_ours_def_deterministic_gcd` (byte-equal again this run), the serial/parallel identity tests, and the v0.12.9 `OURS-DETERMINISTIC` record |
+
+picorv32 emit census vs the v0.16.2 golden: `routed`
+4607→4930 (+323 nets), `unrouted` 2137→1814,
+`unguided` 67 unchanged, `route_ms` 2,755,283→713,898
+(~3.9× faster wall), `notch_fills` 13828→18005,
+`unrouted_kinds` NoPath 1950→2111 / Unattachable
+1539→1077, `unrouted_blockers` l1Net 848→929, l2Net
+269→340, l3Pin 5→11, `area_residuals` 0→1,
+`iter_progress` stalls at 6261 from iteration 2.
+
+**The self-DRC gate finding (named, not fixed).** The emit's
+own 50-rule subset reports 4 findings vs the pinned tolerance
+3: the same three `met1.2` pin-access sites as v0.16.2
+(`_04161_`, `_02942_`, `_03041_`) plus one `met3.6` min-area
+finding — `met3.6 [234665,41655,235250,41985] area=190500
+bound=240000 nets=_02807_` — which the emit census itself
+names as `area_residual _02807_ met3 area=190500
+bound=240000` (the census's only `area_residuals=1` entry).
+Magic's full deck counts the same physical component as 5
+`met3.6` bbox fragments — Magic's internal units are DEF
+DBU/5 and the fragment y-range 8331–8397 ×5 = 41655–41985
+matches the DEF bbox exactly, so `lef_expressible.met3.6`=5
+is one residual tiled, not five sites. Recorded as a
+correctness finding per the ticket's no-fix clause; the DEF
+is complete and was scored below.
+
+**gcd DEF diff**: none — `generate_drt_ours.sh gcd --verify`
+reproduced the committed DEF byte-for-byte at HEAD
+(`OURS-DETERMINISTIC`), so every router change since `02d6ce4`
+is default-inert on gcd. The committed DEF needed no update;
+only `gcd.drt.ours.reference.json` moved (the
+`grus_eda_version` stamp 0.18.0→0.18.20 and the emit
+`route_ms` census line 2401→3171 — the first emit overlapped
+the picorv32 release build; the verify rerun measured 2237).
+
+**Check legs** (`check_drt_ours.sh <d>` in-container;
+`input_def_sha_prefix`/`input_def_size_bytes` join to the
+emit sha/size — `ec48baaf68881b1f`/190,843 and
+`cc96fe38a035446d`/5,380,125):
+
+| design | DRC-SUMMARY | runtime.json (s) |
+|---|---|---|
+| gcd | `count_flat=0 count_total=305 lef_expressible_nonzero=0 magic_only_rows=3 unclassified=0 antenna=0 wirelength_um=4263.039 vias=1060` | antenna 1, magic_ours 0, magic_placed 1, magic_broken 0, assembly 0 |
+| picorv32 | `count_flat=0 count_total=8124 lef_expressible_nonzero=3 magic_only_rows=3 unclassified=0 antenna=119 wirelength_um=159383.66 vias=29674` | antenna 2, magic_ours 10, magic_placed 2, magic_broken 11, assembly 1 |
+
+**Magic `lef_expressible` surface delta** (nonzero `ours`
+rows, old→new; `placed` is 0 on every row, every `magic_only`
+row stays inherited, `unclassified_fired` empty on both, the
+sanity mutation still fires `met2.2`):
+
+| design | rule | previous ours | new ours | mechanism |
+|---|---|---|---|---|
+| gcd | — | none | none | — |
+| picorv32 | li.3 | 19 | 19 | masked-layer class, unchanged |
+| picorv32 | met1.2 | 150 | 198 | same-net pin-access clusters < 0.14 µm — count grew with `routed` 4607→4930 |
+| picorv32 | met3.6 | 0 | 5 | new — the emit's named `area_residual _02807_`, Magic-tiled into 5 fragments |
+
+`PINNED_LEF_RESIDUALS` re-pinned to (li.3,19)/(met1.2,198)/
+(met3.6,5) with mechanism comments refreshed to this emit —
+a measured re-pin of dependent goldens, not a `src/` change.
+`magic.count_total` picorv32 8104→8124, `bbox_total`
+11251→11304; gcd unchanged (305/426).
+
+**Antenna comparison** — the §20 surface, both checkers:
+
+| checker | on DEF | net viol | pin viol | notes |
+|---|---|---|---|---|
+| OpenROAD `check_antennas` | `picorv32.drt.ours.routed.def` (v0.18.20) | 119 | 236 | `antenna_per_net` 119 entries |
+| OpenROAD `check_antennas` | same DEF, v0.16.2 golden | 115 | 184 | previous committed JSON |
+| OpenROAD `check_antennas` | `picorv32` delegated / baseline variants | 14 / 19 | 16 / 19 | `picorv32.drt.reference.json` inputs, unchanged |
+| ours `drc::antenna` | `picorv32.drt.ours.routed.def` (v0.18.20) | 119 | 236 | **exact 119/119 per-net join** vs `antenna_per_net` (net name, sorted pin labels, violated layer set; OpenROAD's Tcl-escaped names unescaped first — the `picorv32_per_net_matches_reference` method) |
+| ours `drc::antenna` | `picorv32.routed.def` (OpenROAD route) | 19 | 19 | re-measured this run (`runs/drt-ours/grus_drc.picorv32.routed_ref.json`); exact 19/19 join vs `picorv32.drc.reference.json` — the proven case |
+| ours `drc::antenna` | `gcd.drt.ours.routed.def` | 0 | 0 | matches the `gcd_drt_ours_counts` pin; OpenROAD `check_antennas` also 0/0 |
+
+`delta` block on the new picorv32 JSON: antenna total
+ours−delegated **+325** (was +269 at v0.16.2), ours−baseline
+**+317** (was +261); pin-only deltas +220/+217. **Ours is
+worse than the v0.16.2 emit by +4 nets / +52 pins** and ~6×
+OpenROAD's own routed DEF (119/236 vs 19/19) — the surplus
+grew with the better route (`routed` 4607→4930). On this
+emit all 119 violating nets are *routed* nets — zero overlap
+with the 1814-net unrouted census or the 67 unguided io nets
+(unrouted nets emit conns-only entries with no geometry), so
+the v0.16.2 note "surplus sits mostly on unrouted-net stub
+paint" does not describe this DEF; the surplus is
+routed-wire antenna exposure — named, not fixed. gcd antenna
+stays 0/0 on both checkers with `delta` 0/0 vs both variants.
+
+**Determinism record**: gcd `--verify` printed
+`OURS-DETERMINISTIC ec48baaf68881b1f…` and the debug-profile
+`test_e2e_ours_def_deterministic_gcd` also passed (emit
+byte-equal to the committed DEF on both profiles); picorv32
+`--verify` not run per decisions.md §1 — recorded, not faked.
+
+**Version decision**: no bump — artifact/golden/docs refresh
+only; `Cargo.toml` untouched (workspace stays `0.18.20`).
