@@ -20471,3 +20471,218 @@ pins): same `clean_miss`/`retryable` shape at 6.4× scale,
    share; the residual is geometric-floor-dominated.
 
 **Version decision: none** — measurement + docs only.
+
+### 2026-12-08 — n7-cyclic-convergence: picorv32 cyclic-activity overshoot attributed — `model-mismatch`, measurement-only (v0.18.17)
+
+Phase-A attribution of the named N7 residual: picorv32
+`inst_feed_total_w` ours **1.689834e-2 W** vs OpenSTA
+**1.439582e-2 W** (ours above by 2.503e-3 W, +17.4 %), with
+5,922 `cyclic_unconverged` candidates at `CYCLIC_MAX_SWEEPS =
+512`. Question (`kurena/tasks/n7-cyclic-convergence`): is the
+sweep-512 iterate the wrong fixed point (iteration scheme —
+fixable) or the right fixed point of a different activity model
+(model mismatch — named residual)? Verdict per the
+pre-registered `decision.md` gate: **`model-mismatch`** —
+measurement-only landing, no `crates/` change, no version bump.
+
+#### What was run
+
+Ephemeral `GRUS_CYCLIC_*` instrumentation in `activity.rs`
+(per-sweep delta log, per-candidate accumulators, iterative
+Tarjan SCC census, topo levels; env knobs
+`GRUS_CYCLIC_MAX_SWEEPS` / `ORDER` / `DAMP` / `INIT`, all
+defaulting to shipped values), saved as
+`/tmp/n7-cyclic-instr.patch` (sha256
+`6808aa9817856226ab2b1f524ef6b0760de0bb9b9d6cd2d432738c6489bc08d2`,
+613-line diff, +484/−21 on `activity.rs`) and **reverted**
+after the legs (`git status` clean of `crates/`). Debug build
+(`cargo build -p grus-eda`), this machine, sequential runs.
+Determinism: every leg's `power --json` was produced by two
+separate processes and `cmp`-clean — picorv32 legs L0/S1024/
+S2048/S8192/O-seqfirst/O-netid/D05/D05-S2048/I-keepfill each
+have `.json` + `.rep2.json` pairs, as do gcd S2048 and (after
+a follow-up rerun on the same instrumented binary, dump prefix
+`.dump3`) gcd L0. Inputs:
+`tests/designs/picorv32/picorv32.placed.def` +
+`picorv32.sdc`, sky130_fd_sc_hd liberty/tlef/lef; OpenSTA side
+from committed goldens (`*.irdrop.reference.json`,
+`*.irdrop.inst_power.components.tsv`) — no GPL source read.
+Dumps/JSONs stayed in `/tmp/n7-*`; nothing under `tests/` was
+touched.
+
+#### L0 characterization (picorv32, 512 sweeps)
+
+Per-sweep shape (`*.sweeps.tsv`, 512 rows): `changed` ramps
+1,048 → peaks **5,999 at sweep 33** → stays in the
+5,922–5,980 band through the cap (last-100 mean 5,925,
+range 5,922–5,940; the 5,922 at the cap is the still-moving
+set, not a decaying count). `dirty_next/live` last-100 mean **0.926**
+(6,056/6,538) — the whole live set rewrites every sweep.
+`sum_abs_dd` (total iterate mass moving per sweep, density
+units) is **not** monotone: it *rises* 1.306e9 → peak
+6.472e9 at sweep 20 (the iterate is still inflating while the
+first sweeps propagate mass into the cone), then decays
+monotonically to 8.974e7 at the cap. `max_rel_dd` 1.0 → 9.5e-3,
+`mean_rel_dd` 9.9e-2 → 1.6e-3 — ~4 orders above the 1e-9
+change-test floor, decaying geometrically, **not** oscillating
+at aggregate level. Extended to 8,192 sweeps the tail decay
+ratio is **0.99983/sweep** — at that rate the iterate needs on
+the order of 10^5 sweeps to reach the change-test floor: the
+cone is contractive but with spectral radius ≈ 1 − 1.7e-4.
+
+Candidate census (`*.candidates.tsv`, 6,538 `in_set` rows;
+4,973 comb / 1,565 seq producers):
+
+- **still-moving at cap: 5,922** (4,513 comb / 1,409 seq);
+  converged 616 (460 comb / 156 seq).
+- §1.3 classes over the still-moving set: **monotone 5,224**
+  (≤1 sign change in both `dp`/`dd`), **oscillating 698**
+  (≥2 sign changes in either), **decaying(proxy) 1,952**
+  (last-sweep `|dd|` < 10 % of the candidate's `max_abs_dd` —
+  proxy for the registered last-10 %-window rule, which the
+  aggregate accumulators do not store); over all 6,538:
+  monotone 5,820 / oscillating 718 / plateaued 20 (converged
+  only because the cap stopped the clock).
+- **SCC census** (Tarjan over `in_set` producer→dep edges):
+  **one giant SCC — id 64, 6,061 members (4,627 comb +
+  1,434 seq) — holds 5,679 of the 5,922 still-moving
+  candidates (95.9 %)**; all other non-trivial SCCs are tiny
+  (size 2–4, the classic flop↔comb loops); 108 still-moving
+  candidates sit in singleton SCCs (drift propagating in from
+  the giant component, not self-sustaining).
+- Still-moving comb `topo_level` spans **all 23 levels**
+  (level 0: 920, level 1: 705, …, level 22: 8) — depth is not
+  the discriminator; the feedback SCC is.
+
+Unconverged-net identity census (5,922 nets joined to
+`DesignDb`/`LibDb` in a throwaway test, not committed):
+4,513 comb + 1,409 seq, zero latch/unknown-cell/driverless.
+Top driver cells: `mux2_1` 1,496, `dfxtp_2` 1,409 (the seq
+copies), `mux4_2` 528, `or2_2` 290, `nand2_2` 229,
+`a21o_2` 228, `nor2_2` 157 … — i.e. the unconverged set is the
+sequential-feedback cone's datapath logic, not a cell-class
+artifact. Top function shapes: `(A0&!S)|(A1&S)` 1,496 (mux2),
+`IQ` 1,409 (seq Q copy), mux4 528, `A|B` 290, `!A|!B` 229.
+
+Downstream power reach (per-instance `total_w` ours vs
+`components.tsv`, joined through driver instances): the
+5,922 unconverged-driven instances carry **|Δ| = 2.9534e-3 of
+the total 2.9574e-3 W instance-level divergence — 99.9 %**.
+Group feed (internal+switching, OpenSTA−ours convention):
+Combinational ours 6.1580e-3 vs STA 4.2543e-3 (**−44.7 %**,
+i.e. ours above by 1.90e-3 W — 76 % of the total gap),
+Sequential ours 1.0740e-2 vs STA 1.0141e-2 (−5.9 %, +6.0e-4 W),
+Clock ~0. The overshoot is contained in the cyclic cone's
+combinational fanout; everything outside it matches OpenSTA.
+
+#### Legs (picorv32 unless noted; delta = OpenSTA − ours,
+the docs convention — negative means ours above;
+`s = (ours_L0 − ours_leg)/gap`, gap = 2.50252e-3 W;
+OpenSTA feed `inst_feed_total_w` = 1.439582e-2 W picorv32 /
+1.036152e-3 W gcd; `sweeps` = sweeps actually run — every
+picorv32 leg hit its cap, gcd converged at 34; `wall` ≈
+2 × rep2-process wall reconstructed from `/tmp` JSON mtimes,
+second resolution ±1 s — L0's first process also paid the
+cold liberty-cache parse)
+
+| leg | cap | order | damp | init | sweeps | `cyclic_unconverged` | ours `total_w` | OpenSTA−ours | `s` | cyclic ms | wall s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| L0 | 512 | topo-then-netid | 1.0 | `{0,0}` | 512 | 5,922 | 1.689834e-2 | −2.503e-3 | 0 | 1,796 | ~17 |
+| S1024 | 1024 | = | 1.0 | = | 1,024 | 5,868 | 1.815321e-2 | −3.757e-3 | **−0.501** | 3,577 | ~8 |
+| S2048 | 2048 | = | 1.0 | = | 2,048 | 5,859 | 1.908388e-2 | −4.688e-3 | **−0.873** | 7,186 | ~15 |
+| S8192 | 8192 | = | 1.0 | = | 8,192 | 5,854 | 1.952900e-2 | −5.133e-3 | **−1.051** | 28,938 | ~59 |
+| O-seqfirst | 512 | seq-then-topo | 1.0 | = | 512 | 5,922 | 1.689611e-2 | −2.500e-3 | +0.001 | 1,855 | ~4 |
+| O-netid | 512 | netid | 1.0 | = | 512 | 5,939 | 1.729777e-2 | −2.902e-3 | −0.160 | 1,870 | ~4 |
+| D05 | 512 | = | 0.5 | = | 512 | 5,981 | 1.529040e-2 | −8.946e-4 | **+0.643** | 1,927 | ~5 |
+| D05-S2048 | 2048 | = | 0.5 | = | 2,048 | 5,938 | 1.767490e-2 | −3.279e-3 | **−0.310** | 7,834 | ~17 |
+| I-keepfill | 512 | = | 1.0 | keepfill | 512 | 5,904 | 2.612239e-2 | −1.173e-2 | **−3.686** | 1,901 | ~4 |
+| gcd L0 | 512 | = | = | = | 34 | 0 | 1.030454e-3 | +5.698e-6 (+0.55 %) | — | 4.0 | <1 |
+| gcd S2048 | 2048 | = | = | = | 34 | 0 | 1.030454e-3 (identical) | = | — | 4.1 | <1 |
+
+(O-jacobi and D025 were conditional legs — their triggers did
+not fire: order legs showed the coupling direction does not
+matter (`s` ≈ 0 / negative), and the damping discriminator
+D05-S2048 already falsified D05. **Downward caps were not
+legged**: a smaller cap samples an earlier point on the same
+rising trajectory — the identical truncation-point artifact
+class as D05 — while *increasing* `cyclic_unconverged`, so it
+can never satisfy the Phase-B convergence-evidence clause
+(B1 is a cap *raise*). The goal's "fewer sweeps" hypothesis is
+answered by the trajectory direction instead: iterates rise
+with sweep count, so fewer sweeps would only land lower on the
+same path toward the same estimated fixed point.)
+
+#### Verdict: `model-mismatch`
+
+Pre-registered gate (`design/decision.md`):
+
+- **Sweep legs: `s < 0`, growing with cap** — S1024 −0.50 →
+  S2048 −0.87 → S8192 −1.05. The iterate *rises* away from
+  OpenSTA with every extra sweep, consistent with the known
+  20k-sweep point (1.9727e-2 W, +37 %): the iterates are
+  consistent with convergence to a fixed point of the
+  iterated map lying ~+37 % above OpenSTA — an *estimate*
+  (the trajectory is still rising at S8192, tail ratio
+  0.99983; O-jacobi was not run), but the direction is
+  unambiguous and cap truncation is ruled out. A cap raise
+  is disqualified (B1) — it moves the wrong way and leaves
+  ~5,850 candidates unconverged anyway.
+- **Order legs**: O-seqfirst `s` = +0.001 (noise), O-netid
+  −0.16 — the Gauss-Seidel coupling direction is not the
+  cause. B2 disqualified.
+- **Damping**: D05 `s` = +0.643 clears the 0.20 bar **but the
+  pre-registered discriminator fails** — D05-S2048 `s` =
+  −0.310 with 5,938 still unconverged: under-relaxation only
+  *slows* approach to the same estimated fixed point, so the
+  512-sweep gain is a truncation-point coincidence (the
+  damped trajectory passes nearer OpenSTA early, then climbs
+  past it). B3's "gain survives D05-S2048 or leg converges"
+  clause is not met — cap-truncation cosmetics, not a scheme
+  fix.
+- **Init**: I-keepfill `s` = −3.69 — strongly init-dependent
+  transient, converging toward the same estimated high fixed
+  point. B4 disqualified.
+- gcd control bit-identical at S2048 (`total_w` and JSON
+  `cmp`-clean, 34-sweep convergence, `cyclic_unconverged=0`)
+  — the cyclic machinery is correct where it converges.
+
+Every bounded iteration-scheme lever named in `options.md`
+was measured; none reaches `s ≥ 0.20` as a *convergent*
+change. The remaining gap lives in the **activity model
+evaluated at the estimated fixed point**, not in how the
+fixed point is iterated: the `{prob_one, eff_toggles}` map —
+comb prob/sensitivity evaluation (`bool_expr::prob` /
+`sensitivity`, compiled evals bit-identical), the seq-copy
+`Q = {P_D, min(d_D, f_clk)}` rule, and the
+unknown-supplies-`{0,0}` input rule — is consistent with
+predicting ~+37 % more feed inside the sequential-feedback
+cone than OpenSTA's.
+Which of those model elements carries the difference is not
+determinable from power outputs alone (no per-pin OpenSTA
+activity golden exists); that is the named residual for a
+future model-semantics ticket.
+
+#### Named residual (sharpened, for `docs/status.md`)
+
+picorv32 `inst_feed_total_w` +17.4 % at the shipped 512-sweep
+cap — and an **estimated ~+37 % at the iterated map's fixed
+point** (20k-sweep 1.9727e-2 W; S8192 leg 1.9529e-2 W still
+rising at tail ratio 0.99983 — extrapolated, not measured at
+convergence). Attribution: one 6,061-node seq-feedback SCC
+(96 % of still-moving candidates) whose comb fanout carries
+99.9 % of the per-instance divergence; Combinational group
+feed +44.7 % vs OpenSTA, Sequential +5.9 %. Mechanism class:
+**model semantics inside the iterated map** — candidates in
+order of suspicion: (a) the `min(d_D, f_clk)` seq-copy clip
+ratchet propagating clipped densities around the loop,
+(b) the independent-input prob/sensitivity comb map
+over-counting reconvergent activity inside the SCC,
+(c) the unknown-supplies-`{0,0}` rule zeroing inputs that
+OpenSTA resolves differently. Not an iteration-scheme defect:
+order, damping, init, and cap were all measured and every
+variant is consistent with the same high fixed point
+(Jacobi untested).
+
+**Version decision: none** — measurement + docs only; the
+tree is byte-identical to v0.18.17 outside `docs/` and
+`kurena/tasks/`.

@@ -799,6 +799,20 @@ surface, from the first large-design run's feedback
   iterates; the −17.4 % overshoot residual is unchanged and stays
   named under N7. See `docs/results.md` 2026-12-01 review follow-up
   and 2026-12-03 perf-activity-cyclic.
+- Progress 2026-12-08 (`n7-cyclic-convergence`, measurement-only):
+  the picorv32 cyclic overshoot is **attributed** — the iterated
+  `{prob_one, eff_toggles}` map's estimated fixed point sits
+  ~+37 % over OpenSTA (iterates *rise* with sweep count, S8192
+  `s`=−1.05), not cap truncation or iteration
+  order/damping/init (all measured, all disqualified by the
+  pre-registered gate). One 6,061-node sequential-feedback SCC
+  carries 96 % of still-moving candidates and 99.9 % of the
+  instance-level divergence (comb feed +44.7 % / seq +5.9 %).
+  Residual renamed to a model-semantics class — candidate
+  mechanisms: seq-copy `min(d_D,f_clk)` clip ratchet,
+  independent-input prob/sensitivity map,
+  unknown-supplies-`{0,0}`. No version bump. See
+  `docs/results.md` 2026-12-08.
 - Remaining: nothing structural — E8's engine is complete and its
   mesh/solver axis verified; tighter drop agreement tracks the N7
   estimator, not the solver.
