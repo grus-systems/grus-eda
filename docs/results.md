@@ -20686,3 +20686,155 @@ variant is consistent with the same high fixed point
 **Version decision: none** — measurement + docs only; the
 tree is byte-identical to v0.18.17 outside `docs/` and
 `kurena/tasks/`.
+
+### 2026-12-08 — n7-model-semantics: picorv32 activity-model element attribution — `model-mismatch-deepened`, measurement-only (v0.18.17)
+
+Phase-A of `kurena/tasks/n7-model-semantics`: the previous ticket
+(`n7-cyclic-convergence`) named the residual as **model semantics
+inside the iterated map** with four candidate carriers — (a) the
+seq-copy `min(d_D, f_clk)` clip ratchet, (b) the independent-input
+comb prob/sensitivity map, (c) the unknown-supplies-`{0,0}` rule,
+(d) O-jacobi update order. This ticket ran the pre-registered
+discriminating legs (`design/legs.md`): gap metric
+`s = (ours_base − ours_leg) / (ours_base − opensta)` on picorv32
+`inst_feed_total_w` (base **1.689834e-2 W**, OpenSTA
+**1.439582e-2 W**, gap 2.5025e-3 W; `s > 0` = toward OpenSTA).
+Verdict per the `decision.md` gate: **`model-mismatch-deepened`** —
+measurement-only landing, no `crates/` change, no version bump.
+
+#### What was run
+
+Ephemeral `GRUS_*` instrumentation in `activity.rs` (leg knobs
+`GRUS_SEQ_CLIP` = ship/off/k·bound, `GRUS_UNKNOWN_SUPPLY` =
+ship/zero/fair/seed, `GRUS_CYCLIC_ORDER` = topo-then-netid/jacobi,
+`GRUS_CYCLIC_MAX_SWEEPS`; `GRUS_MODEL_DUMP` census writer;
+`GRUS_MODEL_COMB=1` reconvergence census + sampled
+exact-enumeration probe), saved as `/tmp/n7-model-instr.patch`
+(sha256 `5e8cd2e89806111c54767af38c62cd45f78ceff3fb54fc0ccc0c28be5a8f187c`,
+1,176-line diff on `activity.rs`) and **reverted** after the legs
+(`git stash` + `git apply --check` verified the patch re-applies;
+`git status` clean of `crates/`). Debug build, this machine,
+sequential runs. Every leg's `power --json` was produced by two
+independent processes and `cmp`-clean (**DETERMINISTIC**); the
+comb-probe TSV/census/input files were likewise byte-identical
+across the two dump prefixes. gcd control: `total_w` =
+1.0304542415947935e-3 W, `cyclic_unconverged = 0` on every leg —
+except the two jacobi legs, which land at
+1.0304542425575848e-3 W (~1e-9 relative, converged and
+deterministic: jacobi reaches a last-ulp-different fixed point on
+gcd's small cyclic cone; recorded, not disqualifying).
+
+L0 consistency gate passed against the previous ticket's census:
+`cyclic_unconverged = 5922`, `still_moving = 5922`, giant SCC id 64
+size 6,061 (4,627 comb / 1,434 seq), `clip_bound_evals = 53,473`
+over 142 candidates, 64 candidates reading `Unknown` in the cyclic
+phase (all giant-SCC members), `total_w = 1.689834e-2` —
+bit-identical to the prior run.
+
+#### Phase-A legs (picorv32)
+
+| leg | env | `total_w` | `cyclic_unconverged` | `s(512)` | outcome |
+|---|---|---|---|---|---|
+| L0 | shipped | 1.689834e-2 | 5,922 | +0.000 | baseline |
+| A-clip-off | `GRUS_SEQ_CLIP=off` | 6.78e+78 | 6,046 | — | **failed leg — iterate diverged** (clip is load-bearing) |
+| A-clip-k8 | `GRUS_SEQ_CLIP=8` | 7.565231e-2 | 5,923 | **−23.478** | ~4.5× worse |
+| A-jacobi | `GRUS_CYCLIC_ORDER=jacobi` | 1.626455e-2 | 5,993 | **+0.253** | clears 0.20 bar → persistence tested |
+| A-unknown-fair | `GRUS_UNKNOWN_SUPPLY=fair` | 1.719025e-2 | 5,922 | −0.117 | away from OpenSTA |
+| A-unknown-seed | `GRUS_UNKNOWN_SUPPLY=seed` | 1.719947e-2 | 5,922 | −0.120 | away from OpenSTA |
+| A-comb | `GRUS_MODEL_COMB=1` | 1.689834e-2 | 5,922 | +0.000 | probe is post-pass; bit-identical to L0 |
+| V-A-jacobi-S2048 | jacobi + cap 2048 | 1.903008e-2 | 5,944 | **−0.852** | **iterate-shift — disqualified** |
+| V-A-clip-k8-S2048 | clip×8 + cap 2048 | 9.470787e-2 | 5,864 | **−31.092** | exploratory: worse still at the higher cap |
+
+Element readings:
+
+- **(a) seq-copy clip — exonerated as carrier, implicated as
+  suppressor.** Removing the clip bound diverges the iterate
+  (6.78e78 — the clip is what keeps the map contracting); relaxing
+  it 8× moves `total_w` to 7.57e-2 and *worsens* monotonically
+  with cap (s −23.5 → −31.1 at S2048). The shipped clip is already
+  pulling the estimate *down* toward OpenSTA; the residual
+  overshoot exists despite it.
+- **(c) unknown-supplies-{0,0} — exonerated.** Both supply
+  variants move away from OpenSTA (s ≈ −0.12); the shipped {0,0}
+  is the closest of the three to the reference.
+- **(d) O-jacobi order — exonerated.** s(512) = +0.253 looked
+  promising but s(2048) = **−0.852**: the 512-iterate gain is
+  truncation-point cosmetics — the exact D05 trap the design doc
+  pre-registered. Jacobi converges to essentially the same high
+  trajectory (1.9030e-2 vs Gauss-Seidel's 1.9084e-2 at S2048).
+  Disqualified as iterate-shift.
+- **(b) comb prob/sensitivity map — cannot be verdicted by power
+  legs; probed directly (below).**
+
+No leg reaches the `element-named` bar → verdict
+**`model-mismatch-deepened`**.
+
+#### A-comb probe (C1 + C2, deterministic, ~+50 ms on the cyclic phase)
+
+**C1 reconvergence census** over the 4,513 still-moving comb
+candidates: ρ(n) = reconvergent in-set comb-input pairs —
+**885 (19.6 %) have ρ > 0**; histogram ρ = 0:3,628, 1:650,
+2:52, 3:121, 4:20, 5:3, 6:34, 9:1, 10:4. Reconvergence is present
+but a minority of the still-moving comb set.
+
+**C2 exact enumeration** — 16 stride samples from the giant SCC's
+4,337 still-moving comb members; 8 enumerated (L ≤ 18 leaves),
+8 skipped on the leaf cap (recorded). Per gate the fanin cone was
+cut at boundary leaves (seq Q copies, resolved nets, constants —
+stored `{P, d_rate}`) and evaluated exactly over `2^L` leaf
+assignments via per-node truth tables, giving `P_exact` /
+`S_i^exact` / `d_exact` under *leaf* independence — reconvergence
+inside the cone included.
+
+- Six of eight gates: `|ΔP|` ≤ 6.5e-7, `|Δd/d|` ≤ 1.3 % — the
+  local-marginal map is essentially exact on simple cones.
+- Two gates show the independence assumption failing loudly:
+  net **3565** `P_model` = 0.125 vs `P_exact` = 1.3e-6;
+  net **4649** `P_model` = 0.125 vs `P_exact` = 3.0e-9 with
+  `d_exact` = 6.25e7 vs `d_model` = 9.38e7 (−33 %). Per-input
+  `ΔS_i` reaches **0.25** (net 4649 input 1573: `S_exact` =
+  6.0e-9 vs `S_model` = 0.25; input 4641 opposite sign +0.125) —
+  errors are **bidirectional**, so the aggregate sign is not
+  determined by 8 samples.
+- Both dramatic gates have **ρ = 0**: the in-set-only ancestor
+  census cannot see reconvergence through *shared boundary
+  leaves* (seq Q / resolved nets common to two input cones) — a
+  channel the C1 metric structurally misses. This is the
+  sharpest mechanism evidence so far: the comb map's per-gate
+  independence assumption is measurably wrong exactly where
+  reconvergent structure exists, but the sample is too small and
+  the errors too bidirectional to name it the +17.4 % carrier.
+
+#### Named residual (sharpened, for `docs/status.md`)
+
+picorv32 `inst_feed_total_w` +17.4 % at the shipped 512-sweep
+cap — an **estimated ~+37 % at the iterated map's fixed point**
+(20k-sweep 1.9727e-2 W; S8192 leg 1.9529e-2 W still rising,
+tail ratio 0.99983 — extrapolated, not measured at convergence).
+One 6,061-node seq-feedback SCC holds 95.9 % of still-moving
+candidates and 99.9 % of per-instance divergence (comb feed
++44.7 % / seq +5.9 % vs OpenSTA). **Element attribution after
+this ticket's legs:** the seq-copy clip is a *suppressor* not the
+carrier (off diverges, ×8 strictly worse at both caps); the
+unknown-supplies-{0,0} rule is the closest of its variants;
+O-jacobi is an iterate-shift (s(2048) = −0.85); the surviving
+carrier class is the **comb prob/sensitivity map's
+local-marginal independence assumption** — C2 shows per-gate
+errors up to `ΔS_i` = 0.25 and `P` errors of ~4–5 orders of
+magnitude on reconvergent cones (19.6 % of still-moving comb
+candidates have in-set reconvergent inputs; leaf-level
+reconvergence is a further, census-invisible channel).
+Discriminating measurement for the next ticket (pre-registered
+in `decision.md`): extend the `pico_act_probe.tcl`
+`get_property <pin> activity` pattern from 11 pins to a
+deterministic giant-SCC sample — the first per-pin OpenSTA
+activity golden would let a per-pin `prob_one`/`eff_toggles`
+join attribute the residual gate-by-gate instead of by total.
+Secondary candidate: a C1 variant counting reconvergence
+through boundary leaves (shared-leaf ancestor sets), since the
+in-set-only ρ undercounts it.
+
+**Version decision: none** — measurement + docs only; the
+tree is byte-identical to v0.18.17 outside `docs/` and
+`kurena/tasks/` (instrumentation reverted; patch archived at
+`/tmp/n7-model-instr.patch`).

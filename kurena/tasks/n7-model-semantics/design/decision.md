@@ -100,7 +100,30 @@ bounded `activity.rs` change.
 
 ## Outcome
 
-_Pending — filled after the legs run._
+**`model-mismatch-deepened`** — measurement-only landing; no
+`crates/` change, no version bump. All legs deterministic
+(two-process `cmp`-clean `power --json`; gcd control green —
+jacobi legs land a last-ulp-different converged gcd fixed point,
+~1e-9 relative, recorded).
+
+| leg | `s(512)` | persistence | reading |
+|---|---|---|---|
+| A-clip-off | diverged (6.78e78) | — | failed leg; clip load-bearing |
+| A-clip-k8 | −23.478 | S2048 −31.092 (exploratory) | clip is a suppressor, not carrier |
+| A-jacobi | +0.253 | S2048 **−0.852** | iterate-shift — disqualified |
+| A-unknown-fair | −0.117 | — | away |
+| A-unknown-seed | −0.120 | — | away |
+| A-comb (probe) | +0.000 (post-pass) | — | diagnostic only |
+
+No leg reaches `element-named`. The A-comb probe (C1: 19.6 % of
+4,513 still-moving comb candidates reconvergent in-set; C2: 8/16
+samples enumerated, `ΔS_i` to 0.25 and ~4–5-order `P` misses on
+reconvergent cones, bidirectional) leaves the comb
+prob/sensitivity map's local-marginal independence assumption as
+the surviving carrier class — named residual sharpened in
+`docs/status.md`; next discriminator pre-registered: per-pin
+OpenSTA activity golden via `pico_act_probe.tcl` on a
+deterministic giant-SCC sample.
 
 ## Files
 
