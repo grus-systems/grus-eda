@@ -20571,7 +20571,7 @@ the total 2.9574e-3 W instance-level divergence — 99.9 %**.
 Group feed (internal+switching, OpenSTA−ours convention):
 Combinational ours 6.1580e-3 vs STA 4.2543e-3 (**−44.7 %**,
 i.e. ours above by 1.90e-3 W — 76 % of the total gap),
-Sequential ours 1.0740e-2 vs STA 1.0141e-2 (−5.9 %, +6.0e-4 W),
+Sequential ours 1.0740e-2 vs STA 1.0141e-2 (−5.9 %, −6.0e-4 W),
 Clock ~0. The overshoot is contained in the cyclic cone's
 combinational fanout; everything outside it matches OpenSTA.
 
@@ -20646,8 +20646,8 @@ Pre-registered gate (`design/decision.md`):
   `cmp`-clean, 34-sweep convergence, `cyclic_unconverged=0`)
   — the cyclic machinery is correct where it converges.
 
-Every bounded iteration-scheme lever named in `options.md`
-was measured; none reaches `s ≥ 0.20` as a *convergent*
+Every non-conditional bounded iteration-scheme leg named in
+`options.md` whose trigger fired was measured; none reaches `s ≥ 0.20` as a *convergent*
 change. The remaining gap lives in the **activity model
 evaluated at the estimated fixed point**, not in how the
 fixed point is iterated: the `{prob_one, eff_toggles}` map —
