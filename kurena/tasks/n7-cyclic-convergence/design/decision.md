@@ -57,8 +57,10 @@ model-mismatch problem?
 ## Outcome
 
 **Verdict: `model-mismatch`** — measurement-only landing (2026-12-08,
-docs/results.md entry of the same date). All legs `cmp`-clean across
-two processes; gcd S2048 control byte-identical.
+docs/results.md entry of the same date). Every leg's `power --json`
+was produced by two separate processes and is `cmp`-clean — the gcd L0
+second process was a follow-up rerun on the same instrumented binary
+(dump prefix `.dump3`); gcd S2048 control byte-identical.
 
 Measured `s` values (gap = `ours_L0 − opensta` = 2.50252e-3 W):
 
@@ -93,11 +95,14 @@ Attribution recorded in docs/results.md: one 6,061-node
 sequential-feedback SCC holds 95.9 % of still-moving candidates and
 99.9 % of the per-instance power divergence; the Combinational
 group feed overshoots OpenSTA by +44.7 % (Sequential +5.9 %). The
-fixed point of the `{prob_one, eff_toggles}` map itself is ~+37 %
-above OpenSTA — the residual is a **model-semantics** difference
-(seq-copy clip ratchet / independent-input prob-sensitivity map /
-unknown-supplies-`{0,0}` rule), not an iteration-scheme defect.
-Phase B does not run; no `crates/` change, no version bump.
+iterates are consistent with a fixed point of the
+`{prob_one, eff_toggles}` map ~+37 % above OpenSTA — an estimate
+extrapolated from still-rising iterates (S8192 tail ratio 0.99983;
+O-jacobi not run) — so the residual is a **model-semantics**
+difference (seq-copy clip ratchet / independent-input
+prob-sensitivity map / unknown-supplies-`{0,0}` rule), not an
+iteration-scheme defect. Phase B does not run; no `crates/` change,
+no version bump.
 
 ## Files
 
