@@ -19549,3 +19549,2276 @@ with identical digests).
 - `docs/results.md` (this entry), `docs/e6-drt.md` §7,
   `docs/e6-negotiation.md`, `docs/status.md`.
 - `Cargo.toml` / `Cargo.lock` — 0.18.16 → 0.18.17.
+
+### 2026-12-07 — drt-blocker-ext-w4-postb1: fourth extension window re-measured on the post-B1 tree — reverted to 3 (no version bump)
+
+`drt-blocker-ext-w4-postb1` re-ran the pre-registered
+keep-4-vs-revert experiment on `ATTACH_EXT_MAX_WINDOWS`
+(`3 → 4`) against the post-B1 route state (v0.18.17 — the
+`drt-neg-attach-residual` B1 tree extension plus the
+`drt-neg-wave-postb1` census). Unlike the pre-B1 ticket, the
+window-3 marginal reference `G3_p` was **measured on this
+tree**: scratch `= 2` legs isolate the post-B1 window-3
+marginal in the same session as the `= 3`/`= 4` legs, per
+`design/decision.md` (fixed before any candidate leg ran).
+The `= 2` state was never committed.
+
+**Measurement** (same-session triples per s4 posture;
+`= 3` baselines on the main checkout's v0.18.17 code,
+`= 2`/`= 4` legs in the worktree; every `= 4` leg's
+pinned-literal asserts failed **by design** — the printed
+census is the measurement):
+
+| posture | state | unrouted nets/pins | `route_ms` | `route_digest` | DEF xxh3 | iters |
+|---|---|---|---|---|---|---|
+| gcd s4 | =2 | 15/20 | 7,054 | `0x6827…` | `0xe2d9…` (305,590 B) | 16 |
+| gcd s4 | =3 | 10/12 | 8,211 | `0x85ac…` | `0xd8e8…` (331,874 B) | 20 |
+| gcd s4 | =4 | 10/12 | 12,720 (run 2: 15,828) | `0x180b…` | `0x0619…` (349,962 B) | 24 |
+| picorv32 s4 | =2 | 870/2,513 | 2,203,383 | `0xaf0b…` | `0x3acb…` (7,154,905 B) | 16 |
+| picorv32 s4 | =3 | 752/2,536 | 3,349,437 | `0x3d56…` | `0x36a3…` (7,473,124 B) | 20 |
+| picorv32 s4 | =4 | 659/2,343 | 3,330,162 (run 2: 3,772,139) | `0x8f14…` | `0xcee1…` (7,657,041 B) | 24 |
+
+Window fire evidence: both s4 postures fired a **fourth**
+window at `fired_iter=20` under `= 4` (`iterations` 20 → 24,
+commit span 9..24). The `= 2` legs fired only windows 1–2
+(`fired_iter` 8/12, `iterations` 16) and left strictly more
+unrouted nets than `= 3` on both postures — the `G3_p`
+isolation is clean. Window-4 outcomes: gcd 7 owners → 3
+moved / 2 recommitted / 2 failed; picorv32 1,030 owners →
+696 moved / 297 recommitted / 37 failed (the 1,030 exactly
+matches the `= 3` leg's `NW| w4 owners=1030` would-be
+fourth-window prediction). Episode totals: gcd 70 owners →
+63 moved / 4 recommitted / 3 failed; picorv32 4,086 owners →
+3,253 moved / 711 recommitted / 122 failed.
+
+**Marginal gains** — the acceptance's required figures,
+per fired posture, with `G3_p` provenance stated:
+
+- `G3_p` (post-B1 window-3 marginal, this ticket's `= 2`→`= 3`
+  same-session pair): gcd `(15−10) / ((8211−7054)/1000)` =
+  **4.321 nets/s**; picorv32 `(870−752) /
+  ((3349437−2203383)/1000)` = **0.1030 nets/s**. For
+  comparison the pre-B1 committed w3 references were
+  ≈ 3.88 (gcd) / ≈ 0.193 (picorv32) nets/s — the post-B1
+  window-3 marginal is slightly *better* on gcd and ~half on
+  picorv32.
+- `G4_p` (window-4 marginal, `= 3`→`= 4`): gcd
+  `(10−10) / 4.509 s` = **0.000 nets/s** (run 2: 0/7.617 s =
+  0); picorv32 numerator 93 nets — run 1 `Δms = −19,275 ≤ 0`
+  hits the pre-registered degenerate case (`G4_p` unbounded,
+  recorded ∞); run 2 `93 / 422.702 s` = **0.220 nets/s**.
+- `G4_p / G3_p`: gcd **0**; picorv32 run 2 ≈ **2.14**
+  (run 1 ∞) — on picorv32 the fourth window actually
+  converted *better* per added route-second than window 3
+  did, because `route_ms` did not measurably grow despite
+  four extra iterations (session noise band on this leg is
+  ~±13%; both runs' digests/DEFs are identical).
+
+**Gate: REVERT to `= 3` — K3, K4, and K5 each fail on at
+least one posture.** K1 unrouted nets non-increasing on
+every measured posture (gcd 10→10, picorv32 752→659; pins
+2,536→2,343 on picorv32, flat 12 on gcd) — pass. K2 strict
+gain on ≥1 fired posture — pass (picorv32 −93 nets).
+**K3** `route_ms` budget `Δms ≤ 0.5 · ms^B3` per s4 posture:
+gcd fails on **both** runs (+4,509 ms = +55% vs budget
++4,105.5 ms; run 2 +7,617 ms = +93%); picorv32 passes
+(−19,275 ms run 1; +422,702 ms = +12.6% vs budget
++1,674,718.5 ms run 2). **K4** DRC/antenna vs the
+same-posture `= 3` DEFs: gcd 0→0 findings on all 50
+`lef_expressible` rules, antenna 0→0 — pass; picorv32
+`findings_total` 4→3 (all `met1.2`, improvement) **but**
+antenna violating nets 110→117 / pins 137→144 with 12 new
+violating net names (`_01622_`, `_02570_`, `_02571_`,
+`_03851_`, `_04101_`, `latched_stalu`, `mem_addr[12]`,
+`mem_la_addr[29]`, `mem_la_wdata[6]`, `mem_rdata[27]`,
+`pcpi_rs2[12]`, `pcpi_rs2[15]`; 5 resolved) — new antenna
+findings → fail. **K5** `G4_p ≥ G3_p/4` on every fired
+posture: gcd fails (0.000 < 4.321/4 = 1.080); picorv32
+passes (∞ run 1; 0.220 ≥ 0.1030/4 = 0.0257 run 2). First
+failing clause decides per posture, and the bound is
+global: gcd-s4's window 4 churned 7 owners into 3 moves / 2
+recommits / 2 failed reroutes at +55–93% `route_ms` for zero
+nets — the same fired-but-flat signature that reverted the
+pre-B1 attempt, now with a *same-state* `G3_p` behind it.
+
+**Class recounts** (= 3 → = 4). picorv32 s4:
+`neg_attach_stub` 377→305 pins / 313→257 nets, `neg_wave`
+1,524→1,408 pins / 369→334 nets, `neg_wave_obs_frontier`
+79→73 pins / 41→38 nets, `neg_wave_unattributed` 17→18
+pins / 16→17 nets; the geometric floor held pin/net-exact
+(`geom_met3_bridge` 466/32, `geom_pocket` 73/30); bridged
+unions 125→123, rescued pins 968→990. gcd s4: `neg_attach_stub`
+3→2 pins / 2→2 nets, `neg_wave` 4→5 pins / 4→5 nets,
+`neg_wave_obs_frontier` 1→1, `geom_pocket` 4/4 invariant;
+bridged unions 2→1, rescued pins 3→1 — the net count is
+unchanged but the survivor composition churned. Surviving
+kind-2 walls (`NW|`): picorv32 `standing` 17→6
+(`ext_moved` 209→169, `ext_recommitted` 81→58,
+`window_new` 22→15), gcd `standing` 0→0
+(`ext_moved` 3→1, `ext_recommitted` 1→2,
+`window_new` 0→1). Post-B1 census re-run on the `= 4`
+legs: picorv32 `neg_wave*` population 1,620→1,499 pins —
+`ripupable` 39→76 / `window_exhausted` 559→489 /
+`pocket_geometric` 1,022→934 / `unattributed` 0; `w4cov`
+461→398, `w4uncov` 98→91, would-be fifth-window input
+`w4 owners` 1,030→807 (attach 235→195 / wave 875→681);
+gcd 5→6 pins, `ripupable` 0 / `window_exhausted` 4→5 /
+`pocket_geometric` 1→1, `w4 owners` 7→6. The `w4_*` lines'
+referent shifted to the would-be **fifth** window under
+`= 4` (disclosed semantics per `tests.md`).
+
+**Posture non-regression.** The extension is
+`displacer`-gated (`maze.rs`: `ext_windows <
+ATTACH_EXT_MAX_WINDOWS && displacer`), so default/steer
+postures cannot reach it; on the shipped tree this is moot
+anyway — `git diff v0.18.17 HEAD` under `crates/`,
+`Cargo.toml`, `Cargo.lock` is empty. Empirical check on the
+reverted (= 3) worktree: `test_unrouted_probe_gcd` green
+(pinned literals reproduce) and the picorv32
+default+steer `--exact` pair green — both legs' literals
+are the v0.18.17 pins by byte-identity (unrouted 1,814
+nets / 3,188 pins on each, shared OnceLock route).
+
+**Prove-red / revert confirmation (AGENTS §7.7).** The `= 4`
+legs went red on their pinned literals — the asserts caught
+the moved routes (sensitivity proof). Post-revert
+(`ATTACH_EXT_MAX_WINDOWS = 3`, revert commit `db03325`):
+gcd s4 in the worktree reproduced `route_digest
+=0x85ac2f39ccdef8b8`, unrouted 10/12, `WE| windows=3`
+(fired iters 8, 12, 16) and DEF xxh3 `0xd8e88abc9f07d2a6`
+— every v0.18.17 literal, `cmp`-class identical to the
+main-checkout baseline DEF (331,874 bytes). A dedicated
+picorv32 worktree `= 3` s4 re-leg was not run: the tree is
+byte-identical to the main checkout's measured baseline
+and the ~55 min leg would re-measure the same binary.
+
+**Determinism / DRC.** Both changed postures got the
+required two separate-process `= 4` runs: gcd s4
+`0x180bbb298dcb27dd` + DEF `0x061932a539d28d29` identical
+across runs (route_ms 12,720 / 15,828 — session noise);
+picorv32 s4 `0x8f1440c224aad7f2` + DEF
+`0xcee1eb55ba829959` identical across runs (route_ms
+3,330,162 / 3,772,139 — the wider spread is the same
+session-noise band the `= 3` baseline's 3.0–4.1 M ms
+observations already span). `grus-eda drc` (50-rule
+`lef_expressible` subset + antenna) on the `= 3`/`= 4` s4
+DEFs, both designs: gcd 0→0 findings, antenna 0→0;
+picorv32 findings 4→3 (`met1.2` only), antenna
+110→117 violating nets / 137→144 pins with the 12-new/5-
+resolved net-level delta disclosed above — recorded against
+the *rejected* candidate; shipped DEFs are the `= 3`
+baselines byte-for-byte.
+
+**What was run**: `= 3` baselines in the main checkout
+(v0.18.17): gcd s4 (~8 s route + probe), picorv32 s4
+(~57 min); worktree `= 2` scratch legs (never committed):
+gcd s4 (~7 s), picorv32 s4 (~37 min, 16 iters); worktree
+`= 4` legs: gcd s4 ×2 (~13–16 s each), picorv32 s4 ×2
+(~56 and ~64 min); post-revert controls on the `= 3`
+tree: gcd default (~2 s), gcd s4 literal reproduction
+(~8 s), picorv32 default+steer one `--exact` invocation
+(~10 min total, shared route + 2 probes); `grus-eda drc` ×4 (gcd +
+picorv32 × base/w4 DEFs); `cargo test --workspace
+--profile verify` + clippy `-D warnings` green on the
+`= 4` bump commit; post-revert tree verified byte-identical
+to v0.18.17 under `crates/`+manifests. Committed extracts:
+`tests/designs/gcd/gcd.drt.blocker-ext-w4-postb1.{base,
+w2,w4,det,postrevert}.s4.log` + `.default.log`,
+`tests/designs/picorv32/picorv32.drt.blocker-ext-w4-postb1.
+{base,w2,w4,det}.s4.log` + `.default-steer.log`. Not run:
+OpenROAD-side DRC (the lef_expressible subset + antenna
+surface is the committed comparison bar); `= 2`
+determinism re-runs (reference-only state, single leg per
+plan); jpeg/aes/ibex legs (gate covers the two s4
+postures); `MAX_WINDOWS > 4` or per-posture bounds (a
+separate ticket per the gate's rules — the global-bound
+question is exactly what K5 priced).
+
+**Outcome: 3 is the measured sweet spot on the post-B1
+tree.** The fourth window still fires and still buys nets
+on picorv32 (−93, its best per-second yield of the episode)
+but converts nothing on gcd at +55–93% `route_ms`, adds 12
+new antenna-violating nets on picorv32, and fails the
+same-state `G3_p/4` efficiency floor there — three clauses,
+one global bound, revert. Shipped tree byte-identical to
+v0.18.17: no version bump.
+
+### 2026-12-07 — drt-s4-drc-regression: aes s4 DRC/antenna attribution — window-churn findings already fixed on HEAD, antenna coverage/composition — measurement-only (no version bump)
+
+`drt-s4-drc-regression` Phase-A attributed the
+`drt-s4-posture-eval` cross-design verdict's aes/jpeg clause
+("DRC/antenna regresses on every axis on aes+jpeg"). Phase A
+built `tests/designs/drc_posture_diff.py` — a DEF-vs-DEF
+finding diff (per-net routed-status tagging: `same_net` /
+`changed_both` / `s4_only_routed` / `default_only_routed` /
+`moved`, plus optional extension-window owner join) — and a
+probe leg `test_drc_regression_probe_aes_s4` in
+`tests/drt.rs` that re-runs the aes s4 posture
+(`--res-hist-step 4 --ripup-mode displacer`) on the current
+tree with the CLI-identical census plus an `EO|` report of
+`RouteDb.blocker_ext` (extension-window owners, moved /
+recommitted / failed outcomes, surviving wall classes). The
+probe DEF is written under `GRUS_DRT_REGRESSION_OUT` (or the
+gitignored `runs/drt-s4-drc-regression/` fallback).
+
+**Determinism.** Two separate-process probe runs: identical
+`route_digest 0x9365ae938656c58c`, DEF 8,647,024 B with
+xxh3 `0xf58106925e175aea` and sha256
+`4703c6b5df84be0d590d7ab460b51c92a8bf6a811c896ff5f7a195a170001df5`,
+unrouted 1,923 nets / `unrouted_kinds NoPath=3734
+Unattachable=465` (4,199 pins), EO summary identical
+(`windows=3 owners=4886 moved=3694 recommitted=719 failed=473
+walls=1334`); `route_ms` 1,678,356 / 1,674,944 — session noise.
+The probe DEF sha256 differs from the eval `aes.s4.def`
+(`987e072d…`) — expected, the eval ran on the pre-B1 tree —
+so the eval-pair diff runs in `ext_window_proxy` mode
+(EO membership joined by net name from the probe leg's own
+`EO|` census); a second diff pairs eval default vs the probe
+DEF in `ext_window` exact mode. Committed extracts:
+`aes.drt.s4-drc-regression.s4.log` + `.s4.run2.log`
+(231-line census extracts, one per process),
+`aes.drt.s4-drc-regression.s4.eo.log` (full `EO|` census),
+`aes.drc.s4-drc-regression.diff.log` (primary, proxy),
+`aes.drc.s4-drc-regression.diff-heads4.log` (secondary, exact).
+
+**Route state, eval → HEAD probe** (same `--res-hist-step 4
+--ripup-mode displacer` posture; unrouted pins =
+`unrouted_kinds` sum):
+
+| leg | routed / unrouted nets | unrouted pins | area_residuals | `route_ms` | iters |
+|---|---|---|---|---|---|
+| eval default | 5,917 / 3,122 | 4,505 | 1 | 246,208 | 8 |
+| eval s4 | 7,011 / 2,028 | 4,366 | 4 | 1,789,413 | 20 |
+| HEAD s4 probe | 7,116 / 1,923 | 4,199 | 1 | 1,678,356 / 1,674,944 | 20 |
+
+The post-eval tree (B1 `extend_clean_miss` + wave/post-B1
+censuses; blocker-ext bound still 3) routes **105 fewer**
+unrouted nets and leaves **3 fewer** area residuals than the
+eval s4 leg on the same posture.
+
+**EO census (probe leg).** Three extension windows fired
+(`fired_iter` 8/12/16, `iterations` 20): 4,886 owner records →
+3,694 `Moved` / 719 `Recommitted` / 473 `FailedReroute`;
+surviving walls `ExtRecommitted` 315 / `ExtMoved` 818 /
+`Standing` 98 / `WindowNew` 103. 3,015 distinct owner nets;
+2,593 of them routed on the probe DEF (base rate 37.0 % of
+eval s4's 7,011 routed nets).
+
+**Finding diff — eval pair (default vs eval s4 DEF,
+`ext_window_proxy`)**: `lef_expressible` findings 3 → 9.
+Nine new, all `same_net`: `met1.2` ×5 (`_00883_`, `_03805_`,
+`_01901_`, `_04360_`, `_08014_`), `met1.6` ×1 (`_04057_`),
+`met3.6` ×3 (`_00028_`, `_06880_`, `key[19]`). Routed-status:
+6 `s4_only_routed` + 3 `changed_both`; no `moved`. EO join:
+**6/9 new findings sit on extension-window owner nets**
+(the five `met1.2` + `key[19`) vs the 37.0 % owner∩routed
+base rate — enriched ~1.8×; per-net outcomes name the
+mechanism: `_00883_`/`_03805_` are `FailedReroute` owners,
+the rest `Moved`. All **3 resolved** findings are
+`changed_both` **and** EO-member — the windows both create
+and clear same-net findings. The three non-EO new findings
+(`_04057_` met1.6, `_00028_`/`_06880_` met3.6) are all
+**area** findings — 4 area findings total (`met1.6`×1 +
+`met3.6`×3), the fourth (`key[19]`, met3.6) being the
+EO-member one — and all four co-locate with logged
+`area_residual` regions in the s4 log (`_04057_` met1
+region 62,180–62,470 × 199,975–200,205 dbu etc.) — a
+separate congestion-residual signature, not window churn.
+
+**Antenna — eval pair**: violating nets 205 → 235
+(new=72 resolved=42 persisting=163), pins 214 → 266.
+Decomposition of the 72 new violating nets: **54 are
+`s4_only_routed` with `dwl=0.0`** — nets unrouted under
+default that could not violate before (coverage, not
+degradation); **18 are `changed_both`** (genuinely worsened
+shared nets, of which the EO-proxy tag is sparse). Violated
+cells per layer d→s4: met2 23→18 (−5), met3 113→148 (+35),
+met4 9→28 (+19), met5 74→79 (+5), via4 0→1 — the growth is
+upper-metal `psr` cells (+54). Wirelength decomposition
+(committed DEF parser, per-net `wirelength_um`; unrouted
+nets carry zero DEF geometry): the +15,161.5 µm net delta
+splits three ways — **+57,918.1 µm on 1,451
+`s4_only_routed` nets** (no default geometry at all),
+**−42,139.9 µm on 357 `lost_in_s4` nets** (routed under
+default, fully unrouted under s4), and only **−616.6 µm on
+the 5,560 shared nets** (−0.3 % — shared-route wirelength
+is essentially unchanged). The growth is therefore pure
+route *composition*, not longer shared routes.
+**Lost-net census**: s4's 2,028 unrouted nets = 357
+`lost_in_s4` (6.0 % of default's 5,917 routed set, 17.6 %
+of s4's unrouted census) + 1,671 `unrouted_both`; the 357
+carry 159 `EO|` owner memberships (proxy) — last window
+outcome Moved 92 / FailedReroute 54 / Recommitted 13 /
+non-owner 198, 54 nets with ≥1 `FailedReroute` record; name
+classes 346 scalar `_NNNNN_` / 8 bus-bit / 3 other — no
+concentration. 17 persisting nets changed violation cells.
+New-cell severity: 114 new violated cells,
+actual/required ratio min 1.003 / median 1.596 / max
+5.663, 25/114 marginal (<1.2).
+
+**Finding diff — HEAD secondary (eval default vs probe DEF,
+`ext_window` exact)**: findings 3 → 3 — two new (`met1.2`
+`_04925_` `changed_both` non-EO; `met1.6` `_04057_
+`s4_only_routed` non-EO, residual-co-located), two resolved
+(`met1.2` `_00646_`, `met3.6` `_04487_`, both `ext_window`).
+Antenna 205 → 225 nets / 214 → 258 pins — better than the
+eval s4 DEF's 235/266 on every axis. On HEAD the s4 posture's
+finding surface is **flat vs default**; the eval-era 3→9
+regression does not reproduce.
+
+**Corroboration.** picorv32 (`drc_posture_diff.py` on the
+committed eval pair): findings 4 → 3 — 2 new `met1.2`
+`same_net` (`cpuregs[26][20]` `changed_both`,
+`decoded_imm[29]` `s4_only_routed`), 3 resolved `same_net`
+all `changed_both`; antenna 119 → 122 violating nets
+(new=30 resolved=27) but pins 236 → 156. gcd: findings
+0 → 0, antenna 0 → 0 — flat. Same signature as aes: window
+churn moves individual same-net findings both directions;
+antenna net-count noise with pin-count improvement.
+
+**Verdict: measurement-only — Phase-B gate fails on both
+clauses.** (a) The mechanism-attributable part — extension-
+window churn creating/resolving same-net findings — is
+already mitigated on HEAD by `drt-neg-attach-residual` B1
+(unrouted 2,028→1,923, residuals 4→1, findings 9→3 =
+default): there is no live footprint left to bound. (b) The
+residual is coverage/composition (54/72 new antenna nets had
+no default route at all; shared-net wirelength is flat at
+−0.6 Kµm while the net total grows +15.2 Kµm purely through
+newly-routed vs `lost_in_s4` composition) plus diffuse
+same-net churn — including the 357-net `lost_in_s4` routing
+regression (159 EO-member, outcome-mixed) — with no named
+fixable mechanism; a
+res-hist window-gate candidate was checked against the probe
+leg's `res` census and refuted: `cells_write` declines
+monotonically across the whole leg (peak 3.96 M at iter 4 →
+0.86 M at iter 19) and the window phases (iters 9–11,
+13–15, 17–19) continue the same downward trend
+(1.62 M → 0.86 M) with no accumulation spike, so
+window-phase res-hist growth is not an amplifier. No bounded
+fix targets a named mechanism → no Phase B, no version bump.
+
+**What was run**: `grus-eda drc` freshness re-runs on aes /
+picorv32 / gcd eval DEFs (WP1 gate: finding sets identical
+to the eval JSONs); `drc_posture_diff.py` on the aes eval
+pair (proxy + exact EO modes) and the picorv32/gcd eval
+pairs; aes s4 probe leg ×2 separate processes (~28 min each,
+release test binary, `GRUS_DRT_TIMING=1`); ad-hoc wirelength
+/ via / antenna-cell decomposition joins on the probe DEF.
+**Not run**: jpeg legs — the artifact-diff gate was
+conditioned on a transferable mechanism and did not trigger;
+a jpeg s4 probe leg would cost ~3.8 h route time for a
+posture whose DRC surface is already covered by the preset
+verdict; OpenROAD-side DRC (the `lef_expressible` subset +
+antenna surface remains the committed comparison bar).
+
+**Named residuals** (recorded in `docs/e6-negotiation.md`):
+(a) `ext_window_proxy` joins are by net name — exact owner
+identity requires the probe DEF's own `EO|` census, which
+the proxy mode approximates; (b) the 18 `changed_both` new
+antenna nets and the persisting-cell churn (17 nets) are
+diffuse — no per-net mechanism named; (c) area findings
+co-located with `area_residual` regions are a congestion-
+residual signature owned by the residual-patch machinery,
+not the extension windows; (d) the 357 `lost_in_s4` nets —
+s4 drops 6.0 % of default's routed set while gaining 1,451 —
+are EO-enriched but outcome-mixed (Moved-dominant, 54
+`FailedReroute`), recorded as a routing-composition
+residual.
+
+### 2026-12-07 — drt-s4-posture-eval-head: jpeg default-i2 on HEAD
+
+HEAD re-measurement of the `drt-s4-posture-eval` jpeg pair —
+measurement-only, no routing-code changes. First leg of the
+pair: the shipped steered default posture with the eval's jpeg
+baseline cap `--max-iters 2` (the `i2` suffix makes the cap
+explicit). Serial leg in the **main checkout** on `dev` @
+`95043d0` (v0.18.17; `git diff HEAD -- crates/` empty — the
+routing tree is the post-B1 HEAD), release binary
+`target/release/grus-eda`, `GRUS_DRT_TIMING=1`:
+
+```sh
+grus-eda drt --tlef "$TLEF" --lef "$LEF" \
+  --def   tests/designs/jpeg/jpeg.placed.def \
+  --guide tests/designs/jpeg/jpeg.guide \
+  --out-def tests/designs/jpeg/runs/drt-s4-posture-eval-head/jpeg.default-i2.def \
+  --no-self-drc --max-iters 2
+```
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default-i2` | 46,568 | 33,921 | 12,647 | 22,719 (`NoPath`=16,613 + `Unattachable`=6,106) | 2 | — | 2,187,767 | `43f146a1…` |
+
+`drt: total` 2,188.1 s wall (route + load/emit), `topos`
+179.8 s. `iter_progress=46568,43142`,
+`iter_prov=1326557,0`, `unrouted_blockers l0Obs=191
+l0ObsPin=447 l1Obs=1779 l1ObsPin=178 l1Net=8361 l2Obs=28
+l2Net=1474 l3Pin=1` — every census literal reproduces the
+eval's `default-i2` entry verbatim; `route_ms` 2,187,767 vs
+the eval's 2,198,462 is session noise (~0.5 %).
+
+**Sanity anchor — exact match.** DEF sha256
+`43f146a1e7038d85aa18dd35145f6869b7aa8fb27126b7e5905de36f3cd13e64`
+byte-equals the eval `jpeg.default-i2.def` and the
+perf-jpeg-2 R1 committed anchor: the BothParties route path is
+byte-stable on HEAD, exactly as the pre-registered anchor
+argued (`extend_clean_miss` is displacer-gated). This also
+transitively re-proves the DRC surface — a byte-identical DEF
+must reproduce the eval's 29 findings / 377-net / 550-pin
+antenna counts, and it does: `grus-eda drc` (no
+`--reference`; jpeg has no `jpeg.drc.reference.json`)
+reports **29 findings, all `met1.2` spacing**, `claim
+boundary:` unchanged, antenna **377 net / 550 pin
+violations** (`check=390,709 ms`). Any delta would have been
+DRC-code drift; there is none.
+
+Extracts: `tests/designs/jpeg/jpeg.drt.s4-posture-eval-head.
+default-i2.log`,
+`tests/designs/jpeg/jpeg.drc.s4-posture-eval-head.default-i2.log`.
+Raw artifacts:
+`tests/designs/jpeg/runs/drt-s4-posture-eval-head/` (main
+checkout, gitignored).
+
+### 2026-12-08 — drt-s4-posture-eval-head: jpeg s4-i2 on HEAD
+
+Second leg of the HEAD pair: the opt-in quality-frontier
+posture (`--res-hist-step 4 --ripup-mode displacer`) under the
+same `--max-iters 2` cap, same argv template plus the two
+posture flags, same serial main-checkout setup on `dev` @
+`95043d0` (v0.18.17, post-B1 tree), `GRUS_DRT_TIMING=1`:
+
+```sh
+grus-eda drt --tlef "$TLEF" --lef "$LEF" \
+  --def   tests/designs/jpeg/jpeg.placed.def \
+  --guide tests/designs/jpeg/jpeg.guide \
+  --out-def tests/designs/jpeg/runs/drt-s4-posture-eval-head/jpeg.s4-i2.def \
+  --no-self-drc --max-iters 2 \
+  --res-hist-step 4 --ripup-mode displacer
+```
+
+| leg | guided | routed | unrouted nets | unrouted pins | iterations | ext windows | `route_ms` | DEF sha256 |
+|---|---|---|---|---|---|---|---|---|
+| `default-i2` | 46,568 | 33,921 | 12,647 | 22,719 (`NoPath`=16,613 + `Unattachable`=6,106) | 2 | — | 2,187,767 | `43f146a1…` |
+| `s4-i2` | 46,568 | 42,445 | 4,123 | 22,302 (`NoPath`=21,347 + `Unattachable`=955) | 14 | 3 fired at iters 2/6/10 | 14,452,839 | `9661816a…` |
+
+`route_ms` ratio s4/default = **6.61×** this session (eval:
+6.21×); the s4 leg's `drt: total` was 14,453.1 s wall
+including load/emit. All three extension windows fired — w1
+`attach_blk=4726 wave_blk=7485 failed=11777` at iter 2, w2
+`3027/7213/6596` at iter 6, w3 `1461/8942/4705` at iter 10 —
+`iterations` 2 → 14 = cap 2 + 3 windows × 4, the posture
+maximum, same shape as the eval. `iter_progress` s4
+`46568,34735,22773,15260,11657,9938,16132,10965,8887,7699,
+14520,9227,7496,6607` — window 3 again re-opened the bad set
+at iter 11 (14,520 processed → 9,227 bad) before iter 14
+landed the final 4,123. `unrouted_blockers` s4 `l0Obs=208
+l0ObsPin=743 l0Net=8 l1Obs=2965 l1ObsPin=174 l1Net=9907
+l2Obs=36 l2Net=2824 l3Pin=1`; `attach-census pins=166102
+attached=131026 refused=955 not_attempted=34121`;
+`area_patches=123 area_residuals=2`.
+
+**Post-B1 delta vs the eval s4 leg** (same posture, same cap,
+different tree): unrouted nets 4,411 → **4,123** (−288,
+B1's `extend_clean_miss` converting more nets), routed
+42,157 → 42,445 (+288), but unrouted pins 20,029 → **22,302**
+(+2,273) — `NoPath` grew 18,775 → 21,347 while `Unattachable`
+collapsed further 1,254 → 955. The partially-routed stub
+population is larger on HEAD: more nets routed, more pins
+left hanging on stubs. DEF sha256 `9661816a…` ≠ eval
+`f9fbac0e…` — expected post-B1 routing drift, not a
+reproducibility failure (the `default-i2` leg above is the
+byte-stability control).
+
+**d→s4 census on HEAD:** unrouted nets 12,647 → 4,123
+(**−67.4%**; eval −65.1%), unrouted pins 22,719 → 22,302
+(**−1.8%**; eval −11.8%) — the pin yield is *weaker* on HEAD:
+`Unattachable` collapses 6,106 → 955 but `NoPath` rises
+16,613 → 21,347, so stub conversion now eats essentially
+the entire pin gain.
+
+**DRC** (no `--reference`; 50-rule lef_expressible subset +
+antenna): default **29 findings**, all `met1.2` — antenna
+**377 net / 550 pin** (unchanged, byte-identical DEF).
+s4 **37 findings** — `met1.2` ×35, `met1.6` area ×2 —
+antenna **433 net / 646 pin violations** (`check=778,048 ms`).
+d→s4 on HEAD: findings 29 → 37 (+8; eval +10), antenna nets
+377 → 433 (+56; eval +40), pins 550 → 646 (+96; eval +68).
+The s4 posture is still **worse on every DRC axis** — the
+regression is smaller in findings count but *larger* in
+absolute antenna growth than the eval measured.
+
+Extracts: `tests/designs/jpeg/jpeg.drt.s4-posture-eval-head.
+s4-i2.log`,
+`tests/designs/jpeg/jpeg.drc.s4-posture-eval-head.s4-i2.log`.
+Raw artifacts:
+`tests/designs/jpeg/runs/drt-s4-posture-eval-head/` (main
+checkout, gitignored).
+
+**Posture diff** (`tests/designs/drc_posture_diff.py`, no
+`--eo` — CLI legs emit no `EO|` census, so every `eo_member`
+tag is `none`; the finding diff, antenna decomposition, and
+residual co-location are EO-independent). DEF self-checks
+all pass: nets-with-geometry == `routed=` both legs, wirelength
+within 0.003 %, via totals == `via.* ours=` sums exactly, TLEF
+via mapping clean. Committed extract:
+`tests/designs/jpeg/jpeg.drc.s4-posture-eval-head.diff.log`
+(658 lines, script stdout verbatim); `--out` JSON sidecar at
+`runs/drt-s4-posture-eval-head/jpeg.diff.json`.
+
+- Findings 29 → 37: `same`=12, `moved`=5, `new`=20
+  (13 `changed_both` + 7 `s4_only_routed`), `resolved`=12
+  (all `changed_both`). On shared routes the net is ≈ +1 —
+  churn-neutral; the +8 headline is 7 coverage findings on
+  nets unrouted under default (no geometry → no findings
+  possible) plus churn. The 2 `met1.6` area findings
+  co-locate with logged `area_residual` regions (nets
+  `_21745_`, `_41030_`) — the congestion-residual signature
+  the regression ticket named for aes.
+- Antenna 377/550 → 433/646: `new_violating`=145 of which
+  **120 `s4_only_routed` with `dwl=0.0`** (coverage —
+  unrouted under default, mechanically added by routing
+  8,524 more nets) vs **25 `changed_both`** (genuinely
+  worsened shared routes; summed over the 25 nets their
+  wirelength grows only ~2 % — 4,346.7 → 4,435.3 um
+  aggregate); `resolved`=89,
+  `persisting`=288 with 22 nets showing changed violation
+  cells. Violated-cell growth concentrates in the `met3`
+  layer (+95 cells) / `psr` ratio (+94) — composition, not
+  a new mechanism.
+
+### 2026-12-08 — drt-s4-posture-eval-head: refreshed posture decision
+
+Close-out of the HEAD re-measurement. The 2026-12-06
+`drt-s4-posture-eval` decision table was measured on the pre-B1
+tree (`dev` @ `5f572a0`, v0.18.13); four later tickets moved
+the ground — `drt-quality-preset` (v0.18.14, `--preset
+quality` = the s4 flags byte-identically),
+`drt-neg-attach-residual` (v0.18.16, B1 `extend_clean_miss`,
+displacer-gated), `drt-neg-wave-postb1` (v0.18.17,
+write-only `NW|` census), `drt-blocker-ext-w4-postb1`
+(measured-and-reverted; shipped tree = v0.18.17). This
+ticket re-measured **jpeg** `capped@2` on HEAD (`dev` @
+`95043d0`, v0.18.17) under both postures — entries above —
+and folded the `drt-s4-drc-regression` aes HEAD numbers into
+the table. The eval entries stay as history; every row below
+carries a **vintage** marker. `d` = shipped steered default;
+`s4` = `--res-hist-step 4 --ripup-mode displacer`. Pins =
+`unrouted_kinds NoPath + Unattachable`. DRC = 50-rule
+lef_expressible subset findings; antenna = net/pin
+violations. jpeg rows are `capped@2` (`--max-iters 2` on
+both postures).
+
+| design | unrouted nets d→s4 (Δ%) | unrouted pins d→s4 (Δ%) | route_ms d→s4 | ratio | iterations d→s4 (ext windows) | DRC findings d→s4 | antenna nets/pins d→s4 | cap | vintage | recommendation |
+|---|---|---|---|---|---|---|---|---|---|---|
+| gcd | 70→12 (−82.9%) | 84→23 (−72.6%) | 2,216→8,058 | 3.64× | 8→20 (3 @ 8/12/16) | 0→0 | 0/0→0/0 | — | eval v0.18.13 (pre-B1 s4) | preset |
+| picorv32 | 1,814→790 (−56.4%) | 3,188→2,431 (−23.7%) | 562,273→3,028,504 | 5.39× | 8→20 (3 @ 8/12/16) | 4→3 | 119/236→122/156 | — | eval v0.18.13 (pre-B1 s4) | preset |
+| aes | 3,122→1,923 (−38.4%) | 4,505→4,199 (−6.8%) | 246,208→1,676,650 | ~6.8× | 8→20 (3 @ 8/12/16) | 3→3 | 205/214→225/258 | — | s4=HEAD probe / d=eval DEF | preset |
+| ibex | 3,175→1,581 (−50.2%) | 5,837→5,706 (−2.2%) | 1,028,381→4,776,106 | 4.64× | 8→20 (3 @ 8/12/16) | 9→4 | 152/272→131/195 | — | eval v0.18.13 (pre-B1 s4) | preset |
+| jpeg | 12,647→4,123 (−67.4%) | 22,719→22,302 (−1.8%) | 2,187,767→14,452,839 | 6.61× | 2→14 (3 @ 2/6/10) | 29→37 | 377/550→433/646 | capped@2 | HEAD v0.18.17 | preset |
+
+**Dated correction note.** The eval's aes row cells —
+unrouted 3,122→2,028 nets / 4,505→4,366 pins, findings
+3→9, antenna 205/214→235/266, `keep opt-in` — are superseded
+on the s4 side by the HEAD probe numbers above (artifacts:
+`drt-s4-drc-regression` probe DEF sha256 `4703c6b5…`,
+`route_digest 0x9365ae938656c58c`, two digest-identical
+runs). The pair is **mixed-era**: the s4 side is the HEAD
+in-process probe leg (CLI-identical census), the default
+side is the eval DEF — valid because the BothParties route
+path is byte-stable since v0.18.13 (this ticket's jpeg
+`default-i2` leg re-proved the same anchor, sha256
+`43f146a1…`). The eval's jpeg row is likewise superseded by
+the HEAD pair above. Both eval rows stay in the 2026-12-06
+entry as history.
+
+**Row vintages.** gcd/picorv32/ibex keep their eval pairs —
+no fresh same-session pair exists and nothing this ticket
+measured contradicts them; the post-B1 s4 deltas recorded in
+their own tickets are direction-of-travel context, not table
+cells: gcd s4 unrouted 12→10 nets / 23→12 pins and
+picorv32 s4 790→752 nets / 2,431→2,536 pins with DRC 3→4
+intra-net `met1.2` findings and antenna 122/156→110/137
+(`drt-neg-attach-residual` DEF legs). **ibex s4 was never
+re-measured post-B1** — its row is eval-era end to end.
+
+**Per-design recommendations.**
+
+- **gcd — preset** (carried forward). −83% nets / −73% pins,
+  zero DRC/antenna delta; 3.64× is meaningless at 8 s
+  absolute. Post-B1 it got *better* (10 unrouted nets).
+- **picorv32 — preset** (carried forward). −56% nets / −24%
+  pins, DRC 4→3, antenna pins 236→156 on the eval pair; the
+  post-B1 route kept the net win (752) at a small findings
+  cost (+1 intra-net `met1.2`, antenna improved).
+- **aes — preset** (was keep opt-in). HEAD evidence: unrouted
+  nets 3,122→1,923 (−38.4%), pins 4,505→4,199 (−6.8%;
+  `NoPath`=3,734 + `Unattachable`=465), `route_ms` ~6.8×
+  (probe mean 1,676,650 ms vs eval default 246,208 —
+  mixed-era, session-dependent), iterations 20 with all
+  three windows. DRC findings **3→3 flat** — the eval-era
+  3→9 regression does not reproduce on HEAD (churned
+  membership: 1 same + 2 new − 2 resolved). Antenna
+  205/214→225/258 (+20/+44) decomposes **44/55 = 80%
+  `s4_only_routed` `dwl=0.0` coverage** + 11 `changed_both`
+  (`drt-s4-drc-regression`). Under criterion 3 the posture
+  does not genuinely regress on any DRC axis → the
+  keep-opt-in condition fails.
+- **ibex — preset** (carried forward). −50% nets with DRC
+  better on every axis (9→4, antenna 152/272→131/195) is the
+  strongest quality argument after picorv32; pins −2.2% and
+  4.64× keep it in the preset's evidence, not a default
+  argument. s4 never re-measured post-B1 — disclosed.
+- **jpeg (capped@2) — preset** (was keep opt-in). HEAD pair:
+  unrouted nets 12,647→4,123 (**−67.4%**, suite-best), but
+  unrouted pins 22,719→22,302 (**−1.8%**, suite-weakest —
+  `NoPath` 16,613→21,347 grows as `Unattachable` 6,106→955
+  collapses; stub conversion eats the pin gain and the
+  residual mass concentrates in giant nets — clk 4,376 pins,
+  ena 3,357). `route_ms` 6.61× same-session, iterations 14
+  (all three windows @ 2/6/10), ~4 h wall. DRC findings
+  29→37 (+8) decomposes churn/coverage-dominated: 20 new =
+  13 `changed_both` + 7 `s4_only_routed` vs 12 resolved (all
+  `changed_both`) → ~+1 net on shared routes; the 7
+  `s4_only_routed` findings sit on nets unrouted under
+  default (no geometry → no findings possible); the 2
+  `met1.6` area findings co-locate with `area_residual`
+  regions. Antenna 377/550→433/646 (+56/+96): 145 new
+  violating nets = **120 `s4_only_routed` `dwl=0.0`**
+  (83% coverage — mechanically added by routing 8,524 more
+  nets) vs **25 `changed_both`** (~2% wirelength growth);
+  89 resolved, 22 persisting-changed. Under criterion 3 the
+  posture does not genuinely regress on every axis → the
+  pre-registered keep-opt-in condition fails → **preset**.
+  Disclosed residuals: suite-weakest pin yield (−1.8%),
+  suite-highest absolute violation load (37 findings / 433
+  antenna nets), largest absolute findings delta (+8), and
+  the suite's highest `route_ms` ratio on a HEAD-measured
+  same-session pair (6.61×; the eval-era aes pair's 7.27×
+  remains the suite maximum) — the preset's quality claim
+  on jpeg is net-count-driven, not cleanliness-driven.
+
+**jpeg verdict, explicitly.** The pre-registered rule
+(`design/decision.md`): keep-opt-in stands only if HEAD
+DRC/antenna still regresses on every axis *and* the pin
+yield stays weak. Pin yield is weak (−1.8%, below the
+−2%…−12% band), but the DRC/antenna axes do **not**
+genuinely regress on every axis under criterion 3 — both
+decompose as coverage/churn-dominant, the same mechanism
+`drt-s4-drc-regression` named for aes. Keep-opt-in does not
+stand; jpeg moves to preset.
+
+**Cross-design verdict: preset — now unanimous.** The eval's
+keep-opt-in calls for aes and jpeg rested on raw-count
+DRC/antenna regression; on HEAD both designs' deltas decompose
+as coverage/composition-dominant, so no design's data
+sustains a keep-opt-in exception under the criterion-3
+standard. The preset's cost disclosure stands unchanged:
+`route_ms` 3.64×–7.27× (eval) / 6.61–6.81× (HEAD-measured
+pairs) with all three extension windows firing every s4 leg —
+far past any default-candidate bound — and pin-level yield
+stays weak on the large designs (jpeg −1.8% weakest,
+aes −6.8%, ibex −2.2%). `--preset quality` buys
+unrouted-net count, not pin completion or cleanliness; on
+the highest-load designs users should expect
+coverage-attributed violation growth. No shipped-behavior
+or documented-default change → **no version bump** (stays
+v0.18.17; the eval/w4-revert precedent).
+
+**Determinism spot-check (acceptance).** Pre-registered rule:
+jpeg s4-i2 rerun only if ~4 h attended budget clearly remains
+after WP5; it did not — the s4-i2 leg alone consumed ~4 h
+wall and the docs + verify gate still had to run, so the
+**gcd s4 fallback** ran instead (one CLI leg, ~8 s). Result:
+DEF **byte-identical** (`cmp` clean) to the post-B1 HEAD
+anchor `runs/drt-blocker-ext-w4-postb1/gcd.s4.base.def` —
+sha256 `0b2b74b1e76f3e2f2de0060bde70e4d98223c123ac3b5836e8b25e1cef45c020`,
+331,874 B; census unrouted 10 nets / 12 pins
+(`NoPath`=9 + `Unattachable`=3), `iterations`=20, windows at
+8/12/16, `route_ms`=7,515 — every pre-registered literal
+reproduced. Extract:
+`tests/designs/gcd/gcd.drt.s4-posture-eval-head.s4-det.log`.
+Additionally the `default-i2` sha256 anchor (`43f146a1…`,
+byte-equal to the v0.18.13-produced eval DEF) is
+cross-session determinism evidence for the default posture.
+
+**Version decision: none** — measurement + docs only.
+
+### 2026-12-08 — drt-jpeg-residual-census: jpeg `capped@2` unrouted census — `neg_wave` pocket-geometric floor, measurement-only (v0.18.17)
+
+First `probe_unrouted` census on jpeg — the largest absolute
+unrouted residual in the suite. Two new `#[ignore]`d test legs
+(`test_unrouted_probe_jpeg`, `test_unrouted_probe_jpeg_s4`)
+reproduce the committed CLI `capped@2` routes byte-identically
+and run the root-cause probe **chunked**
+(`JPEG_PROBE_THREADS=4`, `JPEG_PROBE_CHUNKS=8`; chunk 0 is a
+canary of the 8 heaviest nets ∪ the first 64 unrouted nets) so
+per-chunk summary lines survive a late OOM as partial-census
+evidence. Routing untouched — measurement-only.
+
+#### What was run (serial, attended; legs in worktree, artifacts in main checkout)
+
+- WP1 `ef73771` `test: add jpeg unrouted probe legs` — legs +
+  chunked driver; `cargo test --workspace --profile verify` +
+  clippy `-D warnings` green.
+- **s4-i2 REQUIRED leg** — `caffeinate -i /usr/bin/time -l env
+  GRUS_DRT_JPEG_OUT=<main>/tests/designs/jpeg/runs/drt-jpeg-
+  residual-census cargo test --release -p grus-eda-core --test
+  drt test_unrouted_probe_jpeg_s4 -- --ignored --nocapture`:
+  **14,453.8 s wall (~4.02 h)** = `route_ms` 13,732,110 +
+  emit + `probe_ms` 720,340; peak RSS **3,996,958,720 B
+  (~3.72 GiB)**. Every pre-registered route assert reproduced
+  (unrouted 4,123; `NoPath`=21,347 + `Unattachable`=955;
+  `iterations`=14; both iter series; blocker histogram;
+  attach-census 166,102/131,026/955/34,121; three
+  `blocker_ext` windows @ iters 2/6/10); DEF sha256
+  `9661816a…92d1` **byte-identical** to
+  `runs/drt-s4-posture-eval-head/jpeg.s4-i2.def`;
+  `route_digest 0xa7ed00d649b3ae91`.
+- **default-i2 leg** — affordability rule passed (s4 wall
+  4.02 h ≤ ~6 h and ~4 h attended budget remained), same
+  instrumentation with `--skip test_unrouted_probe_jpeg_s4`:
+  **3,092.7 s wall** = `route_ms` 2,199,399 + emit +
+  `probe_ms` 892,052; peak RSS **3,037,478,912 B (~2.83 GiB)**.
+  `blocker_ext` absent asserted (BothParties); DEF sha256
+  `43f146a1…3e64` byte-identical;
+  `route_digest 0x240552c2308a71c1`.
+- Commits: `f30fdc7` (s4 literals + extract), `f396a8c`
+  (default literals + extract). Extracts (filtered verbatim per
+  measurement.md §extract contract):
+  `tests/designs/jpeg/jpeg.drt.jpeg-residual-census.s4-i2.log`
+  (231 lines), `…default-i2.log` (148 lines). Raw logs, DEFs
+  and 30 s RSS samples stay in the main checkout's gitignored
+  `tests/designs/jpeg/runs/drt-jpeg-residual-census/`.
+
+#### Feasibility record
+
+The chunked driver was never stressed — peak RSS stayed under
+4 GB of the 16 GB host and every chunk completed:
+
+| leg | chunk 1 canary | chunk 7 | other bulk chunks | probe_ms total |
+|---|---|---|---|---|
+| s4-i2 | 635,259 (72 nets / 13,084 pins = 58.7 % of all failed pins) | 47,743 (4,503 pins) | 5,772–6,631 | 720,340 |
+| default-i2 | 83,003 (72 nets / 5,385 pins) | 764,514 (4,646 pins — second giant cluster) | 6,231–10,485 | 892,052 |
+
+The giant-net graphs dominate probe cost superlinearly: on
+s4 the canary's 72 nets (mostly the clk/ena clusters) are
+~88 % of probe wall; on default the cost splits across two
+chunks. `JPEG_PROBE_THREADS=4` (per-worker transient ~0.5–1.5 GB
+at clk scale; 10 rayon workers was the named OOM risk) proved
+sufficient. **Census is feasible at jpeg scale** — the
+infeasibility branch's measured-limit record is not needed.
+
+#### Per-class pin/net census
+
+s4-i2 (22,302 failed pins / 4,123 unrouted nets):
+
+| class | pins | nets | share of pins |
+|---|---|---|---|
+| `neg_wave` | 16,596 | 1,509 | 74.4 % |
+| `neg_wave_obs_frontier` | 349 | 305 | 1.6 % |
+| `neg_wave_unattributed` | 118 | 107 | 0.5 % |
+| **`neg_wave*` total** | **17,063** | | **76.5 %** |
+| `neg_attach_stub` | 955 | 808 | 4.3 % |
+| `geom_met3_bridge` | 2,698 | 136 | 12.1 % |
+| `geom_pocket` | 1,586 | 1,571 | 7.1 % |
+| **`geom_*` total** | **4,284** | | **19.2 %** |
+| `neg_attach_port` / `residual_*` | 0 | 0 | 0 |
+
+default-i2 (22,719 pins / 12,647 nets):
+
+| class | pins | nets | share of pins |
+|---|---|---|---|
+| `neg_wave` | 11,487 | 5,270 | 50.6 % |
+| `neg_wave_obs_frontier` | 533 | 449 | 2.3 % |
+| `neg_wave_unattributed` | 309 | 250 | 1.4 % |
+| **`neg_wave*` total** | **12,329** | | **54.3 %** |
+| `neg_attach_stub` | 6,106 | 5,325 | 26.9 % |
+| `geom_met3_bridge` | 2,698 | 136 | 11.9 % |
+| `geom_pocket` | 1,586 | 1,571 | 7.0 % |
+| **`geom_*` total** | **4,284** | | **18.9 %** |
+| `neg_attach_port` / `residual_*` | 0 | 0 | 0 |
+
+The `geom_*` floor is **pin-identical across postures**
+(2,698 + 1,586 — same as picorv32's posture-invariant floor).
+s4's entire pin delta vs default (−417) is composition, not
+completion: `neg_attach_stub` collapses 6,106 → 955 while
+`neg_wave*` grows 12,329 → 17,063 — the windows + B1 pass move
+pins from the attach-refusal stage into the wave-death stage
+faster than they rescue them. `pocket_clean` (the `WX|` bucket
+over the 21,347 `NoPath` pins — `attributed` 16,866 +
+`attach_unseen` 1,915 + `pocket_clean` 2,566) carries
+**2,566 pins**; every other bucket is empty.
+
+#### `WB|` owner-kind histogram (s4-i2)
+
+```
+WB| nets paired=2925 unpaired=1198
+WB| records entries=16866 k0=3209 k1=917 k2=12739 k3=1
+WB| ext owners=8843 entries=12739 committed=8843 attach_overlap=2262 attach_universe=12338
+WB| neg_wave paired=1664 kind2_owners=1435 attach_overlap=544
+```
+
+Kind-2 (`Net`, committed-route) owners are **75.6 %** of all
+16,866 blocker-record entries — the wave-death walls at jpeg
+scale are overwhelmingly other nets' routes, not cell
+blockages at the record level (the pocket-wall read below
+reverses that impression — see `NW|`).
+
+#### `WX|`/`WE|` window outcomes (s4-i2)
+
+```
+WX| unpaired nopath0=808 all_unattr=190 partial=200 unattributed_pins=4481
+WX| bucket attributed=16866 / attach_unseen=1915 / reached_attach=0
+    no_frontier_arc=0 / frontier_clean=0 / pocket_clean=2566
+    blocked_nohit=0 / other_clean=0
+WE| windows=3 (fired_iter 2/6/10, soft_iters=3)
+WE| per-window owners/moved/recommitted/failed:
+    iter2  10996/10418/363/215; iter6 9536/8193/971/372;
+    iter10 9815/7023/2351/441
+WE| owners=30347 moved=25634 recommitted=3685 failed=1028 commit_iter=3..14
+WE| walls ext_moved=5549(nw=968) ext_recommitted=2181(nw=293)
+    ext_failed=0 window_new=599(nw=115) window_recommit=0 standing=514(nw=59)
+```
+
+#### `WD|`/`NW|` — the ripupable/window_exhausted/pocket_geometric split (s4-i2)
+
+```
+WD| deaths=3315 exhausted=3315 backtrack=0
+WD| pockets n=3388 pins=19432 boundary=1965206 arcs=3388/3388 truncated=0
+    wall k0=2750 k1=116 k2=522 k3=0 unattributed=0
+WD| wall_owners=497 attach_overlap=185 ext_overlap=242 routed=497
+WD| pc_wall pins=2566 k0=2133 k1=0 k2=433 k3=0 none=0 net_unattr=53 net_unattr_owners=36
+NW| pins=17063 missing=0 diag_missing=0 death_none=0
+NW| pinwall k0=142 k1=156 k2=1663 k3=1 none=15101 unpaired=15101
+NW| pocketwall k0=14149 k1=3 k2=2911 k3=0 none=0
+NW| ext hit=3772 attach=1769 wave=3711 surv=2336 att_only=191 miss=13000
+NW| walls ext_moved=1052 ext_recommitted=307 ext_failed=0 window_new=123 window_recommit=0 standing=66
+NW| att in_win=17063 post_win=0 died_win=17063 died_post=0 winless=0
+NW| class ripupable=282 window_exhausted=3854 pocket_geometric=12927 unattributed=0
+NW| class neg_wave        ripupable=224 window_exhausted=3766 pocket_geometric=12606 unattributed=0
+NW| class neg_wave_obs_frontier ripupable=36 window_exhausted=50 pocket_geometric=263 unattributed=0
+NW| class neg_wave_unattributed ripupable=22 window_exhausted=38 pocket_geometric=58 unattributed=0
+NW| ripup src pinwall=0 pocketwall=282 both=0
+NW| wex cov ext=3602 surv=164 att_only=88 multi=2416
+NW| wex w4cov=2174 w4uncov=1680
+NW| w4 attach=926 wave=8843 owners=9313
+```
+
+Reading: every `neg_wave*` pin is an `Exhausted` wave death
+that attempted and died **inside** the last window's granted
+iters (`in_win`/`died_win` = 17,063; `post_win`/`died_post`/
+`winless` all 0) — the residual is not starving for windows,
+it is walled. The pocket-wall read (the 1-hop `pinwall`
+histogram sees almost nothing — `none`=15,101) shows **82.9 %
+kind-0 `Obs`** cell blockages among the 17,063 pocket walls.
+`ripup src pinwall=0` — coverage theorem 2 holds: every
+`ripupable` pin's uncovered kind-2 owner came from the
+pocket-wall read.
+
+#### `AR|` attach-side residual census
+
+s4-i2 (955 `neg_attach_stub` pins — the class the B1
+clean-miss extension targeted): all `retryable`,
+`offer clean_miss=955`, `ext hit=860` (653 attach-src /
+207 wave-src owners; moved=819 recommitted=41 failed=0),
+`miss=95` never entered a window universe; skip histogram
+`not_in_tree`=947 `foreign_gate_off`=8. default-i2 (6,106
+pins): same `clean_miss`/`retryable` shape at 6.4× scale,
+`ext` all-zero by construction (no windows on BothParties).
+
+#### Verdict (decision.md §census verdict criteria)
+
+1. **Dominant residual class**: `neg_wave*` — **17,063 pins
+   (76.5 % of 22,302)** on s4-i2, led by `neg_wave` proper
+   (16,596). On default-i2 the same family is 12,329 (54.3 %)
+   with `neg_attach_stub` the runner-up at 6,106 (26.9 %).
+2. **Mechanism coverage** (meaningful = double-digit share of
+   22,302 pins):
+   - `ripupable` **282 pins = 1.3 %** — a bounded rip-up
+     cannot meaningfully reach the residual (below the
+     picorv32 4.9 % C2 gate floor; all pocketwall-sourced).
+   - `window_exhausted` **3,854 pins = 17.3 % of all failed
+     pins** (22.6 % of `neg_wave*`) — the one class a further
+     mechanism input covers a meaningful share of, and
+     `w4 owners=9,313` confirms a 4th extension window *would*
+     fire — the largest w4-input set measured (picorv32 1,030,
+     gcd 7).
+   - `pocket_geometric` **12,927 = 58.0 %** of all failed pins
+     plus the `geom_*` floor 4,284 (19.2 %) — **77.2 %** of the
+     residual is immovable-wall/geometry; no negotiation input
+     covers it.
+   - `unattributed` **0** in the `NW|` first-match-wins split
+     (the 118 `neg_wave_unattributed`-caused pins still
+     classify into the three real classes); `WX|`
+     `unattributed_pins`=4,481 sit on unpaired nets whose
+     `blockers` never paired — an evidence-completeness gap,
+     not a mechanism gap.
+   - `neg_attach_stub` 955 (4.3 %) — all `retryable`
+     `clean_miss`; the B1 extension already consumed the
+     actionable share (default's 6,106 → 955).
+3. **`pocket_clean` = 2,566 pins** reported above; the other
+   seven `WX|` buckets are `attributed`=16,866,
+   `attach_unseen`=1,915, and zero elsewhere.
+4. **Named follow-up (not implemented)**: a jpeg-scale
+   measurement of a 4th blocker rip-up window — `w4
+   owners=9,313` / `wex w4cov=2,174` is the largest w4 input
+   on record, but `drt-blocker-ext-w4-postb1` already
+   measured+reverted w4 on the smaller postures (bound stays
+   3) and each jpeg s4 leg costs ~4 h wall. Whether w4 buys
+   pins at jpeg scale is genuinely unknown — candidate ticket
+   `drt-blocker-ext-w4-jpeg` if the ~4 h/leg budget is ever
+   justified. No other mechanism input covers a meaningful
+   share; the residual is geometric-floor-dominated.
+
+**Version decision: none** — measurement + docs only.
+
+### 2026-12-08 — n7-cyclic-convergence: picorv32 cyclic-activity overshoot attributed — `model-mismatch`, measurement-only (v0.18.17)
+
+Phase-A attribution of the named N7 residual: picorv32
+`inst_feed_total_w` ours **1.689834e-2 W** vs OpenSTA
+**1.439582e-2 W** (ours above by 2.503e-3 W, +17.4 %), with
+5,922 `cyclic_unconverged` candidates at `CYCLIC_MAX_SWEEPS =
+512`. Question (`kurena/tasks/n7-cyclic-convergence`): is the
+sweep-512 iterate the wrong fixed point (iteration scheme —
+fixable) or the right fixed point of a different activity model
+(model mismatch — named residual)? Verdict per the
+pre-registered `decision.md` gate: **`model-mismatch`** —
+measurement-only landing, no `crates/` change, no version bump.
+
+#### What was run
+
+Ephemeral `GRUS_CYCLIC_*` instrumentation in `activity.rs`
+(per-sweep delta log, per-candidate accumulators, iterative
+Tarjan SCC census, topo levels; env knobs
+`GRUS_CYCLIC_MAX_SWEEPS` / `ORDER` / `DAMP` / `INIT`, all
+defaulting to shipped values), saved as
+`/tmp/n7-cyclic-instr.patch` (sha256
+`6808aa9817856226ab2b1f524ef6b0760de0bb9b9d6cd2d432738c6489bc08d2`,
+613-line diff, +484/−21 on `activity.rs`) and **reverted**
+after the legs (`git status` clean of `crates/`). Debug build
+(`cargo build -p grus-eda`), this machine, sequential runs.
+Determinism: every leg's `power --json` was produced by two
+separate processes and `cmp`-clean — picorv32 legs L0/S1024/
+S2048/S8192/O-seqfirst/O-netid/D05/D05-S2048/I-keepfill each
+have `.json` + `.rep2.json` pairs, as do gcd S2048 and (after
+a follow-up rerun on the same instrumented binary, dump prefix
+`.dump3`) gcd L0. Inputs:
+`tests/designs/picorv32/picorv32.placed.def` +
+`picorv32.sdc`, sky130_fd_sc_hd liberty/tlef/lef; OpenSTA side
+from committed goldens (`*.irdrop.reference.json`,
+`*.irdrop.inst_power.components.tsv`) — no GPL source read.
+Dumps/JSONs stayed in `/tmp/n7-*`; nothing under `tests/` was
+touched.
+
+#### L0 characterization (picorv32, 512 sweeps)
+
+Per-sweep shape (`*.sweeps.tsv`, 512 rows): `changed` ramps
+1,048 → peaks **5,999 at sweep 33** → stays in the
+5,922–5,980 band through the cap (last-100 mean 5,925,
+range 5,922–5,940; the 5,922 at the cap is the still-moving
+set, not a decaying count). `dirty_next/live` last-100 mean **0.926**
+(6,056/6,538) — the whole live set rewrites every sweep.
+`sum_abs_dd` (total iterate mass moving per sweep, density
+units) is **not** monotone: it *rises* 1.306e9 → peak
+6.472e9 at sweep 20 (the iterate is still inflating while the
+first sweeps propagate mass into the cone), then decays
+monotonically to 8.974e7 at the cap. `max_rel_dd` 1.0 → 9.5e-3,
+`mean_rel_dd` 9.9e-2 → 1.6e-3 — ~4 orders above the 1e-9
+change-test floor, decaying geometrically, **not** oscillating
+at aggregate level. Extended to 8,192 sweeps the tail decay
+ratio is **0.99983/sweep** — at that rate the iterate needs on
+the order of 10^5 sweeps to reach the change-test floor: the
+cone is contractive but with spectral radius ≈ 1 − 1.7e-4.
+
+Candidate census (`*.candidates.tsv`, 6,538 `in_set` rows;
+4,973 comb / 1,565 seq producers):
+
+- **still-moving at cap: 5,922** (4,513 comb / 1,409 seq);
+  converged 616 (460 comb / 156 seq).
+- §1.3 classes over the still-moving set: **monotone 5,224**
+  (≤1 sign change in both `dp`/`dd`), **oscillating 698**
+  (≥2 sign changes in either), **decaying(proxy) 1,952**
+  (last-sweep `|dd|` < 10 % of the candidate's `max_abs_dd` —
+  proxy for the registered last-10 %-window rule, which the
+  aggregate accumulators do not store); over all 6,538:
+  monotone 5,820 / oscillating 718 / plateaued 20 (converged
+  only because the cap stopped the clock).
+- **SCC census** (Tarjan over `in_set` producer→dep edges):
+  **one giant SCC — id 64, 6,061 members (4,627 comb +
+  1,434 seq) — holds 5,679 of the 5,922 still-moving
+  candidates (95.9 %)**; all other non-trivial SCCs are tiny
+  (size 2–4, the classic flop↔comb loops); 108 still-moving
+  candidates sit in singleton SCCs (drift propagating in from
+  the giant component, not self-sustaining).
+- Still-moving comb `topo_level` spans **all 23 levels**
+  (level 0: 920, level 1: 705, …, level 22: 8) — depth is not
+  the discriminator; the feedback SCC is.
+
+Unconverged-net identity census (5,922 nets joined to
+`DesignDb`/`LibDb` in a throwaway test, not committed):
+4,513 comb + 1,409 seq, zero latch/unknown-cell/driverless.
+Top driver cells: `mux2_1` 1,496, `dfxtp_2` 1,409 (the seq
+copies), `mux4_2` 528, `or2_2` 290, `nand2_2` 229,
+`a21o_2` 228, `nor2_2` 157 … — i.e. the unconverged set is the
+sequential-feedback cone's datapath logic, not a cell-class
+artifact. Top function shapes: `(A0&!S)|(A1&S)` 1,496 (mux2),
+`IQ` 1,409 (seq Q copy), mux4 528, `A|B` 290, `!A|!B` 229.
+
+Downstream power reach (per-instance `total_w` ours vs
+`components.tsv`, joined through driver instances): the
+5,922 unconverged-driven instances carry **|Δ| = 2.9534e-3 of
+the total 2.9574e-3 W instance-level divergence — 99.9 %**.
+Group feed (internal+switching, OpenSTA−ours convention):
+Combinational ours 6.1580e-3 vs STA 4.2543e-3 (**−44.7 %**,
+i.e. ours above by 1.90e-3 W — 76 % of the total gap),
+Sequential ours 1.0740e-2 vs STA 1.0141e-2 (−5.9 %, −6.0e-4 W),
+Clock ~0. The overshoot is contained in the cyclic cone's
+combinational fanout; everything outside it matches OpenSTA.
+
+#### Legs (picorv32 unless noted; delta = OpenSTA − ours,
+the docs convention — negative means ours above;
+`s = (ours_L0 − ours_leg)/gap`, gap = 2.50252e-3 W;
+OpenSTA feed `inst_feed_total_w` = 1.439582e-2 W picorv32 /
+1.036152e-3 W gcd; `sweeps` = sweeps actually run — every
+picorv32 leg hit its cap, gcd converged at 34; `wall` ≈
+2 × rep2-process wall reconstructed from `/tmp` JSON mtimes,
+second resolution ±1 s — L0's first process also paid the
+cold liberty-cache parse)
+
+| leg | cap | order | damp | init | sweeps | `cyclic_unconverged` | ours `total_w` | OpenSTA−ours | `s` | cyclic ms | wall s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| L0 | 512 | topo-then-netid | 1.0 | `{0,0}` | 512 | 5,922 | 1.689834e-2 | −2.503e-3 | 0 | 1,796 | ~17 |
+| S1024 | 1024 | = | 1.0 | = | 1,024 | 5,868 | 1.815321e-2 | −3.757e-3 | **−0.501** | 3,577 | ~8 |
+| S2048 | 2048 | = | 1.0 | = | 2,048 | 5,859 | 1.908388e-2 | −4.688e-3 | **−0.873** | 7,186 | ~15 |
+| S8192 | 8192 | = | 1.0 | = | 8,192 | 5,854 | 1.952900e-2 | −5.133e-3 | **−1.051** | 28,938 | ~59 |
+| O-seqfirst | 512 | seq-then-topo | 1.0 | = | 512 | 5,922 | 1.689611e-2 | −2.500e-3 | +0.001 | 1,855 | ~4 |
+| O-netid | 512 | netid | 1.0 | = | 512 | 5,939 | 1.729777e-2 | −2.902e-3 | −0.160 | 1,870 | ~4 |
+| D05 | 512 | = | 0.5 | = | 512 | 5,981 | 1.529040e-2 | −8.946e-4 | **+0.643** | 1,927 | ~5 |
+| D05-S2048 | 2048 | = | 0.5 | = | 2,048 | 5,938 | 1.767490e-2 | −3.279e-3 | **−0.310** | 7,834 | ~17 |
+| I-keepfill | 512 | = | 1.0 | keepfill | 512 | 5,904 | 2.612239e-2 | −1.173e-2 | **−3.686** | 1,901 | ~4 |
+| gcd L0 | 512 | = | = | = | 34 | 0 | 1.030454e-3 | +5.698e-6 (+0.55 %) | — | 4.0 | <1 |
+| gcd S2048 | 2048 | = | = | = | 34 | 0 | 1.030454e-3 (identical) | = | — | 4.1 | <1 |
+
+(O-jacobi and D025 were conditional legs — their triggers did
+not fire: order legs showed the coupling direction does not
+matter (`s` ≈ 0 / negative), and the damping discriminator
+D05-S2048 already falsified D05. **Downward caps were not
+legged**: a smaller cap samples an earlier point on the same
+rising trajectory — the identical truncation-point artifact
+class as D05 — while *increasing* `cyclic_unconverged`, so it
+can never satisfy the Phase-B convergence-evidence clause
+(B1 is a cap *raise*). The goal's "fewer sweeps" hypothesis is
+answered by the trajectory direction instead: iterates rise
+with sweep count, so fewer sweeps would only land lower on the
+same path toward the same estimated fixed point.)
+
+#### Verdict: `model-mismatch`
+
+Pre-registered gate (`design/decision.md`):
+
+- **Sweep legs: `s < 0`, growing with cap** — S1024 −0.50 →
+  S2048 −0.87 → S8192 −1.05. The iterate *rises* away from
+  OpenSTA with every extra sweep, consistent with the known
+  20k-sweep point (1.9727e-2 W, +37 %): the iterates are
+  consistent with convergence to a fixed point of the
+  iterated map lying ~+37 % above OpenSTA — an *estimate*
+  (the trajectory is still rising at S8192, tail ratio
+  0.99983; O-jacobi was not run), but the direction is
+  unambiguous and cap truncation is ruled out. A cap raise
+  is disqualified (B1) — it moves the wrong way and leaves
+  ~5,850 candidates unconverged anyway.
+- **Order legs**: O-seqfirst `s` = +0.001 (noise), O-netid
+  −0.16 — the Gauss-Seidel coupling direction is not the
+  cause. B2 disqualified.
+- **Damping**: D05 `s` = +0.643 clears the 0.20 bar **but the
+  pre-registered discriminator fails** — D05-S2048 `s` =
+  −0.310 with 5,938 still unconverged: under-relaxation only
+  *slows* approach to the same estimated fixed point, so the
+  512-sweep gain is a truncation-point coincidence (the
+  damped trajectory passes nearer OpenSTA early, then climbs
+  past it). B3's "gain survives D05-S2048 or leg converges"
+  clause is not met — cap-truncation cosmetics, not a scheme
+  fix.
+- **Init**: I-keepfill `s` = −3.69 — strongly init-dependent
+  transient, converging toward the same estimated high fixed
+  point. B4 disqualified.
+- gcd control bit-identical at S2048 (`total_w` and JSON
+  `cmp`-clean, 34-sweep convergence, `cyclic_unconverged=0`)
+  — the cyclic machinery is correct where it converges.
+
+Every non-conditional bounded iteration-scheme leg named in
+`options.md` whose trigger fired was measured; none reaches `s ≥ 0.20` as a *convergent*
+change. The remaining gap lives in the **activity model
+evaluated at the estimated fixed point**, not in how the
+fixed point is iterated: the `{prob_one, eff_toggles}` map —
+comb prob/sensitivity evaluation (`bool_expr::prob` /
+`sensitivity`, compiled evals bit-identical), the seq-copy
+`Q = {P_D, min(d_D, f_clk)}` rule, and the
+unknown-supplies-`{0,0}` input rule — is consistent with
+predicting ~+37 % more feed inside the sequential-feedback
+cone than OpenSTA's.
+Which of those model elements carries the difference is not
+determinable from power outputs alone (no per-pin OpenSTA
+activity golden exists); that is the named residual for a
+future model-semantics ticket.
+
+#### Named residual (sharpened, for `docs/status.md`)
+
+picorv32 `inst_feed_total_w` +17.4 % at the shipped 512-sweep
+cap — and an **estimated ~+37 % at the iterated map's fixed
+point** (20k-sweep 1.9727e-2 W; S8192 leg 1.9529e-2 W still
+rising at tail ratio 0.99983 — extrapolated, not measured at
+convergence). Attribution: one 6,061-node seq-feedback SCC
+(96 % of still-moving candidates) whose comb fanout carries
+99.9 % of the per-instance divergence; Combinational group
+feed +44.7 % vs OpenSTA, Sequential +5.9 %. Mechanism class:
+**model semantics inside the iterated map** — candidates in
+order of suspicion: (a) the `min(d_D, f_clk)` seq-copy clip
+ratchet propagating clipped densities around the loop,
+(b) the independent-input prob/sensitivity comb map
+over-counting reconvergent activity inside the SCC,
+(c) the unknown-supplies-`{0,0}` rule zeroing inputs that
+OpenSTA resolves differently. Not an iteration-scheme defect:
+order, damping, init, and cap were all measured and every
+variant is consistent with the same high fixed point
+(Jacobi untested).
+
+**Version decision: none** — measurement + docs only; the
+tree is byte-identical to v0.18.17 outside `docs/` and
+`kurena/tasks/`.
+
+### 2026-12-08 — n7-model-semantics: picorv32 activity-model element attribution — `model-mismatch-deepened`, measurement-only (v0.18.17)
+
+Phase-A of `kurena/tasks/n7-model-semantics`: the previous ticket
+(`n7-cyclic-convergence`) named the residual as **model semantics
+inside the iterated map** with four candidate carriers — (a) the
+seq-copy `min(d_D, f_clk)` clip ratchet, (b) the independent-input
+comb prob/sensitivity map, (c) the unknown-supplies-`{0,0}` rule,
+(d) O-jacobi update order. This ticket ran the pre-registered
+discriminating legs (`design/legs.md`): gap metric
+`s = (ours_base − ours_leg) / (ours_base − opensta)` on picorv32
+`inst_feed_total_w` (base **1.689834e-2 W**, OpenSTA
+**1.439582e-2 W**, gap 2.5025e-3 W; `s > 0` = toward OpenSTA).
+Verdict per the `decision.md` gate: **`model-mismatch-deepened`** —
+measurement-only landing, no `crates/` change, no version bump.
+
+#### What was run
+
+Ephemeral `GRUS_*` instrumentation in `activity.rs` (leg knobs
+`GRUS_SEQ_CLIP` = ship/off/k·bound, `GRUS_UNKNOWN_SUPPLY` =
+ship/zero/fair/seed, `GRUS_CYCLIC_ORDER` = topo-then-netid/jacobi,
+`GRUS_CYCLIC_MAX_SWEEPS`; `GRUS_MODEL_DUMP` census writer;
+`GRUS_MODEL_COMB=1` reconvergence census + sampled
+exact-enumeration probe), saved as `/tmp/n7-model-instr.patch`
+(sha256 `5e8cd2e89806111c54767af38c62cd45f78ceff3fb54fc0ccc0c28be5a8f187c`,
+1,176-line diff on `activity.rs`) and **reverted** after the legs
+(`git stash` + `git apply --check` verified the patch re-applies;
+`git status` clean of `crates/`). Patch stat: +986/−21 on
+`activity.rs` (1,176-line patch file). Tree-drift check
+`git diff 47e668f..HEAD -- crates/` is empty — `crates/` is
+identical to the `n7-cyclic-convergence` landing. Debug build,
+this machine, sequential runs. Every leg's `power --json` was
+produced by two independent processes and `cmp`-clean
+(**DETERMINISTIC**); the comb-probe TSV/census/input files were
+likewise byte-identical across the two dump prefixes. gcd
+control ran on **every** leg (all 9 picorv32 legs, both S2048
+legs included — the clip×8-S2048 gcd leg was added during
+review repair to complete the set): `total_w` =
+1.0304542415947935e-3 W, `cyclic_unconverged = 0`, `cmp`-clean
+on every leg — except the two jacobi legs, which land at
+1.0304542425575848e-3 W (~1e-9 relative, converged and
+deterministic: jacobi reaches a last-ulp-different fixed point
+on gcd's small cyclic cone; recorded, not disqualifying).
+
+L0 consistency gate passed against the previous ticket's census:
+`cyclic_unconverged = 5922`, `still_moving = 5922`, giant SCC id 64
+size 6,061 (4,627 comb / 1,434 seq), `clip_bound_evals = 53,473`
+over 142 candidates, 64 candidates reading `Unknown` in the cyclic
+phase (all giant-SCC members), `total_w = 1.689834e-2` —
+bit-identical to the prior run.
+
+#### Phase-A legs (picorv32)
+
+Gap metric `s = (ours_L0 − ours_leg) / (ours_L0 − opensta)`,
+`opensta` = 1.439582e-2 W, gap = 2.50252e-3 W (`s > 0` = toward
+OpenSTA). `cap` = `GRUS_CYCLIC_MAX_SWEEPS` (512 shipped default,
+2048 for the V legs); `sweeps` = sweeps actually run — every
+picorv32 leg hit its cap. Group feed columns give ours vs the
+committed OpenSTA `power_groups` (Combinational STA
+4.254322e-3 W, Sequential 1.014144e-2 W, Clock ~0 — ours' Clock
+group is 0.0 on every leg, STA's is leakage-only 1.1e-9 W).
+`cyclic ms` = `power.activity.cyclic` phase time from the leg
+log; `wall` = single-process wall (rep1, log birth → json
+mtime, warm cache, second resolution); `gcd total_w` = the
+gcd control run under the same env (bit-identical
+1.0304542415947935e-3 W except the jacobi legs'
+1.0304542425575848e-3 W, ~1e-9 relative last-ulp); `cmp` =
+byte-compare of the two independent `power --json` processes,
+clean on every leg.
+
+| leg | env | cap | sweeps | `cyclic_unconverged` | ours `total_w` | OpenSTA−ours | `s` | comb feed ours vs STA | seq feed ours vs STA | cyclic ms | wall s | gcd `total_w` | cmp |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| L0 | shipped | 512 | 512 | 5,922 | 1.689834e-2 | −2.503e-3 | +0.000 | 6.1580e-3 (1.45×) | 1.0740e-2 (1.06×) | 1,359 | ~2.3 | 1.0304542415947935e-3 | clean |
+| A-clip-off | `GRUS_SEQ_CLIP=off` | 512 | 512 | 6,046 | 6.78e+78 | −6.78e+78 | — | diverged | diverged | 1,366 | ~1.8 | 1.0304542415947935e-3 | clean |
+| A-clip-k8 | `GRUS_SEQ_CLIP=8` | 512 | 512 | 5,923 | 7.565231e-2 | −6.126e-2 | **−23.478** | 4.7276e-2 (11.1×) | 2.8376e-2 (2.80×) | 1,366 | ~1.8 | 1.0304542415947935e-3 | clean |
+| A-jacobi | `GRUS_CYCLIC_ORDER=jacobi` | 512 | 512 | 5,993 | 1.626455e-2 | −1.869e-3 | **+0.253** | 5.8353e-3 (1.37×) | 1.0429e-2 (1.03×) | 1,407 | ~1.8 | 1.0304542425575848e-3 | clean |
+| A-unknown-fair | `GRUS_UNKNOWN_SUPPLY=fair` | 512 | 512 | 5,922 | 1.719025e-2 | −2.794e-3 | −0.117 | 6.4152e-3 (1.51×) | 1.0775e-2 (1.06×) | 1,365 | ~1.8 | 1.0304542415947935e-3 | clean |
+| A-unknown-seed | `GRUS_UNKNOWN_SUPPLY=seed` | 512 | 512 | 5,922 | 1.719947e-2 | −2.804e-3 | −0.120 | 6.4241e-3 (1.51×) | 1.0775e-2 (1.06×) | 1,376 | ~1.8 | 1.0304542415947935e-3 | clean |
+| A-comb | `GRUS_MODEL_COMB=1` | 512 | 512 | 5,922 | 1.689834e-2 | −2.503e-3 | +0.000 | 6.1580e-3 (1.45×) | 1.0740e-2 (1.06×) | 1,419 | ~2.4 | 1.0304542415947935e-3 | clean |
+| V-A-jacobi-S2048 | jacobi + `MAX_SWEEPS=2048` | 2048 | 2,048 | 5,944 | 1.903008e-2 | −4.634e-3 | **−0.852** | 7.5615e-3 (1.78×) | 1.1469e-2 (1.13×) | 5,593 | ~6.0 | 1.0304542425575848e-3 | clean |
+| V-A-clip-k8-S2048 | clip×8 + `MAX_SWEEPS=2048` | 2048 | 2,048 | 5,864 | 9.470787e-2 | −8.031e-2 | **−31.092** | 5.7284e-2 (13.5×) | 3.7424e-2 (3.69×) | 5,442 | ~5.9 | 1.0304542415947935e-3 | clean |
+
+Per-leg census deltas (`GRUS_MODEL_DUMP` summary scalars;
+`unk_cyc_still` = `candidates_reading_unknown_cyclic_still_moving`
+= 64 on every leg — the supply substitutions change the
+*values* fed to unknown-reading candidates, not which
+candidates read them; `giant_scc_size` = 6,061 on every leg):
+
+| leg | `clip_bound_evals` | `clip_bound_candidates` | `still_moving` | `sweeps_run` |
+|---|---|---|---|---|
+| L0 | 53,473 | 142 | 5,922 | 512 |
+| A-clip-off | **0** | **0** | 6,046 | 512 |
+| A-clip-k8 | 51,327 | 126 | 5,923 | 512 |
+| A-jacobi | 45,806 | 118 | 5,993 | 512 |
+| A-unknown-fair | 53,704 | 142 | 5,922 | 512 |
+| A-unknown-seed | 53,704 | 142 | 5,922 | 512 |
+| A-comb | 53,473 | 142 | 5,922 | 512 |
+| V-A-jacobi-S2048 | 271,951 | 180 | 5,944 | 2,048 |
+| V-A-clip-k8-S2048 | 314,188 | 206 | 5,864 | 2,048 |
+
+`clip_bound_evals = 0` under `GRUS_SEQ_CLIP=off` is the knob
+self-check — the clip path was never entered. The relaxed
+clip×8 bound engages *less* often than shipped (126 vs 142
+candidates at cap 512) yet lands far worse, so the divergence
+is not a binding-count artifact.
+
+Element readings:
+
+- **(a) seq-copy clip — exonerated as carrier, implicated as
+  suppressor.** Removing the clip bound diverges the iterate
+  (6.78e78 — the clip is what keeps the map contracting); relaxing
+  it 8× moves `total_w` to 7.57e-2 and *worsens* monotonically
+  with cap (s −23.5 → −31.1 at S2048). The shipped clip is already
+  pulling the estimate *down* toward OpenSTA; the residual
+  overshoot exists despite it.
+- **(c) unknown-supplies-{0,0} — exonerated.** Both supply
+  variants move away from OpenSTA (s ≈ −0.12); the shipped {0,0}
+  is the closest of the three to the reference.
+- **(d) O-jacobi order — exonerated.** s(512) = +0.253 looked
+  promising but s(2048) = **−0.852**: the 512-iterate gain is
+  truncation-point cosmetics — the exact D05 trap the design doc
+  pre-registered. Jacobi converges to essentially the same high
+  trajectory (1.9030e-2 vs Gauss-Seidel's 1.9084e-2 at S2048).
+  Disqualified as iterate-shift.
+- **(b) comb prob/sensitivity map — cannot be verdicted by power
+  legs; probed directly (below).**
+
+No leg reaches the `element-named` bar → verdict
+**`model-mismatch-deepened`**.
+
+#### A-comb probe (C1 + C2, deterministic, ~+50 ms on the cyclic phase)
+
+**C1 reconvergence census** over the 4,513 still-moving comb
+candidates: ρ(n) = reconvergent in-set comb-input pairs —
+**885 (19.6 %) have ρ > 0**; histogram ρ = 0:3,628, 1:650,
+2:52, 3:121, 4:20, 5:3, 6:34, 9:1, 10:4. Reconvergence is present
+but a minority of the still-moving comb set.
+
+**C2 exact enumeration** — 16 stride samples from the giant SCC's
+4,337 still-moving comb members; 8 enumerated (L ≤ 18 leaves),
+8 skipped on the leaf cap (recorded). Per gate the fanin cone was
+cut at boundary leaves (seq Q copies, resolved nets, constants —
+stored `{P, d_rate}`) and evaluated exactly over `2^L` leaf
+assignments via per-node truth tables, giving `P_exact` /
+`S_i^exact` / `d_exact` under *leaf* independence — reconvergence
+inside the cone included.
+
+- Six of eight gates: `|ΔP|` ≤ 6.5e-7, `|Δd/d|` ≤ 1.3 % — the
+  local-marginal map is essentially exact on simple cones.
+- Two gates show the independence assumption failing loudly:
+  net **3565** `P_model` = 0.125 vs `P_exact` = 1.3e-6;
+  net **4649** `P_model` = 0.125 vs `P_exact` = 3.0e-9 with
+  `d_exact` = 6.25e7 vs `d_model` = 9.38e7 (−33 %). Per-input
+  `ΔS_i` reaches **0.25** (net 4649 input 1573: `S_exact` =
+  6.0e-9 vs `S_model` = 0.25; input 4641 opposite sign +0.125) —
+  errors are **bidirectional**, so the aggregate sign is not
+  determined by 8 samples.
+- Both dramatic gates have **ρ = 0**: the in-set-only ancestor
+  census cannot see reconvergence through *shared boundary
+  leaves* (seq Q / resolved nets common to two input cones) — a
+  channel the C1 metric structurally misses. This is the
+  sharpest mechanism evidence so far: the comb map's per-gate
+  independence assumption is measurably wrong exactly where
+  reconvergent structure exists, but the sample is too small and
+  the errors too bidirectional to name it the +17.4 % carrier.
+
+#### Named residual (sharpened, for `docs/status.md`)
+
+picorv32 `inst_feed_total_w` +17.4 % at the shipped 512-sweep
+cap — an **estimated ~+37 % at the iterated map's fixed point**
+(20k-sweep 1.9727e-2 W; S8192 leg 1.9529e-2 W still rising,
+tail ratio 0.99983 — extrapolated, not measured at convergence).
+One 6,061-node seq-feedback SCC holds 95.9 % of still-moving
+candidates and 99.9 % of per-instance divergence (comb feed
++44.7 % / seq +5.9 % vs OpenSTA). **Element attribution after
+this ticket's legs:** the seq-copy clip is a *suppressor* not the
+carrier (off diverges, ×8 strictly worse at both caps); the
+unknown-supplies-{0,0} rule is the closest of its variants;
+O-jacobi is an iterate-shift (s(2048) = −0.85); the surviving
+carrier class is the **comb prob/sensitivity map's
+local-marginal independence assumption** — C2 shows per-gate
+errors up to `ΔS_i` = 0.25 and `P` errors of ~5–7.6 orders of
+magnitude on reconvergent cones (net 3565: `P_model` 0.125 vs
+`P_exact` 1.3e-6 ≈ 5.0 orders; net 4649: 0.125 vs 3.0e-9 ≈
+7.6 orders; 19.6 % of still-moving comb
+candidates have in-set reconvergent inputs; leaf-level
+reconvergence is a further, census-invisible channel).
+Discriminating measurement for the next ticket (pre-registered
+in `decision.md`): extend the `pico_act_probe.tcl`
+`get_property <pin> activity` pattern from 11 pins to a
+deterministic giant-SCC sample — the first per-pin OpenSTA
+activity golden would let a per-pin `prob_one`/`eff_toggles`
+join attribute the residual gate-by-gate instead of by total.
+Secondary candidate: a C1 variant counting reconvergence
+through boundary leaves (shared-leaf ancestor sets), since the
+in-set-only ρ undercounts it.
+
+**Version decision: none** — measurement + docs only; the
+tree is byte-identical to v0.18.17 outside `docs/` and
+`kurena/tasks/` (instrumentation reverted; patch archived at
+`/tmp/n7-model-instr.patch`).
+### 2026-12-08 — n7-activity-golden: first per-pin OpenSTA activity golden on picorv32 — divergence tracks `still_moving` (H3), measurement-only
+
+Measure-first follow-up to `n7-model-semantics` / `n7-cyclic-convergence`:
+the first per-pin OpenSTA `{density, P(1)}` golden on picorv32, joined
+against our `{prob_one, eff_toggles_rate}` at the same driver pins, to
+test the reconvergent-double-counting hypothesis per-pin instead of by
+total (the discriminating measurement pre-registered in the
+`n7-model-semantics` entry).
+
+**Sample** (committed, deterministic): `pico_act_pins.tsv` — 48 pins
+selected by `select_activity_pins.py` (stdlib-only, sorted iteration,
+no PRNG; `--check` mode re-derives manifest + ours TSV byte-identically
+from the dump — ran clean): 12 still-moving reconvergent-ancestor comb
+(`sm_comb_rho_pos`), 12 still-moving non-reconvergent comb
+(`sm_comb_rho_zero`), 8 still-moving seq (`sm_seq`), 8 converged
+in-giant-SCC (`cv_scc`), 8 propagated cell-driven nets outside the
+giant SCC (`ctrl_outside`). Design amendment on record in
+`sampling.md`: picorv32 has exactly **one** acyclic propagated net, so
+the control pool is the 477 non-giant in_set candidates (SCCs of size
+1–4) plus that one acyclic net — all 8 drawn rows happen to come from
+the small SCCs. Census context: giant SCC id 64, size 6061 (4627 comb /
+1434 seq); still_moving 5922; in_set candidates 6538; unknown 64.
+
+**Golden**: `picorv32.activity.reference.json` (5,898 B,
+`sessions.default.activity`, the microbench golden schema) —
+`get_property <pin> activity` on `picorv32.placed.def` +
+`picorv32.sdc` inside `ghcr.io/librelane/librelane:3.0.16`.
+`pico_act_probe_pins.tcl` reads the manifest column-1 pin list (no
+hardcoded pins; `ACT <pin> <density> <P(1)> <source>` rows, ERROR
+marker on failure). `generate_activity_ref.sh` runs the probe twice in
+the container and requires byte-identical ACT rows before parsing —
+the image has no `cmp`/`diff`, so the compare is a python3 heredoc
+inside the container. Assertions: zero ERROR rows, golden pin set ==
+manifest pin set exactly, all density/prob finite. Regeneration re-ran
+as committed: two runs identical (48 ACT rows), golden byte-identical
+(`git diff` empty), whole script wall **4.5 s** (two openroad
+invocations, ~2 s each — the probe runs no STA).
+
+**Ours-side**: ephemeral `GRUS_MODEL_DUMP` instrumentation, patch
+`/tmp/n7ag-instr.patch` sha256
+`e06ed752218de70f7b3198f91d7571cc2ba9a2ac1de40d009ee05a37f91658e2`
+(base = the `n7-model-semantics` dump patch + `topo_level`/`rho`
+census columns + `nets.tsv`; read-only, reverted before commit).
+Two instrumented runs byte-identical on all five artifacts
+(`power --json`, `.census.tsv`, `.nets.tsv`, `.summary.txt`, repeat).
+Output invariance: patched vs unpatched `power --json` on picorv32
+and on gcd — **byte-identical, 2/2 cmp clean**. L0 consistency gate
+all match `n7-model-semantics`: unknown 64 / in_set 6538 /
+still_moving 5922 / giant SCC 6061. `power --json` wall 1426 ms;
+`power.activity.cyclic` 1220.5 ms of it.
+
+**Join**: pin sets identical 1:1:1 across golden /
+`picorv32.activity.ours.tsv` / manifest (48; asserted, not assumed).
+`r_d` = ours `eff_toggles_rate` / OpenSTA `density` (`window_s = 1.0`
+→ transitions/s on both sides); `ΔP` = ours `prob_one` − OpenSTA
+`P(1)`; `src/ori` = OpenSTA `source` vs ours `origin` — all 48 rows
+`propagated`/`propagated`, informational only per the known
+per-pin-vs-per-net residual.
+
+Join command (run from repo root; asserts the 1:1:1 pin sets and
+prints per-pin `r_d`/`ΔP` — the table above is this output joined
+with the manifest strata):
+
+```sh
+python3 - <<PY
+import csv, json
+sta = json.load(open("tests/designs/picorv32/picorv32.activity.reference.json"))[
+    "sessions"]["default"]["activity"]
+ours = {r["pin"]: r for r in csv.DictReader(
+    open("tests/designs/picorv32/picorv32.activity.ours.tsv"),
+    delimiter="\t") if r["pin"] and not r["pin"].startswith("#")}
+mani = [l.split("\t")[0] for l in open("tests/designs/picorv32/pico_act_pins.tsv")
+        if l.strip() and not l.startswith(("#", "pin\t"))]
+assert len(mani) == len(set(mani)) == 48
+assert set(sta) == set(ours) == set(mani), "pin sets differ"
+for p in sorted(mani):
+    sd, od = float(sta[p]["density"]), float(ours[p]["density"])
+    rd = "inf" if od and not sd else ("0/0" if not od and not sd else od / sd)
+    print(f"{p}\t{rd}\t{float(ours[p][prob_one]) - float(sta[p][prob])}")
+PY
+```
+
+Per-pin table (`still` = our sweep-cap flag; `0/0` = both densities
+exactly 0, ratio undefined; `inf` = ours nonzero / OpenSTA 0):
+
+| pin | stratum | kind | still | ours_d | sta_d | r_d | ours_P | sta_P | ΔP |
+|---|---|---|---|---|---|---|---|---|---|
+| `_06201_/X` | ctrl_outside | comb | 1 | 3.704e+07 | 4.192e+06 | 8.84 | 0.0097 | 0.0010 | +0.0087 |
+| `_07492_/X` | ctrl_outside | comb | 0 | 1.645e+06 | 1.652e+06 | 0.996 | 0.0051 | 0.0050 | +0.0001 |
+| `_07631_/X` | ctrl_outside | comb | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_07638_/X` | ctrl_outside | comb | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_10027_/Q` | ctrl_outside | seq | 1 | 3.139e+07 | 2.758e+06 | 11.4 | 0.0084 | 0.0010 | +0.0074 |
+| `_11098_/Q` | ctrl_outside | seq | 0 | 1.667e+07 | 1.665e+07 | 1 | 0.3333 | 0.3340 | -0.0007 |
+| `_11137_/Q` | ctrl_outside | seq | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_11440_/Q` | ctrl_outside | seq | 1 | 8.339e+06 | 5.659e+07 | 0.147 | 0.0018 | 0.1580 | -0.1562 |
+| `_04922_/Y` | cv_scc | comb | 0 | 0 | 0.001137 | 0 | 1.0000 | 1.0000 | +0.0000 |
+| `_05767_/X` | cv_scc | comb | 0 | 1.25e+07 | 1.25e+07 | 1 | 0.5000 | 0.5000 | +0.0000 |
+| `_07714_/X` | cv_scc | comb | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_07766_/Y` | cv_scc | comb | 0 | 0 | 0 | 0/0 | 1.0000 | 1.0000 | +0.0000 |
+| `_11172_/Q` | cv_scc | seq | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_11195_/Q` | cv_scc | seq | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_11216_/Q` | cv_scc | seq | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_11481_/Q` | cv_scc | seq | 0 | 1.25e+08 | 1.25e+08 | 1 | 0.5000 | 0.5000 | +0.0000 |
+| `_05254_/Y` | sm_comb_rho_pos | comb | 1 | 1.622e+08 | 5.092e+06 | 31.9 | 0.9461 | 0.9980 | -0.0519 |
+| `_05257_/Y` | sm_comb_rho_pos | comb | 1 | 1.099e+09 | 5.948e+07 | 18.5 | 0.3590 | 0.3820 | -0.0230 |
+| `_05853_/X` | sm_comb_rho_pos | comb | 1 | 2.717e+04 | 3325 | 8.17 | 0.0000 | 0.0000 | +0.0000 |
+| `_06163_/X` | sm_comb_rho_pos | comb | 1 | 1.259e+08 | 8.615e+07 | 1.46 | 0.2165 | 0.0500 | +0.1665 |
+| `_07666_/Y` | sm_comb_rho_pos | comb | 1 | 0.0007442 | 0 | inf | 0.0000 | 0.0000 | +0.0000 |
+| `_07951_/X` | sm_comb_rho_pos | comb | 1 | 1.52e+06 | 1.157e+06 | 1.31 | 0.0007 | 0.0010 | -0.0003 |
+| `_08024_/X` | sm_comb_rho_pos | comb | 1 | 1.706e+04 | 1.317e+04 | 1.3 | 1.0000 | 1.0000 | -0.0000 |
+| `_08352_/X` | sm_comb_rho_pos | comb | 1 | 1.133e+05 | 1e+05 | 1.13 | 0.0000 | 0.0000 | +0.0000 |
+| `_08387_/Y` | sm_comb_rho_pos | comb | 1 | 2.399 | 0.3364 | 7.13 | 1.0000 | 1.0000 | +0.0000 |
+| `_08471_/X` | sm_comb_rho_pos | comb | 1 | 1.25e+08 | 1.225e+08 | 1.02 | 0.5000 | 0.5710 | -0.0710 |
+| `_08961_/X` | sm_comb_rho_pos | comb | 1 | 4.391e+07 | 2.284e+07 | 1.92 | 0.0162 | 0.9870 | -0.9708 |
+| `_09579_/X` | sm_comb_rho_pos | comb | 1 | 1.695e+08 | 1.75e+08 | 0.968 | 0.2093 | 0.2380 | -0.0287 |
+| `_05064_/X` | sm_comb_rho_zero | comb | 1 | 2689 | 2236 | 1.2 | 0.0000 | 0.0000 | +0.0000 |
+| `_06128_/X` | sm_comb_rho_zero | comb | 1 | 2.255e+07 | 1.666e+07 | 1.35 | 0.0053 | 0.0040 | +0.0013 |
+| `_06256_/Y` | sm_comb_rho_zero | comb | 1 | 5.5e+05 | 5.022e+05 | 1.1 | 0.9997 | 1.0000 | -0.0003 |
+| `_06496_/X` | sm_comb_rho_zero | comb | 1 | 1.312e+04 | 946.4 | 13.9 | 0.0000 | 0.0000 | +0.0000 |
+| `_06834_/X` | sm_comb_rho_zero | comb | 1 | 5108 | 375.7 | 13.6 | 0.0000 | 0.0000 | +0.0000 |
+| `_08079_/X` | sm_comb_rho_zero | comb | 1 | 2.142e+06 | 1.951e+06 | 1.1 | 0.0011 | 0.0010 | +0.0001 |
+| `_08454_/X` | sm_comb_rho_zero | comb | 1 | 4.814e+06 | 3.07e+04 | 157 | 0.0011 | 0.0000 | +0.0011 |
+| `_08905_/Y` | sm_comb_rho_zero | comb | 1 | 1.152e+07 | 3.904e+05 | 29.5 | 0.9965 | 1.0000 | -0.0035 |
+| `_09125_/X` | sm_comb_rho_zero | comb | 1 | 1.477e+08 | 1.418e+08 | 1.04 | 0.2372 | 0.2260 | +0.0112 |
+| `_09355_/X` | sm_comb_rho_zero | comb | 1 | 1.951e+04 | 2374 | 8.22 | 0.0000 | 0.0000 | +0.0000 |
+| `_09581_/X` | sm_comb_rho_zero | comb | 1 | 1.252e+08 | 3.415e+07 | 3.67 | 0.0657 | 0.5010 | -0.4353 |
+| `_09603_/X` | sm_comb_rho_zero | comb | 1 | 8657 | 1161 | 7.46 | 0.0000 | 0.0000 | +0.0000 |
+| `_10203_/Q` | sm_seq | seq | 1 | 5108 | 367.1 | 13.9 | 0.0000 | 0.0000 | +0.0000 |
+| `_10341_/Q` | sm_seq | seq | 1 | 7400 | 732.6 | 10.1 | 0.0000 | 0.0000 | +0.0000 |
+| `_10540_/Q` | sm_seq | seq | 1 | 3307 | 161 | 20.5 | 0.0000 | 0.0000 | +0.0000 |
+| `_10689_/Q` | sm_seq | seq | 1 | 1722 | 107.3 | 16 | 0.0000 | 0.0000 | +0.0000 |
+| `_10874_/Q` | sm_seq | seq | 1 | 7400 | 732.7 | 10.1 | 0.0000 | 0.0000 | +0.0000 |
+| `_11012_/Q` | sm_seq | seq | 1 | 1.211e+04 | 1972 | 6.14 | 0.0000 | 0.0000 | +0.0000 |
+| `_11323_/Q` | sm_seq | seq | 1 | 5.615e+07 | 5.734e+06 | 9.79 | 0.0190 | 0.0020 | +0.0170 |
+| `_11506_/Q` | sm_seq | seq | 1 | 1.25e+08 | 1.225e+08 | 1.02 | 0.5000 | 0.4290 | +0.0710 |
+
+**Aggregates** (per pre-registered rubric; `log10 r_d` median/mean,
+diverged = `r_d > 1.5` or `< 0.67`, `|ΔP| > 0.05` share):
+
+| group | n | med log10 r_d | mean log10 r_d | diverged | med \|ΔP\| | \|ΔP\|>0.05 |
+|---|---|---|---|---|---|---|
+| sm_comb_rho_pos | 12 | +0.165 | +0.479 | 5 (42%) | 0.0117 | 4 (33%) |
+| sm_comb_rho_zero | 12 | +0.718 | +0.717 | 7 (58%) | 0.0002 | 1 (8%) |
+| sm_seq | 8 | +1.004 | +0.932 | 7 (88%) | 0.0000 | 1 (12%) |
+| cv_scc | 8 | +0.000 | +0.000 | 1 (12%) | 0.0000 | 0 (0%) |
+| ctrl_outside | 8 | +0.000 | +0.234 | 3 (38%) | 0.0004 | 1 (12%) |
+| **in_SCC** | 40 | +0.788 | +0.646 | 20 (50%) | 0.0000 | 6 (15%) |
+| **out_of_SCC** | 8 | +0.000 | +0.234 | 3 (38%) | 0.0004 | 1 (12%) |
+| still=1, in_SCC | 32 | +0.853 | +0.688 | 19 (59%) | 0.0001 | 6 (19%) |
+| still=0, in_SCC | 8 | +0.000 | +0.000 | 1 (12%) | 0.0000 | 0 (0%) |
+| still=1, ctrl | 3 | +0.946 | +0.390 | 3 (100%) | 0.0087 | 1 (33%) |
+| still=0, ctrl | 5 | −0.001 | −0.001 | 0 (0%) | 0.0000 | 0 (0%) |
+
+(`inf`/`0/0`/`nan` rows are excluded from the log stats and from
+the diverged/|ΔP| band counts — `n` still counts them, so the
+`sm_comb_rho_pos` `inf` row `_07666_/Y` sits in n=12 but not among
+the 5 diverged; the cv_scc "diverged" row is `_04922_/Y` `r_d = 0`
+— ours exactly 0 vs OpenSTA 0.001137 transitions/s, a converged pin
+where OpenSTA keeps a trickle ours zeroed.)
+
+**Rubric landing: H3 — divergence tracks `still_moving`, not
+`rho`.** The pre-registered branches, read against the table:
+
+- **H1 (reconvergent-localized) rejected**: `sm_comb_rho_pos`
+  (ρ ≥ 1, reconvergent ancestors) does **not** diverge more than
+  `sm_comb_rho_zero` — median +0.165 vs **+0.718**, mean +0.479 vs
+  +0.717. If the comb map's local-marginal independence error were
+  the per-pin carrier, the reconvergent stratum should sit worse;
+  it sits better on the median (its two largest `r_d` — 31.9, 18.5 —
+  plus `inf` are offset by six near-parity rows at 0.97–1.46). Reconvergent
+  double-counting is **not** the dominant per-pin divergence
+  pattern at this sample.
+- **H2 (uniform map bias) rejected**: converged pins sit at parity —
+  `cv_scc` median exactly 0.000, `ctrl` still=0 median −0.001; the
+  only diverged converged row in 13 is `_04922_/Y` `r_d` = 0 (ours
+  exact-zero vs an OpenSTA 0.0011/s trickle — under-, not over-prediction). A global semantic
+  (clip/seeds/window) would move them too.
+- **H3 (unconverged-iterate) supported**: still-moving=1 pins
+  skew strongly **upward** — in-SCC median +0.853 log10 ≈ 7×,
+  sm_seq median +1.004 ≈ 10×, 19/32 in-SCC still-moving rows diverged
+  (plus one `inf`) outside the 0.67–1.5 band — with near-parity rows at `r_d` 0.97–1.46 and
+  one downward outlier `_11440_/Q` `r_d` = 0.147 (the bidirectional
+  per-pin noise the design caveat predicted); ctrl still=1 rows
+  diverge 3/3 (8.84×, 11.4×, 0.147×), while still-moving=0 pins
+  sit at parity. The divergence is carried by the
+  sweep-cap-unconverged set — 95.9 % of the 5,922 still-moving
+  candidates live in the 6,061-node SCC per
+  `n7-cyclic-convergence` — including 3 ctrl rows outside the
+  giant SCC (small SCCs 1–4), so it is not giant-SCC-specific
+  structure but the *unconverged iteration state* itself.
+
+Sharpening vs the bare H3 label: `still_moving` is our cap-512 flag,
+and `n7-cyclic-convergence` already measured the iterated map's
+*fixed point* ~+37 % over OpenSTA (iterates rise with sweeps) — so
+the per-pin overshoot is not a truncation transient that a bigger
+cap would erase; it is the position-dependent distance between our
+iterate and OpenSTA's propagated values, largest exactly where our
+iteration has not settled. Largest single-pin `r_d`: `_08454_/X`
+157×, `_05254_/Y` 31.9×, `_08905_/Y` 29.5×. Largest |ΔP|:
+`_08961_/X` −0.971 (ours_P 0.016 vs sta_P 0.987 — still-moving,
+ρ = 6), `_09581_/X` −0.435, `_11440_/Q` −0.156. Edge rows recorded
+literally: `_07666_/Y` `inf` (ours 7.4e-4 vs OpenSTA exactly 0,
+still-moving), eight `0/0` rows (both zero — parity), `_04922_/Y`
+`r_d` = 0 (converged, ours zeroed a 0.0011/s OpenSTA trickle).
+All 48 `propagated`/`propagated` — no source-label divergence in
+sample.
+
+**Named next ticket**: per the H3 branch — iteration / fixed-point
+work on the cyclic activity map (feeds the `perf-activity-cyclic`
+lineage). Working name `n7-cyclic-iterate`. The comb-map
+independence-assumption carrier named by `n7-model-semantics`
+remains the deeper residual but is **not** supported as the
+per-pin divergence driver by this golden; any comb-map fix ticket
+should re-earn its case against this table first.
+
+**Runtimes**: ours `power` wall 1426 ms (`activity.cyclic` 1220.5
+ms); probe script wall 4.5 s for two container openroad runs;
+instrumented dump ~1.4 s per run ×2.
+
+**Version decision: none** — measurement + committed goldens/docs
+only; `crates/` instrumentation reverted before commit (the
+`GRUS_MODEL_DUMP` surface stays ephemeral; `power --json` proven
+byte-identical patched vs unpatched).
+
+### 2026-12-08 — n7-cyclic-iterate: OpenSTA per-pin activity lies on our iterate trajectory — `iteration-semantics`, `CYCLIC_MAX_SWEEPS` 512→96 ships (v0.18.18)
+
+Follow-up to `n7-activity-golden` (H3: the ours-vs-OpenSTA per-pin
+divergence tracks the sweep-cap-unconverged set) asking the
+trajectory question: **where does OpenSTA's `{density, P(1)}` sit
+relative to our `{prob_one, eff_toggles}` iterate across sweep
+checkpoints?** Phase A ran the pre-registered census
+(`kurena/tasks/n7-cyclic-iterate/design/preregistration.md` —
+committed before any trajectory run): checkpoint set
+K = {1,2,4,8,16,32,48,64,96,128,160,192,256,320,384,448,512,576,640,
+704,768,832,896,960,1024,1152,1280,1536,1792,2048} (30 sweeps),
+on-trajectory band `r_d ∈ [0.67, 1.5]` (degenerate `d_sta = 0`:
+`d_ours ≤ 1.0` transitions/s), strict joint `dp_ok` = `|ΔP| ≤ 0.05`,
+per-pin classification decision order, and the §6 verdict thresholds
+(≥20/32 on-trajectory → `iteration-semantics`; ≤12 →
+`fixed-point-gap`; 13–19 → `mixed`).
+
+**Instrumentation** (ephemeral, reverted before the shipped commit —
+same discipline as runs #131–#133): `/tmp/n7it-instr.patch` sha256
+`549c8492d15cb858523f6258b91749d56899a8ebe69ee2dd42b6c4112737dc0a`
+= the `n7-activity-golden` dump patch (`/tmp/n7ag-instr.patch`
+sha256 `e06ed752…`, verified `git apply --check`-clean) **plus** a
+new `.traj.tsv` hunk in `cyclic_fixed_point`: after each sweep's
+candidate loop (and the jacobi `pending` drain), before the
+convergence/cap breaks, one row per `in_set` candidate
+(NetId order — comparable across update orders) at sweeps ∈ K,
+`{prob_one, eff_toggles/window_s}` at `{:.6e}`. Read-only by
+construction; output invariance re-proven (below).
+
+**Legs** (debug build, this machine, sequential; every artifact
+`cmp`-clean across two processes — `.json`, `.traj.tsv`,
+`.census.tsv`, `.nets.tsv`, `.summary.txt`; dumps/JSONs/logs all in
+`/tmp`, nothing under `tests/` touched by Phase A):
+
+| leg | design | env | wall ×2 | `power.activity.cyclic` | `cyclic_unconverged` | `total_w` | `cmp` |
+|---|---|---|---|---|---|---|---|
+| L0 | picorv32 | dump only (cap 512) | 1.48 s / 1.48 s | 1143.20 ms | 5922 | 1.6898344e-2 | clean ×5 artifacts |
+| S1024 | picorv32 | `GRUS_CYCLIC_MAX_SWEEPS=1024` | 2.58 s / 2.58 s | 2247.91 ms | 5868 | 1.8153206e-2 | clean |
+| S2048 | picorv32 | `GRUS_CYCLIC_MAX_SWEEPS=2048` | 4.75 s / 4.75 s | 4416.41 ms | 5859 | 1.9083881e-2 | clean |
+| G0 | gcd | dump only | 0.09 s / 0.09 s | — | 0 (converged, 34 sweeps) | 1.0304542e-3 | clean |
+
+**Output invariance** (the new hunk sits inside the sweep loop —
+re-proved): unpatched vs patched `power --json` with
+`GRUS_MODEL_DUMP` set — picorv32 **cmp-clean**, gcd **cmp-clean**.
+
+**Consistency gates** (all pass before classification):
+
+- L0 census scalars match `n7-activity-golden` exactly:
+  `unknown_nets=64`, `in_set_candidates=6538`, `still_moving=5922`,
+  `cyclic_unconverged=5922`, `sweeps_run=512`, `giant_scc_id=64`,
+  `giant_scc_size=6061`.
+- Trajectory prefix-consistency: 111,146 `(net, sweep≤512)` rows
+  identical across the L0/S1024/S2048 legs (Gauss-Seidel cap-
+  independence), 0 diffs; S2048 emitted all 30 K checkpoints
+  (196,140 rows = 6,538 × 30).
+- Final consistency: L0 `.nets.tsv` `prob_one`/`eff_toggles_rate`
+  for all 48 manifest nets == `picorv32.activity.ours.tsv`
+  `prob_one`/`density` (0/48 diffs — `window_s = 1` makes the rate
+  column the density).
+- Pin sets 1:1:1:1 across manifest / golden / ours TSV / traj rows
+  (48; asserted, not assumed — all 48 manifest nets are `in_set`).
+
+**Trajectory table**: `kurena/tasks/n7-cyclic-iterate/design/
+trajectory.tsv` — 1,632 rows (48 pins × 30 sweep checkpoints +
+`final@512/1024/2048` + `shipped`), columns
+`pin net stratum kind still_moving checkpoint sweep prob_one
+density_rate r_d dP in_band dp_ok`. **Classification**:
+`design/classification.md` — the authoritative 48-row per-pin table,
+stratum rollups, verdict-population readout. Join and
+classification commands are recorded verbatim at the end of this
+entry (heredoc precedent — no committed script).
+
+**Verdict-of-record: `iteration-semantics`.** Of the 32
+still-moving in-SCC golden pins (the §6 primary population),
+**31 classify `on-trajectory`** — OpenSTA's golden value lies on
+our iterate trajectory at some checkpoint — vs thresholds ≥20 for
+`iteration-semantics`, ≤12 for `fixed-point-gap`. The single
+exception `_05257_/Y` is `non-monotone` + `crossed_between`: its
+trajectory leapt the whole band between checkpoints s16→s32
+(r_d 1.96 at s32 already above 1.5) and never landed inside —
+recorded literally, not smoothed over. `on-trajectory-2d` (density
+*and* `prob_one` both in band at some checkpoint) holds for 29/31
+on-trajectory pins — **not** a density-only verdict.
+
+**The effective sweep is ~96.** `k*` (closest approach,
+`min |log10 r_d|` over in-band points, ties→earliest) over the 31
+on-trajectory pins: min 32, **median 96**, max 512 — histogram
+32×4, 48×1, 64×2, **96×20**, 128×1, 320×1, 448×1, 512×1. The
+dominant cluster is the pre-registered B1 mechanism: OpenSTA's
+answer ≈ our iterate truncated near sweep ~96 under the shipped
+topo-then-netid order. Direction strings are overwhelmingly
+`==+++…` — flat out of the `{0,0}` reset for ~2 checkpoints, then
+monotone rise through cap 2048 (the runaway pins reach `r_d` 20–
+2,735 by s2048 — e.g. `_08454_/X` 0.959@96 → 2.85@128 → 156@512 →
+2,735@2048 — while mild pins asymptote near `r_d` ≈ 1.2).
+
+**Stratum rollup** (full tables in `classification.md`): in-SCC
+40 pins → 38 on-trajectory / 1 asymptote-below (`_04922_/Y`,
+converged `r_d`=0 trickle row) / 1 non-monotone; out-of-SCC 8/8
+on-trajectory. Still-moving 35 → 34 on-trajectory (median k* 96);
+converged 13 → 12 on-trajectory + 1 below (median k* 512 — the
+flat trajectories sit wherever they converged). Comb 30/32,
+seq **16/16** on-trajectory — the seq stratum is *fully*
+on-trajectory, consistent with H3's seq +1.00 log10 skew being the
+same truncation effect. rho_pos vs rho_zero shows no class
+difference (both ~all on-trajectory) — reconvergence is not the
+carrier, matching H3's rejection of H1.
+
+**Phase B — B1 effective-cap ships.** The trajectory data named a
+concrete mechanism (dominant `k*` cluster → OpenSTA ≈ iterate at
+~k* sweeps → B1). Pre-registered candidate caps = quartiles of
+`k*` snapped to K: Q1 = median = Q3 = **96** (20/31 pins sit
+exactly there) → candidate set {96}. Evaluation legs on the same
+instrumented binary, `GRUS_MODEL_DUMP` on, two-process `cmp` clean:
+
+| leg | cap | `total_w` | `s` = (base−leg)/gap | vs OpenSTA | cyclic ms | `cmp` |
+|---|---|---|---|---|---|---|
+| L0 base | 512 | 1.6898344e-2 | 0 | +17.38 % | 1143.2 | — |
+| **B1** | **96** | **1.4380144e-2** | **1.0063** | **−0.109 %** | 245.95 (patched) / 196.16 (shipped) | clean |
+| sens | 64 | 1.3927978e-2 | 1.187 | −3.25 % | — | clean |
+| sens | 128 | 1.4816318e-2 | 0.832 | +2.92 % | — | clean |
+
+(`ours_base` = L0 1.6898344e-2 W, OpenSTA feed `inst_feed_total_w`
+= 1.4395823e-2 W, `gap` = 2.50252e-3 W — same-session measurements;
+the 64/128 legs are sensitivity context beyond the pre-registered
+candidate set, recorded not selected — the s(cap) response is
+smooth and peaks at the parity point ~96, which is itself evidence
+for a real effective-sweep rather than a fitted constant.)
+
+At cap 96 the verdict population lands **29/32 in-band** at the
+shipped point (vs 13/32 in-band at cap 512 — the 19-pin H3
+diverged set);
+the 3 misses are `_05254_/Y` (fast riser, wanted ~48–64),
+`_05257_/Y` (the crossed-between pin), `_08961_/X` (late bloomer,
+k*=320). gcd control: `GRUS_CYCLIC_MAX_SWEEPS=96` output
+**byte-identical** to the G0 baseline (converges at 34 sweeps — the
+cap never binds; `cyclic_unconverged=0`, ~34-sweep convergence
+unchanged, +0.5 % `inst_feed_total_w` class preserved).
+Runtime veto: cyclic phase *drops* 1143 → ~200 ms (lower cap is
+faster — the veto binds only upward). E8 gate and microbenches
+verified post-change below.
+
+**Shipped change** (`crates/grus-eda-core/src/activity.rs` only):
+`CYCLIC_MAX_SWEEPS` 512 → **96**, comment records the k* evidence.
+The earlier `n7-cyclic-convergence` conclusion ("overshoot is a
+fixed-point property, not cap truncation") is **revised**: the
+per-pin golden shows OpenSTA's values on our trajectories — the
+fixed point genuinely sits higher, but OpenSTA's effective result
+corresponds to truncation at ~96 sweeps under our order. Version
+bump 0.18.17 → **0.18.18** in the same commit.
+
+**Verification**:
+
+- Same-session determinism: shipped (unpatched) binary
+  `power --json` ×2 on picorv32 and gcd — `cmp` clean both; shipped
+  picorv32 JSON `cmp`-identical to the patched cap-96 eval leg
+  (instrumentation invariance reconfirmed); gcd JSON
+  `cmp`-identical to the pre-change G0 baseline.
+- `inst_feed_total_w` same-session: picorv32 ours
+  **1.4380144e-2 W** vs OpenSTA **1.4395823e-2 W** — ours is
+  1.57e-5 W (**0.11 %**) *below* OpenSTA (was +17.4 % above at
+  cap 512); gcd ours 1.0304542e-3 vs OpenSTA 1.0361524e-3 =
+  **+0.5 %** unchanged.
+- `cargo test -p grus-eda-core --lib power` — 7/7 green
+  (`mb`/`mbw`/`mba`/`mbs`/`cp` goldens unmoved — microbench cones
+  converge before 96 sweeps; `mbs` `cyclic_unconverged == 0`
+  still holds).
+- `cargo test -p grus-eda-core --test irdrop` — 3/3 green on both
+  designs after regenerating the picorv32 E8 ours artifacts with
+  the release binary (`grus-eda irdrop --reference
+  picorv32.irdrop.reference.json --out-dir tests/designs/picorv32`,
+  no activity/parasitics — `phase-b.md` landing shape; gcd
+  artifacts byte-stable, its summary regen discarded as
+  `elapsed_ms` noise). The test's byte-identity check on the
+  committed CSVs is the proof.
+- **Prove-red**: `CYCLIC_MAX_SWEEPS` mutated 96 → 512 →
+  `test_irdrop_matches_reference` went red on both picorv32 ours
+  CSVs (`stale artifact`, first differing line 3) → restored →
+  green. The committed artifacts genuinely depend on the change.
+- `cyclic_unconverged` = 5,981 at cap 96 (truncated iterates by
+  design — the diagnostic now counts the OpenSTA-equivalent
+  truncation set, not a convergence failure).
+
+**Residual after the fix**: the +17.4 % picorv32 `inst_feed_total_w`
+overshoot is closed — ours now sits 0.11 % *below* OpenSTA. What
+remains named: the 3/32 verdict-population per-pin misses at the
+shipped point (`_05254_/Y` 4.06×, `_05257_/Y` 8.20×, `_08961_/X`
+0.218× — fast risers and the late bloomer a single global cap
+cannot fit), the `prob_one`-side misses (`_08961_` ΔP −0.98,
+`_09581_` −0.48 — density crosses but P(1) does not track), the
+converged-pin zero-trickle row `_04922_/Y`, and the standing
+model-semantics items (zero-wire-parasitics switching term,
+state-weighted `when` leakage, per-pin annotation gap). The per-pin
+golden (`trajectory.tsv` + `classification.md`) is the standing
+discriminator for any future model ticket.
+
+**Join command** (run from repo root; asserts the 1:1:1:1 pin/net
+sets and dedupes `.traj.tsv` across legs × both processes —
+`python3 /tmp/n7it-join.py`, script verbatim):
+
+```python
+#!/usr/bin/env python3
+"""n7-cyclic-iterate Phase A: build design/trajectory.tsv.
+
+Join: manifest (pico_act_pins.tsv) x traj dumps (3 legs x 2 runs,
+deduped by (net,sweep), asserted identical) x leg finals
+(.nets.tsv) x OpenSTA golden x ours TSV. Emits one row per
+(pin, checkpoint): sweep checkpoints s<k>, finals final@<cap>,
+and the shipped cross-check row.
+"""
+import json
+import sys
+
+ROOT = "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/n7-cyclic-iterate"
+LEGS = {"l0": 512, "s1024": 1024, "s2048": 2048}
+K = {1, 2, 4, 8, 16, 32, 48, 64, 96, 128, 160, 192, 256, 320, 384, 448,
+     512, 576, 640, 704, 768, 832, 896, 960, 1024, 1152, 1280, 1536,
+     1792, 2048}
+
+def tsv_rows(path):
+    with open(path) as f:
+        hdr = f.readline().rstrip("\n").split("\t")
+        for line in f:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            yield dict(zip(hdr, line.split("\t")))
+
+# --- inputs ---
+manifest = list(tsv_rows(f"{ROOT}/tests/designs/picorv32/pico_act_pins.tsv"))
+ours = {r["pin"]: r for r in tsv_rows(f"{ROOT}/tests/designs/picorv32/picorv32.activity.ours.tsv")}
+gold = json.load(open(f"{ROOT}/tests/designs/picorv32/picorv32.activity.reference.json"))[
+    "sessions"]["default"]["activity"]
+
+# traj: merge all legs x both runs; dedupe (net,sweep) -> (kind,p,d), assert identical
+traj = {}  # (net, sweep) -> (kind, prob_one, density_rate)
+traj_src = {}
+for leg in LEGS:
+    for run in ("", "2"):
+        path = f"/tmp/n7it-{leg}-picorv32.dump{run}.traj.tsv"
+        with open(path) as f:
+            f.readline()
+            for line in f:
+                sw, net, kind, p, d = line.rstrip("\n").split("\t")
+                key = (int(net), int(sw))
+                val = (kind, p, d)
+                if key in traj:
+                    assert traj[key] == val, f"traj mismatch {key}: {traj[key]} vs {val} ({path})"
+                else:
+                    traj[key] = val
+                    traj_src[key] = path
+
+# leg finals: nets.tsv per leg -> net -> (prob_one, eff_toggles_rate)
+finals = {}  # (leg, net) -> (prob_one, rate)
+for leg, cap in LEGS.items():
+    for r in tsv_rows(f"/tmp/n7it-{leg}-picorv32.dump.nets.tsv"):
+        finals[(leg, int(r["net"]))] = (r["prob_one"], r["eff_toggles_rate"])
+
+# --- pin set assertions (1:1:1:1) ---
+mpins = {m["pin"] for m in manifest}
+assert len(manifest) == 48 and len(mpins) == 48, f"manifest rows {len(manifest)}"
+assert set(gold) == mpins == set(ours), "pin sets differ"
+
+def fnum(s):
+    return None if s == "none" else float(s)
+
+def metrics(d_ours, p_ours, d_sta, p_sta):
+    """Return (r_d_str, r_d_num_or_None, dP_str, dP_num_or_None, in_band, dp_ok)."""
+    # r_d literal convention: inf / 0/0 / 0
+    if d_sta == 0:
+        if d_ours == 0:
+            r_d_str, r_d_num = "0/0", None
+        else:
+            r_d_str, r_d_num = "inf", float("inf")
+    else:
+        r = d_ours / d_sta
+        r_d_num = r
+        r_d_str = "0" if r == 0 else f"{r:.6g}"
+    if p_ours is None or p_sta is None:
+        dP_str, dP_num = "none", None
+    else:
+        d = p_ours - p_sta
+        dP_num = d
+        dP_str = f"{d:+.6g}"
+    if d_sta == 0:
+        in_band = 1 if d_ours <= 1.0 else 0
+    else:
+        in_band = 1 if (r_d_num is not None and 0.67 <= r_d_num <= 1.5) else 0
+    dp_ok = 1 if (dP_num is not None and abs(dP_num) <= 0.05) else 0
+    return r_d_str, r_d_num, dP_str, dP_num, in_band, dp_ok
+
+out = open(f"{ROOT}/kurena/tasks/n7-cyclic-iterate/design/trajectory.tsv", "w")
+out.write("pin\tnet\tstratum\tkind\tstill_moving\tcheckpoint\tsweep\t"
+          "prob_one\tdensity_rate\tr_d\tdP\tin_band\tdp_ok\n")
+n_rows = 0
+for m in manifest:
+    pin, net_s = m["pin"], int(m["net"])
+    g = gold[pin]
+    d_sta, p_sta = float(g["density"]), float(g["prob"])
+    pts = []  # (checkpoint, sweep_str, prob_one, density_rate)
+    # sweep checkpoints for this net, ascending
+    sws = sorted(s for (n, s) in traj if n == net_s)
+    for s in sws:
+        kind, p, d = traj[(net_s, s)]
+        pts.append((f"s{s}", str(s), p, d))
+    # leg finals
+    for leg, cap in LEGS.items():
+        p, d = finals[(leg, net_s)]
+        pts.append((f"final@{cap}", "-", p, d))
+    # shipped cross-check row (ours.tsv verbatim)
+    o = ours[pin]
+    pts.append(("shipped", "-", o["prob_one"], o["density"]))
+    assert sws, f"pin {pin} net {net_s} has no traj rows"
+    for ck, sw, p_str, d_str in pts:
+        p_ours = fnum(p_str)
+        d_ours = float(d_str)
+        r_d_str, _, dP_str, _, in_band, dp_ok = metrics(d_ours, p_ours, d_sta, p_sta)
+        out.write(f"{pin}\t{net_s}\t{m['stratum']}\t{m['kind']}\t{m['still_moving']}\t"
+                  f"{ck}\t{sw}\t{p_str}\t{d_str}\t{r_d_str}\t{dP_str}\t{in_band}\t{dp_ok}\n")
+        n_rows += 1
+out.close()
+print(f"wrote trajectory.tsv: {n_rows} rows, {len(manifest)} pins, "
+      f"{len(traj)} traj (net,sweep) keys")
+```
+
+**Classification command** (`python3 /tmp/n7it-classify.py`, script
+verbatim — applies `preregistration.md` §4–§6 to `trajectory.tsv` +
+manifest and emits `design/classification.md`):
+
+```python
+#!/usr/bin/env python3
+"""n7-cyclic-iterate Phase A: classify the 48 golden pins per
+preregistration.md §4-§6 and emit design/classification.md.
+
+Reads design/trajectory.tsv (built by n7it-join.py) + the manifest +
+golden densities. Direction sequence = S2048-leg coherent trajectory:
+sweep checkpoints ascending, then final@2048. Other leg finals and
+the shipped row are band members only.
+"""
+import json
+from collections import Counter, defaultdict
+
+ROOT = "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/n7-cyclic-iterate"
+K_ORDER = [1, 2, 4, 8, 16, 32, 48, 64, 96, 128, 160, 192, 256, 320, 384,
+           448, 512, 576, 640, 704, 768, 832, 896, 960, 1024, 1152,
+           1280, 1536, 1792, 2048]
+CLASSES = ["on-trajectory", "asymptote-above", "asymptote-below",
+           "non-monotone"]
+
+def tsv_rows(path):
+    with open(path) as f:
+        hdr = f.readline().rstrip("\n").split("\t")
+        for line in f:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            yield dict(zip(hdr, line.split("\t")))
+
+manifest = {r["pin"]: r for r in tsv_rows(f"{ROOT}/tests/designs/picorv32/pico_act_pins.tsv")}
+gold = json.load(open(f"{ROOT}/tests/designs/picorv32/picorv32.activity.reference.json"))[
+    "sessions"]["default"]["activity"]
+
+# group trajectory rows by pin
+pins = defaultdict(list)
+for r in tsv_rows(f"{ROOT}/kurena/tasks/n7-cyclic-iterate/design/trajectory.tsv"):
+    pins[r["pin"]].append(r)
+
+def fnum(s):
+    return None if s in ("none", "-") else float(s)
+
+def pos_of(ck, sweep):
+    """Sweep-equivalent position: sweep int for s*, cap for finals."""
+    if ck.startswith("s") and sweep != "-":
+        return int(sweep)
+    if ck.startswith("final@"):
+        return int(ck.split("@")[1])
+    return None  # shipped: duplicate of final@512, excluded from k*/intervals
+
+def classify(pin, rows):
+    m = manifest[pin]
+    g = gold[pin]
+    d_sta, p_sta = float(g["density"]), float(g["prob"])
+    degenerate = d_sta == 0
+
+    sweeps = sorted((r for r in rows
+                     if r["checkpoint"].startswith("s")
+                     and r["sweep"] != "-"),
+                    key=lambda r: int(r["sweep"]))
+    finals = {r["checkpoint"]: r for r in rows if r["checkpoint"].startswith("final@")}
+    f512 = finals.get("final@512")
+    shipped = next((r for r in rows if r["checkpoint"] == "shipped"), None)
+
+    # band-member point set: sweep checkpoints + leg finals (shipped
+    # excluded — it duplicates final@512 numerically)
+    band_pts = [(pos_of(r["checkpoint"], r["sweep"]), r["checkpoint"], r)
+                for r in sweeps + list(finals.values())]
+    band_pts = [p for p in band_pts if p[0] is not None]
+
+    def in_band_row(r):
+        return r["in_band"] == "1"
+
+    # on-trajectory-2d: some checkpoint with in_band & dp_ok
+    ot2d = any(in_band_row(r) and r["dp_ok"] == "1" for _, _, r in band_pts)
+
+    # k*: closest approach among in-band points, min |log10 r_d|,
+    # ties -> earliest position. Degenerate rows: k* = final@512.
+    if degenerate:
+        kstar_ck = "final@512"
+        kstar_row = f512
+        kstar_pos = 512  # final@512 position for degenerate rows
+    else:
+        cands = []
+        for pos, ck, r in band_pts:
+            if not in_band_row(r):
+                continue
+            d_ours = float(r["density_rate"])
+            rd = d_ours / d_sta
+            if rd <= 0:
+                continue  # cannot take log10; not a closest approach
+            cands.append((abs(__import__("math").log10(rd)), pos, ck, r))
+        if cands:
+            cands.sort(key=lambda t: (t[0], t[1]))
+            _, kstar_pos, kstar_ck, kstar_row = cands[0]
+        else:
+            kstar_ck, kstar_row, kstar_pos = None, None, None
+
+    # in-band interval over band-member points
+    inband_positions = sorted(p for p, ck, r in band_pts if in_band_row(r))
+    k_first = inband_positions[0] if inband_positions else None
+    k_last = inband_positions[-1] if inband_positions else None
+
+    # direction sequence: sweeps ascending + final@2048 terminator
+    seq_pts = [(int(r["sweep"]), float(r["density_rate"]), fnum(r["prob_one"]))
+               for r in sweeps]
+    if "final@2048" in finals:
+        r = finals["final@2048"]
+        seq_pts.append((2048, float(r["density_rate"]), fnum(r["prob_one"])))
+    elif seq_pts:
+        # no final@2048 (shouldn't happen on s2048 leg) — keep sweeps only
+        pass
+
+    dirs = []
+    p_dirs = []
+    flat_eps = lambda new, old: abs(new - old) <= 1e-9 * max(1.0, abs(new))
+    for i in range(1, len(seq_pts)):
+        d_prev, d_new = seq_pts[i - 1][1], seq_pts[i][1]
+        if flat_eps(d_new, d_prev):
+            dirs.append("=")
+        else:
+            dirs.append("+" if d_new > d_prev else "-")
+        p_prev, p_new = seq_pts[i - 1][2], seq_pts[i][2]
+        if p_prev is not None and p_new is not None:
+            if abs(p_new - p_prev) <= 1e-12:
+                p_dirs.append("=")
+            else:
+                p_dirs.append("+" if p_new > p_prev else "-")
+    nonflat = [c for c in dirs if c != "="]
+    nonflat_p = [c for c in p_dirs if c != "="]
+    n_rev = sum(1 for a, b in zip(nonflat, nonflat[1:]) if a != b)
+    n_p_rev = sum(1 for a, b in zip(nonflat_p, nonflat_p[1:]) if a != b)
+    has_both = "+" in nonflat and "-" in nonflat
+
+    # crossed_between: adjacent sequence points bracket the band —
+    # r_d moves <0.67 -> >1.5 or reverse between consecutive points
+    # (degenerate rows: d crosses the 1.0 threshold the same way).
+    crossed = 0
+    for i in range(1, len(seq_pts)):
+        d0, d1 = seq_pts[i - 1][1], seq_pts[i][1]
+        if degenerate:
+            crossed |= int((d0 <= 1.0) != (d1 <= 1.0))
+        else:
+            r0, r1 = d0 / d_sta, d1 / d_sta
+            crossed |= int(((r0 < 0.67 and r1 > 1.5) or
+                            (r0 > 1.5 and r1 < 0.67)))
+
+    # on-trajectory decision
+    single_point = not sweeps
+    if single_point:
+        ot = shipped is not None and shipped["in_band"] == "1"
+    elif degenerate:
+        ot = f512 is not None and f512["in_band"] == "1"
+    else:
+        ot = any(in_band_row(r) for _, _, r in band_pts)
+
+    # asymptote rules read final@512 (or shipped for single_point)
+    ref_row = f512 if f512 is not None else shipped
+    if ref_row is None:
+        cls = "non-monotone"  # unreachable
+    elif degenerate:
+        d_ref = float(ref_row["density_rate"])
+        if ot:
+            cls = "on-trajectory"
+        elif has_both:
+            cls = "non-monotone"
+        elif d_ref > 1.0:
+            cls = "asymptote-above"
+        else:
+            cls = "asymptote-below"  # unreachable: d<=1.0 is in_band
+    else:
+        rd_ref = float(ref_row["density_rate"]) / d_sta
+        if ot:
+            cls = "on-trajectory"
+        elif has_both:
+            cls = "non-monotone"
+        elif rd_ref > 1.5:
+            cls = "asymptote-above"
+        elif rd_ref < 0.67:
+            cls = "asymptote-below"
+        else:
+            cls = "on-trajectory"  # unreachable: in band -> rule 1
+
+    # per-leg final metrics
+    legmets = {}
+    for ck, r in finals.items():
+        d_ours = float(r["density_rate"])
+        p_ours = fnum(r["prob_one"])
+        if d_sta == 0:
+            rd = "0/0" if d_ours == 0 else "inf"
+            rd_num = None if d_ours == 0 else float("inf")
+        else:
+            rd_num = d_ours / d_sta
+            rd = "0" if rd_num == 0 else f"{rd_num:.6g}"
+        dp = None if p_ours is None else p_ours - p_sta
+        dp_s = "none" if dp is None else f"{dp:+.6g}"
+        legmets[ck] = (rd, dp_s)
+
+    return {
+        "pin": pin, "net": m["net"], "stratum": m["stratum"],
+        "kind": m["kind"], "still": m["still_moving"], "rho": m["rho"],
+        "topo": m["topo_level"], "scc": m["scc_size"],
+        "cls": cls, "kstar": kstar_ck, "kstar_pos": kstar_pos,
+        "k_first": k_first, "k_last": k_last,
+        "dirs": "".join(dirs), "n_rev": n_rev,
+        "p_n_rev": n_p_rev, "n_points": len(band_pts) + (1 if single_point else 0),
+        "ot2d": int(ot2d), "crossed": crossed,
+        "single": int(single_point),
+        "legmets": legmets,
+        "d_sta": d_sta, "p_sta": p_sta,
+        "degenerate": degenerate,
+        # kstar metrics
+        "kstar_rd": (None if kstar_row is None else
+                     (("0/0" if degenerate and float(kstar_row["density_rate"]) == 0
+                       else "inf" if degenerate else
+                       f"{float(kstar_row['density_rate'])/d_sta:.6g}"))),
+        "kstar_dp": (None if kstar_row is None or fnum(kstar_row["prob_one"]) is None
+                     else f"{fnum(kstar_row['prob_one'])-p_sta:+.6g}"),
+        "kstar_dpok": (None if kstar_row is None else
+                       int(kstar_row["in_band"] == "1" and kstar_row["dp_ok"] == "1")),
+    }
+
+results = {pin: classify(pin, rows) for pin, rows in pins.items()}
+assert len(results) == 48
+
+# ---------- emit classification.md ----------
+L = []
+L.append("# n7-cyclic-iterate — per-pin trajectory classification\n")
+L.append("Generated by the Phase-A join/classification heredocs "
+         "(`docs/results.md` 2026-12-08 entry) from "
+         "`design/trajectory.tsv` per `preregistration.md` §4–§6. "
+         "Checkpoint sweep set K, band `r_d ∈ [0.67, 1.5]` (degenerate "
+         "`d_sta = 0`: `d_ours ≤ 1.0`), `dp_ok` = `|ΔP| ≤ 0.05`, and the "
+         "decision order were pre-registered before any trajectory data "
+         "was examined.\n")
+L.append("Conventions: the direction sequence runs over the S2048-leg "
+         "trajectory — sweep checkpoints ascending, then `final@2048`; "
+         "`final@512`/`final@1024`/`shipped` are band members only. "
+         "`dirs` chars: `+`/`-` non-flat step (flat = `|Δd| ≤ "
+         "1e-9·max(1,d_new)`), `=` flat. `n_rev` = sign changes in the "
+         "non-flat subsequence; `n_p_rev` the same on `prob_one` "
+         "(informational). `k*` minimizes `|log10 r_d|` over in-band "
+         "points, ties to earliest position; degenerate rows force "
+         "`k* = final@512`. Positions for interval/`k*` ordering are "
+         "sweep-equivalents (finals at their cap). `n_points` counts "
+         "band-member points (sweeps + finals; `shipped` excluded as a "
+         "final@512 duplicate).\n")
+
+# per-pin table
+L.append("## Per-pin classification (48 rows)\n")
+hdr = ("| pin | stratum | kind | still | rho | scc | class | k* | "
+       "r_d(k*) | ΔP(k*) | dp_ok(k*) | k_first | k_last | dirs | "
+       "n_rev | n_p_rev | n_pts | rd@512 | dP@512 | rd@1024 | dP@1024 | "
+       "rd@2048 | dP@2048 | 2d | x | single |")
+L.append(hdr)
+L.append("|" + "---|" * (hdr.count("|") - 1))
+for pin in sorted(results, key=lambda p: (manifest[p]["stratum"], p)):
+    r = results[pin]
+    lm = r["legmets"]
+    def fm(ck):
+        return lm.get(ck, ("-", "-"))
+    f512, f1024, f2048 = fm("final@512"), fm("final@1024"), fm("final@2048")
+    L.append(
+        f"| `{pin}` | {r['stratum']} | {r['kind']} | {r['still']} | {r['rho']} | "
+        f"{r['scc']} | **{r['cls']}** | {r['kstar'] or '-'} | "
+        f"{r['kstar_rd'] if r['kstar_rd'] is not None else '-'} | "
+        f"{r['kstar_dp'] if r['kstar_dp'] is not None else '-'} | "
+        f"{r['kstar_dpok'] if r['kstar_dpok'] is not None else '-'} | "
+        f"{r['k_first'] if r['k_first'] is not None else '-'} | "
+        f"{r['k_last'] if r['k_last'] is not None else '-'} | "
+        f"`{r['dirs']}` | {r['n_rev']} | {r['p_n_rev']} | {r['n_points']} | "
+        f"{f512[0]} | {f512[1]} | {f1024[0]} | {f1024[1]} | "
+        f"{f2048[0]} | {f2048[1]} | {r['ot2d']} | {r['crossed']} | "
+        f"{r['single']} |")
+L.append("")
+
+# stratum rollups
+def group_of(r):
+    s = r["stratum"]
+    return {"sm_comb_rho_pos": "in-SCC", "sm_comb_rho_zero": "in-SCC",
+            "sm_seq": "in-SCC", "cv_scc": "in-SCC",
+            "ctrl_outside": "out-of-SCC"}[s]
+
+def rollup(title, keyfn):
+    groups = defaultdict(list)
+    for pin, r in results.items():
+        groups[keyfn(r)].append(r)
+    L.append(f"### {title}\n")
+    L.append("| group | n | on-traj | above | below | non-mon | on-traj "
+             "share | median k* | 2d share |")
+    L.append("|---|---|---|---|---|---|---|---|---|")
+    for gname in sorted(groups):
+        rs = groups[gname]
+        hist = Counter(r["cls"] for r in rs)
+        ot = [r for r in rs if r["cls"] == "on-trajectory"]
+        ks = sorted(r["kstar_pos"] for r in ot if r["kstar_pos"] is not None)
+        med = ks[len(ks) // 2] if ks else "-"
+        if ks and len(ks) % 2 == 0:
+            med = (ks[len(ks) // 2 - 1] + ks[len(ks) // 2]) / 2
+        share = f"{len(ot)}/{len(rs)}"
+        d2 = sum(r["ot2d"] for r in rs)
+        L.append(f"| {gname} | {len(rs)} | {hist.get('on-trajectory',0)} | "
+                 f"{hist.get('asymptote-above',0)} | "
+                 f"{hist.get('asymptote-below',0)} | "
+                 f"{hist.get('non-monotone',0)} | {share} | {med} | "
+                 f"{d2}/{len(rs)} |")
+    L.append("")
+
+L.append("## Stratum rollup (preregistration §5)\n")
+rollup("in-SCC vs out-of-SCC", lambda r: group_of(r))
+rollup("still-moving vs converged (manifest flag)",
+       lambda r: "still-moving" if r["still"] == "1" else "converged")
+rollup("comb vs seq", lambda r: r["kind"])
+rollup("rho_pos vs rho_zero (comb rows only)",
+       lambda r: ("comb-" + r["rho"]) if r["kind"] == "comb" else "seq")
+
+# verdict population
+pop = [r for r in results.values()
+       if r["stratum"] in ("sm_comb_rho_pos", "sm_comb_rho_zero", "sm_seq")
+       and r["still"] == "1"]
+assert len(pop) == 32, len(pop)
+hist = Counter(r["cls"] for r in pop)
+ot = [r for r in pop if r["cls"] == "on-trajectory"]
+n_ot = len(ot)
+if n_ot >= 20:
+    verdict = "iteration-semantics"
+elif n_ot <= 12:
+    verdict = "fixed-point-gap"
+else:
+    verdict = "mixed"
+L.append("## Verdict population — 32 still-moving in-SCC pins "
+         "(preregistration §6)\n")
+L.append(f"Class counts: on-trajectory **{hist.get('on-trajectory',0)}**, "
+         f"asymptote-above {hist.get('asymptote-above',0)}, "
+         f"asymptote-below {hist.get('asymptote-below',0)}, "
+         f"non-monotone {hist.get('non-monotone',0)}.\n")
+L.append(f"Thresholds: ≥20 on-trajectory → `iteration-semantics`; "
+         f"≤12 → `fixed-point-gap`; 13–19 → `mixed`. "
+         f"**Verdict: `{verdict}`**"
+         + (" (density-only qualifier applies if the on-trajectory-2d "
+            "share is rare — see below)." if verdict != "fixed-point-gap"
+            else ".") + "\n")
+# k* distribution over on-trajectory pins
+ks = [(r["kstar_pos"], r["pin"], r["kstar"]) for r in ot
+      if r["kstar_pos"] is not None]
+ks_sorted = sorted(ks)
+if ks_sorted:
+    positions = [k[0] for k in ks_sorted]
+    L.append(f"k* distribution over {len(ks_sorted)} on-trajectory pins "
+             f"(sweep-equivalent positions): min {positions[0]}, "
+             f"median {positions[len(positions)//2]}, max "
+             f"{positions[-1]}.\n")
+    L.append("| k* position | n pins |")
+    L.append("|---|---|")
+    bypos = defaultdict(list)
+    for pos, pin, ck in ks_sorted:
+        bypos[pos].append(pin)
+    for pos in sorted(bypos):
+        L.append(f"| {pos} | {len(bypos[pos])} |")
+    L.append("")
+    L.append("k* positions with pins: " +
+             "; ".join(f"{pos}: {', '.join('`'+p+'`' for p in bypos[pos])}"
+                       for pos in sorted(bypos)) + "\n")
+else:
+    L.append("No on-trajectory pins — no k* distribution.\n")
+d2_ot = sum(r["ot2d"] for r in ot)
+L.append(f"on-trajectory-2d share among on-trajectory pins: "
+         f"{d2_ot}/{len(ot)}.\n")
+# crossed_between count
+cb = sum(r["crossed"] for r in pop)
+L.append(f"crossed_between flags in the verdict population: {cb}/32.\n")
+# non-population context
+other = [r for r in results.values() if r not in pop]
+L.append("Non-verdict pins (reported, do not drive the verdict): " +
+         "; ".join(f"`{r['pin']}` {r['stratum']} still={r['still']} → "
+                   f"{r['cls']}" for r in sorted(other, key=lambda x: x['pin'])) +
+         "\n")
+
+open(f"{ROOT}/kurena/tasks/n7-cyclic-iterate/design/classification.md", "w").write("\n".join(L))
+print("wrote classification.md")
+print("verdict:", verdict, "| on-trajectory:", n_ot, "/32")
+print("hist:", dict(hist))
+```

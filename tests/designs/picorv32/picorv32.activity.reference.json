@@ -1,0 +1,248 @@
+{
+  "sessions": {
+    "default": {
+      "activity": {
+        "_04922_/Y": {
+          "density": 0.00113687,
+          "prob": 1.0,
+          "source": "propagated"
+        },
+        "_05064_/X": {
+          "density": 2235.97,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_05254_/Y": {
+          "density": 5091610.0,
+          "prob": 0.998,
+          "source": "propagated"
+        },
+        "_05257_/Y": {
+          "density": 59477300.0,
+          "prob": 0.382,
+          "source": "propagated"
+        },
+        "_05767_/X": {
+          "density": 12500000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "_05853_/X": {
+          "density": 3324.83,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_06128_/X": {
+          "density": 16656900.0,
+          "prob": 0.004,
+          "source": "propagated"
+        },
+        "_06163_/X": {
+          "density": 86153800.0,
+          "prob": 0.05,
+          "source": "propagated"
+        },
+        "_06201_/X": {
+          "density": 4191680.0,
+          "prob": 0.001,
+          "source": "propagated"
+        },
+        "_06256_/Y": {
+          "density": 502227.0,
+          "prob": 1.0,
+          "source": "propagated"
+        },
+        "_06496_/X": {
+          "density": 946.372,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_06834_/X": {
+          "density": 375.673,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_07492_/X": {
+          "density": 1651830.0,
+          "prob": 0.005,
+          "source": "propagated"
+        },
+        "_07631_/X": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_07638_/X": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_07666_/Y": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_07714_/X": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_07766_/Y": {
+          "density": 0.0,
+          "prob": 1.0,
+          "source": "propagated"
+        },
+        "_07951_/X": {
+          "density": 1157000.0,
+          "prob": 0.001,
+          "source": "propagated"
+        },
+        "_08024_/X": {
+          "density": 13167.4,
+          "prob": 1.0,
+          "source": "propagated"
+        },
+        "_08079_/X": {
+          "density": 1951230.0,
+          "prob": 0.001,
+          "source": "propagated"
+        },
+        "_08352_/X": {
+          "density": 100009.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_08387_/Y": {
+          "density": 0.336433,
+          "prob": 1.0,
+          "source": "propagated"
+        },
+        "_08454_/X": {
+          "density": 30700.7,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_08471_/X": {
+          "density": 122454000.0,
+          "prob": 0.571,
+          "source": "propagated"
+        },
+        "_08905_/Y": {
+          "density": 390411.0,
+          "prob": 1.0,
+          "source": "propagated"
+        },
+        "_08961_/X": {
+          "density": 22844200.0,
+          "prob": 0.987,
+          "source": "propagated"
+        },
+        "_09125_/X": {
+          "density": 141754000.0,
+          "prob": 0.226,
+          "source": "propagated"
+        },
+        "_09355_/X": {
+          "density": 2374.19,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_09579_/X": {
+          "density": 175027000.0,
+          "prob": 0.238,
+          "source": "propagated"
+        },
+        "_09581_/X": {
+          "density": 34145100.0,
+          "prob": 0.501,
+          "source": "propagated"
+        },
+        "_09603_/X": {
+          "density": 1161.07,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_10027_/Q": {
+          "density": 2758410.0,
+          "prob": 0.001,
+          "source": "propagated"
+        },
+        "_10203_/Q": {
+          "density": 367.144,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_10341_/Q": {
+          "density": 732.601,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_10540_/Q": {
+          "density": 160.981,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_10689_/Q": {
+          "density": 107.308,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_10874_/Q": {
+          "density": 732.688,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_11012_/Q": {
+          "density": 1971.56,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_11098_/Q": {
+          "density": 16650400.0,
+          "prob": 0.334,
+          "source": "propagated"
+        },
+        "_11137_/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_11172_/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_11195_/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_11216_/Q": {
+          "density": 0.0,
+          "prob": 0.0,
+          "source": "propagated"
+        },
+        "_11323_/Q": {
+          "density": 5734070.0,
+          "prob": 0.002,
+          "source": "propagated"
+        },
+        "_11440_/Q": {
+          "density": 56591200.0,
+          "prob": 0.158,
+          "source": "propagated"
+        },
+        "_11481_/Q": {
+          "density": 125000000.0,
+          "prob": 0.5,
+          "source": "propagated"
+        },
+        "_11506_/Q": {
+          "density": 122454000.0,
+          "prob": 0.429,
+          "source": "propagated"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,116 @@
+== gcd default vs s4 (corroboration) ==
+default_drc=tests/designs/gcd/runs/drt-s4-drc-regression/gcd.default.drc.json
+s4_drc=tests/designs/gcd/runs/drt-s4-drc-regression/gcd.s4.drc.json
+default_log=tests/designs/gcd/runs/drt-s4-posture-eval/gcd.default.log
+s4_log=tests/designs/gcd/runs/drt-s4-posture-eval/gcd.s4.log
+default_def=tests/designs/gcd/runs/drt-s4-posture-eval/gcd.default.def sha256=ec48baaf68881b1fdcbdb601b5223b33209de9d2b66062c9d844a1b19b88714b
+s4_def=tests/designs/gcd/runs/drt-s4-posture-eval/gcd.s4.def sha256=1fce13162d3253867d680cc402cadac1b91307823e540ee5ba6bfc09cf3a5b61
+dbu_per_micron=1000
+
+-- DEF self-check --
+  default: nets=269 with_geometry=199 log guided=269 routed=199 unrouted=70
+       wirelength_um def=4263.039 log=4263.037
+       via_by_cut={'mcon': 353, 'via': 540, 'via2': 159, 'via3': 8} unmapped={}
+       log via_ours={'mcon': 353, 'via': 540, 'via2': 159, 'via3': 8}
+  s4: nets=269 with_geometry=257 log guided=269 routed=257 unrouted=12
+       wirelength_um def=5790.750 log=5790.747
+       via_by_cut={'mcon': 607, 'via': 799, 'via2': 347, 'via3': 15} unmapped={}
+       log via_ours={'mcon': 607, 'via': 799, 'via2': 347, 'via3': 15}
+
+-- route census --
+  default: guided=269 routed=199 unrouted=70 iterations=8 route_ms=2216 iter_progress=269,250,250,250,250,250,250,250
+       unrouted_kinds={'NoPath': 44, 'Unattachable': 40} blockers={'l1Obs': 4, 'l1Net': 37, 'l2Net': 1}
+  s4: guided=269 routed=257 unrouted=12 iterations=20 route_ms=8058 iter_progress=269,181,135,102,94,83,75,72,92,67,51,46,58,40,28,26,35,26,23,21
+       unrouted_kinds={'NoPath': 20, 'Unattachable': 3} blockers={'l0Obs': 1, 'l1Obs': 4, 'l1Net': 12, 'l2Net': 2}
+       blocker-ext window=1 iter=8 attach_blk=30 wave_blk=12 failed=53
+       blocker-ext window=2 iter=12 attach_blk=22 wave_blk=14 failed=24
+       blocker-ext window=3 iter=16 attach_blk=8 wave_blk=12 failed=17
+
+-- extension-window owners (EO|) --
+  (no --eo file: ext_window tags all 'none' — window attribution pending)
+
+-- per-rule finding diff (default -> s4) --
+  rule       family    layer  cand_d  cand_s  same  movd  new rsld
+  li.1       width     li1       299     658     0     0    0    0
+  li.6       area      li1       396     642     0     0    0    0
+  li.7       width     li1       299     658     0     0    0    0
+  li.c1      width     li1       299     658     0     0    0    0
+  mcon.1     width     mcon      353     607     0     0    0    0
+  met1.1     width     met1      732    1898     0     0    0    0
+  met1.3a    spacing   met1      704    1617     0     0    0    0
+  met1.3b    spacing   met1      704    1617     0     0    0    0
+  met1.4     enclosure met1      353     607     0     0    0    0
+  met1.5     enclosure met1      353     607     0     0    0    0
+  met1.6     area      met1      541     791     0     0    0    0
+  met2.1     width     met2      538     947     0     0    0    0
+  met2.3a    spacing   met2      393     769     0     0    0    0
+  met2.3b    spacing   met2      393     769     0     0    0    0
+  met2.5     enclosure met2      690     949     0     0    0    0
+  met2.6     area      met2      366     552     0     0    0    0
+  met3.1     width     met3      179     504     0     0    0    0
+  met3.3c    spacing   met3       84     344     0     0    0    0
+  met3.3d    spacing   met3       84     344     0     0    0    0
+  met3.4     enclosure met3      279     467     0     0    0    0
+  met3.6     area      met3      110     195     0     0    0    0
+  met4.1     width     met4        8      15     0     0    0    0
+  met4.3     enclosure met4      128     135     0     0    0    0
+  met4.4a    area      met4        6       9     0     0    0    0
+  via.1a     width     via       690     949     0     0    0    0
+  via.5a     enclosure met1      690     949     0     0    0    0
+  via2.1a    width     via2      279     467     0     0    0    0
+  via2.4a    enclosure met2      279     467     0     0    0    0
+  via3.1     width     via3      128     135     0     0    0    0
+  via3.5     enclosure met3      128     135     0     0    0    0
+  TOTAL                                          0     0    0    0
+
+-- candidates delta (rules with nonzero delta) --
+  li.1       width li1: 299 -> 658 (+359)
+  li.6       area li1: 396 -> 642 (+246)
+  li.7       width li1: 299 -> 658 (+359)
+  li.c1      width li1: 299 -> 658 (+359)
+  mcon.1     width mcon: 353 -> 607 (+254)
+  met1.1     width met1: 732 -> 1898 (+1166)
+  met1.3a    spacing met1: 704 -> 1617 (+913)
+  met1.3b    spacing met1: 704 -> 1617 (+913)
+  met1.4     enclosure met1: 353 -> 607 (+254)
+  met1.5     enclosure met1: 353 -> 607 (+254)
+  met1.6     area met1: 541 -> 791 (+250)
+  met2.1     width met2: 538 -> 947 (+409)
+  met2.3a    spacing met2: 393 -> 769 (+376)
+  met2.3b    spacing met2: 393 -> 769 (+376)
+  met2.5     enclosure met2: 690 -> 949 (+259)
+  met2.6     area met2: 366 -> 552 (+186)
+  met3.1     width met3: 179 -> 504 (+325)
+  met3.3c    spacing met3: 84 -> 344 (+260)
+  met3.3d    spacing met3: 84 -> 344 (+260)
+  met3.4     enclosure met3: 279 -> 467 (+188)
+  met3.6     area met3: 110 -> 195 (+85)
+  met4.1     width met4: 8 -> 15 (+7)
+  met4.3     enclosure met4: 128 -> 135 (+7)
+  met4.4a    area met4: 6 -> 9 (+3)
+  via.1a     width via: 690 -> 949 (+259)
+  via.5a     enclosure met1: 690 -> 949 (+259)
+  via2.1a    width via2: 279 -> 467 (+188)
+  via2.4a    enclosure met2: 279 -> 467 (+188)
+  via3.1     width via3: 128 -> 135 (+7)
+  via3.5     enclosure met3: 128 -> 135 (+7)
+
+-- new findings detail --
+
+-- antenna --
+  violating nets 0 -> 0 (new=0 resolved=0 persisting=0)
+  violating pins 0 -> 0
+  violated cells per layer d->s4:
+  violated cells per ratio d->s4:
+    par: 0 -> 0 (+0)
+    car: 0 -> 0 (+0)
+    psr: 0 -> 0 (+0)
+    csr: 0 -> 0 (+0)
+  persisting nets with changed violation cells: 0
+
+-- new antenna-violating nets (0) --
+
+-- residual co-location (s4 log) --
+  residual records: 0
+  new area findings: 0, co-located with a logged residual region (same layer, bbox overlap): 0
+

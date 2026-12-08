@@ -379,7 +379,14 @@ Mitigations, in order of preference:
   (picorv32 790→706 at +34.5%, gcd 12→11 at +18.6%) but gcd's
   marginal yield per added route-second fell to 0.70 nets/s,
   below the pre-registered `G3/4` = 0.97 floor, so the
-  negotiation budget stays at 3 windows) windows, so
+  negotiation budget stays at 3 windows; `drt-blocker-ext-w4-postb1`
+  re-ran the gate on the post-B1 tree with `G3_p` measured
+  in-session — the fourth window fired again at
+  `fired_iter=20` on both s4 postures, picorv32 s4 fell
+  752→659 nets while gcd s4 stayed flat at 10 nets for
+  +55–93% `route_ms` (G4_p 0.000 < G3_p/4 1.080 nets/s,
+  route-time budget breached, 12 new picorv32 antenna
+  nets) → bound stays 3) windows, so
   `iterations ≤ max_iters + 12`. Each window's outcome is recorded
   observationally in `RouteDb.blocker_ext`: per window the owner
   nets' `Moved`/`Recommitted`/`FailedReroute` split against the
@@ -441,6 +448,40 @@ Mitigations, in order of preference:
   wall-input widening can move; `w4 owners=1030` records
   that a 4th window would fire but K5 was never measured.
   Numbers in `docs/results.md` 2026-12-07.
+- **s4 DRC/antenna attribution — named, no mechanism**
+  (`drt-s4-drc-regression`, measurement-only): the eval-era
+  aes s4 finding regression (3 → 9) decomposes into
+  extension-window churn — 6/9 new findings sit on `EO|`
+  owner nets (vs the 37 % owner∩routed base rate) and all 3
+  resolved findings are owner nets — plus `met1.6`/`met3.6`
+  area findings co-located with logged `area_residual`
+  regions. The churn class is already flat on HEAD (probe
+  leg 3 → 3 vs default); the antenna delta is mostly
+  coverage/composition (54/72 new violating nets were
+  unrouted under default) with a diffuse `changed_both`
+  residual, and a res-hist window-gate candidate was refuted
+  by the `res` census (`cells_write` declines monotonically,
+  no window-phase spike). Numbers in
+  `docs/results.md` 2026-12-07.
+- **jpeg `capped@2` residual census — named, no mechanism**
+  (`drt-jpeg-residual-census`, measurement-only): the first
+  `probe_unrouted` census on jpeg (s4+displacer
+  `--max-iters 2`; 4,123 unrouted nets / 22,302 failed pins,
+  routes byte-identical to the committed CLI DEFs) decomposes
+  `neg_wave*`-dominant — 17,063 pins (76.5 %), of which
+  `pocket_geometric` 12,927 / `window_exhausted` 3,854 /
+  `ripupable` 282 / `unattributed` 0 — the same
+  immovable-wall floor shape as picorv32's post-B1 census at
+  ~4× scale (`NW| pocketwall` k0=14,149 of 17,063 = 82.9 %
+  `Obs`). `ripupable` is 1.3 % of the residual — below the
+  picorv32 4.9 % gate floor; `window_exhausted` is a
+  meaningful 17.3 % and `w4 owners=9,313` says a 4th window
+  would fire — the largest w4 input measured — recorded as a
+  named follow-up (`drt-blocker-ext-w4-jpeg` candidate; the
+  w4 bound stays 3 per `drt-blocker-ext-w4-postb1`, and each
+  jpeg s4 leg costs ~4 h). The `geom_*` floor is pin-identical
+  across postures (4,284 pins). Numbers in
+  `docs/results.md` 2026-12-08.
 - `route_digest` will move; goldens regenerate via the committed
   scripts per AGENTS.md §2.
 

@@ -1471,6 +1471,9 @@ static GCD_OCC_OFF_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::ne
 static PICORV32_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
 static GCD_S4_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
 static PICORV32_S4_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
+static AES_S4_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
+static JPEG_DEFAULT_I2_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
+static JPEG_S4_I2_LEG: std::sync::OnceLock<RoutedLeg> = std::sync::OnceLock::new();
 
 /// Resolves `cell` once per process. The init deliberately skips
 /// `build_route_graphs_ext`: `route_nets` rebuilds per-net graphs
@@ -1571,6 +1574,7 @@ fn s4_leg_for(name: &str) -> &'static RoutedLeg {
     let (name, cell) = match name {
         "gcd" => ("gcd", &GCD_S4_LEG),
         "picorv32" => ("picorv32", &PICORV32_S4_LEG),
+        "aes" => ("aes", &AES_S4_LEG),
         _ => panic!("no s4 leg for {name}"),
     };
     shared_leg_cfg(
@@ -1581,6 +1585,39 @@ fn s4_leg_for(name: &str) -> &'static RoutedLeg {
             ..MazeConfig::default()
         },
         cell,
+    )
+}
+
+/// The jpeg `--max-iters 2` legs (`drt-jpeg-residual-census`): the
+/// `drt-s4-posture-eval-head` CLI pair reproduced in-process so the
+/// probe census can run on the same `RouteDb`. `max_iters: 2` is a
+/// literal bound to the CLI `--max-iters 2` cap — the leg names
+/// carry `i2` for the same reason `s4_leg_for` carries a literal
+/// `res_hist_step: 4`; they must not silently track a future
+/// default change. Dedicated accessors rather than `leg_for` /
+/// `s4_leg_for` arms: their cfg literals cannot express the i2 cap,
+/// and a `"jpeg"` arm there would silently route uncapped.
+fn jpeg_default_i2_leg() -> &'static RoutedLeg {
+    shared_leg_cfg(
+        "jpeg",
+        MazeConfig {
+            max_iters: 2,
+            ..MazeConfig::default()
+        },
+        &JPEG_DEFAULT_I2_LEG,
+    )
+}
+
+fn jpeg_s4_i2_leg() -> &'static RoutedLeg {
+    shared_leg_cfg(
+        "jpeg",
+        MazeConfig {
+            max_iters: 2,
+            res_hist_step: 4,
+            ripup: RipupMode::Displacer,
+            ..MazeConfig::default()
+        },
+        &JPEG_S4_I2_LEG,
     )
 }
 
@@ -5766,6 +5803,1058 @@ fn test_unrouted_probe_picorv32_s4() {
     // Output-unchanged by construction, pinned anyway — the probe ran
     // against `&RouteDb` and cannot move the digest.
     assert_eq!(route_digest(&leg.route), PICORV32_S4_ROUTE_DIGEST);
+}
+
+// ---------------------------------------------------------------------------
+// jpeg unrouted probe legs (`drt-jpeg-residual-census`)
+// ---------------------------------------------------------------------------
+
+/// jpeg probe pool cap — siblings pass `0` (rayon default = 10
+/// workers); jpeg's per-worker transient is one net's
+/// graph+topo+adj+wave (~0.5–1.5 GB at clk scale: 3.4M-node graph),
+/// and 10 concurrent giants on a 16 GB host is the named OOM risk.
+/// Probe output is thread-count invariant (ordered
+/// `par_iter().collect()`, per-net independence), so the census is
+/// unaffected.
+const JPEG_PROBE_THREADS: usize = 4;
+/// Chunk count for `jpeg_probe_chunks` — chunk 0 is the canary,
+/// chunks 1..N split the remainder.
+const JPEG_PROBE_CHUNKS: usize = 8;
+/// Canary composition: the `JPEG_PROBE_CANARY_HEAVY` nets with the
+/// most `u.failed` pins (ties → lowest original index) ∪ the first
+/// `JPEG_PROBE_CANARY_HEAD` unrouted nets — front-loads the
+/// giant-net probe cost + RSS measurement before the bulk chunks
+/// commit the remaining ~4–12K nets.
+const JPEG_PROBE_CANARY_HEAVY: usize = 8;
+const JPEG_PROBE_CANARY_HEAD: usize = 64;
+
+/// Pre-registered byte-identity anchors — the committed HEAD CLI
+/// DEFs under the main checkout's
+/// `tests/designs/jpeg/runs/drt-s4-posture-eval-head/` (sha256
+/// verified this session; `cmp` against them is the external
+/// check). Asserted in-test; a divergence is a determinism finding.
+const JPEG_S4_I2_DEF_SHA256: &str =
+    "9661816a836cdcd979527b430ab52f12821f7364de17147afd744e88455592d1";
+const JPEG_DEFAULT_I2_DEF_SHA256: &str =
+    "43f146a1e7038d85aa18dd35145f6869b7aa8fb27126b7e5905de36f3cd13e64";
+/// `route_digest` literals — pin-after-measure per house convention
+/// (printed on the first measured run, asserted from then on).
+const JPEG_S4_I2_ROUTE_DIGEST: u64 = 0xa7ed00d649b3ae91;
+const JPEG_DEFAULT_I2_ROUTE_DIGEST: u64 = 0x240552c2308a71c1;
+
+/// The assertable aggregates `jpeg_route_census` prints — the
+/// pre-registered route-parity literals each leg pins.
+struct JpegRouteCensus {
+    /// `unrouted_kinds` fold — per-pin `FailKind` counts.
+    nopath: usize,
+    unattachable: usize,
+    /// Rendered `unrouted_blockers` histogram body — `""` when the
+    /// map is empty (the CLI prints the line only then).
+    blockers: String,
+    /// `attach-census` fold over `leg.attach.pins` — the same
+    /// outcome counts `maze.rs`'s timing-gated eprintln emits.
+    attach_pins: usize,
+    attach_attached: usize,
+    attach_refused: usize,
+    attach_not_attempted: usize,
+}
+
+/// The CLI-identical emit census for the jpeg probe legs — the
+/// `main.rs` `== drt emit` block's fields, minus `hull_masked`
+/// (lives on `RouteGraphs`, which `shared_leg_cfg` does not
+/// retain — the same documented gap as the aes leg) and the
+/// per-pin `    fail` lines (the extract drops them and the
+/// `unrouted_kinds` fold carries the same counts). Lines carry no
+/// leg-name prefix — they match the CLI shape the committed `.log`
+/// extract's ERE was written against. `emit` is `emit_leg`'s
+/// report: `routed=`/`unrouted=`/`wirelength_um`/`via.*` read it
+/// exactly like the CLI's `apply_routes` report (no reference
+/// variant is loaded, so `delegated`/`delta`/`baseline` print `-`
+/// like the committed extracts).
+fn jpeg_route_census(leg: &RoutedLeg, emit: &EmitReport) -> JpegRouteCensus {
+    let r = &leg.route;
+    let projected: usize = r.nets.iter().map(|n| n.projected.len()).sum();
+    let notch_fills: usize = r.nets.iter().map(|n| n.fills.len()).sum();
+    println!(
+        "guided={} routed={} unrouted={} projected={projected} collisions={} \
+         area_patches={} area_residuals={} iterations={} route_ms={:.0} \
+         notch_fills={notch_fills} notch_residuals={} hole_residuals={}",
+        leg.join.nets.len(),
+        emit.routed,
+        emit.unrouted.len(),
+        r.collisions.len(),
+        r.area_patches,
+        r.area_residuals.len(),
+        r.iterations,
+        leg.route_ms as f64,
+        r.notch_residuals.len(),
+        r.hole_residuals.len(),
+    );
+    println!(
+        "iter_progress={}",
+        r.iter_stats
+            .iter()
+            .map(|s| s.attempted.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    println!(
+        "iter_prov={}",
+        r.iter_stats
+            .iter()
+            .map(|s| s.prov_collisions.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let mut nopath = 0usize;
+    let mut unattachable = 0usize;
+    for u in &r.unrouted {
+        for &(_, k) in &u.failed {
+            match k {
+                FailKind::NoPath => nopath += 1,
+                FailKind::Unattachable => unattachable += 1,
+            }
+        }
+    }
+    println!("unrouted_kinds NoPath={nopath} Unattachable={unattachable}");
+    let kind = ["Obs", "ObsPin", "Net", "Pin"];
+    let mut blk: BTreeMap<(u8, u8), usize> = BTreeMap::new();
+    for u in &r.unrouted {
+        for b in &u.blockers {
+            *blk.entry((b.layer, b.kind)).or_default() += 1;
+        }
+    }
+    let blockers = if blk.is_empty() {
+        String::new()
+    } else {
+        let s = blk
+            .iter()
+            .map(|(&(l, k), &n)| format!("l{l}{}={n}", kind[k as usize]))
+            .collect::<Vec<_>>()
+            .join(" ");
+        println!("unrouted_blockers {s}");
+        s
+    };
+    for u in &r.unrouted {
+        println!("  unrouted {}", guide_net_name(&leg.db, u.net));
+    }
+    for &(net, pin) in &r.stub_outside_cover {
+        println!(
+            "  stub_outside_cover {} {}",
+            guide_net_name(&leg.db, net),
+            pin_label(&leg.db, pin),
+        );
+    }
+    for res in &r.area_residuals {
+        println!(
+            "  area_residual {} {} area={} bound={} region={:?}",
+            guide_net_name(&leg.db, res.net),
+            leg.tech.strings
+                .resolve(leg.tech.routing_layers[res.layer.0 as usize].name),
+            res.area_dbu2,
+            res.bound_dbu2,
+            res.region,
+        );
+    }
+    for res in &r.notch_residuals {
+        println!(
+            "  notch_residual {} {} a={:?} b={:?}",
+            guide_net_name(&leg.db, res.net),
+            leg.tech.strings
+                .resolve(leg.tech.routing_layers[res.layer.0 as usize].name),
+            res.a,
+            res.b,
+        );
+    }
+    for res in &r.hole_residuals {
+        println!(
+            "  hole_residual {} {} area={} bound={} region={:?}",
+            guide_net_name(&leg.db, res.net),
+            leg.tech.strings
+                .resolve(leg.tech.routing_layers[res.layer.0 as usize].name),
+            res.area_dbu2,
+            res.bound_dbu2,
+            res.region,
+        );
+    }
+    // `drt: attach-census` fold — `maze.rs`'s timing-gated eprintln,
+    // reproduced unprefixed so the extract ERE's `attach-census`
+    // alternative keeps it.
+    let (mut attached, mut refused, mut not_attempted) = (0usize, 0usize, 0usize);
+    for rec in leg.attach.pins.values() {
+        match rec.outcome {
+            AttachPinOutcome::Attached { .. } => attached += 1,
+            AttachPinOutcome::Refused(..) => refused += 1,
+            AttachPinOutcome::NotAttempted(..) => not_attempted += 1,
+        }
+    }
+    println!(
+        "attach-census pins={} attached={attached} refused={refused} \
+         not_attempted={not_attempted}",
+        leg.attach.pins.len()
+    );
+    let ours_um = emit.wire_length_dbu as f64 / leg.db.dbu_per_micron.max(1) as f64;
+    println!("wirelength_um ours={ours_um:.3} delegated=- delta=- baseline=-");
+    for (cut, n) in &emit.vias_per_cut {
+        println!("via.{cut:<6} ours={n} delegated=- delta=- baseline=-");
+    }
+    JpegRouteCensus {
+        nopath,
+        unattachable,
+        blockers,
+        attach_pins: leg.attach.pins.len(),
+        attach_attached: attached,
+        attach_refused: refused,
+        attach_not_attempted: not_attempted,
+    }
+}
+
+/// jpeg-scale probe driver: `probe_unrouted` prints nothing until
+/// its `par_iter().collect()` returns, so a monolithic call on
+/// ~4K unrouted nets including giant-net graphs risks losing hours
+/// of probe evidence to one late OOM. Chunking bounds
+/// time-to-first-evidence (per-chunk summary lines survive a later
+/// process death — they ARE the partial census the spec's
+/// infeasibility branch lands), shapes peak memory (the canary's
+/// giants don't coexist with bulk-chunk giants), and caps the
+/// probe pool at `JPEG_PROBE_THREADS`. Each chunk probes a subset
+/// `RouteDb` (`unrouted` + `stub_outside_cover` are all
+/// `probe_unrouted` reads; `blocker_ext` rides along for the
+/// census battery's ext-owner joins); the merged `ProbeReport` is
+/// re-sorted into `route_db.unrouted` order so
+/// `assert_probe_coverage`'s positional zip proves the merge.
+fn jpeg_probe_chunks(name: &str, leg: &RoutedLeg) -> ProbeReport {
+    let r = &leg.route;
+    let n = r.unrouted.len();
+    let mut by_failed: Vec<usize> = (0..n).collect();
+    by_failed.sort_by_key(|&i| (std::cmp::Reverse(r.unrouted[i].failed.len()), i));
+    let mut canary: BTreeSet<usize> = by_failed
+        .iter()
+        .take(JPEG_PROBE_CANARY_HEAVY)
+        .copied()
+        .collect();
+    canary.extend(0..n.min(JPEG_PROBE_CANARY_HEAD));
+    let rest: Vec<usize> = (0..n).filter(|i| !canary.contains(i)).collect();
+    let bulk = JPEG_PROBE_CHUNKS.saturating_sub(1).max(1);
+    let mut chunks: Vec<Vec<usize>> = Vec::with_capacity(JPEG_PROBE_CHUNKS);
+    chunks.push(canary.into_iter().collect());
+    for c in 0..bulk {
+        let lo = c * rest.len() / bulk;
+        let hi = (c + 1) * rest.len() / bulk;
+        chunks.push(rest[lo..hi].to_vec());
+    }
+    let mut nets_all: Vec<ProbeNet> = Vec::new();
+    let mut unguided: Vec<NetId> = Vec::new();
+    let mut elapsed = std::time::Duration::ZERO;
+    for (ci, idx) in chunks.iter().enumerate() {
+        let sub = RouteDb {
+            unrouted: idx.iter().map(|&i| r.unrouted[i].clone()).collect(),
+            stub_outside_cover: r.stub_outside_cover.clone(),
+            blocker_ext: r.blocker_ext.clone(),
+            ..Default::default()
+        };
+        let rep = probe_unrouted(
+            &leg.db,
+            &leg.tech,
+            &leg.tracks,
+            &leg.join,
+            LOADED_OPTS,
+            &leg.vias,
+            &sub,
+            JPEG_PROBE_THREADS,
+            leg.cfg.wave_steer,
+            leg.cfg.attach_block_price,
+            leg.cfg.steer_surcharge,
+            leg.cfg.displacer(),
+        );
+        // One summary line per chunk — all 13 `RootCause` classes,
+        // zeros kept: the partial evidence that survives a later
+        // process death.
+        let classes = rep
+            .class_counts()
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        println!(
+            "{name}: chunk {}/{} nets={} pins={} probe_ms={} {classes}",
+            ci + 1,
+            chunks.len(),
+            rep.nets.len(),
+            rep.nets.iter().map(|pn| pn.pins.len()).sum::<usize>(),
+            rep.elapsed.as_millis(),
+        );
+        if ci == 0 {
+            // Join-derived, not route-derived — identical on every
+            // chunk; chunk 0's copy is as good as any.
+            unguided = rep.unguided.clone();
+        }
+        elapsed += rep.elapsed;
+        nets_all.extend(rep.nets);
+    }
+    // Chunk 0's stratified membership breaks positional order —
+    // restore `route_db.unrouted` order.
+    let pos: BTreeMap<NetId, usize> = r
+        .unrouted
+        .iter()
+        .enumerate()
+        .map(|(i, u)| (u.net, i))
+        .collect();
+    nets_all.sort_by_key(|pn| pos[&pn.net]);
+    ProbeReport {
+        nets: nets_all,
+        unguided,
+        elapsed,
+    }
+}
+
+/// Ignored (measurement): the root-cause probe on the jpeg
+/// s4+displacer `--max-iters 2` route — `MazeConfig { max_iters: 2,
+/// res_hist_step: 4, ripup: RipupMode::Displacer }`, the
+/// `drt-s4-posture-eval-head` CLI leg `jpeg.s4-i2` and the best
+/// measured jpeg posture (4,123 unrouted nets / 22,302 failed pins —
+/// the largest absolute residual in the suite, concentrated in
+/// giant nets). jpeg has never been censused; this leg extends the
+/// `probe_unrouted` root-cause decomposition plus the negotiation
+/// wave censuses (`WB|`/`WX|`/`WE|`/`WD|`/`WI|`/`NW|`/`AR|`) to it.
+///
+/// Byte-identity: the route asserts are pre-registered from the
+/// committed CLI extract `jpeg.drt.s4-posture-eval-head.s4-i2.log`
+/// — a divergence is a determinism finding, not a re-measurement;
+/// the DEF sha256 assert is the in-test proof (`cmp` against
+/// `runs/drt-s4-posture-eval-head/jpeg.s4-i2.def` is the external
+/// check). The probe runs chunked (`jpeg_probe_chunks`,
+/// `JPEG_PROBE_THREADS = 4`) so partial census evidence survives a
+/// late OOM — the chunk summary lines are the infeasibility-branch
+/// artifact.
+///
+/// Release leg: the CLI route alone was ~4.0 h wall (`route_ms`
+/// 14,452,839 ms); probe est. 0.5–3 h at 4 threads.
+/// Run: `GRUS_DRT_JPEG_OUT=<main>/tests/designs/jpeg/runs/drt-jpeg-residual-census \
+/// cargo test --release -p grus-eda-core --test drt \
+/// test_unrouted_probe_jpeg_s4 -- --ignored --nocapture`.
+/// WARNING: the bare filter `test_unrouted_probe_jpeg`
+/// substring-matches BOTH jpeg legs — one invocation would init
+/// both `OnceLock`s and run two jpeg routes + probes concurrently
+/// on a 16 GB host. Run each leg in its own invocation under its
+/// exact name.
+#[test]
+#[ignore]
+fn test_unrouted_probe_jpeg_s4() {
+    use sha2::Digest as _;
+
+    let leg = jpeg_s4_i2_leg();
+    let r = &leg.route;
+    println!("jpeg-s4-i2: route_ms={}", leg.route_ms);
+    println!("jpeg-s4-i2: route_digest={:#x}", route_digest(r));
+    {
+        // `emit_leg`'s cloned `DesignDb` + `net_geoms` are the
+        // probe phase's biggest avoidable resident — the scoped
+        // block drops them before `jpeg_probe_chunks` peaks.
+        let (db_emit, emit) = emit_leg(leg);
+        let census = jpeg_route_census(leg, &emit);
+        // Pre-registered route asserts — every literal transcribed
+        // from the committed CLI extract (the measurement.md anchor
+        // table); a divergence is a determinism/byte-identity
+        // finding — stop, root-cause, do not re-pin silently.
+        assert_eq!(leg.join.nets.len(), 46568);
+        assert_eq!(r.unrouted.len(), 4123);
+        assert_eq!((census.nopath, census.unattachable), (21347, 955));
+        assert_eq!(r.iterations, 14);
+        assert_eq!(
+            r.iter_stats
+                .iter()
+                .map(|s| s.attempted.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+            "46568,34735,22773,15260,11657,9938,16132,10965,8887,7699,14520,9227,7496,6607"
+        );
+        assert_eq!(
+            r.iter_stats
+                .iter()
+                .map(|s| s.prov_collisions.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+            "1326557,0,616305,545284,565477,0,803256,683142,611980,0,820027,650477,560117,0"
+        );
+        assert_eq!(
+            census.blockers,
+            "l0Obs=208 l0ObsPin=743 l0Net=8 l1Obs=2965 l1ObsPin=174 l1Net=9907 \
+             l2Obs=36 l2Net=2824 l3Pin=1"
+        );
+        assert_eq!(
+            (
+                census.attach_pins,
+                census.attach_attached,
+                census.attach_refused,
+                census.attach_not_attempted
+            ),
+            (166102, 131026, 955, 34121)
+        );
+        // Displacer posture ⇒ the blocker rip-up extension fired
+        // three windows at iters 2/6/10 (`soft_iters=3` each).
+        let ext = r
+            .blocker_ext
+            .as_ref()
+            .expect("jpeg s4-i2: blocker_ext absent — displacer windows must have fired");
+        assert_eq!(ext.windows.len(), 3);
+        assert_eq!(
+            ext.windows.iter().map(|w| w.fired_iter).collect::<Vec<_>>(),
+            vec![2, 6, 10]
+        );
+        // DEF emit before the probe — the sha256 assert is the
+        // byte-identity contract vs the committed CLI DEF.
+        let out_dir = std::env::var_os("GRUS_DRT_JPEG_OUT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| design_dir("jpeg").join("runs/drt-jpeg-residual-census"));
+        std::fs::create_dir_all(&out_dir).expect("create jpeg probe out dir");
+        let out = out_dir.join("jpeg.s4-i2.def");
+        write_routed_def(&db_emit, &leg.tech, &placed_def("jpeg"), &out, 0)
+            .expect("write jpeg s4-i2 DEF");
+        let bytes = std::fs::read(&out).expect("read jpeg s4-i2 DEF");
+        let sha256 = format!("{:x}", sha2::Sha256::digest(&bytes));
+        println!(
+            "jpeg-s4-i2: def={} bytes={} xxh3={:#x} sha256={}",
+            out.display(),
+            bytes.len(),
+            xxh3_64(&bytes),
+            sha256
+        );
+        assert_eq!(
+            sha256, JPEG_S4_I2_DEF_SHA256,
+            "jpeg s4-i2 DEF drifted from the committed CLI route"
+        );
+    }
+    let rep = jpeg_probe_chunks("jpeg-s4-i2", leg);
+    probe_report_lines("jpeg-s4-i2", &rep, &leg.db);
+    assert_probe_coverage(&rep, &leg.db, r);
+    let xt = attach_crosstab_lines("jpeg-s4-i2", &rep, &leg.attach);
+    let ar = attach_residual_census("jpeg-s4-i2", &leg.db, &rep, r, &leg.attach);
+    assert_eq!(
+        ar.pins,
+        xt.cells.get(&("neg_attach_stub", "empty")).copied().unwrap_or(0),
+        "jpeg-s4-i2: AR| census must cover exactly the neg_attach_stub cell"
+    );
+    // The wave censuses' aggregate fields pin as literals — the
+    // sibling field set (`wb.*`/`wr.*`/`wd.*`/`nw.*` incl. the
+    // `nw.class_*` split and `wr.buckets`), transcribed from the
+    // measured `jpeg.s4-i2.probe.log` (extract
+    // `tests/designs/jpeg/jpeg.drt.jpeg-residual-census.s4-i2.log`).
+    let wb = wave_blocker_census("jpeg-s4-i2", &leg.db, &rep, r, &leg.attach);
+    let wr = wave_residual_census("jpeg-s4-i2", &rep, r, true);
+    let wd = wave_death_census("jpeg-s4-i2", r, &leg.attach);
+    let nw = wave_neg_census("jpeg-s4-i2", &leg.db, &rep, r, &leg.attach);
+    assert!(
+        wr.violations.is_empty(),
+        "jpeg-s4-i2 wave-death invariant violations:\n{}",
+        wr.violations.join("\n")
+    );
+    // Output-unchanged by construction, pinned anyway — the probe
+    // ran against `&RouteDb` and cannot move the digest.
+    assert_eq!(route_digest(r), JPEG_S4_I2_ROUTE_DIGEST);
+    // `WB|` owner census: 2,925 paired / 1,198 unpaired unrouted
+    // nets; 16,866 record entries (3,209 k0 + 917 k1 + 12,739 k2 +
+    // 1 k3) — the kind-2 (`Net`) owner population is 75.6% of all
+    // blocker records. The extension input is 8,843 distinct
+    // committed kind-2 owners over 12,739 entries (2,262 also named
+    // by the attach census; universe 12,338). Of the 16,596
+    // `neg_wave` pins, 1,664 pair — naming 1,435 distinct kind-2
+    // owners (544 attach-overlap).
+    assert_eq!(wb.paired_nets, 2925);
+    assert_eq!(wb.unpaired_nets, 1198);
+    assert_eq!(wb.nw_paired, 1664);
+    assert_eq!(wb.nw_kind2_owners, 1435);
+    assert_eq!(wb.nw_overlap, 544);
+    assert_eq!(wb.ext_owners, 8843);
+    assert_eq!(wb.ext_entries, 12739);
+    assert_eq!(wb.ext_committed, 8843);
+    assert_eq!(wb.ext_overlap, 2262);
+    assert_eq!(wb.attach_universe, 12338);
+    assert_eq!(wb.rec_entries, 16866);
+    assert_eq!(wb.rec_kind, [3209, 917, 12739, 1]);
+    // `WX|`/`WE|` wave-residual census: 808 unpaired nets had zero
+    // `NoPath` pins, 190 all-unattributed, 200 partial (4,481
+    // unattributed pins total). Bucket histogram — `pocket_clean`
+    // carries 2,566 pins, `attributed` 16,866, `attach_unseen`
+    // 1,915, every other bucket empty. Three extension windows
+    // fired (iters 2/6/10): 30,347 owner-window entries — 25,634
+    // moved, 3,685 recommitted, 1,028 failed reroute, last commits
+    // spanning iters 3..14. Surviving kind-2 walls: 5,549
+    // ext_moved + 2,181 ext_recommitted + 599 window_new + 514
+    // standing (968/293/115/59 of them `neg_wave`-paired).
+    assert!(wr.ext_present);
+    assert_eq!(wr.ext_windows, 3);
+    assert_eq!(wr.ext_owners, 30347);
+    assert_eq!(wr.ext_moved, 25634);
+    assert_eq!(wr.ext_recommitted, 3685);
+    assert_eq!(wr.ext_failed, 1028);
+    assert_eq!((wr.ext_commit_lo, wr.ext_commit_hi), (3, 14));
+    assert_eq!(wr.wall_classes, [5549, 2181, 0, 599, 0, 514]);
+    assert_eq!(wr.wall_nw, [968, 293, 0, 115, 0, 59]);
+    assert_eq!(wr.nopath0_nets, 808);
+    assert_eq!(wr.all_unattributed_nets, 190);
+    assert_eq!(wr.partial_nets, 200);
+    assert_eq!(wr.unattributed_pins, 4481);
+    assert_eq!(wr.buckets, [16866, 1915, 0, 0, 0, 2566, 0, 0]);
+    // `WD|` wave-death census: 3,315 wave-death nets on the final
+    // unrouted set, all `Exhausted`; 3,388 pockets / 19,432 pins,
+    // 1,965,206 boundary arcs fully evaluated (0 truncated),
+    // pocket-wall kinds 2,750 k0 + 116 k1 + 522 k2 (0 unattributed).
+    // 497 distinct kind-2 wall owners — all routed, 185
+    // attach-overlap, 242 ext-overlap. `pocket_clean` pins' primary
+    // pockets: 2,566 pins, walls 2,133 k0 + 433 k2, 53 unattributed
+    // `Net` owners over 36 nets.
+    assert_eq!(wd.deaths, 3315);
+    assert_eq!(wd.exhausted, 3315);
+    assert_eq!(wd.backtrack, 0);
+    assert_eq!(wd.reached_unseen, 0);
+    assert_eq!(wd.pockets, 3388);
+    assert_eq!(wd.pocket_wall_kind, [2750, 116, 522, 0]);
+    assert_eq!(wd.pocket_unattributed, 0);
+    assert_eq!(wd.pocket_truncated, 0);
+    assert_eq!(wd.wall_owners.len(), 497);
+    assert_eq!(wd.wall_attach_overlap, 185);
+    assert_eq!(wd.wall_ext_overlap, 242);
+    assert_eq!(wd.wall_routed, 497);
+    assert_eq!(wd.reached_attach_pins, 0);
+    assert_eq!(wd.pc_pins, 2566);
+    assert_eq!(wd.pc_wall_kind, [2133, 0, 433, 0]);
+    assert_eq!(wd.pc_wall_none, 0);
+    assert_eq!(wd.pc_net_unattr, 53);
+    assert_eq!(wd.pc_net_unattr_owners.len(), 36);
+    // `NW|` wave-side residual census (`drt-neg-wave-postb1`
+    // Phase A): the 17,063-pin `neg_wave*` population — all
+    // `Exhausted` deaths, every pin attempted and wave-died inside
+    // the last window's granted iters. Classification:
+    // `pocket_geometric` dominates at 12,927 (75.8% — `Obs`-heavy
+    // walls: pocketwall k0=14,149 of 17,063), `window_exhausted`
+    // 3,854 (covered kind-2 walls; 2,174 inside the §6 w4-input
+    // set), `ripupable` only 282 — every one pocketwall-sourced
+    // (`ripup src pinwall=0`, coverage theorem 2 holds).
+    // `w4 owners=9313` — a 4th window would fire on this posture.
+    assert_eq!(nw.pins, 17063);
+    assert_eq!(nw.missing, 0);
+    assert_eq!(nw.diag_missing, 0);
+    assert_eq!(nw.death_none, 0);
+    assert_eq!(nw.death_exhausted, 17063);
+    assert_eq!(nw.death_backtrack, 0);
+    assert_eq!(nw.pinwall_kind, [142, 156, 1663, 1]);
+    assert_eq!(nw.pinwall_none, 15101);
+    assert_eq!(nw.pinwall_unpaired, 15101);
+    assert_eq!(nw.pocketwall_kind, [14149, 3, 2911, 0]);
+    assert_eq!(nw.pocketwall_none, 0);
+    assert_eq!(nw.ext_hit, 3772);
+    assert_eq!(nw.ext_attach, 1769);
+    assert_eq!(nw.ext_wave, 3711);
+    assert_eq!(nw.ext_surv, 2336);
+    assert_eq!(nw.ext_att_only, 191);
+    assert_eq!(nw.ext_miss, 13000);
+    assert_eq!(nw.walls, [1052, 307, 0, 123, 0, 66]);
+    assert_eq!(nw.att_in_win, 17063);
+    assert_eq!(nw.att_post_win, 0);
+    assert_eq!(nw.att_died_win, 17063);
+    assert_eq!(nw.att_died_post, 0);
+    assert_eq!(nw.att_winless, 0);
+    assert_eq!(nw.class_ripupable, 282);
+    assert_eq!(nw.class_window_exhausted, 3854);
+    assert_eq!(nw.class_pocket_geometric, 12927);
+    assert_eq!(nw.class_unattributed, 0);
+    assert_eq!(nw.cause_class["neg_wave"], [224, 3766, 12606, 0]);
+    assert_eq!(
+        nw.cause_class["neg_wave_obs_frontier"],
+        [36, 50, 263, 0]
+    );
+    assert_eq!(
+        nw.cause_class["neg_wave_unattributed"],
+        [22, 38, 58, 0]
+    );
+    assert_eq!(nw.ripup_src_pinwall, 0);
+    assert_eq!(nw.ripup_src_pocketwall, 282);
+    assert_eq!(nw.ripup_src_both, 0);
+    assert_eq!(nw.wex_cov_ext, 3602);
+    assert_eq!(nw.wex_cov_surv, 164);
+    assert_eq!(nw.wex_cov_att_only, 88);
+    assert_eq!(nw.wex_multi, 2416);
+    assert_eq!(nw.wex_w4cov, 2174);
+    assert_eq!(nw.wex_w4uncov, 1680);
+    assert_eq!(nw.w4_attach, 926);
+    assert_eq!(nw.w4_wave, 8843);
+    assert_eq!(nw.w4_owners, 9313);
+    // The measured decomposition — every named class pinned, zeros
+    // included (a named class at 0 is evidence). `neg_wave*` pins
+    // carry 76.5% of the 22,302-pin residual; the geometric floor
+    // (`geom_*`) is 19.1%; `neg_attach_stub` 4.3%.
+    assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 955);
+    assert_eq!(
+        xt.cells[&("neg_wave", "not_attempted_pre_attach")],
+        16596
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
+        349
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
+        118
+    );
+    assert_eq!(
+        xt.cells[&("geom_met3_bridge", "not_attempted_pre_attach")],
+        2698
+    );
+    assert_eq!(
+        xt.cells[&("geom_pocket", "not_attempted_pre_attach")],
+        1586
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
+        5766
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
+        1862
+    );
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
+        954
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
+        955
+    );
+    // Summed distinct foreign `Net` owners on wall-capable offer
+    // nodes — 980 at jpeg scale.
+    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 980);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 22302);
+    // The guide covers every jpeg pin — no io-only unguided nets.
+    assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
+    // The met3-bridge anchor: 290 bridged unions over the s4 unrouted
+    // set, 136 nets still carry `geom_met3_bridge` pins.
+    assert_eq!(
+        rep.nets.iter().filter(|n| n.union == GuideUnion::Bridged).count(),
+        290
+    );
+    assert_eq!(rep.net_counts()["geom_met3_bridge"], 136);
+    // The measured decomposition — every named class pinned, zeros
+    // included (a named class at 0 is evidence).
+    let class_counts = rep.class_counts();
+    assert_eq!(class_counts["neg_attach_stub"], 955);
+    assert_eq!(class_counts["neg_wave"], 16596);
+    assert_eq!(class_counts["geom_met3_bridge"], 2698);
+    assert_eq!(class_counts["geom_pocket"], 1586);
+    assert_eq!(class_counts["neg_wave_obs_frontier"], 349);
+    assert_eq!(class_counts["neg_wave_unattributed"], 118);
+    assert_eq!(class_counts["neg_attach_port"], 0);
+    assert_eq!(class_counts["geom_disjoint"], 0);
+    assert_eq!(class_counts["geom_no_in_region"], 0);
+    assert_eq!(class_counts["geom_obs_sealed"], 0);
+    assert_eq!(class_counts["geom_off_track"], 0);
+    assert_eq!(class_counts["residual_attach_inconsistent"], 0);
+    assert_eq!(class_counts["residual_missing_pin"], 0);
+}
+
+/// Ignored (measurement): the root-cause probe on the jpeg shipped-
+/// default `--max-iters 2` route — `MazeConfig { max_iters: 2 }`,
+/// the `drt-s4-posture-eval-head` CLI leg `jpeg.default-i2`
+/// (12,647 unrouted nets / 22,719 failed pins). Same skeleton as
+/// `test_unrouted_probe_jpeg_s4` minus the wave censuses —
+/// `BothParties` never fires extension windows, so `blocker_ext`
+/// is asserted absent (the sibling default-leg invariant) and the
+/// `WB|`/`WX|`/`WE|`/`WD|`/`NW|` battery does not run. Optional per
+/// the ticket's affordability rule — the leg and its DEF-sha256
+/// byte-identity contract stay in-tree regardless.
+///
+/// WARNING: the bare filter `test_unrouted_probe_jpeg`
+/// substring-matches BOTH jpeg legs — run this leg only with
+/// `--skip test_unrouted_probe_jpeg_s4` (or under its exact name in
+/// a separate invocation) so two jpeg routes never coexist on the
+/// 16 GB host.
+/// Run: `GRUS_DRT_JPEG_OUT=<main>/tests/designs/jpeg/runs/drt-jpeg-residual-census \
+/// cargo test --release -p grus-eda-core --test drt \
+/// test_unrouted_probe_jpeg -- --ignored --nocapture \
+/// --skip test_unrouted_probe_jpeg_s4`.
+#[test]
+#[ignore]
+fn test_unrouted_probe_jpeg() {
+    use sha2::Digest as _;
+
+    let leg = jpeg_default_i2_leg();
+    let r = &leg.route;
+    println!("jpeg-default-i2: route_ms={}", leg.route_ms);
+    println!("jpeg-default-i2: route_digest={:#x}", route_digest(r));
+    {
+        let (db_emit, emit) = emit_leg(leg);
+        let census = jpeg_route_census(leg, &emit);
+        // Pre-registered route asserts — literals from the committed
+        // `jpeg.drt.s4-posture-eval-head.default-i2.log` extract.
+        assert_eq!(leg.join.nets.len(), 46568);
+        assert_eq!(r.unrouted.len(), 12647);
+        assert_eq!((census.nopath, census.unattachable), (16613, 6106));
+        assert_eq!(r.iterations, 2);
+        assert_eq!(
+            r.iter_stats
+                .iter()
+                .map(|s| s.attempted.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+            "46568,43142"
+        );
+        assert_eq!(
+            r.iter_stats
+                .iter()
+                .map(|s| s.prov_collisions.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+            "1326557,0"
+        );
+        assert_eq!(
+            census.blockers,
+            "l0Obs=191 l0ObsPin=447 l1Obs=1779 l1ObsPin=178 l1Net=8361 \
+             l2Obs=28 l2Net=1474 l3Pin=1"
+        );
+        assert_eq!(
+            (
+                census.attach_pins,
+                census.attach_attached,
+                census.attach_refused,
+                census.attach_not_attempted
+            ),
+            (166102, 112377, 6106, 47619)
+        );
+        // BothParties never fires windows — the sibling default-leg
+        // invariant.
+        assert!(r.blocker_ext.is_none());
+        let out_dir = std::env::var_os("GRUS_DRT_JPEG_OUT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| design_dir("jpeg").join("runs/drt-jpeg-residual-census"));
+        std::fs::create_dir_all(&out_dir).expect("create jpeg probe out dir");
+        let out = out_dir.join("jpeg.default-i2.def");
+        write_routed_def(&db_emit, &leg.tech, &placed_def("jpeg"), &out, 0)
+            .expect("write jpeg default-i2 DEF");
+        let bytes = std::fs::read(&out).expect("read jpeg default-i2 DEF");
+        let sha256 = format!("{:x}", sha2::Sha256::digest(&bytes));
+        println!(
+            "jpeg-default-i2: def={} bytes={} xxh3={:#x} sha256={}",
+            out.display(),
+            bytes.len(),
+            xxh3_64(&bytes),
+            sha256
+        );
+        assert_eq!(
+            sha256, JPEG_DEFAULT_I2_DEF_SHA256,
+            "jpeg default-i2 DEF drifted from the committed CLI route"
+        );
+    }
+    let rep = jpeg_probe_chunks("jpeg-default-i2", leg);
+    probe_report_lines("jpeg-default-i2", &rep, &leg.db);
+    assert_probe_coverage(&rep, &leg.db, r);
+    let xt = attach_crosstab_lines("jpeg-default-i2", &rep, &leg.attach);
+    let ar = attach_residual_census("jpeg-default-i2", &leg.db, &rep, r, &leg.attach);
+    assert_eq!(
+        ar.pins,
+        xt.cells.get(&("neg_attach_stub", "empty")).copied().unwrap_or(0),
+        "jpeg-default-i2: AR| census must cover exactly the neg_attach_stub cell"
+    );
+    // Output-unchanged by construction, pinned anyway — the probe
+    // ran against `&RouteDb` and cannot move the digest.
+    assert_eq!(route_digest(r), JPEG_DEFAULT_I2_ROUTE_DIGEST);
+    // The measured decomposition — every named class pinned, zeros
+    // included, transcribed from `jpeg.default-i2.probe.log`
+    // (extract `tests/designs/jpeg/jpeg.drt.jpeg-residual-census.
+    // default-i2.log`). The `geom_*` floor is pin-identical to the
+    // s4 leg's (2,698 + 1,586) — posture-invariant, as on picorv32.
+    assert_eq!(xt.cells.len(), 6, "{:?}", xt.cells);
+    assert_eq!(xt.cells[&("neg_attach_stub", "empty")], 6106);
+    assert_eq!(
+        xt.cells[&("neg_wave", "not_attempted_pre_attach")],
+        11487
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_obs_frontier", "not_attempted_pre_attach")],
+        533
+    );
+    assert_eq!(
+        xt.cells[&("neg_wave_unattributed", "not_attempted_pre_attach")],
+        309
+    );
+    assert_eq!(
+        xt.cells[&("geom_met3_bridge", "not_attempted_pre_attach")],
+        2698
+    );
+    assert_eq!(
+        xt.cells[&("geom_pocket", "not_attempted_pre_attach")],
+        1586
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "not_in_tree")],
+        36718
+    );
+    assert_eq!(
+        xt.refusal_skips[&("neg_attach_stub", "foreign_gate_off")],
+        12079
+    );
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "tried")], 0);
+    assert_eq!(xt.refusal_skips[&("neg_attach_stub", "immovable")], 0);
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "not_in_tree")],
+        6083
+    );
+    assert_eq!(
+        xt.refusal_pin_skips[&("neg_attach_stub", "foreign_gate_off")],
+        6106
+    );
+    // Summed distinct foreign `Net` owners on wall-capable offer
+    // nodes — 6,263 at jpeg default scale.
+    assert_eq!(xt.offer_blk[&("neg_attach_stub", "blk_net")], 6263);
+    assert_eq!(rep.nets.len(), 12647);
+    assert_eq!(rep.nets.iter().map(|n| n.pins.len()).sum::<usize>(), 22719);
+    assert_eq!(rep.unguided.len(), 0, "{:?}", rep.unguided);
+    assert_eq!(
+        rep.nets.iter().filter(|n| n.union == GuideUnion::Bridged).count(),
+        355
+    );
+    assert_eq!(rep.net_counts()["geom_met3_bridge"], 136);
+    let class_counts = rep.class_counts();
+    assert_eq!(class_counts["neg_attach_stub"], 6106);
+    assert_eq!(class_counts["neg_wave"], 11487);
+    assert_eq!(class_counts["geom_met3_bridge"], 2698);
+    assert_eq!(class_counts["geom_pocket"], 1586);
+    assert_eq!(class_counts["neg_wave_obs_frontier"], 533);
+    assert_eq!(class_counts["neg_wave_unattributed"], 309);
+    assert_eq!(class_counts["neg_attach_port"], 0);
+    assert_eq!(class_counts["geom_disjoint"], 0);
+    assert_eq!(class_counts["geom_no_in_region"], 0);
+    assert_eq!(class_counts["geom_obs_sealed"], 0);
+    assert_eq!(class_counts["geom_off_track"], 0);
+    assert_eq!(class_counts["residual_attach_inconsistent"], 0);
+    assert_eq!(class_counts["residual_missing_pin"], 0);
+}
+
+/// `EO|` extension-window owner census (`drt-s4-drc-regression`
+/// legs.md §format): one line per `(window, owner)` in stored order
+/// plus one per `surviving_walls` entry and a summary — the owner
+/// names/outcomes `RouteDb.blocker_ext` carries that no CLI log
+/// prints. Lines start at column 0 with no leg-name prefix: the
+/// format contract `drc_posture_diff.py` anchors on `^EO\|`, and
+/// the committed extract is a `grep '^EO|'` of the run log.
+fn print_eo_census(name: &str, db: &DesignDb, r: &RouteDb) {
+    let Some(ext) = &r.blocker_ext else {
+        println!("{name}: EO| absent");
+        return;
+    };
+    let mut owners = 0usize;
+    let (mut moved, mut recommitted, mut failed) = (0usize, 0usize, 0usize);
+    for (wi, w) in ext.windows.iter().enumerate() {
+        for o in &w.owners {
+            owners += 1;
+            match o.outcome {
+                ExtOutcome::Moved => moved += 1,
+                ExtOutcome::Recommitted => recommitted += 1,
+                ExtOutcome::FailedReroute => failed += 1,
+            }
+            println!(
+                "EO| window={} fired_iter={} net={} attach_src={} \
+                 wave_src={} outcome={:?} commit_iter={}",
+                wi + 1,
+                w.fired_iter,
+                guide_net_name(db, o.net),
+                u8::from(o.attach_src),
+                u8::from(o.wave_src),
+                o.outcome,
+                o.commit_iter,
+            );
+        }
+    }
+    for (net, class) in &ext.surviving_walls {
+        println!("EO| wall class={class:?} net={}", guide_net_name(db, *net));
+    }
+    println!(
+        "EO| summary windows={} owners={owners} moved={moved} \
+         recommitted={recommitted} failed={failed} walls={}",
+        ext.windows.len(),
+        ext.surviving_walls.len(),
+    );
+}
+
+/// The aes s4+displacer route leg for `drt-s4-drc-regression`
+/// Phase A: the eval posture pair
+/// (`--res-hist-step 4 --ripup-mode displacer`) routed in-process
+/// so `RouteDb.blocker_ext` — the extension-window owner
+/// names/outcomes no CLI log prints — is available for the
+/// posture-diff attribution. Prints the CLI-identical unrouted
+/// census (`guided=`/`unrouted`/`unrouted_kinds`/
+/// `unrouted_blockers`/residual/`wirelength_um`/`via.*` lines —
+/// every field `drc_posture_diff.py`'s census parser consumes;
+/// `hull_masked` and the per-pin `fail` lines need `RouteGraphs`,
+/// which the shared leg does not retain, and the parser does not
+/// read them), the `EO|` owner census, and emits the routed DEF.
+///
+/// Output DEF: `$GRUS_DRT_REGRESSION_OUT/aes.s4.def` when the env
+/// var is set (long-leg artifacts belong in the main checkout's
+/// gitignored `runs/`), else
+/// `tests/designs/aes/runs/drt-s4-drc-regression/aes.s4.def`.
+/// Prints `def=`/`bytes=`/`xxh3=`/`sha256=` — the sha256 gate vs
+/// eval `aes.s4.def` (`987e072d…`) picks `ext_window` vs
+/// `ext_window_proxy` in the diff (legs.md §gate).
+///
+/// Determinism: two separate processes must print identical
+/// `route_digest` and DEF `sha256` (acceptance); a divergence is
+/// a determinism finding — stop and root-cause.
+///
+/// Release leg: the eval route_ms was 1,789,413 ms (~30 min).
+/// Run: `GRUS_DRT_REGRESSION_OUT=<main>/tests/designs/aes/runs/drt-s4-drc-regression \
+/// cargo test --release -p grus-eda-core --test drt \
+/// test_drc_regression_probe_aes_s4 -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn test_drc_regression_probe_aes_s4() {
+    use sha2::Digest as _;
+
+    let leg = s4_leg_for("aes");
+    let r = &leg.route;
+    let (db, report) = emit_leg(leg);
+    println!("aes-s4: route_ms={}", leg.route_ms);
+    println!("aes-s4: route_digest={:#x}", route_digest(r));
+    // CLI-identical emit census (`main.rs` `== drt emit` block):
+    // every field the posture diff's log parser reads. `hull_masked`
+    // is the only dropped field — it lives on `RouteGraphs`, which
+    // `shared_leg_cfg` does not retain.
+    let projected: usize = r.nets.iter().map(|n| n.projected.len()).sum();
+    let notch_fills: usize = r.nets.iter().map(|n| n.fills.len()).sum();
+    println!(
+        "guided={} routed={} unrouted={} projected={projected} collisions={} \
+         area_patches={} area_residuals={} iterations={} route_ms={:.0} \
+         notch_fills={notch_fills} notch_residuals={} hole_residuals={}",
+        leg.join.nets.len(),
+        report.routed,
+        report.unrouted.len(),
+        r.collisions.len(),
+        r.area_patches,
+        r.area_residuals.len(),
+        r.iterations,
+        leg.route_ms as f64,
+        r.notch_residuals.len(),
+        r.hole_residuals.len(),
+    );
+    println!(
+        "iter_progress={}",
+        r.iter_stats
+            .iter()
+            .map(|s| s.attempted.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    println!(
+        "iter_prov={}",
+        r.iter_stats
+            .iter()
+            .map(|s| s.prov_collisions.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let (mut nopath, mut unatt) = (0usize, 0usize);
+    for u in &r.unrouted {
+        for &(_, k) in &u.failed {
+            match k {
+                FailKind::NoPath => nopath += 1,
+                FailKind::Unattachable => unatt += 1,
+            }
+        }
+    }
+    println!("unrouted_kinds NoPath={nopath} Unattachable={unatt}");
+    {
+        let kind = ["Obs", "ObsPin", "Net", "Pin"];
+        let mut blk: std::collections::BTreeMap<(u8, u8), usize> =
+            std::collections::BTreeMap::new();
+        for u in &r.unrouted {
+            for b in &u.blockers {
+                *blk.entry((b.layer, b.kind)).or_default() += 1;
+            }
+        }
+        if !blk.is_empty() {
+            let s = blk
+                .iter()
+                .map(|(&(l, k), &n)| format!("l{l}{}={n}", kind[k as usize]))
+                .collect::<Vec<_>>()
+                .join(" ");
+            println!("unrouted_blockers {s}");
+        }
+    }
+    for u in &r.unrouted {
+        println!("  unrouted {}", guide_net_name(&leg.db, u.net));
+    }
+    for &(net, pin) in &r.stub_outside_cover {
+        println!(
+            "  stub_outside_cover {} {}",
+            guide_net_name(&leg.db, net),
+            pin_label(&leg.db, pin),
+        );
+    }
+    for res in &r.area_residuals {
+        println!(
+            "  area_residual {} {} area={} bound={} region={:?}",
+            guide_net_name(&leg.db, res.net),
+            leg.tech.strings
+                .resolve(leg.tech.routing_layers[res.layer.0 as usize].name),
+            res.area_dbu2,
+            res.bound_dbu2,
+            res.region,
+        );
+    }
+    for res in &r.notch_residuals {
+        println!(
+            "  notch_residual {} {} a={:?} b={:?}",
+            guide_net_name(&leg.db, res.net),
+            leg.tech.strings
+                .resolve(leg.tech.routing_layers[res.layer.0 as usize].name),
+            res.a,
+            res.b,
+        );
+    }
+    for res in &r.hole_residuals {
+        println!(
+            "  hole_residual {} {} area={} bound={} region={:?}",
+            guide_net_name(&leg.db, res.net),
+            leg.tech.strings
+                .resolve(leg.tech.routing_layers[res.layer.0 as usize].name),
+            res.area_dbu2,
+            res.bound_dbu2,
+            res.region,
+        );
+    }
+    let ours_um = report.wire_length_dbu as f64 / db.dbu_per_micron.max(1) as f64;
+    println!("wirelength_um ours={ours_um:.3} delegated=- delta=- baseline=-");
+    for (cut, n) in &report.vias_per_cut {
+        println!("via.{cut} ours={n}");
+    }
+    print_eo_census("aes-s4", &leg.db, r);
+
+    let out_dir = std::env::var_os("GRUS_DRT_REGRESSION_OUT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| design_dir("aes").join("runs/drt-s4-drc-regression"));
+    std::fs::create_dir_all(&out_dir).expect("create regression out dir");
+    let out = out_dir.join("aes.s4.def");
+    write_routed_def(&db, &leg.tech, &placed_def("aes"), &out, 0)
+        .expect("write aes s4 DEF");
+    let bytes = std::fs::read(&out).expect("read aes s4 DEF");
+    let sha256 = format!("{:x}", sha2::Sha256::digest(&bytes));
+    println!(
+        "aes-s4: def={} bytes={} xxh3={:#x} sha256={}",
+        out.display(),
+        bytes.len(),
+        xxh3_64(&bytes),
+        sha256,
+    );
+
+    // Structural asserts only — every numeric literal waits for the
+    // measured extract (house convention: pin-after-measure).
+    let ext = r.blocker_ext.as_ref().expect("aes s4: no blocker_ext report");
+    assert!(
+        !ext.windows.is_empty(),
+        "aes s4: blocker_ext present but no window fired — EO census would be empty"
+    );
 }
 
 /// Occupancy fail-proof (AGENTS §7.7): identical inputs, `Enabled` vs

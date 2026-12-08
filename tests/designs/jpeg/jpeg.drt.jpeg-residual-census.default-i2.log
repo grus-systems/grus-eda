@@ -1,0 +1,148 @@
+jpeg-default-i2: route_ms=2199399
+jpeg-default-i2: route_digest=0x240552c2308a71c1
+guided=46568 routed=33921 unrouted=12647 projected=0 collisions=0 area_patches=72 area_residuals=0 iterations=2 route_ms=2199399 notch_fills=86036 notch_residuals=0 hole_residuals=0
+iter_progress=46568,43142
+iter_prov=1326557,0
+unrouted_kinds NoPath=16613 Unattachable=6106
+unrouted_blockers l0Obs=191 l0ObsPin=447 l1Obs=1779 l1ObsPin=178 l1Net=8361 l2Obs=28 l2Net=1474 l3Pin=1
+attach-census pins=166102 attached=112377 refused=6106 not_attempted=47619
+jpeg-default-i2: def=/Users/q0tzly/dev/github.com/grus-systems/grus-eda/tests/designs/jpeg/runs/drt-jpeg-residual-census/jpeg.default-i2.def bytes=31953147 xxh3=0x6b6562afb9b5749 sha256=43f146a1e7038d85aa18dd35145f6869b7aa8fb27126b7e5905de36f3cd13e64
+jpeg-default-i2: chunk 1/8 nets=72 pins=5385 probe_ms=83003 geom_disjoint=0 geom_met3_bridge=2122 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=1 neg_attach_port=0 neg_attach_stub=25 neg_wave=3226 neg_wave_obs_frontier=10 neg_wave_unattributed=1 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-default-i2: chunk 2/8 nets=1796 pins=2175 probe_ms=10485 geom_disjoint=0 geom_met3_bridge=182 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=316 neg_attach_port=0 neg_attach_stub=635 neg_wave=906 neg_wave_obs_frontier=95 neg_wave_unattributed=41 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-default-i2: chunk 3/8 nets=1796 pins=2018 probe_ms=6399 geom_disjoint=0 geom_met3_bridge=23 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=275 neg_attach_port=0 neg_attach_stub=687 neg_wave=913 neg_wave_obs_frontier=77 neg_wave_unattributed=43 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-default-i2: chunk 4/8 nets=1797 pins=2032 probe_ms=6360 geom_disjoint=0 geom_met3_bridge=26 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=296 neg_attach_port=0 neg_attach_stub=699 neg_wave=851 neg_wave_obs_frontier=105 neg_wave_unattributed=55 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-default-i2: chunk 5/8 nets=1796 pins=2021 probe_ms=6314 geom_disjoint=0 geom_met3_bridge=8 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=321 neg_attach_port=0 neg_attach_stub=669 neg_wave=870 neg_wave_obs_frontier=107 neg_wave_unattributed=46 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-default-i2: chunk 6/8 nets=1797 pins=1995 probe_ms=6231 geom_disjoint=0 geom_met3_bridge=3 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=293 neg_attach_port=0 neg_attach_stub=651 neg_wave=883 neg_wave_obs_frontier=93 neg_wave_unattributed=72 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-default-i2: chunk 7/8 nets=1796 pins=4646 probe_ms=764514 geom_disjoint=0 geom_met3_bridge=182 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=59 neg_attach_port=0 neg_attach_stub=1257 neg_wave=3080 neg_wave_obs_frontier=32 neg_wave_unattributed=36 residual_attach_inconsistent=0 residual_missing_pin=0
+jpeg-default-i2: chunk 8/8 nets=1797 pins=2447 probe_ms=8743 geom_disjoint=0 geom_met3_bridge=152 geom_no_in_region=0 geom_obs_sealed=0 geom_off_track=0 geom_pocket=25 neg_attach_port=0 neg_attach_stub=1483 neg_wave=758 neg_wave_obs_frontier=14 neg_wave_unattributed=15 residual_attach_inconsistent=0 residual_missing_pin=0
+== jpeg-default-i2 unrouted probe ==
+jpeg-default-i2: unrouted_nets=12647 unrouted_pins=22719 unguided_io_only=0 probe_ms=892052
+jpeg-default-i2: geom_disjoint=0 nets=0
+jpeg-default-i2: geom_met3_bridge=2698 nets=136
+jpeg-default-i2: geom_no_in_region=0 nets=0
+jpeg-default-i2: geom_obs_sealed=0 nets=0
+jpeg-default-i2: geom_off_track=0 nets=0
+jpeg-default-i2: geom_pocket=1586 nets=1571
+jpeg-default-i2: neg_attach_port=0 nets=0
+jpeg-default-i2: neg_attach_stub=6106 nets=5325
+jpeg-default-i2: neg_wave=11487 nets=5270
+jpeg-default-i2: neg_wave_obs_frontier=533 nets=449
+jpeg-default-i2: neg_wave_unattributed=309 nets=250
+jpeg-default-i2: residual_attach_inconsistent=0 nets=0
+jpeg-default-i2: residual_missing_pin=0 nets=0
+jpeg-default-i2: bridged_union_nets=355 geom_met3_bridge_pins=2698 rescued_pins=5309
+== jpeg-default-i2 attach crosstab ==
+jpeg-default-i2: census_missing=0
+jpeg-default-i2: geom_met3_bridge × not_attempted_pre_attach = 2698
+jpeg-default-i2: geom_pocket × not_attempted_pre_attach = 1586
+jpeg-default-i2: neg_attach_stub × empty = 6106
+jpeg-default-i2: neg_wave × not_attempted_pre_attach = 11487
+jpeg-default-i2: neg_wave_obs_frontier × not_attempted_pre_attach = 533
+jpeg-default-i2: neg_wave_unattributed × not_attempted_pre_attach = 309
+jpeg-default-i2: neg_attach_stub refusal-skip foreign_gate_off = 12079
+jpeg-default-i2: neg_attach_stub refusal-skip immovable = 0
+jpeg-default-i2: neg_attach_stub refusal-skip layer_mismatch = 0
+jpeg-default-i2: neg_attach_stub refusal-skip mask_skip = 0
+jpeg-default-i2: neg_attach_stub refusal-skip no_access = 0
+jpeg-default-i2: neg_attach_stub refusal-skip no_arc = 0
+jpeg-default-i2: neg_attach_stub refusal-skip no_proj_window = 0
+jpeg-default-i2: neg_attach_stub refusal-skip nonadjacent = 0
+jpeg-default-i2: neg_attach_stub refusal-skip not_in_tree = 36718
+jpeg-default-i2: neg_attach_stub refusal-skip tried = 0
+jpeg-default-i2: neg_attach_stub refusal-pin-skip foreign_gate_off = 6106
+jpeg-default-i2: neg_attach_stub refusal-pin-skip not_in_tree = 6083
+jpeg-default-i2: geom_met3_bridge offer-dominant no_offers = 2698
+jpeg-default-i2: geom_pocket offer-dominant no_offers = 1586
+jpeg-default-i2: neg_attach_stub offer-dominant clean_miss = 6106
+jpeg-default-i2: neg_wave offer-dominant no_offers = 11487
+jpeg-default-i2: neg_wave_obs_frontier offer-dominant no_offers = 533
+jpeg-default-i2: neg_wave_unattributed offer-dominant no_offers = 309
+jpeg-default-i2: geom_met3_bridge offer-nodes clean_miss = 0
+jpeg-default-i2: geom_met3_bridge offer-nodes clean_tree = 0
+jpeg-default-i2: geom_met3_bridge offer-nodes foreign = 0
+jpeg-default-i2: geom_met3_bridge offer-nodes immovable = 0
+jpeg-default-i2: geom_met3_bridge offer-nodes none = 0
+jpeg-default-i2: geom_pocket offer-nodes clean_miss = 0
+jpeg-default-i2: geom_pocket offer-nodes clean_tree = 0
+jpeg-default-i2: geom_pocket offer-nodes foreign = 0
+jpeg-default-i2: geom_pocket offer-nodes immovable = 0
+jpeg-default-i2: geom_pocket offer-nodes none = 0
+jpeg-default-i2: neg_attach_stub offer-nodes clean_miss = 11915
+jpeg-default-i2: neg_attach_stub offer-nodes clean_tree = 0
+jpeg-default-i2: neg_attach_stub offer-nodes foreign = 25117
+jpeg-default-i2: neg_attach_stub offer-nodes immovable = 0
+jpeg-default-i2: neg_attach_stub offer-nodes none = 0
+jpeg-default-i2: neg_wave offer-nodes clean_miss = 0
+jpeg-default-i2: neg_wave offer-nodes clean_tree = 0
+jpeg-default-i2: neg_wave offer-nodes foreign = 0
+jpeg-default-i2: neg_wave offer-nodes immovable = 0
+jpeg-default-i2: neg_wave offer-nodes none = 0
+jpeg-default-i2: neg_wave_obs_frontier offer-nodes clean_miss = 0
+jpeg-default-i2: neg_wave_obs_frontier offer-nodes clean_tree = 0
+jpeg-default-i2: neg_wave_obs_frontier offer-nodes foreign = 0
+jpeg-default-i2: neg_wave_obs_frontier offer-nodes immovable = 0
+jpeg-default-i2: neg_wave_obs_frontier offer-nodes none = 0
+jpeg-default-i2: neg_wave_unattributed offer-nodes clean_miss = 0
+jpeg-default-i2: neg_wave_unattributed offer-nodes clean_tree = 0
+jpeg-default-i2: neg_wave_unattributed offer-nodes foreign = 0
+jpeg-default-i2: neg_wave_unattributed offer-nodes immovable = 0
+jpeg-default-i2: neg_wave_unattributed offer-nodes none = 0
+jpeg-default-i2: geom_met3_bridge offer-blk blk_net = 0
+jpeg-default-i2: geom_met3_bridge offer-blk blk_pin = 0
+jpeg-default-i2: geom_pocket offer-blk blk_net = 0
+jpeg-default-i2: geom_pocket offer-blk blk_pin = 0
+jpeg-default-i2: neg_attach_stub offer-blk blk_net = 6263
+jpeg-default-i2: neg_attach_stub offer-blk blk_pin = 0
+jpeg-default-i2: neg_wave offer-blk blk_net = 0
+jpeg-default-i2: neg_wave offer-blk blk_pin = 0
+jpeg-default-i2: neg_wave_obs_frontier offer-blk blk_net = 0
+jpeg-default-i2: neg_wave_obs_frontier offer-blk blk_pin = 0
+jpeg-default-i2: neg_wave_unattributed offer-blk blk_net = 0
+jpeg-default-i2: neg_wave_unattributed offer-blk blk_pin = 0
+jpeg-default-i2: geom_met3_bridge traj n_clean = 0
+jpeg-default-i2: geom_met3_bridge traj n_notatt = 5396
+jpeg-default-i2: geom_met3_bridge traj n_prov = 0
+jpeg-default-i2: geom_met3_bridge traj n_refused = 0
+jpeg-default-i2: geom_pocket traj n_clean = 0
+jpeg-default-i2: geom_pocket traj n_notatt = 3172
+jpeg-default-i2: geom_pocket traj n_prov = 0
+jpeg-default-i2: geom_pocket traj n_refused = 0
+jpeg-default-i2: neg_attach_stub traj n_clean = 6106
+jpeg-default-i2: neg_attach_stub traj n_notatt = 0
+jpeg-default-i2: neg_attach_stub traj n_prov = 0
+jpeg-default-i2: neg_attach_stub traj n_refused = 6106
+jpeg-default-i2: neg_wave traj n_clean = 6332
+jpeg-default-i2: neg_wave traj n_notatt = 16642
+jpeg-default-i2: neg_wave traj n_prov = 0
+jpeg-default-i2: neg_wave traj n_refused = 0
+jpeg-default-i2: neg_wave_obs_frontier traj n_clean = 485
+jpeg-default-i2: neg_wave_obs_frontier traj n_notatt = 581
+jpeg-default-i2: neg_wave_obs_frontier traj n_prov = 0
+jpeg-default-i2: neg_wave_obs_frontier traj n_refused = 0
+jpeg-default-i2: neg_wave_unattributed traj n_clean = 304
+jpeg-default-i2: neg_wave_unattributed traj n_notatt = 314
+jpeg-default-i2: neg_wave_unattributed traj n_prov = 0
+jpeg-default-i2: neg_wave_unattributed traj n_refused = 0
+jpeg-default-i2: AR| pins=6106 missing=0
+jpeg-default-i2: AR| skip tried=0
+jpeg-default-i2: AR| skip immovable=0
+jpeg-default-i2: AR| skip foreign_gate_off=92
+jpeg-default-i2: AR| skip mask_skip=0
+jpeg-default-i2: AR| skip nonadjacent=0
+jpeg-default-i2: AR| skip not_in_tree=6014
+jpeg-default-i2: AR| skip layer_mismatch=0
+jpeg-default-i2: AR| skip no_arc=0
+jpeg-default-i2: AR| skip no_proj_window=0
+jpeg-default-i2: AR| skip no_access=0
+jpeg-default-i2: AR| offer clean_miss=6106
+jpeg-default-i2: AR| offer foreign=0
+jpeg-default-i2: AR| offer immovable=0
+jpeg-default-i2: AR| offer none=0
+jpeg-default-i2: AR| offer clean_tree=0
+jpeg-default-i2: AR| offer no_offers=0
+jpeg-default-i2: AR| ext hit=0 attach=0 wave=0 miss=6106 moved=0 recommitted=0 failed=0
+jpeg-default-i2: AR| walls ext_moved=0 ext_recommitted=0 ext_failed=0 window_new=0 window_recommit=0 standing=0 pins=0
+jpeg-default-i2: AR| class retryable=6106 structural=0 migrant=0
+jpeg-default-i2: AR| migrant first_attach_iter none
+jpeg-default-i2: AR| traj prov=0 refused=6106 clean=6106 notatt=0 pre_fail=0
+jpeg-default-i2: AR| retry clean_miss=6106 foreign_blknet=0 foreign_ext_miss=0 ext_miss=6106
