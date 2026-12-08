@@ -1,0 +1,58 @@
+pin	net_name	kind	stratum	still_moving	rho	topo_level	prob_one	density	origin
+_06201_/X	_00068_	comb	ctrl_outside	1	1	4	9.744351e-3	3.703831e7	propagated
+_07492_/X	_02871_	comb	ctrl_outside	0	0	0	5.099426e-3	1.644924e6	propagated
+_07631_/X	_02958_	comb	ctrl_outside	0	0	17	0.000000e0	0.000000e0	propagated
+_07638_/X	_01201_	comb	ctrl_outside	0	1	19	0.000000e0	0.000000e0	propagated
+_10027_/Q	mem_addr[11]	seq	ctrl_outside	1	-	-	8.417789e-3	3.138859e7	propagated
+_11098_/Q	count_cycle[0]	seq	ctrl_outside	0	-	-	3.333333e-1	1.666667e7	propagated
+_11137_/Q	count_cycle[39]	seq	ctrl_outside	0	-	-	0.000000e0	0.000000e0	propagated
+_11440_/Q	mem_wdata[12]	seq	ctrl_outside	1	-	-	1.834087e-3	8.339270e6	propagated
+_04922_/Y	_01549_	comb	cv_scc	0	0	0	1.000000e0	0.000000e0	propagated
+_05767_/X	_02302_	comb	cv_scc	0	0	2	5.000000e-1	1.250000e7	propagated
+_07714_/X	_03010_	comb	cv_scc	0	0	7	0.000000e0	0.000000e0	propagated
+_07766_/Y	_03043_	comb	cv_scc	0	0	14	1.000000e0	0.000000e0	propagated
+_11172_/Q	count_instr[10]	seq	cv_scc	0	-	-	0.000000e0	0.000000e0	propagated
+_11195_/Q	count_instr[33]	seq	cv_scc	0	-	-	0.000000e0	0.000000e0	propagated
+_11216_/Q	count_instr[54]	seq	cv_scc	0	-	-	0.000000e0	0.000000e0	propagated
+_11481_/Q	mem_rdata_q[17]	seq	cv_scc	0	-	-	5.000000e-1	1.250000e8	propagated
+_05254_/Y	_01860_	comb	sm_comb_rho_pos	1	1	3	9.460814e-1	1.622074e8	propagated
+_05257_/Y	_01863_	comb	sm_comb_rho_pos	1	2	13	3.589983e-1	1.099106e9	propagated
+_05853_/X	_02382_	comb	sm_comb_rho_pos	1	1	15	7.443512e-6	2.717026e4	propagated
+_06163_/X	_00055_	comb	sm_comb_rho_pos	1	1	3	2.164728e-1	1.259266e8	propagated
+_07666_/Y	_01211_	comb	sm_comb_rho_pos	1	1	2	9.525714e-14	7.441618e-4	propagated
+_07951_/X	_03167_	comb	sm_comb_rho_pos	1	10	5	6.596955e-4	1.519740e6	propagated
+_08024_/X	_03234_	comb	sm_comb_rho_pos	1	1	10	9.999971e-1	1.705936e4	propagated
+_08352_/X	_03541_	comb	sm_comb_rho_pos	1	3	7	4.136478e-5	1.133186e5	propagated
+_08387_/Y	_03575_	comb	sm_comb_rho_pos	1	2	4	1.000000e0	2.399013e0	propagated
+_08471_/X	_03656_	comb	sm_comb_rho_pos	1	1	3	5.000043e-1	1.250031e8	propagated
+_08961_/X	_01358_	comb	sm_comb_rho_pos	1	6	18	1.624023e-2	4.390925e7	propagated
+_09579_/X	_04712_	comb	sm_comb_rho_pos	1	1	3	2.092663e-1	1.695074e8	propagated
+_05064_/X	_00002_	comb	sm_comb_rho_zero	1	0	0	4.046675e-7	2.688935e3	propagated
+_06128_/X	_02591_	comb	sm_comb_rho_zero	1	0	1	5.296063e-3	2.254664e7	propagated
+_06256_/Y	_02655_	comb	sm_comb_rho_zero	1	0	0	9.997227e-1	5.500202e5	propagated
+_06496_/X	_00246_	comb	sm_comb_rho_zero	1	0	13	2.516371e-6	1.312127e4	propagated
+_06834_/X	_00572_	comb	sm_comb_rho_zero	1	0	16	9.902875e-7	5.108044e3	propagated
+_08079_/X	_03285_	comb	sm_comb_rho_zero	1	0	2	1.110568e-3	2.141877e6	propagated
+_08454_/X	_03639_	comb	sm_comb_rho_zero	1	0	7	1.145008e-3	4.813960e6	propagated
+_08905_/Y	_04074_	comb	sm_comb_rho_zero	1	0	0	9.964897e-1	1.152075e7	propagated
+_09125_/X	_04287_	comb	sm_comb_rho_zero	1	0	5	2.371620e-1	1.477431e8	propagated
+_09355_/X	_04501_	comb	sm_comb_rho_zero	1	0	1	3.281172e-6	1.950830e4	propagated
+_09581_/X	_01393_	comb	sm_comb_rho_zero	1	0	4	6.570941e-2	1.252414e8	propagated
+_09603_/X	_04734_	comb	sm_comb_rho_zero	1	0	0	1.533613e-6	8.656503e3	propagated
+_10203_/Q	cpuregs[13][27]	seq	sm_seq	1	-	-	9.902875e-7	5.108044e3	propagated
+_10341_/Q	cpuregs[18][5]	seq	sm_seq	1	-	-	1.434595e-6	7.399552e3	propagated
+_10540_/Q	cpuregs[23][12]	seq	sm_seq	1	-	-	6.318577e-7	3.306957e3	propagated
+_10689_/Q	cpuregs[28][1]	seq	sm_seq	1	-	-	3.150537e-7	1.721990e3	propagated
+_10874_/Q	cpuregs[3][26]	seq	sm_seq	1	-	-	1.434595e-6	7.399552e3	propagated
+_11012_/Q	cpuregs[8][4]	seq	sm_seq	1	-	-	2.375829e-6	1.210836e4	propagated
+_11323_/Q	mem_la_wdata[3]	seq	sm_seq	1	-	-	1.898638e-2	5.614914e7	propagated
+_11506_/Q	_00007_	seq	sm_seq	1	-	-	4.999963e-1	1.250000e8	propagated
+# generated: 2026-12-08
+# dump: /tmp/n7ag-pico
+# giant_scc_id: 64  giant_scc_size: 6061
+# name_filter_drops: 0
+# stratum ctrl_outside: comb pool=347+fb0 seq pool=131+fb0 picked=8
+# stratum cv_scc: comb pool=290+fb170 seq pool=92+fb64 picked=8
+# stratum sm_comb_rho_pos: pool=848+fb37 shortfall=0 picked=12
+# stratum sm_comb_rho_zero: pool=3489+fb139 shortfall=0 picked=12
+# stratum sm_seq: pool=1342+fb67 shortfall=0 picked=8

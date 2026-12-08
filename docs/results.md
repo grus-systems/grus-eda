@@ -20887,3 +20887,201 @@ in-set-only ρ undercounts it.
 tree is byte-identical to v0.18.17 outside `docs/` and
 `kurena/tasks/` (instrumentation reverted; patch archived at
 `/tmp/n7-model-instr.patch`).
+### 2026-12-08 — n7-activity-golden: first per-pin OpenSTA activity golden on picorv32 — divergence tracks `still_moving` (H3), measurement-only
+
+Measure-first follow-up to `n7-model-semantics` / `n7-cyclic-convergence`:
+the first per-pin OpenSTA `{density, P(1)}` golden on picorv32, joined
+against our `{prob_one, eff_toggles_rate}` at the same driver pins, to
+test the reconvergent-double-counting hypothesis per-pin instead of by
+total (the discriminating measurement pre-registered in the
+`n7-model-semantics` entry).
+
+**Sample** (committed, deterministic): `pico_act_pins.tsv` — 48 pins
+selected by `select_activity_pins.py` (stdlib-only, sorted iteration,
+no PRNG; `--check` mode re-derives manifest + ours TSV byte-identically
+from the dump — ran clean): 12 still-moving reconvergent-ancestor comb
+(`sm_comb_rho_pos`), 12 still-moving non-reconvergent comb
+(`sm_comb_rho_zero`), 8 still-moving seq (`sm_seq`), 8 converged
+in-giant-SCC (`cv_scc`), 8 propagated cell-driven nets outside the
+giant SCC (`ctrl_outside`). Design amendment on record in
+`sampling.md`: picorv32 has exactly **one** acyclic propagated net, so
+the control pool is the 477 non-giant in_set candidates (SCCs of size
+1–4) plus that one acyclic net — all 8 drawn rows happen to come from
+the small SCCs. Census context: giant SCC id 64, size 6061 (4627 comb /
+1434 seq); still_moving 5922; in_set candidates 6538; unknown 64.
+
+**Golden**: `picorv32.activity.reference.json` (5,898 B,
+`sessions.default.activity`, the microbench golden schema) —
+`get_property <pin> activity` on `picorv32.placed.def` +
+`picorv32.sdc` inside `ghcr.io/librelane/librelane:3.0.16`.
+`pico_act_probe_pins.tcl` reads the manifest column-1 pin list (no
+hardcoded pins; `ACT <pin> <density> <P(1)> <source>` rows, ERROR
+marker on failure). `generate_activity_ref.sh` runs the probe twice in
+the container and requires byte-identical ACT rows before parsing —
+the image has no `cmp`/`diff`, so the compare is a python3 heredoc
+inside the container. Assertions: zero ERROR rows, golden pin set ==
+manifest pin set exactly, all density/prob finite. Regeneration re-ran
+as committed: two runs identical (48 ACT rows), golden byte-identical
+(`git diff` empty), whole script wall **4.5 s** (two openroad
+invocations, ~2 s each — the probe runs no STA).
+
+**Ours-side**: ephemeral `GRUS_MODEL_DUMP` instrumentation, patch
+`/tmp/n7ag-instr.patch` sha256
+`e06ed752218de70f7b3198f91d7571cc2ba9a2ac1de40d009ee05a37f91658e2`
+(base = the `n7-model-semantics` dump patch + `topo_level`/`rho`
+census columns + `nets.tsv`; read-only, reverted before commit).
+Two instrumented runs byte-identical on all five artifacts
+(`power --json`, `.census.tsv`, `.nets.tsv`, `.summary.txt`, repeat).
+Output invariance: patched vs unpatched `power --json` on picorv32
+and on gcd — **byte-identical, 2/2 cmp clean**. L0 consistency gate
+all match `n7-model-semantics`: unknown 64 / in_set 6538 /
+still_moving 5922 / giant SCC 6061. `power --json` wall 1426 ms;
+`power.activity.cyclic` 1220.5 ms of it.
+
+**Join**: pin sets identical 1:1:1 across golden /
+`picorv32.activity.ours.tsv` / manifest (48; asserted, not assumed).
+`r_d` = ours `eff_toggles_rate` / OpenSTA `density` (`window_s = 1.0`
+→ transitions/s on both sides); `ΔP` = ours `prob_one` − OpenSTA
+`P(1)`; `src/ori` = OpenSTA `source` vs ours `origin` — all 48 rows
+`propagated`/`propagated`, informational only per the known
+per-pin-vs-per-net residual.
+
+Per-pin table (`still` = our sweep-cap flag; `0/0` = both densities
+exactly 0, ratio undefined; `inf` = ours nonzero / OpenSTA 0):
+
+| pin | stratum | kind | still | ours_d | sta_d | r_d | ours_P | sta_P | ΔP |
+|---|---|---|---|---|---|---|---|---|---|
+| `_06201_/X` | ctrl_outside | comb | 1 | 3.704e+07 | 4.192e+06 | 8.84 | 0.0097 | 0.0010 | +0.0087 |
+| `_07492_/X` | ctrl_outside | comb | 0 | 1.645e+06 | 1.652e+06 | 0.996 | 0.0051 | 0.0050 | +0.0001 |
+| `_07631_/X` | ctrl_outside | comb | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_07638_/X` | ctrl_outside | comb | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_10027_/Q` | ctrl_outside | seq | 1 | 3.139e+07 | 2.758e+06 | 11.4 | 0.0084 | 0.0010 | +0.0074 |
+| `_11098_/Q` | ctrl_outside | seq | 0 | 1.667e+07 | 1.665e+07 | 1 | 0.3333 | 0.3340 | -0.0007 |
+| `_11137_/Q` | ctrl_outside | seq | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_11440_/Q` | ctrl_outside | seq | 1 | 8.339e+06 | 5.659e+07 | 0.147 | 0.0018 | 0.1580 | -0.1562 |
+| `_04922_/Y` | cv_scc | comb | 0 | 0 | 0.001137 | 0 | 1.0000 | 1.0000 | +0.0000 |
+| `_05767_/X` | cv_scc | comb | 0 | 1.25e+07 | 1.25e+07 | 1 | 0.5000 | 0.5000 | +0.0000 |
+| `_07714_/X` | cv_scc | comb | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_07766_/Y` | cv_scc | comb | 0 | 0 | 0 | 0/0 | 1.0000 | 1.0000 | +0.0000 |
+| `_11172_/Q` | cv_scc | seq | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_11195_/Q` | cv_scc | seq | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_11216_/Q` | cv_scc | seq | 0 | 0 | 0 | 0/0 | 0.0000 | 0.0000 | +0.0000 |
+| `_11481_/Q` | cv_scc | seq | 0 | 1.25e+08 | 1.25e+08 | 1 | 0.5000 | 0.5000 | +0.0000 |
+| `_05254_/Y` | sm_comb_rho_pos | comb | 1 | 1.622e+08 | 5.092e+06 | 31.9 | 0.9461 | 0.9980 | -0.0519 |
+| `_05257_/Y` | sm_comb_rho_pos | comb | 1 | 1.099e+09 | 5.948e+07 | 18.5 | 0.3590 | 0.3820 | -0.0230 |
+| `_05853_/X` | sm_comb_rho_pos | comb | 1 | 2.717e+04 | 3325 | 8.17 | 0.0000 | 0.0000 | +0.0000 |
+| `_06163_/X` | sm_comb_rho_pos | comb | 1 | 1.259e+08 | 8.615e+07 | 1.46 | 0.2165 | 0.0500 | +0.1665 |
+| `_07666_/Y` | sm_comb_rho_pos | comb | 1 | 0.0007442 | 0 | inf | 0.0000 | 0.0000 | +0.0000 |
+| `_07951_/X` | sm_comb_rho_pos | comb | 1 | 1.52e+06 | 1.157e+06 | 1.31 | 0.0007 | 0.0010 | -0.0003 |
+| `_08024_/X` | sm_comb_rho_pos | comb | 1 | 1.706e+04 | 1.317e+04 | 1.3 | 1.0000 | 1.0000 | -0.0000 |
+| `_08352_/X` | sm_comb_rho_pos | comb | 1 | 1.133e+05 | 1e+05 | 1.13 | 0.0000 | 0.0000 | +0.0000 |
+| `_08387_/Y` | sm_comb_rho_pos | comb | 1 | 2.399 | 0.3364 | 7.13 | 1.0000 | 1.0000 | +0.0000 |
+| `_08471_/X` | sm_comb_rho_pos | comb | 1 | 1.25e+08 | 1.225e+08 | 1.02 | 0.5000 | 0.5710 | -0.0710 |
+| `_08961_/X` | sm_comb_rho_pos | comb | 1 | 4.391e+07 | 2.284e+07 | 1.92 | 0.0162 | 0.9870 | -0.9708 |
+| `_09579_/X` | sm_comb_rho_pos | comb | 1 | 1.695e+08 | 1.75e+08 | 0.968 | 0.2093 | 0.2380 | -0.0287 |
+| `_05064_/X` | sm_comb_rho_zero | comb | 1 | 2689 | 2236 | 1.2 | 0.0000 | 0.0000 | +0.0000 |
+| `_06128_/X` | sm_comb_rho_zero | comb | 1 | 2.255e+07 | 1.666e+07 | 1.35 | 0.0053 | 0.0040 | +0.0013 |
+| `_06256_/Y` | sm_comb_rho_zero | comb | 1 | 5.5e+05 | 5.022e+05 | 1.1 | 0.9997 | 1.0000 | -0.0003 |
+| `_06496_/X` | sm_comb_rho_zero | comb | 1 | 1.312e+04 | 946.4 | 13.9 | 0.0000 | 0.0000 | +0.0000 |
+| `_06834_/X` | sm_comb_rho_zero | comb | 1 | 5108 | 375.7 | 13.6 | 0.0000 | 0.0000 | +0.0000 |
+| `_08079_/X` | sm_comb_rho_zero | comb | 1 | 2.142e+06 | 1.951e+06 | 1.1 | 0.0011 | 0.0010 | +0.0001 |
+| `_08454_/X` | sm_comb_rho_zero | comb | 1 | 4.814e+06 | 3.07e+04 | 157 | 0.0011 | 0.0000 | +0.0011 |
+| `_08905_/Y` | sm_comb_rho_zero | comb | 1 | 1.152e+07 | 3.904e+05 | 29.5 | 0.9965 | 1.0000 | -0.0035 |
+| `_09125_/X` | sm_comb_rho_zero | comb | 1 | 1.477e+08 | 1.418e+08 | 1.04 | 0.2372 | 0.2260 | +0.0112 |
+| `_09355_/X` | sm_comb_rho_zero | comb | 1 | 1.951e+04 | 2374 | 8.22 | 0.0000 | 0.0000 | +0.0000 |
+| `_09581_/X` | sm_comb_rho_zero | comb | 1 | 1.252e+08 | 3.415e+07 | 3.67 | 0.0657 | 0.5010 | -0.4353 |
+| `_09603_/X` | sm_comb_rho_zero | comb | 1 | 8657 | 1161 | 7.46 | 0.0000 | 0.0000 | +0.0000 |
+| `_10203_/Q` | sm_seq | seq | 1 | 5108 | 367.1 | 13.9 | 0.0000 | 0.0000 | +0.0000 |
+| `_10341_/Q` | sm_seq | seq | 1 | 7400 | 732.6 | 10.1 | 0.0000 | 0.0000 | +0.0000 |
+| `_10540_/Q` | sm_seq | seq | 1 | 3307 | 161 | 20.5 | 0.0000 | 0.0000 | +0.0000 |
+| `_10689_/Q` | sm_seq | seq | 1 | 1722 | 107.3 | 16 | 0.0000 | 0.0000 | +0.0000 |
+| `_10874_/Q` | sm_seq | seq | 1 | 7400 | 732.7 | 10.1 | 0.0000 | 0.0000 | +0.0000 |
+| `_11012_/Q` | sm_seq | seq | 1 | 1.211e+04 | 1972 | 6.14 | 0.0000 | 0.0000 | +0.0000 |
+| `_11323_/Q` | sm_seq | seq | 1 | 5.615e+07 | 5.734e+06 | 9.79 | 0.0190 | 0.0020 | +0.0170 |
+| `_11506_/Q` | sm_seq | seq | 1 | 1.25e+08 | 1.225e+08 | 1.02 | 0.5000 | 0.4290 | +0.0710 |
+
+**Aggregates** (per pre-registered rubric; `log10 r_d` median/mean,
+diverged = `r_d > 1.5` or `< 0.67`, `|ΔP| > 0.05` share):
+
+| group | n | med log10 r_d | mean log10 r_d | diverged | med \|ΔP\| | \|ΔP\|>0.05 |
+|---|---|---|---|---|---|---|
+| sm_comb_rho_pos | 12 | +0.165 | +0.479 | 5 (42%) | 0.0117 | 4 (33%) |
+| sm_comb_rho_zero | 12 | +0.718 | +0.717 | 7 (58%) | 0.0002 | 1 (8%) |
+| sm_seq | 8 | +1.004 | +0.932 | 7 (88%) | 0.0000 | 1 (12%) |
+| cv_scc | 8 | +0.000 | +0.000 | 1 (12%) | 0.0000 | 0 (0%) |
+| ctrl_outside | 8 | +0.000 | +0.234 | 3 (38%) | 0.0004 | 1 (12%) |
+| **in_SCC** | 40 | +0.788 | +0.646 | 20 (50%) | 0.0000 | 6 (15%) |
+| **out_of_SCC** | 8 | +0.000 | +0.234 | 3 (38%) | 0.0004 | 1 (12%) |
+| still=1, in_SCC | 32 | +0.853 | +0.688 | 19 (59%) | 0.0001 | 6 (19%) |
+| still=0, in_SCC | 8 | +0.000 | +0.000 | 1 (12%) | 0.0000 | 0 (0%) |
+| still=1, ctrl | 3 | +0.946 | +0.390 | 3 (100%) | 0.0087 | 1 (33%) |
+| still=0, ctrl | 5 | −0.001 | −0.001 | 0 (0%) | 0.0000 | 0 (0%) |
+
+(`inf`/`0/0`/`nan` rows excluded from the log stats; the cv_scc
+"diverged" row is `_04922_/Y` `r_d = 0` — ours exactly 0 vs OpenSTA
+0.001137 transitions/s, a converged pin where OpenSTA keeps a
+trickle ours zeroed.)
+
+**Rubric landing: H3 — divergence tracks `still_moving`, not
+`rho`.** The pre-registered branches, read against the table:
+
+- **H1 (reconvergent-localized) rejected**: `sm_comb_rho_pos`
+  (ρ ≥ 1, reconvergent ancestors) does **not** diverge more than
+  `sm_comb_rho_zero` — median +0.165 vs **+0.718**, mean +0.479 vs
+  +0.717. If the comb map's local-marginal independence error were
+  the per-pin carrier, the reconvergent stratum should sit worse;
+  it sits better on the median (its two largest `r_d` — 31.9, 18.5 —
+  plus `inf` are offset by six near-parity rows at 0.97–1.46). Reconvergent
+  double-counting is **not** the dominant per-pin divergence
+  pattern at this sample.
+- **H2 (uniform map bias) rejected**: converged pins sit at parity —
+  `cv_scc` median exactly 0.000, `ctrl` still=0 median −0.001; the
+  only diverged converged row in 13 is `_04922_/Y` `r_d` = 0 (ours
+  exact-zero vs an OpenSTA 0.0011/s trickle — under-, not over-prediction). A global semantic
+  (clip/seeds/window) would move them too.
+- **H3 (unconverged-iterate) supported**: still-moving=1 pins
+  skew strongly **upward** — in-SCC median +0.853 log10 ≈ 7×,
+  sm_seq median +1.004 ≈ 10×, 19/32 in-SCC still-moving rows diverged
+  (plus one `inf`) outside the 0.67–1.5 band — with near-parity rows at `r_d` 0.97–1.46 and
+  one downward outlier `_11440_/Q` `r_d` = 0.147 (the bidirectional
+  per-pin noise the design caveat predicted); ctrl still=1 rows
+  diverge 3/3 (8.84×, 11.4×, 0.147×), while still-moving=0 pins
+  sit at parity. The divergence is carried by the
+  sweep-cap-unconverged set — 95.9 % of the 5,922 still-moving
+  candidates live in the 6,061-node SCC per
+  `n7-cyclic-convergence` — including 3 ctrl rows outside the
+  giant SCC (small SCCs 1–4), so it is not giant-SCC-specific
+  structure but the *unconverged iteration state* itself.
+
+Sharpening vs the bare H3 label: `still_moving` is our cap-512 flag,
+and `n7-cyclic-convergence` already measured the iterated map's
+*fixed point* ~+37 % over OpenSTA (iterates rise with sweeps) — so
+the per-pin overshoot is not a truncation transient that a bigger
+cap would erase; it is the position-dependent distance between our
+iterate and OpenSTA's propagated values, largest exactly where our
+iteration has not settled. Largest single-pin `r_d`: `_08454_/X`
+157×, `_05254_/Y` 31.9×, `_08905_/Y` 29.5×. Largest |ΔP|:
+`_08961_/X` −0.971 (ours_P 0.016 vs sta_P 0.987 — still-moving,
+ρ = 6), `_09581_/X` −0.435, `_11440_/Q` −0.156. Edge rows recorded
+literally: `_07666_/Y` `inf` (ours 7.4e-4 vs OpenSTA exactly 0,
+still-moving), eight `0/0` rows (both zero — parity), `_04922_/Y`
+`r_d` = 0 (converged, ours zeroed a 0.0011/s OpenSTA trickle).
+All 48 `propagated`/`propagated` — no source-label divergence in
+sample.
+
+**Named next ticket**: per the H3 branch — iteration / fixed-point
+work on the cyclic activity map (feeds the `perf-activity-cyclic`
+lineage). Working name `n7-cyclic-iterate`. The comb-map
+independence-assumption carrier named by `n7-model-semantics`
+remains the deeper residual but is **not** supported as the
+per-pin divergence driver by this golden; any comb-map fix ticket
+should re-earn its case against this table first.
+
+**Runtimes**: ours `power` wall 1426 ms (`activity.cyclic` 1220.5
+ms); probe script wall 4.5 s for two container openroad runs;
+instrumented dump ~1.4 s per run ×2.
+
+**Version decision: none** — measurement + committed goldens/docs
+only; `crates/` instrumentation reverted before commit (the
+`GRUS_MODEL_DUMP` surface stays ephemeral; `power --json` proven
+byte-identical patched vs unpatched).
