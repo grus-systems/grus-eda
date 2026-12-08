@@ -56,8 +56,48 @@ model-mismatch problem?
 
 ## Outcome
 
-_To be filled during implementation with the measured legs, the `s`
-values, the verdict, and (if `iteration-scheme`) the shipped change._
+**Verdict: `model-mismatch`** — measurement-only landing (2026-12-08,
+docs/results.md entry of the same date). All legs `cmp`-clean across
+two processes; gcd S2048 control byte-identical.
+
+Measured `s` values (gap = `ours_L0 − opensta` = 2.50252e-3 W):
+
+| leg | `cyclic_unconverged` | ours `total_w` | `s` |
+|---|---|---|---|
+| L0 (512, topo-then-netid, α=1, `{0,0}`) | 5,922 | 1.689834e-2 | 0 |
+| S1024 | 5,868 | 1.815321e-2 | −0.501 |
+| S2048 | 5,859 | 1.908388e-2 | −0.873 |
+| S8192 | 5,854 | 1.952900e-2 | −1.051 |
+| O-seqfirst | 5,922 | 1.689611e-2 | +0.001 |
+| O-netid | 5,939 | 1.729777e-2 | −0.160 |
+| D05 (α=0.5, cap 512) | 5,981 | 1.529040e-2 | +0.643 |
+| D05-S2048 (α=0.5, cap 2048) | 5,938 | 1.767490e-2 | −0.310 |
+| I-keepfill | 5,904 | 2.612239e-2 | −3.686 |
+
+Gate application:
+
+- Sweep legs show `s < 0` **growing with cap** — the iterate rises
+  away from OpenSTA (fixed-point direction confirmed; consistent
+  with the 20k-sweep 1.9727e-2 W point). B1 disqualified.
+- Order legs neutral-to-worse — B2 disqualified.
+- D05 clears `s ≥ 0.20` but **fails the B3 discriminator**: the gain
+  does not survive D05-S2048 (`s` → −0.310, still 5,938
+  unconverged) — under-relaxation only samples an earlier point on
+  the same rising trajectory. Cap-truncation cosmetics, not a
+  scheme fix. B3 disqualified.
+- I-keepfill strongly negative — B4 disqualified.
+- O-jacobi / D025 conditional legs not run: their triggers did not
+  fire (coupling direction irrelevant; damping falsified).
+
+Attribution recorded in docs/results.md: one 6,061-node
+sequential-feedback SCC holds 95.9 % of still-moving candidates and
+99.9 % of the per-instance power divergence; the Combinational
+group feed overshoots OpenSTA by +44.7 % (Sequential +5.9 %). The
+fixed point of the `{prob_one, eff_toggles}` map itself is ~+37 %
+above OpenSTA — the residual is a **model-semantics** difference
+(seq-copy clip ratchet / independent-input prob-sensitivity map /
+unknown-supplies-`{0,0}` rule), not an iteration-scheme defect.
+Phase B does not run; no `crates/` change, no version bump.
 
 ## Files
 
