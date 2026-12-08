@@ -116,11 +116,27 @@ no PRNG, no wall-clock input). Inputs: `<prefix>.census.tsv`,
   (recomputed per run — never hardcode `64`).
 - **in_set candidates**: rows of `census.tsv`.
 - **Control pool**: nets in `nets.tsv` with `origin == propagated`
-  **and not** an `in_set` candidate (i.e. absent from `census.tsv`)
   **and** `driver_kind ∈ {comb, seq}` **and** a `/`-containing
-  `driver_pin` (cell-driven — excludes io-driven and undriven nets).
-  These are the acyclic/Kahn-resolved nets: the "~parity elsewhere"
+  `driver_pin` (cell-driven — excludes io-driven and undriven nets)
+  **and outside the giant SCC** — i.e. `scc_id != giant_scc_id` for
+  census members, or absent from `census.tsv` entirely (the
+  acyclic/Kahn-resolved nets). These are the "~parity elsewhere"
   control for the reconvergent hypothesis.
+
+  *Amended 2026-12-08 (implementation):* the original definition
+  required `origin == propagated` **and not** an `in_set` candidate.
+  Measured on this worktree's dump: picorv32 has exactly **one**
+  propagated non-candidate net (`_04923_/Y`, net 1550) — the entire
+  cell-driven activity graph is cyclic (6,539 propagated = 6,538
+  in_set candidates + 1). A 1-pin control cannot carry the
+  in-SCC vs out-of-SCC aggregate the comparison needs, so the pool
+  was widened to all propagated cell-driven nets outside the giant
+  SCC: the 477 non-giant in_set candidates (small SCCs of size
+  1–4, still cyclic-iterated — still-moving and converged both
+  represented) plus the single acyclic net. The stratum keeps its
+  name `ctrl_outside` (outside the *giant* SCC) and its manifest
+  rows carry the census `still_moving`/`rho`/`topo_level`/`scc_size`
+  fields where the net is a candidate, `-` for the acyclic row.
 
 ### 2.2 Strata (48 pins target)
 

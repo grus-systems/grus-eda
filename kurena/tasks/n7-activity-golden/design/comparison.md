@@ -93,8 +93,13 @@ Per stratum and per in/out-SCC group:
 
 Groups: **in-SCC** = strata `sm_comb_rho_pos`, `sm_comb_rho_zero`,
 `sm_seq`, `cv_scc` (all giant-SCC); **out-of-SCC** =
-`ctrl_outside`. (Small-SCC converged candidates are unrepresented —
-named limitation, acceptable at n≈48.)
+`ctrl_outside`. (Amended with `sampling.md` §2.1: `ctrl_outside` is
+all propagated cell-driven nets outside the giant SCC — the 477
+non-giant in_set candidates in small SCCs of size 1–4 plus the one
+acyclic propagated net — because picorv32 has no acyclic propagated
+population to sample. The stratum mixes still-moving and converged
+rows; both are recorded per-pin so the still-moving contrast (H3)
+remains readable inside the group.)
 
 ## 5. Pre-registered reading rubric
 
