@@ -20,6 +20,12 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 CONTAINER_IMAGE="ghcr.io/librelane/librelane:3.0.16"
 PDK_HOST_ROOT="${PDK_ROOT:-${HOME}/.ciel}"
 
+if [ ! -d "${PDK_HOST_ROOT}/sky130A" ]; then
+    echo "Error: sky130A PDK not found at ${PDK_HOST_ROOT}/sky130A." >&2
+    echo "Please ensure Ciel/Volare sky130A is installed in ~/.ciel or set PDK_ROOT." >&2
+    exit 1
+fi
+
 if [ ! -f /.dockerenv ] && [ ! -f /nix/var/nix/profiles/default/bin/openroad ]; then
     if docker info >/dev/null 2>&1; then
         docker_cmd="docker"
@@ -70,7 +76,8 @@ import math
 import re
 import sys
 
-ACT = re.compile(r"^ACT (\S+) (\S+) (\S+) (\S+)(?: (\S+))?$")
+ACT = re.compile(r"^ACT (\S+) (\S+) (\S+) (\S+)$")
+ACT_ERR = re.compile(r"^ACT (\S+) ERROR(?:\s+(.*))?$")
 
 
 def act_lines(path):
@@ -98,13 +105,16 @@ for line in open("/work/tests/designs/picorv32/pico_act_pins.tsv"):
 activity = {}
 errors = []
 for line in run1:
+    me = ACT_ERR.match(line)
+    if me:
+        errors.append((me.group(1), me.group(2) or "ERROR"))
+        continue
     m = ACT.match(line)
     if not m:
+        if line.startswith("ACT "):
+            errors.append((line, "unparseable ACT row"))
         continue
     pin, d, p, src = m.group(1), m.group(2), m.group(3), m.group(4)
-    if d == "ERROR":
-        errors.append((pin, f"{p} {src}"))
-        continue
     try:
         density, prob = float(d), float(p)
     except ValueError:

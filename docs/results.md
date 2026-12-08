@@ -20946,6 +20946,29 @@ still_moving 5922 / giant SCC 6061. `power --json` wall 1426 ms;
 `propagated`/`propagated`, informational only per the known
 per-pin-vs-per-net residual.
 
+Join command (run from repo root; asserts the 1:1:1 pin sets and
+prints per-pin `r_d`/`ΔP` — the table above is this output joined
+with the manifest strata):
+
+```sh
+python3 - <<PY
+import csv, json
+sta = json.load(open("tests/designs/picorv32/picorv32.activity.reference.json"))[
+    "sessions"]["default"]["activity"]
+ours = {r["pin"]: r for r in csv.DictReader(
+    open("tests/designs/picorv32/picorv32.activity.ours.tsv"),
+    delimiter="\t") if r["pin"] and not r["pin"].startswith("#")}
+mani = [l.split("\t")[0] for l in open("tests/designs/picorv32/pico_act_pins.tsv")
+        if l.strip() and not l.startswith(("#", "pin\t"))]
+assert len(mani) == len(set(mani)) == 48
+assert set(sta) == set(ours) == set(mani), "pin sets differ"
+for p in sorted(mani):
+    sd, od = float(sta[p]["density"]), float(ours[p]["density"])
+    rd = "inf" if od and not sd else ("0/0" if not od and not sd else od / sd)
+    print(f"{p}\t{rd}\t{float(ours[p][prob_one]) - float(sta[p][prob])}")
+PY
+```
+
 Per-pin table (`still` = our sweep-cap flag; `0/0` = both densities
 exactly 0, ratio undefined; `inf` = ours nonzero / OpenSTA 0):
 
@@ -21017,10 +21040,12 @@ diverged = `r_d > 1.5` or `< 0.67`, `|ΔP| > 0.05` share):
 | still=1, ctrl | 3 | +0.946 | +0.390 | 3 (100%) | 0.0087 | 1 (33%) |
 | still=0, ctrl | 5 | −0.001 | −0.001 | 0 (0%) | 0.0000 | 0 (0%) |
 
-(`inf`/`0/0`/`nan` rows excluded from the log stats; the cv_scc
-"diverged" row is `_04922_/Y` `r_d = 0` — ours exactly 0 vs OpenSTA
-0.001137 transitions/s, a converged pin where OpenSTA keeps a
-trickle ours zeroed.)
+(`inf`/`0/0`/`nan` rows are excluded from the log stats and from
+the diverged/|ΔP| band counts — `n` still counts them, so the
+`sm_comb_rho_pos` `inf` row `_07666_/Y` sits in n=12 but not among
+the 5 diverged; the cv_scc "diverged" row is `_04922_/Y` `r_d = 0`
+— ours exactly 0 vs OpenSTA 0.001137 transitions/s, a converged pin
+where OpenSTA keeps a trickle ours zeroed.)
 
 **Rubric landing: H3 — divergence tracks `still_moving`, not
 `rho`.** The pre-registered branches, read against the table:

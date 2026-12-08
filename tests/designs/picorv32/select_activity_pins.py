@@ -27,12 +27,12 @@ for seq/control rows, then take evenly spaced quantiles
 floor(j*n/k). A giant-SCC stratum short of target fills from the
 same stratum outside the giant SCC (still in_set candidates).
 
-Everything is deterministic: sorted iteration only, no PRNG, no
-wall-clock input. `--check` re-derives both outputs from the dump and
-compares them to the committed files — the `# generated`/`# dump`
-provenance comment lines are exempt (they legitimately differ across
-regenerations); every data row and every data-derived comment must
-match byte-for-byte.
+Everything is deterministic: sorted iteration only, no PRNG; the
+selection consumes no wall-clock input. `--check` re-derives both
+outputs from the dump and compares them to the committed files — the
+`# generated`/`# dump` provenance comment lines are exempt (they
+legitimately differ across regenerations); every data row and every
+data-derived comment must match byte-for-byte.
 """
 
 import argparse
@@ -173,12 +173,8 @@ def main():
         """Giant-SCC candidates matching `filt`, fallback = the same
         filter outside the giant SCC (still in_set)."""
         prim = safe_census([r for r in census if giant(r) and filt(r)])
-        all_prim = [r for r in census if giant(r) and filt(r)]
         fb = safe_census([r for r in census if not giant(r) and filt(r)])
         picks, st = select(prim, fb, k, key)
-        st["pool_total"] = len(all_prim) + len(
-            [r for r in census if not giant(r) and filt(r)]
-        )
         stats[name] = st
         return picks
 
