@@ -262,7 +262,7 @@ checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
 
 [[package]]
 name = "grus-eda"
-version = "0.18.17"
+version = "0.18.18"
 dependencies = [
  "anyhow",
  "clap",
@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "grus-eda-core"
-version = "0.18.17"
+version = "0.18.18"
 dependencies = [
  "anyhow",
  "bincode",

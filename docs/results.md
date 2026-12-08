@@ -21110,3 +21110,715 @@ instrumented dump ~1.4 s per run ×2.
 only; `crates/` instrumentation reverted before commit (the
 `GRUS_MODEL_DUMP` surface stays ephemeral; `power --json` proven
 byte-identical patched vs unpatched).
+
+### 2026-12-08 — n7-cyclic-iterate: OpenSTA per-pin activity lies on our iterate trajectory — `iteration-semantics`, `CYCLIC_MAX_SWEEPS` 512→96 ships (v0.18.18)
+
+Follow-up to `n7-activity-golden` (H3: the ours-vs-OpenSTA per-pin
+divergence tracks the sweep-cap-unconverged set) asking the
+trajectory question: **where does OpenSTA's `{density, P(1)}` sit
+relative to our `{prob_one, eff_toggles}` iterate across sweep
+checkpoints?** Phase A ran the pre-registered census
+(`kurena/tasks/n7-cyclic-iterate/design/preregistration.md` —
+committed before any trajectory run): checkpoint set
+K = {1,2,4,8,16,32,48,64,96,128,160,192,256,320,384,448,512,576,640,
+704,768,832,896,960,1024,1152,1280,1536,1792,2048} (30 sweeps),
+on-trajectory band `r_d ∈ [0.67, 1.5]` (degenerate `d_sta = 0`:
+`d_ours ≤ 1.0` transitions/s), strict joint `dp_ok` = `|ΔP| ≤ 0.05`,
+per-pin classification decision order, and the §6 verdict thresholds
+(≥20/32 on-trajectory → `iteration-semantics`; ≤12 →
+`fixed-point-gap`; 13–19 → `mixed`).
+
+**Instrumentation** (ephemeral, reverted before the shipped commit —
+same discipline as runs #131–#133): `/tmp/n7it-instr.patch` sha256
+`549c8492d15cb858523f6258b91749d56899a8ebe69ee2dd42b6c4112737dc0a`
+= the `n7-activity-golden` dump patch (`/tmp/n7ag-instr.patch`
+sha256 `e06ed752…`, verified `git apply --check`-clean) **plus** a
+new `.traj.tsv` hunk in `cyclic_fixed_point`: after each sweep's
+candidate loop (and the jacobi `pending` drain), before the
+convergence/cap breaks, one row per `in_set` candidate
+(NetId order — comparable across update orders) at sweeps ∈ K,
+`{prob_one, eff_toggles/window_s}` at `{:.6e}`. Read-only by
+construction; output invariance re-proven (below).
+
+**Legs** (debug build, this machine, sequential; every artifact
+`cmp`-clean across two processes — `.json`, `.traj.tsv`,
+`.census.tsv`, `.nets.tsv`, `.summary.txt`; dumps/JSONs/logs all in
+`/tmp`, nothing under `tests/` touched by Phase A):
+
+| leg | design | env | wall ×2 | `power.activity.cyclic` | `cyclic_unconverged` | `total_w` | `cmp` |
+|---|---|---|---|---|---|---|---|
+| L0 | picorv32 | dump only (cap 512) | 1.48 s / 1.48 s | 1143.20 ms | 5922 | 1.6898344e-2 | clean ×5 artifacts |
+| S1024 | picorv32 | `GRUS_CYCLIC_MAX_SWEEPS=1024` | 2.58 s / 2.58 s | 2247.91 ms | 5868 | 1.8153206e-2 | clean |
+| S2048 | picorv32 | `GRUS_CYCLIC_MAX_SWEEPS=2048` | 4.75 s / 4.75 s | 4416.41 ms | 5859 | 1.9083881e-2 | clean |
+| G0 | gcd | dump only | 0.09 s / 0.09 s | — | 0 (converged, 34 sweeps) | 1.0304542e-3 | clean |
+
+**Output invariance** (the new hunk sits inside the sweep loop —
+re-proved): unpatched vs patched `power --json` with
+`GRUS_MODEL_DUMP` set — picorv32 **cmp-clean**, gcd **cmp-clean**.
+
+**Consistency gates** (all pass before classification):
+
+- L0 census scalars match `n7-activity-golden` exactly:
+  `unknown_nets=64`, `in_set_candidates=6538`, `still_moving=5922`,
+  `cyclic_unconverged=5922`, `sweeps_run=512`, `giant_scc_id=64`,
+  `giant_scc_size=6061`.
+- Trajectory prefix-consistency: 111,146 `(net, sweep≤512)` rows
+  identical across the L0/S1024/S2048 legs (Gauss-Seidel cap-
+  independence), 0 diffs; S2048 emitted all 30 K checkpoints
+  (196,140 rows = 6,538 × 30).
+- Final consistency: L0 `.nets.tsv` `prob_one`/`eff_toggles_rate`
+  for all 48 manifest nets == `picorv32.activity.ours.tsv`
+  `prob_one`/`density` (0/48 diffs — `window_s = 1` makes the rate
+  column the density).
+- Pin sets 1:1:1:1 across manifest / golden / ours TSV / traj rows
+  (48; asserted, not assumed — all 48 manifest nets are `in_set`).
+
+**Trajectory table**: `kurena/tasks/n7-cyclic-iterate/design/
+trajectory.tsv` — 1,632 rows (48 pins × 30 sweep checkpoints +
+`final@512/1024/2048` + `shipped`), columns
+`pin net stratum kind still_moving checkpoint sweep prob_one
+density_rate r_d dP in_band dp_ok`. **Classification**:
+`design/classification.md` — the authoritative 48-row per-pin table,
+stratum rollups, verdict-population readout. Join and
+classification commands are recorded verbatim at the end of this
+entry (heredoc precedent — no committed script).
+
+**Verdict-of-record: `iteration-semantics`.** Of the 32
+still-moving in-SCC golden pins (the §6 primary population),
+**31 classify `on-trajectory`** — OpenSTA's golden value lies on
+our iterate trajectory at some checkpoint — vs thresholds ≥20 for
+`iteration-semantics`, ≤12 for `fixed-point-gap`. The single
+exception `_05257_/Y` is `non-monotone` + `crossed_between`: its
+trajectory leapt the whole band between checkpoints s16→s32
+(r_d 1.96 at s32 already above 1.5) and never landed inside —
+recorded literally, not smoothed over. `on-trajectory-2d` (density
+*and* `prob_one` both in band at some checkpoint) holds for 29/31
+on-trajectory pins — **not** a density-only verdict.
+
+**The effective sweep is ~96.** `k*` (closest approach,
+`min |log10 r_d|` over in-band points, ties→earliest) over the 31
+on-trajectory pins: min 32, **median 96**, max 512 — histogram
+32×4, 48×1, 64×2, **96×20**, 128×1, 320×1, 448×1, 512×1. The
+dominant cluster is the pre-registered B1 mechanism: OpenSTA's
+answer ≈ our iterate truncated near sweep ~96 under the shipped
+topo-then-netid order. Direction strings are overwhelmingly
+`==+++…` — flat out of the `{0,0}` reset for ~2 checkpoints, then
+monotone rise through cap 2048 (the runaway pins reach `r_d` 20–
+2,735 by s2048 — e.g. `_08454_/X` 0.959@96 → 2.85@128 → 156@512 →
+2,735@2048 — while mild pins asymptote near `r_d` ≈ 1.2).
+
+**Stratum rollup** (full tables in `classification.md`): in-SCC
+40 pins → 38 on-trajectory / 1 asymptote-below (`_04922_/Y`,
+converged `r_d`=0 trickle row) / 1 non-monotone; out-of-SCC 8/8
+on-trajectory. Still-moving 35 → 34 on-trajectory (median k* 96);
+converged 13 → 12 on-trajectory + 1 below (median k* 512 — the
+flat trajectories sit wherever they converged). Comb 30/32,
+seq **16/16** on-trajectory — the seq stratum is *fully*
+on-trajectory, consistent with H3's seq +1.00 log10 skew being the
+same truncation effect. rho_pos vs rho_zero shows no class
+difference (both ~all on-trajectory) — reconvergence is not the
+carrier, matching H3's rejection of H1.
+
+**Phase B — B1 effective-cap ships.** The trajectory data named a
+concrete mechanism (dominant `k*` cluster → OpenSTA ≈ iterate at
+~k* sweeps → B1). Pre-registered candidate caps = quartiles of
+`k*` snapped to K: Q1 = median = Q3 = **96** (20/31 pins sit
+exactly there) → candidate set {96}. Evaluation legs on the same
+instrumented binary, `GRUS_MODEL_DUMP` on, two-process `cmp` clean:
+
+| leg | cap | `total_w` | `s` = (base−leg)/gap | vs OpenSTA | cyclic ms | `cmp` |
+|---|---|---|---|---|---|---|
+| L0 base | 512 | 1.6898344e-2 | 0 | +17.38 % | 1143.2 | — |
+| **B1** | **96** | **1.4380144e-2** | **1.0063** | **−0.109 %** | 245.95 (patched) / 196.16 (shipped) | clean |
+| sens | 64 | 1.3927978e-2 | 1.187 | −3.25 % | — | clean |
+| sens | 128 | 1.4816318e-2 | 0.832 | +2.92 % | — | clean |
+
+(`ours_base` = L0 1.6898344e-2 W, OpenSTA feed `inst_feed_total_w`
+= 1.4395823e-2 W, `gap` = 2.50252e-3 W — same-session measurements;
+the 64/128 legs are sensitivity context beyond the pre-registered
+candidate set, recorded not selected — the s(cap) response is
+smooth and peaks at the parity point ~96, which is itself evidence
+for a real effective-sweep rather than a fitted constant.)
+
+At cap 96 the verdict population lands **29/32 in-band** at the
+shipped point (vs 13/32 in-band at cap 512 — the 19-pin H3
+diverged set);
+the 3 misses are `_05254_/Y` (fast riser, wanted ~48–64),
+`_05257_/Y` (the crossed-between pin), `_08961_/X` (late bloomer,
+k*=320). gcd control: `GRUS_CYCLIC_MAX_SWEEPS=96` output
+**byte-identical** to the G0 baseline (converges at 34 sweeps — the
+cap never binds; `cyclic_unconverged=0`, ~34-sweep convergence
+unchanged, +0.5 % `inst_feed_total_w` class preserved).
+Runtime veto: cyclic phase *drops* 1143 → ~200 ms (lower cap is
+faster — the veto binds only upward). E8 gate and microbenches
+verified post-change below.
+
+**Shipped change** (`crates/grus-eda-core/src/activity.rs` only):
+`CYCLIC_MAX_SWEEPS` 512 → **96**, comment records the k* evidence.
+The earlier `n7-cyclic-convergence` conclusion ("overshoot is a
+fixed-point property, not cap truncation") is **revised**: the
+per-pin golden shows OpenSTA's values on our trajectories — the
+fixed point genuinely sits higher, but OpenSTA's effective result
+corresponds to truncation at ~96 sweeps under our order. Version
+bump 0.18.17 → **0.18.18** in the same commit.
+
+**Verification**:
+
+- Same-session determinism: shipped (unpatched) binary
+  `power --json` ×2 on picorv32 and gcd — `cmp` clean both; shipped
+  picorv32 JSON `cmp`-identical to the patched cap-96 eval leg
+  (instrumentation invariance reconfirmed); gcd JSON
+  `cmp`-identical to the pre-change G0 baseline.
+- `inst_feed_total_w` same-session: picorv32 ours
+  **1.4380144e-2 W** vs OpenSTA **1.4395823e-2 W** — ours is
+  1.57e-5 W (**0.11 %**) *below* OpenSTA (was +17.4 % above at
+  cap 512); gcd ours 1.0304542e-3 vs OpenSTA 1.0361524e-3 =
+  **+0.5 %** unchanged.
+- `cargo test -p grus-eda-core --lib power` — 7/7 green
+  (`mb`/`mbw`/`mba`/`mbs`/`cp` goldens unmoved — microbench cones
+  converge before 96 sweeps; `mbs` `cyclic_unconverged == 0`
+  still holds).
+- `cargo test -p grus-eda-core --test irdrop` — 3/3 green on both
+  designs after regenerating the picorv32 E8 ours artifacts with
+  the release binary (`grus-eda irdrop --reference
+  picorv32.irdrop.reference.json --out-dir tests/designs/picorv32`,
+  no activity/parasitics — `phase-b.md` landing shape; gcd
+  artifacts byte-stable, its summary regen discarded as
+  `elapsed_ms` noise). The test's byte-identity check on the
+  committed CSVs is the proof.
+- **Prove-red**: `CYCLIC_MAX_SWEEPS` mutated 96 → 512 →
+  `test_irdrop_matches_reference` went red on both picorv32 ours
+  CSVs (`stale artifact`, first differing line 3) → restored →
+  green. The committed artifacts genuinely depend on the change.
+- `cyclic_unconverged` = 5,981 at cap 96 (truncated iterates by
+  design — the diagnostic now counts the OpenSTA-equivalent
+  truncation set, not a convergence failure).
+
+**Residual after the fix**: the +17.4 % picorv32 `inst_feed_total_w`
+overshoot is closed — ours now sits 0.11 % *below* OpenSTA. What
+remains named: the 3/32 verdict-population per-pin misses at the
+shipped point (`_05254_/Y` 4.06×, `_05257_/Y` 8.20×, `_08961_/X`
+0.218× — fast risers and the late bloomer a single global cap
+cannot fit), the `prob_one`-side misses (`_08961_` ΔP −0.98,
+`_09581_` −0.48 — density crosses but P(1) does not track), the
+converged-pin zero-trickle row `_04922_/Y`, and the standing
+model-semantics items (zero-wire-parasitics switching term,
+state-weighted `when` leakage, per-pin annotation gap). The per-pin
+golden (`trajectory.tsv` + `classification.md`) is the standing
+discriminator for any future model ticket.
+
+**Join command** (run from repo root; asserts the 1:1:1:1 pin/net
+sets and dedupes `.traj.tsv` across legs × both processes —
+`python3 /tmp/n7it-join.py`, script verbatim):
+
+```python
+#!/usr/bin/env python3
+"""n7-cyclic-iterate Phase A: build design/trajectory.tsv.
+
+Join: manifest (pico_act_pins.tsv) x traj dumps (3 legs x 2 runs,
+deduped by (net,sweep), asserted identical) x leg finals
+(.nets.tsv) x OpenSTA golden x ours TSV. Emits one row per
+(pin, checkpoint): sweep checkpoints s<k>, finals final@<cap>,
+and the shipped cross-check row.
+"""
+import json
+import sys
+
+ROOT = "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/n7-cyclic-iterate"
+LEGS = {"l0": 512, "s1024": 1024, "s2048": 2048}
+K = {1, 2, 4, 8, 16, 32, 48, 64, 96, 128, 160, 192, 256, 320, 384, 448,
+     512, 576, 640, 704, 768, 832, 896, 960, 1024, 1152, 1280, 1536,
+     1792, 2048}
+
+def tsv_rows(path):
+    with open(path) as f:
+        hdr = f.readline().rstrip("\n").split("\t")
+        for line in f:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            yield dict(zip(hdr, line.split("\t")))
+
+# --- inputs ---
+manifest = list(tsv_rows(f"{ROOT}/tests/designs/picorv32/pico_act_pins.tsv"))
+ours = {r["pin"]: r for r in tsv_rows(f"{ROOT}/tests/designs/picorv32/picorv32.activity.ours.tsv")}
+gold = json.load(open(f"{ROOT}/tests/designs/picorv32/picorv32.activity.reference.json"))[
+    "sessions"]["default"]["activity"]
+
+# traj: merge all legs x both runs; dedupe (net,sweep) -> (kind,p,d), assert identical
+traj = {}  # (net, sweep) -> (kind, prob_one, density_rate)
+traj_src = {}
+for leg in LEGS:
+    for run in ("", "2"):
+        path = f"/tmp/n7it-{leg}-picorv32.dump{run}.traj.tsv"
+        with open(path) as f:
+            f.readline()
+            for line in f:
+                sw, net, kind, p, d = line.rstrip("\n").split("\t")
+                key = (int(net), int(sw))
+                val = (kind, p, d)
+                if key in traj:
+                    assert traj[key] == val, f"traj mismatch {key}: {traj[key]} vs {val} ({path})"
+                else:
+                    traj[key] = val
+                    traj_src[key] = path
+
+# leg finals: nets.tsv per leg -> net -> (prob_one, eff_toggles_rate)
+finals = {}  # (leg, net) -> (prob_one, rate)
+for leg, cap in LEGS.items():
+    for r in tsv_rows(f"/tmp/n7it-{leg}-picorv32.dump.nets.tsv"):
+        finals[(leg, int(r["net"]))] = (r["prob_one"], r["eff_toggles_rate"])
+
+# --- pin set assertions (1:1:1:1) ---
+mpins = {m["pin"] for m in manifest}
+assert len(manifest) == 48 and len(mpins) == 48, f"manifest rows {len(manifest)}"
+assert set(gold) == mpins == set(ours), "pin sets differ"
+
+def fnum(s):
+    return None if s == "none" else float(s)
+
+def metrics(d_ours, p_ours, d_sta, p_sta):
+    """Return (r_d_str, r_d_num_or_None, dP_str, dP_num_or_None, in_band, dp_ok)."""
+    # r_d literal convention: inf / 0/0 / 0
+    if d_sta == 0:
+        if d_ours == 0:
+            r_d_str, r_d_num = "0/0", None
+        else:
+            r_d_str, r_d_num = "inf", float("inf")
+    else:
+        r = d_ours / d_sta
+        r_d_num = r
+        r_d_str = "0" if r == 0 else f"{r:.6g}"
+    if p_ours is None or p_sta is None:
+        dP_str, dP_num = "none", None
+    else:
+        d = p_ours - p_sta
+        dP_num = d
+        dP_str = f"{d:+.6g}"
+    if d_sta == 0:
+        in_band = 1 if d_ours <= 1.0 else 0
+    else:
+        in_band = 1 if (r_d_num is not None and 0.67 <= r_d_num <= 1.5) else 0
+    dp_ok = 1 if (dP_num is not None and abs(dP_num) <= 0.05) else 0
+    return r_d_str, r_d_num, dP_str, dP_num, in_band, dp_ok
+
+out = open(f"{ROOT}/kurena/tasks/n7-cyclic-iterate/design/trajectory.tsv", "w")
+out.write("pin\tnet\tstratum\tkind\tstill_moving\tcheckpoint\tsweep\t"
+          "prob_one\tdensity_rate\tr_d\tdP\tin_band\tdp_ok\n")
+n_rows = 0
+for m in manifest:
+    pin, net_s = m["pin"], int(m["net"])
+    g = gold[pin]
+    d_sta, p_sta = float(g["density"]), float(g["prob"])
+    pts = []  # (checkpoint, sweep_str, prob_one, density_rate)
+    # sweep checkpoints for this net, ascending
+    sws = sorted(s for (n, s) in traj if n == net_s)
+    for s in sws:
+        kind, p, d = traj[(net_s, s)]
+        pts.append((f"s{s}", str(s), p, d))
+    # leg finals
+    for leg, cap in LEGS.items():
+        p, d = finals[(leg, net_s)]
+        pts.append((f"final@{cap}", "-", p, d))
+    # shipped cross-check row (ours.tsv verbatim)
+    o = ours[pin]
+    pts.append(("shipped", "-", o["prob_one"], o["density"]))
+    assert sws, f"pin {pin} net {net_s} has no traj rows"
+    for ck, sw, p_str, d_str in pts:
+        p_ours = fnum(p_str)
+        d_ours = float(d_str)
+        r_d_str, _, dP_str, _, in_band, dp_ok = metrics(d_ours, p_ours, d_sta, p_sta)
+        out.write(f"{pin}\t{net_s}\t{m['stratum']}\t{m['kind']}\t{m['still_moving']}\t"
+                  f"{ck}\t{sw}\t{p_str}\t{d_str}\t{r_d_str}\t{dP_str}\t{in_band}\t{dp_ok}\n")
+        n_rows += 1
+out.close()
+print(f"wrote trajectory.tsv: {n_rows} rows, {len(manifest)} pins, "
+      f"{len(traj)} traj (net,sweep) keys")
+```
+
+**Classification command** (`python3 /tmp/n7it-classify.py`, script
+verbatim — applies `preregistration.md` §4–§6 to `trajectory.tsv` +
+manifest and emits `design/classification.md`):
+
+```python
+#!/usr/bin/env python3
+"""n7-cyclic-iterate Phase A: classify the 48 golden pins per
+preregistration.md §4-§6 and emit design/classification.md.
+
+Reads design/trajectory.tsv (built by n7it-join.py) + the manifest +
+golden densities. Direction sequence = S2048-leg coherent trajectory:
+sweep checkpoints ascending, then final@2048. Other leg finals and
+the shipped row are band members only.
+"""
+import json
+from collections import Counter, defaultdict
+
+ROOT = "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/n7-cyclic-iterate"
+K_ORDER = [1, 2, 4, 8, 16, 32, 48, 64, 96, 128, 160, 192, 256, 320, 384,
+           448, 512, 576, 640, 704, 768, 832, 896, 960, 1024, 1152,
+           1280, 1536, 1792, 2048]
+CLASSES = ["on-trajectory", "asymptote-above", "asymptote-below",
+           "non-monotone"]
+
+def tsv_rows(path):
+    with open(path) as f:
+        hdr = f.readline().rstrip("\n").split("\t")
+        for line in f:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            yield dict(zip(hdr, line.split("\t")))
+
+manifest = {r["pin"]: r for r in tsv_rows(f"{ROOT}/tests/designs/picorv32/pico_act_pins.tsv")}
+gold = json.load(open(f"{ROOT}/tests/designs/picorv32/picorv32.activity.reference.json"))[
+    "sessions"]["default"]["activity"]
+
+# group trajectory rows by pin
+pins = defaultdict(list)
+for r in tsv_rows(f"{ROOT}/kurena/tasks/n7-cyclic-iterate/design/trajectory.tsv"):
+    pins[r["pin"]].append(r)
+
+def fnum(s):
+    return None if s in ("none", "-") else float(s)
+
+def pos_of(ck, sweep):
+    """Sweep-equivalent position: sweep int for s*, cap for finals."""
+    if ck.startswith("s") and sweep != "-":
+        return int(sweep)
+    if ck.startswith("final@"):
+        return int(ck.split("@")[1])
+    return None  # shipped: duplicate of final@512, excluded from k*/intervals
+
+def classify(pin, rows):
+    m = manifest[pin]
+    g = gold[pin]
+    d_sta, p_sta = float(g["density"]), float(g["prob"])
+    degenerate = d_sta == 0
+
+    sweeps = sorted((r for r in rows
+                     if r["checkpoint"].startswith("s")
+                     and r["sweep"] != "-"),
+                    key=lambda r: int(r["sweep"]))
+    finals = {r["checkpoint"]: r for r in rows if r["checkpoint"].startswith("final@")}
+    f512 = finals.get("final@512")
+    shipped = next((r for r in rows if r["checkpoint"] == "shipped"), None)
+
+    # band-member point set: sweep checkpoints + leg finals (shipped
+    # excluded — it duplicates final@512 numerically)
+    band_pts = [(pos_of(r["checkpoint"], r["sweep"]), r["checkpoint"], r)
+                for r in sweeps + list(finals.values())]
+    band_pts = [p for p in band_pts if p[0] is not None]
+
+    def in_band_row(r):
+        return r["in_band"] == "1"
+
+    # on-trajectory-2d: some checkpoint with in_band & dp_ok
+    ot2d = any(in_band_row(r) and r["dp_ok"] == "1" for _, _, r in band_pts)
+
+    # k*: closest approach among in-band points, min |log10 r_d|,
+    # ties -> earliest position. Degenerate rows: k* = final@512.
+    if degenerate:
+        kstar_ck = "final@512"
+        kstar_row = f512
+        kstar_pos = 512  # final@512 position for degenerate rows
+    else:
+        cands = []
+        for pos, ck, r in band_pts:
+            if not in_band_row(r):
+                continue
+            d_ours = float(r["density_rate"])
+            rd = d_ours / d_sta
+            if rd <= 0:
+                continue  # cannot take log10; not a closest approach
+            cands.append((abs(__import__("math").log10(rd)), pos, ck, r))
+        if cands:
+            cands.sort(key=lambda t: (t[0], t[1]))
+            _, kstar_pos, kstar_ck, kstar_row = cands[0]
+        else:
+            kstar_ck, kstar_row, kstar_pos = None, None, None
+
+    # in-band interval over band-member points
+    inband_positions = sorted(p for p, ck, r in band_pts if in_band_row(r))
+    k_first = inband_positions[0] if inband_positions else None
+    k_last = inband_positions[-1] if inband_positions else None
+
+    # direction sequence: sweeps ascending + final@2048 terminator
+    seq_pts = [(int(r["sweep"]), float(r["density_rate"]), fnum(r["prob_one"]))
+               for r in sweeps]
+    if "final@2048" in finals:
+        r = finals["final@2048"]
+        seq_pts.append((2048, float(r["density_rate"]), fnum(r["prob_one"])))
+    elif seq_pts:
+        # no final@2048 (shouldn't happen on s2048 leg) — keep sweeps only
+        pass
+
+    dirs = []
+    p_dirs = []
+    flat_eps = lambda new, old: abs(new - old) <= 1e-9 * max(1.0, abs(new))
+    for i in range(1, len(seq_pts)):
+        d_prev, d_new = seq_pts[i - 1][1], seq_pts[i][1]
+        if flat_eps(d_new, d_prev):
+            dirs.append("=")
+        else:
+            dirs.append("+" if d_new > d_prev else "-")
+        p_prev, p_new = seq_pts[i - 1][2], seq_pts[i][2]
+        if p_prev is not None and p_new is not None:
+            if abs(p_new - p_prev) <= 1e-12:
+                p_dirs.append("=")
+            else:
+                p_dirs.append("+" if p_new > p_prev else "-")
+    nonflat = [c for c in dirs if c != "="]
+    nonflat_p = [c for c in p_dirs if c != "="]
+    n_rev = sum(1 for a, b in zip(nonflat, nonflat[1:]) if a != b)
+    n_p_rev = sum(1 for a, b in zip(nonflat_p, nonflat_p[1:]) if a != b)
+    has_both = "+" in nonflat and "-" in nonflat
+
+    # crossed_between: adjacent sequence points bracket the band —
+    # r_d moves <0.67 -> >1.5 or reverse between consecutive points
+    # (degenerate rows: d crosses the 1.0 threshold the same way).
+    crossed = 0
+    for i in range(1, len(seq_pts)):
+        d0, d1 = seq_pts[i - 1][1], seq_pts[i][1]
+        if degenerate:
+            crossed |= int((d0 <= 1.0) != (d1 <= 1.0))
+        else:
+            r0, r1 = d0 / d_sta, d1 / d_sta
+            crossed |= int(((r0 < 0.67 and r1 > 1.5) or
+                            (r0 > 1.5 and r1 < 0.67)))
+
+    # on-trajectory decision
+    single_point = not sweeps
+    if single_point:
+        ot = shipped is not None and shipped["in_band"] == "1"
+    elif degenerate:
+        ot = f512 is not None and f512["in_band"] == "1"
+    else:
+        ot = any(in_band_row(r) for _, _, r in band_pts)
+
+    # asymptote rules read final@512 (or shipped for single_point)
+    ref_row = f512 if f512 is not None else shipped
+    if ref_row is None:
+        cls = "non-monotone"  # unreachable
+    elif degenerate:
+        d_ref = float(ref_row["density_rate"])
+        if ot:
+            cls = "on-trajectory"
+        elif has_both:
+            cls = "non-monotone"
+        elif d_ref > 1.0:
+            cls = "asymptote-above"
+        else:
+            cls = "asymptote-below"  # unreachable: d<=1.0 is in_band
+    else:
+        rd_ref = float(ref_row["density_rate"]) / d_sta
+        if ot:
+            cls = "on-trajectory"
+        elif has_both:
+            cls = "non-monotone"
+        elif rd_ref > 1.5:
+            cls = "asymptote-above"
+        elif rd_ref < 0.67:
+            cls = "asymptote-below"
+        else:
+            cls = "on-trajectory"  # unreachable: in band -> rule 1
+
+    # per-leg final metrics
+    legmets = {}
+    for ck, r in finals.items():
+        d_ours = float(r["density_rate"])
+        p_ours = fnum(r["prob_one"])
+        if d_sta == 0:
+            rd = "0/0" if d_ours == 0 else "inf"
+            rd_num = None if d_ours == 0 else float("inf")
+        else:
+            rd_num = d_ours / d_sta
+            rd = "0" if rd_num == 0 else f"{rd_num:.6g}"
+        dp = None if p_ours is None else p_ours - p_sta
+        dp_s = "none" if dp is None else f"{dp:+.6g}"
+        legmets[ck] = (rd, dp_s)
+
+    return {
+        "pin": pin, "net": m["net"], "stratum": m["stratum"],
+        "kind": m["kind"], "still": m["still_moving"], "rho": m["rho"],
+        "topo": m["topo_level"], "scc": m["scc_size"],
+        "cls": cls, "kstar": kstar_ck, "kstar_pos": kstar_pos,
+        "k_first": k_first, "k_last": k_last,
+        "dirs": "".join(dirs), "n_rev": n_rev,
+        "p_n_rev": n_p_rev, "n_points": len(band_pts) + (1 if single_point else 0),
+        "ot2d": int(ot2d), "crossed": crossed,
+        "single": int(single_point),
+        "legmets": legmets,
+        "d_sta": d_sta, "p_sta": p_sta,
+        "degenerate": degenerate,
+        # kstar metrics
+        "kstar_rd": (None if kstar_row is None else
+                     (("0/0" if degenerate and float(kstar_row["density_rate"]) == 0
+                       else "inf" if degenerate else
+                       f"{float(kstar_row['density_rate'])/d_sta:.6g}"))),
+        "kstar_dp": (None if kstar_row is None or fnum(kstar_row["prob_one"]) is None
+                     else f"{fnum(kstar_row['prob_one'])-p_sta:+.6g}"),
+        "kstar_dpok": (None if kstar_row is None else
+                       int(kstar_row["in_band"] == "1" and kstar_row["dp_ok"] == "1")),
+    }
+
+results = {pin: classify(pin, rows) for pin, rows in pins.items()}
+assert len(results) == 48
+
+# ---------- emit classification.md ----------
+L = []
+L.append("# n7-cyclic-iterate — per-pin trajectory classification\n")
+L.append("Generated by the Phase-A join/classification heredocs "
+         "(`docs/results.md` 2026-12-08 entry) from "
+         "`design/trajectory.tsv` per `preregistration.md` §4–§6. "
+         "Checkpoint sweep set K, band `r_d ∈ [0.67, 1.5]` (degenerate "
+         "`d_sta = 0`: `d_ours ≤ 1.0`), `dp_ok` = `|ΔP| ≤ 0.05`, and the "
+         "decision order were pre-registered before any trajectory data "
+         "was examined.\n")
+L.append("Conventions: the direction sequence runs over the S2048-leg "
+         "trajectory — sweep checkpoints ascending, then `final@2048`; "
+         "`final@512`/`final@1024`/`shipped` are band members only. "
+         "`dirs` chars: `+`/`-` non-flat step (flat = `|Δd| ≤ "
+         "1e-9·max(1,d_new)`), `=` flat. `n_rev` = sign changes in the "
+         "non-flat subsequence; `n_p_rev` the same on `prob_one` "
+         "(informational). `k*` minimizes `|log10 r_d|` over in-band "
+         "points, ties to earliest position; degenerate rows force "
+         "`k* = final@512`. Positions for interval/`k*` ordering are "
+         "sweep-equivalents (finals at their cap). `n_points` counts "
+         "band-member points (sweeps + finals; `shipped` excluded as a "
+         "final@512 duplicate).\n")
+
+# per-pin table
+L.append("## Per-pin classification (48 rows)\n")
+hdr = ("| pin | stratum | kind | still | rho | scc | class | k* | "
+       "r_d(k*) | ΔP(k*) | dp_ok(k*) | k_first | k_last | dirs | "
+       "n_rev | n_p_rev | n_pts | rd@512 | dP@512 | rd@1024 | dP@1024 | "
+       "rd@2048 | dP@2048 | 2d | x | single |")
+L.append(hdr)
+L.append("|" + "---|" * (hdr.count("|") - 1))
+for pin in sorted(results, key=lambda p: (manifest[p]["stratum"], p)):
+    r = results[pin]
+    lm = r["legmets"]
+    def fm(ck):
+        return lm.get(ck, ("-", "-"))
+    f512, f1024, f2048 = fm("final@512"), fm("final@1024"), fm("final@2048")
+    L.append(
+        f"| `{pin}` | {r['stratum']} | {r['kind']} | {r['still']} | {r['rho']} | "
+        f"{r['scc']} | **{r['cls']}** | {r['kstar'] or '-'} | "
+        f"{r['kstar_rd'] if r['kstar_rd'] is not None else '-'} | "
+        f"{r['kstar_dp'] if r['kstar_dp'] is not None else '-'} | "
+        f"{r['kstar_dpok'] if r['kstar_dpok'] is not None else '-'} | "
+        f"{r['k_first'] if r['k_first'] is not None else '-'} | "
+        f"{r['k_last'] if r['k_last'] is not None else '-'} | "
+        f"`{r['dirs']}` | {r['n_rev']} | {r['p_n_rev']} | {r['n_points']} | "
+        f"{f512[0]} | {f512[1]} | {f1024[0]} | {f1024[1]} | "
+        f"{f2048[0]} | {f2048[1]} | {r['ot2d']} | {r['crossed']} | "
+        f"{r['single']} |")
+L.append("")
+
+# stratum rollups
+def group_of(r):
+    s = r["stratum"]
+    return {"sm_comb_rho_pos": "in-SCC", "sm_comb_rho_zero": "in-SCC",
+            "sm_seq": "in-SCC", "cv_scc": "in-SCC",
+            "ctrl_outside": "out-of-SCC"}[s]
+
+def rollup(title, keyfn):
+    groups = defaultdict(list)
+    for pin, r in results.items():
+        groups[keyfn(r)].append(r)
+    L.append(f"### {title}\n")
+    L.append("| group | n | on-traj | above | below | non-mon | on-traj "
+             "share | median k* | 2d share |")
+    L.append("|---|---|---|---|---|---|---|---|---|")
+    for gname in sorted(groups):
+        rs = groups[gname]
+        hist = Counter(r["cls"] for r in rs)
+        ot = [r for r in rs if r["cls"] == "on-trajectory"]
+        ks = sorted(r["kstar_pos"] for r in ot if r["kstar_pos"] is not None)
+        med = ks[len(ks) // 2] if ks else "-"
+        if ks and len(ks) % 2 == 0:
+            med = (ks[len(ks) // 2 - 1] + ks[len(ks) // 2]) / 2
+        share = f"{len(ot)}/{len(rs)}"
+        d2 = sum(r["ot2d"] for r in rs)
+        L.append(f"| {gname} | {len(rs)} | {hist.get('on-trajectory',0)} | "
+                 f"{hist.get('asymptote-above',0)} | "
+                 f"{hist.get('asymptote-below',0)} | "
+                 f"{hist.get('non-monotone',0)} | {share} | {med} | "
+                 f"{d2}/{len(rs)} |")
+    L.append("")
+
+L.append("## Stratum rollup (preregistration §5)\n")
+rollup("in-SCC vs out-of-SCC", lambda r: group_of(r))
+rollup("still-moving vs converged (manifest flag)",
+       lambda r: "still-moving" if r["still"] == "1" else "converged")
+rollup("comb vs seq", lambda r: r["kind"])
+rollup("rho_pos vs rho_zero (comb rows only)",
+       lambda r: ("comb-" + r["rho"]) if r["kind"] == "comb" else "seq")
+
+# verdict population
+pop = [r for r in results.values()
+       if r["stratum"] in ("sm_comb_rho_pos", "sm_comb_rho_zero", "sm_seq")
+       and r["still"] == "1"]
+assert len(pop) == 32, len(pop)
+hist = Counter(r["cls"] for r in pop)
+ot = [r for r in pop if r["cls"] == "on-trajectory"]
+n_ot = len(ot)
+if n_ot >= 20:
+    verdict = "iteration-semantics"
+elif n_ot <= 12:
+    verdict = "fixed-point-gap"
+else:
+    verdict = "mixed"
+L.append("## Verdict population — 32 still-moving in-SCC pins "
+         "(preregistration §6)\n")
+L.append(f"Class counts: on-trajectory **{hist.get('on-trajectory',0)}**, "
+         f"asymptote-above {hist.get('asymptote-above',0)}, "
+         f"asymptote-below {hist.get('asymptote-below',0)}, "
+         f"non-monotone {hist.get('non-monotone',0)}.\n")
+L.append(f"Thresholds: ≥20 on-trajectory → `iteration-semantics`; "
+         f"≤12 → `fixed-point-gap`; 13–19 → `mixed`. "
+         f"**Verdict: `{verdict}`**"
+         + (" (density-only qualifier applies if the on-trajectory-2d "
+            "share is rare — see below)." if verdict != "fixed-point-gap"
+            else ".") + "\n")
+# k* distribution over on-trajectory pins
+ks = [(r["kstar_pos"], r["pin"], r["kstar"]) for r in ot
+      if r["kstar_pos"] is not None]
+ks_sorted = sorted(ks)
+if ks_sorted:
+    positions = [k[0] for k in ks_sorted]
+    L.append(f"k* distribution over {len(ks_sorted)} on-trajectory pins "
+             f"(sweep-equivalent positions): min {positions[0]}, "
+             f"median {positions[len(positions)//2]}, max "
+             f"{positions[-1]}.\n")
+    L.append("| k* position | n pins |")
+    L.append("|---|---|")
+    bypos = defaultdict(list)
+    for pos, pin, ck in ks_sorted:
+        bypos[pos].append(pin)
+    for pos in sorted(bypos):
+        L.append(f"| {pos} | {len(bypos[pos])} |")
+    L.append("")
+    L.append("k* positions with pins: " +
+             "; ".join(f"{pos}: {', '.join('`'+p+'`' for p in bypos[pos])}"
+                       for pos in sorted(bypos)) + "\n")
+else:
+    L.append("No on-trajectory pins — no k* distribution.\n")
+d2_ot = sum(r["ot2d"] for r in ot)
+L.append(f"on-trajectory-2d share among on-trajectory pins: "
+         f"{d2_ot}/{len(ot)}.\n")
+# crossed_between count
+cb = sum(r["crossed"] for r in pop)
+L.append(f"crossed_between flags in the verdict population: {cb}/32.\n")
+# non-population context
+other = [r for r in results.values() if r not in pop]
+L.append("Non-verdict pins (reported, do not drive the verdict): " +
+         "; ".join(f"`{r['pin']}` {r['stratum']} still={r['still']} → "
+                   f"{r['cls']}" for r in sorted(other, key=lambda x: x['pin'])) +
+         "\n")
+
+open(f"{ROOT}/kurena/tasks/n7-cyclic-iterate/design/classification.md", "w").write("\n".join(L))
+print("wrote classification.md")
+print("verdict:", verdict, "| on-trajectory:", n_ot, "/32")
+print("hist:", dict(hist))
+```
