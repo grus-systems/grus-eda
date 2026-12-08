@@ -21823,7 +21823,7 @@ print("verdict:", verdict, "| on-trajectory:", n_ot, "/32")
 print("hist:", dict(hist))
 ```
 
-### 2026-12-08 — n7-residual-sweep: seven named N7 residuals measured against goldens — one bounded fix ships (`input_ports`/dump precedence), v0.18.19
+### 2026-12-08 — n7-residual-sweep: seven named N7 residuals measured against goldens — one bounded fix ships (activity seed precedence), v0.18.20
 
 Phase-A census of the seven residuals named by the N7 row
 (`kurena/tasks/n7-residual-sweep/design/preregistration.md`
@@ -21867,20 +21867,41 @@ table: Sequential int 2.035790e-6, **Combinational int
   to ours including the negative Combinational internal
   −1.395897e-7 on `u_t`; `u_t/A` and the whole cone read
   `unknown {0,0}` in both models.
-- **OR-6 precedence** (committed `mba`, `get_property` ACT rows):
+- **OR-6 precedence** (`get_property` ACT rows; first pass on
+  committed `mba`, driver-pin pass on committed `mbw`):
   `prec_ud` (`-input_ports` → `read_vcd`) ports `a`/`b` = `vcd`
   {3e6, 0.55/0.8}; `prec_ud_rev` (`read_vcd` → `-input_ports`)
   `a`/`b` = `user` {1e7, 0.4} → dump ≡ `-input_ports` share **one
-  last-command-wins slot**; canonical defaults-then-annotate
-  flow → dump wins. `prec_pud`/`prec_pud_rev` (`-pins u_and/A`
-  ± `read_vcd mba_full.vcd`): `u_and/A` = `user` 4.5e7/0.9 in
-  both orders → `-pins` strictly above dump, order-insensitive.
-  `prec_pi_a`/`prec_pi_b` (both `-pins`/`-input_ports` orders):
-  `u_and/A` = `user` 4.5e7/0.9 → `-pins` > `-input_ports`,
-  order-insensitive. `prec_dup` (two `-pins` on `u_and/A`,
-  0.9 then 0.3): final `user` 1.5e7/0.3 → **last-wins**.
+  temporal last-wins slot**. The first-pass `-pins` probes
+  (`prec_pud`/`prec_pud_rev`/`prec_pi_a`/`prec_pi_b`/`prec_dup`)
+  all named `u_and/A` — a **sink** pin the dump never annotates
+  (flat net names are dead entries in both models), so they
+  measured `-pins` honored per-pin but **no real dump conflict**
+  (corrected on review). Driver-pin pass on `mbw` (`u_t/Z`
+  drives net `z`, dumped as `dut/u_t/Z`): `mbw_base` `u_t/Z` =
+  `vcd` 4e6/0.475, total 3.887103e-07; `mbw_pud`
+  (`-pins u_t/Z` → `read_vcd`) `u_t/Z` = `vcd` 4e6/0.475,
+  total unchanged → **dump wins when applied last**;
+  `mbw_pud_rev` (`read_vcd` → `-pins`) `u_t/Z` = `user`
+  4.5e7/0.9, total 4.181534e-06 → **`-pins` wins when applied
+  last** → `-pins` ≡ `-input_ports` ≡ dump share **one temporal
+  last-wins slot**; canonical defaults-then-annotate flow →
+  dump wins every conflict. `mbw_pi`/`mbw_pi_rev` (`-pins u_t/Z`
+  ± `-input_ports [all_inputs]`): disjoint object domains
+  (ports vs cell pins) — vacuous. `mbw_dup`/`prec_dup` (two
+  `-pins`, 0.9 then 0.3): final `user` 1.5e7/0.3 → **last-wins**.
   `prec_gd` (`-global` → `read_vcd`): all non-clock nets `global`
-  1e7/0.4 → `-global` above dump.
+  1e7/0.4 → `-global` strictly above the slot. `mbw_pinport`:
+  `-pins` rejects port objects (STA-0332/STA-0100);
+  `[get_pins -of [get_net a]]` yields only sink pin `u_t/A` —
+  **`-pins` on non-driver pins is live per-pin `user` activity
+  in OpenSTA, watt-visible** (`u_t/A` user 4.5e7/0.9 → total
+  4.494751e-06 vs 3.887103e-07 dump-only; `prec_pud` mba total
+  1.035042e-5 vs 7.501634e-6 `mba_base` dump-only) — our
+  per-net model counts such entries dead (`dead_user_entries`):
+  the named per-pin-vs-per-net residual. All probes `cmp`-clean
+  ×2 (`mbw_pinport` needed pointer normalization — OR's
+  STA-0332 error string embeds a heap address).
 
 **Item verdicts** (full rows in `design/census.md`):
 
@@ -21910,42 +21931,81 @@ table: Sequential int 2.035790e-6, **Combinational int
    (above); `prob_one Some(0.0)` → literal 0/1 weights match
    OpenSTA. `mbwu.*` fixture deleted uncommitted — no consumer
    (`phase-b.md` §4b).
-6. **precedence — `bounded-fixable` → resolved (Phase B below).**
+6. **precedence — `bounded-fixable` → resolved (Phase B below,
+   two revisions; non-driver `-pins` named residual).**
 7. **`user`-under-`input N` — `out-of-scope`.** Reporting-shape
    difference; values identical.
 
-**Phase B — the one bounded fix** (`v0.18.19`): OR resolves
-`set_power_activity -input_ports` and dump annotation in one
+**Phase B — the one bounded fix** (`v0.18.20`): OR resolves
+`-pins`, `-input_ports`, and dump annotation in one temporal
 last-wins slot; under the canonical defaults-then-annotate flow
-the dump wins, while our seed ladder put `input_ports` **above**
-annotation. `resolve_activity` (`activity.rs`) reordered:
-annotation arm above `input_ports`; `-pins`/`-global` stay above
-both (measured order-insensitive). Module doc +
-`ActivityOverrides` field docs updated from "unmeasured" to the
-measured order. New pin test
-`test_input_ports_vs_annotation_precedence` (power.rs) asserts
-dump-beats-`-input_ports` ({3e6, 0.55/0.8}) and
-`-pins`-beats-dump ({9e6, 0.9}) on `mba_ports.vcd`.
+the dump wins every conflict. Our seed ladder put **both** user
+forms above annotation — revision 1 moved `input_ports` below
+annotation but left `-pins` above on the strength of the
+sink-pin `prec_pud` probes, which never created a real dump
+conflict; the driver-pin `mbw_*` probes then showed `-pins`
+loses the same slot when the dump is applied last. Revision 2
+moved the annotation arm above `-pins` as well:
+`resolve_activity` (`activity.rs`) order is now constant →
+clock → `-global` → annotation → `-pins` → `-input_ports` →
+input → propagation → unknown. `-pins` stays above
+`-input_ports` — a recorded choice (OpenSTA cannot express the
+overlap: `-pins` rejects port objects, STA-0332). Module doc +
+`ActivityOverrides` field docs updated to the measured order,
+including the non-driver `-pins` qualification (OpenSTA honors
+sink-pin `-pins` as live per-pin activity; ours counts them in
+`dead_user_entries` — the named per-pin-vs-per-net residual,
+same class as item 4's pin-read gap but watt-visible on
+library-API override mixes). Pin tests
+`test_input_ports_vs_annotation_precedence` (mba port pins) and
+`test_driver_pin_vs_annotation_precedence` (mbw `u_t/Z` driver
+pin + `u_t/A` dead-entry pin) assert dump-beats-both-user-forms
+on port *and* cell-driver pins, `-pins`-beats-`-input_ports`
+with no dump, and the dead-entry accounting.
 
-- **Prove-red** (AGENTS.md §7.7): arm order reverted → test red
-  (`a: dump must beat -input_ports`, left `User` right
+- **Prove-red** (AGENTS.md §7.7), two rounds: rev-1 arm order
+  reverted → `a: dump must beat -input_ports` red (`User` vs
+  `Annotated`) → restored → green; rev-2 (`-pins` above
+  annotation) → both precedence tests red (`a:`/`z:` `User` vs
   `Annotated`) → restored → green.
-- **No golden moves**: no committed session mixes
+- **No golden moves**: no committed session mixes `-pins` or
   `-input_ports` with a dump; the CLI hardcodes
-  `ActivityOverrides::default()` (`main.rs`) — the reordered
+  `ActivityOverrides::default()` (`main.rs`) — both reordered
   arms are unreachable from shipped legs. Golden re-pin not
-  required; prove-red applies to the new assertion (named per
+  required; prove-red applies to the new assertions (named per
   `phase-b.md` §2).
-- **Controls**: gcd `--vcd` leg and picorv32 `power` leg
-  **byte-identical** pre/post fix (`cmp` clean, ×2 each);
-  picorv32 `total_w` 1.4380144e-2 W unchanged; gcd group table
-  unchanged (sw 9.789302e-5, comb leak 1.001729e-9).
+- **Controls**: gcd `--vcd` leg re-run post-rev-2 — `cmp`
+  clean ×2, group table identical (total sw 9.789302e-5, comb
+  leak 1.001729e-9, total 4.550525e-4); rev-1 legs (gcd ×4
+  parasitic modes + picorv32 `power`) were `cmp`-clean ×2 with
+  picorv32 `total_w` 1.4380144e-2 W unchanged — rev-2 is
+  strictly CLI-neutral (empty `pins` makes the moved arm
+  unreachable either way).
 - **E8 gate**: `cargo test -p grus-eda-core --test irdrop` —
   3/3 green (`test_n7_power_decomposition` included).
 - **Determinism**: every changed-behavior surface is
-  library-API-only; both control legs `cmp`-clean ×2.
-- **Residual order note**: OR's dump≡`-input_ports` slot is
-  last-*command*-wins — the reverse order (`read_vcd` then
-  `set_power_activity`) yields `user`, an order-dependence the
-  one-shot `resolve_activity` API cannot express; the shipped
-  order matches the canonical defaults-then-annotate flow.
+  library-API-only; control legs `cmp`-clean ×2.
+- **Residual order note**: OR's `{pins, input_ports, dump}`
+  slot is last-*command*-wins — the reverse order
+  (`read_vcd` then `set_power_activity`) yields `user`, an
+  order-dependence the one-shot `resolve_activity` API cannot
+  express; the shipped order matches the canonical
+  defaults-then-annotate flow.
+
+**Ephemeral instrumentation record** (instrumentation.md §B —
+microbench residual printer used for the items 2–3 leg,
+reverted before landing): the patch is two `eprintln!(
+"N7RS-RESID {sess} {label} ours=… ref=… diff=…")` insertions in
+the `check` closures of `test_saif_power_mb_matches_opensta`
+and `test_when_power_mbw_matches_opensta` — 8 added lines, 2
+hunks, `crates/grus-eda-core/src/power.rs` only.
+`/tmp/n7rs-instr.patch` sha256
+`dd0593c127a3aa30f1c3c8838a7b3ceb3f5a7608f6616b834336cea3f0fd32b8`;
+re-applied post-hoc it reproduces
+`/tmp/n7rs-resid-mb-mbw.txt` **byte-identical** (39 rows) and
+`git apply --check` is clean against the landed tree, then
+reverted. Quoted residuals: `mbw` vcd/saif totals
+−3.7e-14/−4.0e-14 and all group cells ≤ ~1e-14 (print
+precision); `mb` Sequential switching −2.880e-10 (−3.68 % of the
+group — the named driver-pin-cap delta), `mb` Combinational
+internal +7.4e-11, `mb` total −2.1e-10.

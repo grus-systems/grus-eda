@@ -519,7 +519,7 @@ Remaining:
   reader bugs the pin-namespace comparison exposed — flat-name
   `pin_signals` folding and dropped short `b` writes — fixed, and the
   gcd `report_power` gap narrowed to within ~2% on every group).
-  `n7-residual-sweep` (2026-12-08, v0.18.19) measured the residual
+  `n7-residual-sweep` (2026-12-08, v0.18.20) measured the residual
   list against committed goldens and OpenROAD probes
   (`kurena/tasks/n7-residual-sweep/design/census.md`): the
   per-pin/per-net annotation gap (`s_full` `y`), the `when` weight
@@ -528,10 +528,16 @@ Remaining:
   `input N` split, and the state-weighted `when` leakage term (the
   gcd comb +23 % is wholly clock-group attribution — `when`-weight
   error measured nil) all closed `out-of-scope`; the precedence
-  choices resolved to one real divergence — dump annotation vs
-  `-input_ports` — shipped as a `resolve_activity` seed-order swap
-  (annotation above `input_ports`; `-pins`/`-global` above both,
-  duplicate `-pins` last-wins confirmed); the gcd switching
+  choices resolved to one real divergence — `{−pins, −input_ports,
+  dump}` share one temporal last-wins slot in OpenSTA — shipped as
+  a `resolve_activity` seed-order swap (annotation above both user
+  forms under the canonical defaults-then-annotate flow;
+  `-pins` above `-input_ports` is a recorded choice OR cannot
+  express, duplicate `-pins` last-wins confirmed); a second named
+  residual recorded — OpenSTA honors `-pins` on non-driver (sink)
+  pins as live per-pin `user` activity (watt-visible) while our
+  per-net model counts them in `dead_user_entries`; the gcd
+  switching
   residual sharpened to a **mode-independent** activity/cell-model
   term (−1.7..−2.1 % total switching in both OR parasitic modes —
   OR's default ≡ `estimate_parasitics -placement` bit-identical,

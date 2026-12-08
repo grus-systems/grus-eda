@@ -15,7 +15,7 @@ Summary table (updated as legs land):
 | 3 | state-weighted `when` leakage | gcd comb +23 % @ ~1.9e-10 abs → Δ ≈ +1e-14 ≈ 0 after clock-group attribution | leakage 1 % + 1.5e-12 floor (microbench) | gcd power JSONs + mbw golden | **out-of-scope** — `when`-weight error nil; +23 % is the named clock-attribution shift |
 | 4 | `s_full` `y` pin/net gap | pin read {3e6, 0.25} vs net {6e6, 0.47}; zero watt impact → confirmed | n/a — pin-read only | mba golden (committed) | **out-of-scope** |
 | 5 | `unknown` `when` weight | unmeasured → OR `report_power` **bit-identical** incl. negative `u_t` internal −1.395897e-7 and `unknown {0,0}` cone | print-precision on `u_t` internal_w | mbwu (new, deleted — no consumer) + OR probe | **out-of-scope** — semantics verified identical |
-| 6 | precedence ×3 | unmeasured → OR: dump beats `-input_ports` (shared last-wins slot), `-pins` above both order-insensitive, duplicate `-pins` last-wins; our `input_ports`-above-annotation diverged → **fixed** | resolved-activity equality | mba (committed) + OR probe | **bounded-fixable → resolved** (seed-order swap + pin test) |
+| 6 | precedence ×3 | unmeasured → OR: `{−pins, −input_ports, dump}` share one temporal last-wins slot (driver-pin `mbw_*` probes — dump wins canonical flow); non-driver `-pins` live per-pin in OR vs our dead entries → **fixed** + residual named | resolved-activity equality | mba + mbw (committed) + OR probes | **bounded-fixable → resolved** (seed-order swap ×2 + pin tests); non-driver `-pins` → named residual |
 | 7 | `user` under `input N` | golden split `input 2` vs our `user 2`; values identical → confirmed | n/a — label shape | mba golden (committed) | **out-of-scope** |
 
 ## Item 1 — per-pin cap misses at `CYCLIC_MAX_SWEEPS = 96`
@@ -225,47 +225,78 @@ precedence recorded as unmeasured"); `activity.rs` seed-order
 comments.
 
 **Our recorded choices** (the values OR is measured against):
-seed order Constant → Clock → Global → User(`-pins`) →
-User(`-input_ports`) → Annotated(dump) → Input → propagation →
-Unknown; `-pins` beats `-input_ports` on overlap; duplicate
-`-pins` last-wins (map insert).
+seed order Constant → Clock → Global → Annotated(dump) →
+User(`-pins`) → User(`-input_ports`) → Input → propagation →
+Unknown (final shipped order, v0.18.20); `-pins` beats
+`-input_ports` on overlap (recorded choice — OR cannot express
+it); duplicate `-pins` last-wins (map insert).
 
-**Measurement**: three OR probe sessions on committed `mba`
-(`measurement.md` §OR-6) — user+dump on `a`/`b`, pins+input_ports
-overlap, duplicate `-pins`. ×2 filtered-stdout compare.
+**Measurement**: OR probe sessions on committed `mba` (flat
+net-name dump — `u_and/A` sink pin) **and** committed `mbw`
+(`u_t/Z` driver pin dumped as `dut/u_t/Z` — the driver-pin pass
+added on review after the sink-pin probes proved to create no
+real dump conflict). ×2 filtered-stdout compare each.
 
-**Measured** (all probes cmp-clean ×2, filtered stdout):
+**Measured** (all probes cmp-clean ×2; `mbw_pinport`
+pointer-normalized — OR's STA-0332 string embeds a heap address):
 
-- `prec_ud`/`prec_ud_rev`: `set_power_activity -input_ports` then
-  `read_vcd` (and the reverse order) → port `a`/`b` read the
-  **dump** values — dump ≡ `-input_ports` share one last-wins
-  slot; under the canonical defaults-then-annotate flow the dump
-  wins. Order-sensitive within the slot.
-- `prec_pud`/`prec_pud_rev`/`prec_pi_a`/`prec_pi_b`: `-pins`
-  strictly above dump **and** above `-input_ports`,
-  order-insensitive (pin reads `user` in both command orders).
-- `prec_pi`: `-pins` > `-input_ports` order-insensitive —
-  matches our recorded choice.
-- `prec_dup`: two `-pins` calls on one pin → **last-wins** —
-  matches our map-insert.
-- `prec_gd`: `-global` above dump (order-insensitive) —
+- `prec_ud`/`prec_ud_rev`: `-input_ports` then `read_vcd` →
+  ports `a`/`b` = `vcd`; `read_vcd` then `-input_ports` →
+  `user` {1e7, 0.4} — dump ≡ `-input_ports` share **one temporal
+  last-wins slot** (order-sensitive, as recorded).
+- `mbw_base`/`mbw_pud`/`mbw_pud_rev` (`-pins u_t/Z` ±
+  `read_vcd mbw.vcd`): `mbw_pud` (pins→vcd) `u_t/Z` = `vcd`
+  4e6/0.475, total = baseline → **dump wins when applied last**;
+  `mbw_pud_rev` (vcd→pins) `u_t/Z` = `user` 4.5e7/0.9, total
+  4.181534e-06 → **`-pins` wins when applied last** → `-pins`
+  shares the same temporal last-wins slot. Canonical
+  defaults-then-annotate flow → dump wins every conflict.
+- First-pass `prec_pud`/`prec_pud_rev`/`prec_pi_a`/`prec_pi_b`
+  on `u_and/A` (sink pin — the dump annotates port `a`, a
+  different object): `u_and/A` = `user` 4.5e7/0.9 in both orders
+  — `-pins` honored per-pin but **no real conflict measured**
+  (the earlier "`-pins` strictly above dump, order-insensitive"
+  reading was an overclaim, corrected on review).
+- `mbw_pi`/`mbw_pi_rev` (`-pins u_t/Z` ± `-input_ports`):
+  disjoint object domains — vacuous. `-pins` vs `-input_ports`
+  on a shared net is OR-inexpressible (`-pins` rejects port
+  objects, STA-0332/STA-0100; `[get_pins -of [get_net a]]`
+  yields only sink pins) → our `-pins`-above-`-input_ports`
+  order is a recorded choice.
+- `mbw_dup`/`prec_dup` (two `-pins`, 0.9 then 0.3): final
+  `user` 1.5e7/0.3 → **last-wins** — matches our map-insert.
+- `prec_gd` (`-global` → `read_vcd`): all non-clock nets
+  `global` 1e7/0.4 → `-global` strictly above the slot —
   matches.
+- **Non-driver `-pins`**: OR honors `-pins` on sink pins as
+  live per-pin `user` activity, watt-visible (`mbw_pinport`:
+  `u_t/A` user 4.5e7/0.9 → total 4.494751e-06 vs 3.887103e-07
+  dump-only; `prec_pud` mba total 1.035042e-5 vs `mba_base`
+  7.501634e-6). Our per-net model counts such entries dead
+  (`dead_user_entries`) — the named per-pin-vs-per-net
+  residual (same class as item 4's pin-read gap, but
+  watt-visible on library-API override mixes; matching needs
+  a per-pin activity model — unbounded).
 
-**Divergence**: our seed ladder put `input_ports` **above**
-annotation, so our `-input_ports` beat the dump where OR's dump
-wins the shared slot. Everything else matched.
+**Divergence**: our seed ladder put `input_ports` **and**
+`-pins` above annotation, so both user forms beat the dump
+where OR's dump wins the shared slot under the canonical flow.
 
-**Verdict**: `bounded-fixable` → **resolved in Phase B**. Fix:
-`resolve_activity` seed ladder reordered — annotation arm above
-`input_ports` (`-pins`/`-global` stay above both); module doc +
-`ActivityOverrides` field docs updated to the measured order.
-Pin test `test_input_ports_vs_annotation_precedence` (power.rs)
-asserts dump-beats-`-input_ports` and `-pins`-beats-dump;
-prove-red verified (red under the pre-fix order: `a` read
-`User` instead of `Annotated`). No committed golden moves — no
-session mixes `-input_ports` with a dump, and the CLI hardcodes
-`ActivityOverrides::default()`. gcd/picorv32 control legs
-byte-identical pre/post fix.
+**Verdict**: `bounded-fixable` → **resolved in Phase B** (two
+revisions). Final fix: `resolve_activity` seed ladder —
+annotation arm above **both** user forms; `-pins` above
+`-input_ports` (recorded choice); module doc +
+`ActivityOverrides` field docs updated to the measured order
+incl. the non-driver `-pins` qualification. Pin tests
+`test_input_ports_vs_annotation_precedence` (mba port pins)
+and `test_driver_pin_vs_annotation_precedence` (mbw `u_t/Z`
+driver pin + `u_t/A` dead-entry pin) assert
+dump-beats-both-user-forms, `-pins`-beats-`-input_ports` with
+no dump, and dead-entry accounting; prove-red verified both
+rounds (`User` vs `Annotated`). No committed golden moves —
+no session mixes overrides with a dump, and the CLI hardcodes
+`ActivityOverrides::default()`; gcd/picorv32 control legs
+byte-identical pre/post (rev-2 strictly CLI-neutral).
 
 ## Item 7 — `user`-under-`input N` accounting
 
