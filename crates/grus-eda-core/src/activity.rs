@@ -2,9 +2,10 @@
 //! clocks, and the measured OpenSTA seed defaults into one resolved
 //! `{density, prob}` record per net.
 //!
-//! The fill order is the measured precedence (docs/results.md 2026-11-21 N7):
-//! constant cone → clock → `-global` override → `-pins` → `-input_ports` →
-//! annotation → input/undriven → leftover `Default` — then the unified
+//! The fill order is the measured precedence (docs/results.md 2026-11-21 N7,
+//! refined 2026-12-08 n7-residual-sweep OR-6): constant cone → clock →
+//! `-global` override → `-pins` → annotation → `-input_ports` →
+//! input/undriven → leftover `Default` — then the unified
 //! propagation pass (seq Q=D copy plus combinational evaluation: a
 //! Kahn-ordered pass, then a cyclic fixed point over the leftover
 //! sequential-feedback cones) overwrites `Default` entries it can derive
@@ -50,8 +51,9 @@ pub enum ActivityOrigin {
     Global,
     /// `set_power_activity -pins` / `-input_ports` — an explicit user
     /// set, measured source label `user` (P0b). Sits below
-    /// `global`/`clock`/`constant` and above dump annotation in the
-    /// seed order.
+    /// `global`/`clock`/`constant`; `-pins` entries sit above dump
+    /// annotation, `-input_ports` entries below it (n7-residual-sweep
+    /// OR-6 measurements).
     User,
     /// Input-port-driven or undriven net.
     Input,
@@ -110,8 +112,11 @@ pub struct ActivityOverrides {
     /// `-input_ports`: user annotation on input-port-driven nets —
     /// `{density, P}` absolute, origin `user`. Port drivers only;
     /// undriven nets keep `input` (measured: `s_input_ports`'s `n_float`
-    /// reads `input` `5e6/0.5`). Beats a dump entry on the same net
-    /// (unmeasured — recorded); loses to `-global` and `clock`.
+    /// reads `input` `5e6/0.5`). Loses to a dump entry on the same net —
+    /// OpenSTA resolves the two in one last-wins slot, so the dump wins
+    /// under the canonical defaults-then-annotate flow
+    /// (n7-residual-sweep OR-6); loses to `-global`, `clock`, and
+    /// `-pins`.
     pub input_ports: Option<ActivitySetting>,
     /// `-pins <list>`: per-pin user overrides, origin `user`. The call
     /// site resolves pin names to `PinId`s (name resolution is a caller
@@ -120,8 +125,11 @@ pub struct ActivityOverrides {
     /// the dump-annotation rule (`annotation_net_of`): input ports and
     /// instance output pins drive; sink pins and output ports are dead
     /// `user` entries, counted in `dead_user_entries`. Last entry wins
-    /// on a duplicate pin. Checked before `input_ports` — the specific
-    /// selector beats the `[all_inputs]` blanket (unmeasured, recorded).
+    /// on a duplicate pin (measured: OpenSTA's repeated
+    /// `set_power_activity -pins` is last-wins, n7-residual-sweep OR-6
+    /// `prec_dup`). Checked before `input_ports` and annotation — the
+    /// specific selector beats both in either OpenSTA command order
+    /// (OR-6 `prec_pud`/`prec_pi`).
     pub pins: Vec<(PinId, ActivitySetting)>,
 }
 
@@ -1118,12 +1126,24 @@ pub fn resolve_activity(
                 }
             } else if let Some(&u) = driver.and_then(|d| pin_overrides.get(&d)) {
                 // `-pins <list>`: the net's driver pin was named —
-                // per-pin user override, checked before the
-                // `-input_ports` blanket (unmeasured order, recorded).
+                // per-pin user override, above the annotation arm
+                // (measured: OpenSTA's `-pins` beats `read_vcd` in
+                // both command orders, n7-residual-sweep OR-6).
                 ResolvedActivity {
                     prob_one: Some(u.prob_one),
                     eff_toggles: u.density_per_s * window_s,
                     origin: ActivityOrigin::User,
+                }
+            } else if let Some(sa) = annotation.get(&net) {
+                // Pin-namespace match: the net's driver pin was dumped.
+                // Above `-input_ports`: OpenSTA resolves the two in one
+                // last-wins slot, so under the canonical
+                // defaults-then-annotate flow the dump wins (n7-residual-
+                // sweep OR-6 `prec_ud`/`prec_ud_rev`).
+                ResolvedActivity {
+                    prob_one: sa.prob_one(),
+                    eff_toggles: sa.eff_toggles(),
+                    origin: ActivityOrigin::Annotated,
                 }
             } else if let Some(ip) = overrides.input_ports.filter(|_| {
                 driver.is_some_and(|d| design.pin_cells[d.0 as usize].is_none())
@@ -1137,13 +1157,6 @@ pub fn resolve_activity(
                     prob_one: Some(ip.prob_one),
                     eff_toggles: ip.density_per_s * window_s,
                     origin: ActivityOrigin::User,
-                }
-            } else if let Some(sa) = annotation.get(&net) {
-                // Pin-namespace match: the net's driver pin was dumped.
-                ResolvedActivity {
-                    prob_one: sa.prob_one(),
-                    eff_toggles: sa.eff_toggles(),
-                    origin: ActivityOrigin::Annotated,
                 }
             } else if driver.is_none()
                 || design.pin_cells[driver.unwrap().0 as usize].is_none()

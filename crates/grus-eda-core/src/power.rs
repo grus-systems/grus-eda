@@ -1400,6 +1400,115 @@ mod tests {
         }
     }
 
+    /// n7-residual-sweep OR-6 precedence pins: OpenSTA resolves
+    /// `set_power_activity -input_ports` and dump annotation in one
+    /// last-wins slot — under the canonical defaults-then-annotate
+    /// flow the dump wins, while `-pins` stays above both in either
+    /// command order (measured in-container probes `prec_ud`/
+    /// `prec_ud_rev`/`prec_pud`/`prec_pi`/`prec_dup`, docs/results.md
+    /// 2026-12-08). This pins the `resolve_activity` seed-ladder arm
+    /// order: annotation above `input_ports`, `-pins` above annotation.
+    /// Red under the pre-fix order (`input_ports` above annotation:
+    /// `a`/`b` would read `user 1e7/0.4` instead of the dump).
+    #[test]
+    fn test_input_ports_vs_annotation_precedence() {
+        let hd = sky130_hd();
+        let lib_path = require(hd.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib"));
+        let tlef_path = require(hd.join("techlef/sky130_fd_sc_hd__nom.tlef"));
+        let lef_path = require(hd.join("lef/sky130_fd_sc_hd.lef"));
+        let dir = design_dir("microbench");
+        let def_path = require(dir.join("mba.def"));
+        let sdc_path = require(dir.join("mba.sdc"));
+        let vcd_path = require(dir.join("mba_ports.vcd"));
+
+        let lib = crate::readers::load_liberty(&lib_path).expect("liberty");
+        let mut interner = crate::interner::StringInterner::new();
+        let (tech_db, _report) =
+            crate::readers::load_tech_db(&tlef_path, &lef_path, &mut interner).expect("tech db");
+        let design = crate::readers::parse_def(&def_path, &tech_db, Some(&lib)).expect("def");
+        let sdc = crate::sta::load_sdc(&sdc_path).expect("sdc");
+        let vcd = crate::readers::load_vcd(&vcd_path).expect("vcd");
+
+        let setting = |density_per_s: f64, prob_one: f64| ActivitySetting {
+            density_per_s,
+            prob_one,
+        };
+        // Port pins and their nets, keyed by port name like the golden.
+        let mut port_pin: std::collections::HashMap<String, PinId> =
+            std::collections::HashMap::new();
+        let mut port_net: std::collections::HashMap<String, NetId> =
+            std::collections::HashMap::new();
+        for &p in &design.io_pins {
+            if let Some(n) = design.pin_nets[p.0 as usize] {
+                let name = design.strings.resolve(design.pin_names[p.0 as usize]).to_string();
+                port_pin.insert(name.clone(), p);
+                port_net.insert(name, n);
+            }
+        }
+        let density_of = |r: &crate::activity::ResolvedActivity,
+                          window_s: f64| {
+            r.eff_toggles / window_s
+        };
+        let prob_close = |got: Option<f64>, want: f64| {
+            (got.unwrap_or(f64::NAN) - want).abs() <= 1e-9
+        };
+
+        // Dump + `-input_ports`: the dump wins the shared slot — `a`/`b`
+        // read the VCD `{3e6, 0.55}`/`{3e6, 0.8}`, not the user
+        // `{1e7, 0.4}` (golden `s_ports` values).
+        let res = crate::activity::resolve_activity(
+            &design,
+            &lib,
+            &sdc,
+            &vcd,
+            &ActivityOverrides {
+                input_ports: Some(setting(1e7, 0.4)),
+                ..Default::default()
+            },
+        );
+        for (name, prob) in [("a", 0.55), ("b", 0.8)] {
+            let r = res.nets[port_net[name].0 as usize];
+            assert_eq!(
+                r.origin,
+                ActivityOrigin::Annotated,
+                "{name}: dump must beat -input_ports"
+            );
+            assert!(
+                prob_close(r.prob_one, prob),
+                "{name}: prob ours {:?} vs vcd {prob}",
+                r.prob_one
+            );
+            let d = density_of(&r, res.window_s);
+            assert!(
+                (d - 3e6).abs() <= (3e6_f64 * 1e-9).max(1.0),
+                "{name}: density {d:e} vs vcd 3e6"
+            );
+        }
+
+        // `-pins` on the same port pin stays above the dump in either
+        // command order (`prec_pud`/`prec_pi`): net `a` keeps the user
+        // `{9e6, 0.9}` despite its VCD entry.
+        let res = crate::activity::resolve_activity(
+            &design,
+            &lib,
+            &sdc,
+            &vcd,
+            &ActivityOverrides {
+                input_ports: Some(setting(1e7, 0.4)),
+                pins: vec![(port_pin["a"], setting(9e6, 0.9))],
+                ..Default::default()
+            },
+        );
+        let r = res.nets[port_net["a"].0 as usize];
+        assert_eq!(r.origin, ActivityOrigin::User, "a: -pins beats dump");
+        assert_eq!(r.prob_one, Some(0.9), "a: prob");
+        let d = density_of(&r, res.window_s);
+        assert!(
+            (d - 9e6).abs() <= (9e6_f64 * 1e-9).max(1.0),
+            "a: density {d:e} vs user 9e6"
+        );
+    }
+
     /// Sequential-cone golden (`mbs.def`): grounded sequential loops
     /// (xor/and feedback through `dfxtp`), a converged-to-zero cone, an
     /// autonomous toggle, a one-way dependent of a resolved loop, a
