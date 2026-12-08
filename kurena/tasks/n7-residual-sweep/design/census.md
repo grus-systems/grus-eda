@@ -1,0 +1,208 @@
+# Census — per-item inventory, priors, and verdict slots
+
+Filled during Phase A. The **prior** column cites committed data
+available before any leg runs; the **measured** column is filled
+from `measurement.md` legs. Verdicts follow
+`preregistration.md` §1–§2 — the candidate column records the
+pre-registered expectation, the verdict column the outcome.
+
+Summary table (updated as legs land):
+
+| # | item | magnitude (prior → measured) | tolerance / bound | fixture | verdict |
+|---|------|------------------------------|-------------------|---------|---------|
+| 1 | cap misses @96 | 3 density + 3 prob_one misses + 1 trickle (committed trajectory) → TBD re-derived | r_d ∈ [0.67, 1.5], \|ΔP\| ≤ 0.05 per pin; 32-pin band | trajectory.tsv + golden (committed) | candidate: named-residual-sharpen |
+| 2 | zero-wire switching | −2.1 % total switching on gcd VCD (AP4 re-measure) → TBD per-mode | ~2 %/group documented class; no committed gcd bound | gcd.vcd + gcd.placed.def | candidate: named-residual-sharpen |
+| 3 | state-weighted `when` leakage | gcd comb +23 % @ ~1.9e-10 abs; mbw ~1e-7 % → TBD arithmetic | leakage 1 % + 1.5e-12 floor (microbench) | gcd power JSONs + mbw golden | candidate: out-of-scope / sharpen |
+| 4 | `s_full` `y` pin/net gap | pin read {3e6, 0.25} vs net {6e6, 0.47}; zero watt impact → confirmed | n/a — pin-read only | mba golden (committed) | candidate: out-of-scope |
+| 5 | `unknown` `when` weight | unmeasured → TBD (mbwu legs) | print-precision on `u_t` internal_w | mbwu (new) + OR probe | candidate: TBD |
+| 6 | precedence ×3 | unmeasured → TBD (mba OR probes) | resolved-activity equality | mba (committed) + OR probe | candidate: TBD |
+| 7 | `user` under `input N` | golden split `input 2` vs our `user 2`; values identical → confirmed | n/a — label shape | mba golden (committed) | candidate: out-of-scope |
+
+## Item 1 — per-pin cap misses at `CYCLIC_MAX_SWEEPS = 96`
+
+**Named in**: `spec/goal.md` inventory; `classification.md`
+Phase-B addendum (cap-96 eval, 29/32 in-band).
+
+**Committed priors** (trajectory.tsv `s96` rows = cap-96 shipped
+values; golden = `picorv32.activity.reference.json` `default`):
+
+| pin | ours@s96 {density, P(1)} | OpenSTA {density, P(1)} | r_d | ΔP | dp_ok | k* (classification) |
+|-----|--------------------------|--------------------------|-----|-----|-------|----------------------|
+| `_05254_/Y` | 2.029675e7, 0.99301 | 5.09161e6, 0.998 | ≈3.99 | −0.005 | 1 | s48 (single-point) |
+| `_05257_/Y` | 4.825200e8, 0.77052 | 5.94773e7, 0.382 | ≈8.11 | +0.389 | 0 | none (non-monotone) |
+| `_08961_/X` | 4.975823e6, 0.001755 | 2.28442e7, 0.987 | ≈0.218 | −0.985 | 0 | s320 (dp_ok=0 there too) |
+| `_09581_/X` | 2.405995e7, 0.01234 | 3.41451e7, 0.501 | ≈0.705 (in-band) | −0.489 | 0 | s128 (dp_ok=0) |
+| `_04922_/Y` | 0.0, 1.0 (converged) | 0.00113687, 1.0 | 0 | +0 | — | converged, class asymptote-below |
+
+(prob_one columns are `prob_one`; density_rate is the per-second
+rate compared as r_d = ours/OR. r_d/ΔP recomputed exactly by the
+census join — the ≈ values above are hand-checked from the same
+rows. `spec/goal.md` quotes the Phase-B addendum's cap-96-run
+figures (4.06/8.20/−0.43); the trajectory `s96` checkpoint rows
+give 3.99/8.11/−0.49 — same misses, slightly different eval
+point. The census records the committed-row values and lets the
+O-pico leg confirm which operating point shipped.)
+
+**`picorv32.activity.ours.tsv` is cap-512-era** — committed by
+`n7-activity-golden` before `n7-cyclic-iterate` shipped
+`CYCLIC_MAX_SWEEPS` 96. Verified: its ours-side `{prob_one,
+density}` rows match trajectory **s512** checkpoints (e.g.
+`_11323_/Q` 1.899e-2/5.615e7 vs s512 1.894e-2/5.603e7), not s96.
+Use it only as the OR-side join reference and historical record;
+shipped values come from trajectory `s96` rows + the O-pico leg.
+
+**Trajectory facts bearing on the adaptive-cap evaluation**:
+
+- k* distribution over the 32-pin verdict population: {32: 4,
+  48: 1, 64: 2, 96: 20, 128: 1, 320: 1, 448: 1, 512: 1} +
+  `_05257_` with no k* — distinct values → Stage-1/2 evaluation
+  triggered (`preregistration.md` item 1).
+- All misses sit in the single giant SCC (6061 members) —
+  per-SCC cap degenerates to the global cap.
+- prob_one-side divergence is partly cap-independent:
+  `_08961_` ΔP ≈ −0.925 even at s2048; `_09581_` −0.278 at s2048
+  (slow); `_05257_` +0.023 at s2048 (converging). Density misses
+  are the cap-fixable subset in principle.
+- `_04922_/Y` is converged (`still_moving=0`): OR prints a
+  1.1e-3/s trickle where ours is exactly 0 — sub-print-precision,
+  no band membership either way (`in_band=0` is a degenerate-r_d
+  artifact of the band formula, not a miss).
+
+**Verdict slot**: candidate `named-residual-sharpen`; flips to
+`bounded-fixable` only if Stage-2 legs show a per-net rule
+strictly improving the 32-pin band without regressing
+`inst_feed_total_w`.
+
+## Item 2 — zero-wire-parasitics switching term
+
+**Named in**: `docs/roadmap.md` N7 row; AP4 results entry
+("Switching under-counts on zero-wire because OpenROAD estimates
+wire parasitics from the placed DEF even without SPEF").
+
+**Committed priors**: gcd VCD power, ours zero-wire total
+switching 9.789e-5 W vs OR 1.00e-4 W (−2.1 %; seq −4.3 %,
+comb −1.8 %) — AP4-era re-measurement on committed goldens.
+Pre-AP4 zero-wire was 5.20e-5 W; `--parasitics placement` gave
+6.09e-5; `--spef gcd.rcx.spef` gave 6.93e-5 (2026-11-18 entry —
+pre-AP4 activity model, cite as history not current).
+
+**Measurement**: `measurement.md` legs O-gcd-vcd-{0,p,s}
+(+ optional guide-SPEF substitute) and OR-vcd-{def,placement,
+spef}. The mode-decomposition isolates the wire-cap share:
+`ours(spef) − ours(zero)` = our wire-cap term; OR's own
+mode deltas name how much of OR's switching is wire RC. The
+spec's "VCD/SAIF-path" wording bounds both activity sources with
+one measurement: `switching_w` and the parasitic model are
+shared across the VCD and SAIF paths — only the activity counts
+differ — so the gcd VCD legs measure the wire-model term for
+both; the committed `mb` SAIF golden supplies the SAIF-side
+activity context.
+
+**Verdict slot**: candidate `named-residual-sharpen` (mode
+difference) unless a bounded cap defect is isolated.
+
+## Item 3 — state-weighted `when` leakage attribution
+
+**Named in**: same roadmap row; AP4 entry ("state-weighted-vs-flat
+`when`-leakage residual already named on `mbw`").
+
+**Committed priors**: gcd group table (AP4 re-measure): comb
+leakage ours 1.0017e-9 vs OR 8.14e-10 (+23 %); OR Clock group
+leakage 1.88e-10 vs ours 0. Arithmetic check: 8.14e-10 +
+1.88e-10 = 1.002e-9 ≈ ours comb — the +23 % is *probably* the
+clock-group attribution shift wholesale (mid-tree clock cells →
+Combinational, the `power.rs` `group_of` named residual), leaving
+≈0 `when`-weight error on a fully-annotated design. mbw leakage
+already ~exact (state-weighted `when` verified when-power task).
+
+**Measurement**: exact arithmetic on fresh gcd JSONs + mbw golden
+residual from the committed test; per-instance `leakage_w`
+decomposition only if a residual survives.
+
+**Verdict slot**: candidate `out-of-scope` (sub-floor, group
+attribution) or `named-residual-sharpen` folded into the
+clock-network attribution residual.
+
+## Item 4 — per-pin/per-net annotation gap (`s_full` `y`)
+
+**Named in**: AP3/AP4 results entries; `PER_PIN_RESIDUAL =
+[("s_full","y")]` in `power.rs` tests; `golden.md` ("the residual
+can only ever affect the pin-level read, not a watt column").
+
+**Committed priors** (no legs needed): golden `s_full` port `y`
+`{density 3e6, prob 0.25, source vcd}` — a per-pin VCD annotation
+on the *port pin* — while net `y`'s driver `u_xor/X` reads
+`{6e6, 0.47, propagated}`. Our per-net model resolves `y` to the
+driver value; the committed test asserts strict `{d, P}` equality
+with OR's *propagated* values, so ours-net-y ≈ {6e6, 0.47}.
+`report_power` consumes the net/driver value in both tools →
+zero watt impact (group asserts pass on `s_full`).
+
+**Verdict slot**: `out-of-scope` (expected).
+
+## Item 5 — `unknown`-net `prob_one: Some(0.0)` / `when` semantics
+
+**Named in**: AP3 results ("OpenSTA's own `when` weight on
+`unknown` nets is unmeasured, recorded"); `activity.rs` /
+`power.rs` `eval_when` path.
+
+**Fixture**: `mbwu` — mbw variant, ebufn `u_t` with `A` driven by
+an ungrounded `dfxtp`+`inv` feedback cone (mba's proven
+`unknown {0,0}` mechanism — OR golden shows the same cone pins
+as `unknown {0,0}` in `s_none`). Ports `clk`/`teb`/`z`; VCD
+annotates `teb`/`z`/`clk` only. `mbwu.vcd` derives from `mbw.vcd`
+dropping the `a` and `u_t/A` vars so the `A` net stays
+unannotated in *both* models.
+
+**Measurement**: O-mbwu leg + OR probe (ACT rows on `u_t/*`,
+`report_power`, `report_activity_annotation`, ×2). Decompose OR's
+`u_t` internal_w under when-weight hypotheses {0, 1, OR-prob,
+marginal} to name the semantics.
+
+**Verdict slot**: TBD — `bounded-fixable` iff OR's weight ≠ ours
+with a one-place fix; else `named-residual-sharpen`.
+
+## Item 6 — unmeasured precedence choices
+
+**Named in**: AP4 results ("`user`-vs-dump precedence is a
+*chosen* order — no committed session mixes `set_power_activity`
+with `read_vcd` on the same pin"; "`-pins` vs `-input_ports`
+precedence recorded as unmeasured"); `activity.rs` seed-order
+comments.
+
+**Our recorded choices** (the values OR is measured against):
+seed order Constant → Clock → Global → User(`-pins`) →
+User(`-input_ports`) → Annotated(dump) → Input → propagation →
+Unknown; `-pins` beats `-input_ports` on overlap; duplicate
+`-pins` last-wins (map insert).
+
+**Measurement**: three OR probe sessions on committed `mba`
+(`measurement.md` §OR-6) — user+dump on `a`/`b`, pins+input_ports
+overlap, duplicate `-pins`. ×2 filtered-stdout compare.
+
+**Verdict slot**: TBD — all-match closes the item
+(`out-of-scope`); any mismatch that changes resolved activity →
+`bounded-fixable` candidate.
+
+## Item 7 — `user`-under-`input N` accounting
+
+**Named in**: spec inventory; AP3/AP4 results.
+
+**Committed priors** (no legs): golden `s_input_ports`
+`report_activity_annotation` = `{input: 2, unannotated: 41}` —
+per-*pin* split buckets user-set pins under `input` — while the
+same golden's per-pin `get_property` sources read `user` on
+`a`/`b`. Ours reports `origin_counts {user: 2}` per *net*.
+Activity values identical (strict asserts pass).
+
+**Verdict slot**: `out-of-scope` (expected).
+
+## Files
+
+- `kurena/tasks/n7-residual-sweep/design/census.md` — this file,
+  filled during Phase A.
+- Read-only inputs: `kurena/tasks/n7-cyclic-iterate/design/
+  trajectory.tsv`, `classification.md`,
+  `tests/designs/picorv32/picorv32.activity.reference.json`,
+  `picorv32.activity.ours.tsv`,
+  `tests/designs/microbench/mba.activity.reference.json`.
