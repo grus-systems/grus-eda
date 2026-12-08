@@ -800,10 +800,10 @@ surface, from the first large-design run's feedback
   named under N7. See `docs/results.md` 2026-12-01 review follow-up
   and 2026-12-03 perf-activity-cyclic.
 - Progress 2026-12-08 (`n7-cyclic-convergence`, measurement-only):
-  the picorv32 cyclic overshoot is **attributed** — it is a
-  fixed-point property of the iterated `{prob_one, eff_toggles}`
-  map (~+37 % over OpenSTA at convergence; iterates *rise* with
-  sweep count, S8192 `s`=−1.05), not cap truncation or iteration
+  the picorv32 cyclic overshoot is **attributed** — the iterated
+  `{prob_one, eff_toggles}` map's estimated fixed point sits
+  ~+37 % over OpenSTA (iterates *rise* with sweep count, S8192
+  `s`=−1.05), not cap truncation or iteration
   order/damping/init (all measured, all disqualified by the
   pre-registered gate). One 6,061-node sequential-feedback SCC
   carries 96 % of still-moving candidates and 99.9 % of the
