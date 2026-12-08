@@ -449,18 +449,21 @@ enum CandEval {
 }
 
 /// Sweep cap for the cyclic fixed point. Convergent cones finish in
-/// tens of sweeps (gcd: 34); picorv32's deep sequential cones converge
-/// geometrically but slowly and their iterates *rise* with sweep
-/// count — a 20,000-sweep run totalled 1.97e-2 W vs the 512-sweep
-/// 1.69e-2 W and OpenSTA's 1.44e-2 W (docs/results.md N7), so the
-/// overshoot is a fixed-point property of the iterated map, not cap
-/// truncation. The cap keeps the smaller (closer) iterate and bounds
-/// runtime; candidates still moving at the cap keep their last
-/// iterate labelled `Propagated` and are counted in
-/// `cyclic_unconverged` — unconverged iterates, not `unknown` cones
-/// (OpenSTA resolves these cones; zeroing them would discard real
-/// activity — measured).
-const CYCLIC_MAX_SWEEPS: usize = 512;
+/// tens of sweeps (gcd: 34). picorv32's giant SCC does not converge —
+/// its iterates rise past OpenSTA's per-pin values — but the
+/// `n7-cyclic-iterate` trajectory census (docs/results.md 2026-12-08)
+/// found OpenSTA's golden `{density, P(1)}` lying *on* our iterate
+/// trajectories: 31/32 still-moving in-SCC pins classify
+/// on-trajectory, the closest-approach sweep `k*` clustering at 96
+/// (20/31 pins). Cap 96 is the OpenSTA-equivalent truncation point:
+/// picorv32 `inst_feed_total_w` moves from +17.4 % to −0.11 % of
+/// OpenSTA (s ≈ 1.01 vs the pre-registered 0.20 bar) while gcd
+/// (34-sweep convergence, cap never binds) is bit-identical.
+/// Candidates still moving at the cap keep their last iterate
+/// labelled `Propagated` and are counted in `cyclic_unconverged` —
+/// truncated iterates, not `unknown` cones (OpenSTA resolves these
+/// cones; zeroing them would discard real activity — measured).
+const CYCLIC_MAX_SWEEPS: usize = 96;
 
 /// One producer evaluation shared by the Kahn pass and the cyclic fixed
 /// point. `relaxed_inputs` is `Some((is_candidate, failed))` in the cyclic

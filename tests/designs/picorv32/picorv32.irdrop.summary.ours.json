@@ -1,12 +1,12 @@
 {
   "design": "picorv32",
   "current_scale_v": 1.8,
-  "estimator_total_power_w": 0.016898344123804584,
+  "estimator_total_power_w": 0.014380144051851685,
   "nets": [
     {
       "csv_file": "picorv32.irdrop.voltage.ours.vgnd.csv",
       "csv_rows": 10205,
-      "elapsed_ms": 7.604625,
+      "elapsed_ms": 7.176374999999999,
       "summary": {
         "net": "VGND",
         "use_kind": "Ground",
@@ -16,19 +16,19 @@
         "sinks": 10205,
         "source_voltage_v": 0.0,
         "current_scale_v": 1.8,
-        "injected_power_w": 0.016898344123804587,
-        "uninjected_power_w": -6.938893903907228e-18,
-        "total_current_a": 0.009387968957669215,
-        "average_voltage_v": 0.0003382481981878543,
-        "worstcase_voltage_v": 0.003509059718517368,
-        "average_drop_v": 0.0003382481981878543,
-        "worst_drop_v": 0.003509059718517368,
-        "drop_percent": 0.1949477621398538,
+        "injected_power_w": 0.014380144051851692,
+        "uninjected_power_w": 1.5612511283791264e-17,
+        "total_current_a": 0.007988968917695384,
+        "average_voltage_v": 0.00029012411531108685,
+        "worstcase_voltage_v": 0.003452458618298009,
+        "average_drop_v": 0.00029012411531108685,
+        "worst_drop_v": 0.003452458618298009,
+        "drop_percent": 0.19180325657211159,
         "drop_semantics": "bounce",
         "solver_method": "nalgebra-sparse CscCholesky",
         "iterations": 0,
-        "residual_inf": 1.5178830414797062e-18,
-        "residual_rel_inf": 1.1056835043463511e-17,
+        "residual_inf": 7.025079506290353e-19,
+        "residual_rel_inf": 5.201116965479059e-18,
         "max_source_error_v": 0.0
       },
       "reference": {
@@ -42,18 +42,18 @@
         "csv_rows": 10205
       },
       "deltas": {
-        "total_power_w": 0.0024983441238045877,
-        "total_current_a": 0.0013879689576692146,
-        "average_voltage_v": 0.0000842481981878543,
-        "worstcase_voltage_v": -0.00010094028148263179,
-        "average_drop_v": 0.0000842481981878543,
-        "worst_drop_v": -0.00010094028148263179
+        "total_power_w": -0.00001985594814830731,
+        "total_current_a": -0.000011031082304616135,
+        "average_voltage_v": 0.00003612411531108686,
+        "worstcase_voltage_v": -0.00015754138170199095,
+        "average_drop_v": 0.00003612411531108686,
+        "worst_drop_v": -0.00015754138170199095
       }
     },
     {
       "csv_file": "picorv32.irdrop.voltage.ours.vpwr.csv",
       "csv_rows": 10205,
-      "elapsed_ms": 69.637417,
+      "elapsed_ms": 5.7682080000000004,
       "summary": {
         "net": "VPWR",
         "use_kind": "Power",
@@ -63,19 +63,19 @@
         "sinks": 10205,
         "source_voltage_v": 1.8,
         "current_scale_v": 1.8,
-        "injected_power_w": 0.016898344123804587,
-        "uninjected_power_w": -6.938893903907228e-18,
-        "total_current_a": 0.009387968957669215,
-        "average_voltage_v": 1.7996468880080951,
-        "worstcase_voltage_v": 1.795883949733875,
-        "average_drop_v": 0.00035311199190649143,
-        "worst_drop_v": 0.004116050266125049,
-        "drop_percent": 0.22866945922916937,
+        "injected_power_w": 0.014380144051851692,
+        "uninjected_power_w": 1.5612511283791264e-17,
+        "total_current_a": 0.007988968917695384,
+        "average_voltage_v": 1.7996961514923617,
+        "worstcase_voltage_v": 1.7959617846680238,
+        "average_drop_v": 0.0003038485076445724,
+        "worst_drop_v": 0.004038215331976236,
+        "drop_percent": 0.224345296220902,
         "drop_semantics": "drop",
         "solver_method": "nalgebra-sparse CscCholesky",
         "iterations": 0,
-        "residual_inf": 1.865174681370263e-14,
-        "residual_rel_inf": 2.574888121056493e-16,
+        "residual_inf": 1.687538997430238e-14,
+        "residual_rel_inf": 2.329660198470715e-16,
         "max_source_error_v": 0.0
       },
       "reference": {
@@ -89,12 +89,12 @@
         "csv_rows": 10205
       },
       "deltas": {
-        "total_power_w": 0.0024983441238045877,
-        "total_current_a": 0.0013879689576692146,
-        "average_voltage_v": -0.0003531119919049086,
-        "worstcase_voltage_v": -0.004116050266125049,
-        "average_drop_v": 0.00008611199190649145,
-        "worst_drop_v": -0.00018394973387495135
+        "total_power_w": -0.00001985594814830731,
+        "total_current_a": -0.000011031082304616135,
+        "average_voltage_v": -0.0003038485076383157,
+        "worstcase_voltage_v": -0.004038215331976236,
+        "average_drop_v": 0.0000368485076445724,
+        "worst_drop_v": -0.00026178466802376406
       }
     }
   ]
