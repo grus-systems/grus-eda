@@ -1,0 +1,58 @@
+pin	net	net_name	kind	stratum	still_moving	rho	topo_level	scc_size
+_06201_/X	68	_00068_	comb	ctrl_outside	1	1	4	2
+_07492_/X	2871	_02871_	comb	ctrl_outside	0	0	0	4
+_07631_/X	2958	_02958_	comb	ctrl_outside	0	0	17	4
+_07638_/X	1201	_01201_	comb	ctrl_outside	0	1	19	4
+_10027_/Q	6329	mem_addr[11]	seq	ctrl_outside	1	-	-	2
+_11098_/Q	4981	count_cycle[0]	seq	ctrl_outside	0	-	-	2
+_11137_/Q	5013	count_cycle[39]	seq	ctrl_outside	0	-	-	4
+_11440_/Q	6505	mem_wdata[12]	seq	ctrl_outside	1	-	-	2
+_04922_/Y	1549	_01549_	comb	cv_scc	0	0	0	6061
+_05767_/X	2302	_02302_	comb	cv_scc	0	0	2	6061
+_07714_/X	3010	_03010_	comb	cv_scc	0	0	7	6061
+_07766_/Y	3043	_03043_	comb	cv_scc	0	0	14	6061
+_11172_/Q	5046	count_instr[10]	seq	cv_scc	0	-	-	6061
+_11195_/Q	5071	count_instr[33]	seq	cv_scc	0	-	-	6061
+_11216_/Q	5094	count_instr[54]	seq	cv_scc	0	-	-	6061
+_11481_/Q	6474	mem_rdata_q[17]	seq	cv_scc	0	-	-	6061
+_05254_/Y	1860	_01860_	comb	sm_comb_rho_pos	1	1	3	6061
+_05257_/Y	1863	_01863_	comb	sm_comb_rho_pos	1	2	13	6061
+_05853_/X	2382	_02382_	comb	sm_comb_rho_pos	1	1	15	6061
+_06163_/X	55	_00055_	comb	sm_comb_rho_pos	1	1	3	6061
+_07666_/Y	1211	_01211_	comb	sm_comb_rho_pos	1	1	2	6061
+_07951_/X	3167	_03167_	comb	sm_comb_rho_pos	1	10	5	6061
+_08024_/X	3234	_03234_	comb	sm_comb_rho_pos	1	1	10	6061
+_08352_/X	3541	_03541_	comb	sm_comb_rho_pos	1	3	7	6061
+_08387_/Y	3575	_03575_	comb	sm_comb_rho_pos	1	2	4	6061
+_08471_/X	3656	_03656_	comb	sm_comb_rho_pos	1	1	3	6061
+_08961_/X	1358	_01358_	comb	sm_comb_rho_pos	1	6	18	6061
+_09579_/X	4712	_04712_	comb	sm_comb_rho_pos	1	1	3	6061
+_05064_/X	2	_00002_	comb	sm_comb_rho_zero	1	0	0	6061
+_06128_/X	2591	_02591_	comb	sm_comb_rho_zero	1	0	1	6061
+_06256_/Y	2655	_02655_	comb	sm_comb_rho_zero	1	0	0	6061
+_06496_/X	246	_00246_	comb	sm_comb_rho_zero	1	0	13	6061
+_06834_/X	572	_00572_	comb	sm_comb_rho_zero	1	0	16	6061
+_08079_/X	3285	_03285_	comb	sm_comb_rho_zero	1	0	2	6061
+_08454_/X	3639	_03639_	comb	sm_comb_rho_zero	1	0	7	6061
+_08905_/Y	4074	_04074_	comb	sm_comb_rho_zero	1	0	0	6061
+_09125_/X	4287	_04287_	comb	sm_comb_rho_zero	1	0	5	6061
+_09355_/X	4501	_04501_	comb	sm_comb_rho_zero	1	0	1	6061
+_09581_/X	1393	_01393_	comb	sm_comb_rho_zero	1	0	4	6061
+_09603_/X	4734	_04734_	comb	sm_comb_rho_zero	1	0	0	6061
+_10203_/Q	5263	cpuregs[13][27]	seq	sm_seq	1	-	-	6061
+_10341_/Q	5431	cpuregs[18][5]	seq	sm_seq	1	-	-	6061
+_10540_/Q	5599	cpuregs[23][12]	seq	sm_seq	1	-	-	6061
+_10689_/Q	5767	cpuregs[28][1]	seq	sm_seq	1	-	-	6061
+_10874_/Q	5934	cpuregs[3][26]	seq	sm_seq	1	-	-	6061
+_11012_/Q	6102	cpuregs[8][4]	seq	sm_seq	1	-	-	6061
+_11323_/Q	6422	mem_la_wdata[3]	seq	sm_seq	1	-	-	6061
+_11506_/Q	7	_00007_	seq	sm_seq	1	-	-	6061
+# generated: 2026-12-08
+# dump: /tmp/n7ag-pico
+# giant_scc_id: 64  giant_scc_size: 6061
+# name_filter_drops: 0
+# stratum ctrl_outside: comb pool=347+fb0 seq pool=131+fb0 picked=8
+# stratum cv_scc: comb pool=290+fb170 seq pool=92+fb64 picked=8
+# stratum sm_comb_rho_pos: pool=848+fb37 shortfall=0 picked=12
+# stratum sm_comb_rho_zero: pool=3489+fb139 shortfall=0 picked=12
+# stratum sm_seq: pool=1342+fb67 shortfall=0 picked=8
