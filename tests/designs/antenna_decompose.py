@@ -312,8 +312,12 @@ def parse_vias_section(text):
     return out
 
 
-def parse_def(path, via_cut_tlef):
-    """Routed DEF -> per-net geometry census + component map."""
+def parse_def(path, via_cut_tlef, keep_geom=False):
+    """Routed DEF -> per-net geometry census + component map.
+
+    `keep_geom` retains the raw `wire_segs`/`via_pts`/`shape_rects`
+    geometry lists per net (DBU) — the floor spot-check's movable-
+    coverage census consumes them; the default drops them."""
     text = open(path).read()
     m = RE_UNITS.search(text)
     if m is None:
@@ -352,13 +356,22 @@ def parse_def(path, via_cut_tlef):
                 fail(f"{path}: unterminated NETS entry for {name!r}")
             entry_lines.append(lines[i])
             i += 1
-        nets[name] = {"component_pins": [], "port": None,
+        nets[name] = {"component_pins": [], "io_pins": [], "port": None,
                       "wire_pts": [], "vias": [], "rects": []}
-        # header = first entry line; it may itself carry ';'
-        header = entry_lines[0]
+        # Pin tuples occupy every entry line before the first geometry
+        # statement (`NEW`/`+ ROUTED|COVERED|FIXED`); they may span
+        # many lines (clk carries ~1.6k pins). Scanning only the first
+        # line undercounts fanout — the HPWL leg needs them all.
+        header_lines = []
+        for el in entry_lines:
+            if RE_PATH_START.match(el):
+                break
+            header_lines.append(el)
+        header = "\n".join(header_lines)
         for pm in RE_PAREN.finditer(header):
             fields = pm.group(1).split()
             if fields and fields[0] == "PIN":
+                nets[name]["io_pins"].append(fields[1] if len(fields) > 1 else "")
                 nets[name]["port"] = fields[1] if len(fields) > 1 else ""
             elif len(fields) == 2:
                 nets[name]["component_pins"].append((fields[0], fields[1]))
@@ -433,6 +446,10 @@ def parse_def(path, via_cut_tlef):
             xs += [x1, x2]
             ys += [y1, y2]
         g["bbox"] = (min(xs), min(ys), max(xs), max(ys)) if xs else None
+        if keep_geom:
+            g["wire_segs"] = list(g["wire_pts"])
+            g["via_pts"] = list(g["vias"])
+            g["shape_rects"] = list(g["rects"])
         del g["wire_pts"], g["vias"], g["rects"]
     return {"path": path, "dbu_per_micron": dbu, "nets": nets,
             "components": comps, "def_vias": def_vias}
