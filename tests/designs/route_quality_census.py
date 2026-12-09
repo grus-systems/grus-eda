@@ -534,12 +534,15 @@ def net_met2plus_wl_um(defd, name):
     return sum(v for l, v in g["layer_wl_um"].items() if l in LOW_PLUS_UPPER)
 
 
-def net_offguide_wl_um(defd, name, gentry):
+def net_offguide_by_layer(defd, name, gentry):
     g = defd["nets"][name]
     gmax = gentry["max_metal"]
     glayers = gentry["layers"]
-    return sum(v for l, v in g["layer_wl_um"].items()
-               if l not in glayers or METAL_INDEX.get(l, 99) > gmax)
+    out = defaultdict(float)
+    for l, v in g["layer_wl_um"].items():
+        if l not in glayers or METAL_INDEX.get(l, 99) > gmax:
+            out[l] += v
+    return out
 
 
 def aggregate_layers(defd):
@@ -578,6 +581,7 @@ def main():
     ap.add_argument("--guide")
     ap.add_argument("--ours-ref")
     ap.add_argument("--oroute-ref")
+    ap.add_argument("--drc-ref")
     ap.add_argument("--ours-log")
     ap.add_argument("--cq-log")
     ap.add_argument("--trajectory-jsons")
@@ -632,7 +636,8 @@ def run_main(args, via_cut_tlef):
     doc = {"inputs": {k: getattr(args, k) for k in
                       ("ours_def", "oroute_def", "placed_def", "tlef",
                        "lef", "guide", "ours_ref", "oroute_ref",
-                       "ours_log", "cq_log") if getattr(args, k)}}
+                       "drc_ref", "ours_log", "cq_log")
+                      if getattr(args, k)}}
 
     ours_wl, ours_vias = aggregate_layers(ours)
     oroute_wl, oroute_vias = aggregate_layers(oroute)
@@ -661,6 +666,7 @@ def run_main(args, via_cut_tlef):
     ours_geom = {n for n, g in ours["nets"].items() if g["has_geom"]}
     oroute_geom = {n for n, g in oroute["nets"].items() if g["has_geom"]}
     ours_nogeom = set(ours["nets"]) - ours_geom
+    ours_viol = oroute_viol = None
 
     if args.ours_ref:
         ref = json.load(open(args.ours_ref))
@@ -686,6 +692,14 @@ def run_main(args, via_cut_tlef):
                    sorted(unguided_def))
         else:
             anchor("ours.unguided_count", want_ung, len(unguided_def))
+        apn = ref.get("openroad", {}).get("antenna_per_net")
+        if apn is not None:
+            ours_viol = {unescape(e["net"]) for e in apn}
+            anchor("ours.violating_nets_count", len(apn), len(ours_viol))
+            anchor("ours.violating_nets_in_def", len(ours_viol),
+                   len(ours_viol & set(ours["nets"])))
+            anchor("ours.violating_nets_routed", len(ours_viol),
+                   len(ours_viol & ours_geom))
 
     if args.oroute_ref:
         ref = json.load(open(args.oroute_ref))
@@ -695,6 +709,16 @@ def run_main(args, via_cut_tlef):
         anchor("oroute.total_wirelength_um", base["total_wirelength_um"],
                round(sum(oroute_wl.values()), 3), tol=WL_TOL_UM)
         anchor("oroute.vias_by_cut", ref_via_cuts(base), oroute_vias)
+
+    if args.drc_ref:
+        dref = json.load(open(args.drc_ref))
+        apn = dref.get("antenna_per_net") or []
+        oroute_viol = {unescape(e["net"]) for e in apn}
+        anchor("oroute.violating_nets_count", len(apn), len(oroute_viol))
+        anchor("oroute.violating_nets_in_def", len(oroute_viol),
+               len(oroute_viol & set(oroute["nets"])))
+        anchor("oroute.violating_nets_routed", len(oroute_viol),
+               len(oroute_viol & oroute_geom))
 
     common = sorted(ours_geom & oroute_geom)
     if args.expect_common is not None:
@@ -728,10 +752,61 @@ def run_main(args, via_cut_tlef):
         "oroute_met2plus_share": round(r_hi / r_tot, 6) if r_tot else None,
     }
 
+    def met2plus_block(defd, names):
+        names = [n for n in names
+                 if n in defd["nets"] and defd["nets"][n]["has_geom"]]
+        tot = sum(net_wl_um(defd, n) for n in names)
+        hi = sum(net_met2plus_wl_um(defd, n) for n in names)
+        return {"n": len(names), "wirelength_um": round(tot, 3),
+                "met2plus_wl_um": round(hi, 3),
+                "met2plus_share": round(hi / tot, 6) if tot else None}
+
+    def share_deciles(defd, names):
+        vals = sorted(
+            net_met2plus_wl_um(defd, n) / net_wl_um(defd, n)
+            for n in names
+            if n in defd["nets"] and defd["nets"][n]["has_geom"]
+            and net_wl_um(defd, n) > 0)
+        if not vals:
+            return None
+        n = len(vals)
+        return {"n": n,
+                "deciles": {f"p{p}": round(vals[min(n - 1, int(p * n / 100))], 6)
+                            for p in range(10, 100, 10)},
+                "median": round(vals[n // 2], 6)}
+
+    doc["c4_met2plus"]["per_net_share_deciles"] = {
+        "ours": share_deciles(ours, common),
+        "oroute": share_deciles(oroute, common)}
+
+    split = {}
+    if ours_viol is not None:
+        split["ours_all_routed"] = {
+            "violating": met2plus_block(ours, ours_viol),
+            "non_violating": met2plus_block(ours, ours_geom - ours_viol)}
+        cset = set(common)
+        split["common_set"] = {
+            "ours_violating": met2plus_block(ours, cset & ours_viol),
+            "ours_non_violating":
+                met2plus_block(ours, cset - ours_viol)}
+    if oroute_viol is not None:
+        split["oroute_all_routed"] = {
+            "violating": met2plus_block(oroute, oroute_viol),
+            "non_violating":
+                met2plus_block(oroute, oroute_geom - oroute_viol)}
+        cset = set(common)
+        split.setdefault("common_set", {}).update({
+            "oroute_violating": met2plus_block(oroute, cset & oroute_viol),
+            "oroute_non_violating":
+                met2plus_block(oroute, cset - oroute_viol)})
+    doc["c4_met2plus"]["split"] = split
+
     # ---- C5 off-guide ----
     c5 = {"guided_common": 0, "unguided_common": 0,
           "ours_offguide_wl_um": 0.0, "oroute_offguide_wl_um": 0.0,
-          "ours_total_wl_um": 0.0, "oroute_total_wl_um": 0.0}
+          "ours_total_wl_um": 0.0, "oroute_total_wl_um": 0.0,
+          "ours_offguide_wl_um_by_layer": defaultdict(float),
+          "oroute_offguide_wl_um_by_layer": defaultdict(float)}
     for n in common:
         ge = guide.get(n)
         c5["ours_total_wl_um"] += net_wl_um(ours, n)
@@ -740,11 +815,20 @@ def run_main(args, via_cut_tlef):
             c5["unguided_common"] += 1
             continue
         c5["guided_common"] += 1
-        c5["ours_offguide_wl_um"] += net_offguide_wl_um(ours, n, ge)
-        c5["oroute_offguide_wl_um"] += net_offguide_wl_um(oroute, n, ge)
+        for l, v in net_offguide_by_layer(ours, n, ge).items():
+            c5["ours_offguide_wl_um_by_layer"][l] += v
+            c5["ours_offguide_wl_um"] += v
+        for l, v in net_offguide_by_layer(oroute, n, ge).items():
+            c5["oroute_offguide_wl_um_by_layer"][l] += v
+            c5["oroute_offguide_wl_um"] += v
     for k in ("ours_offguide_wl_um", "oroute_offguide_wl_um",
               "ours_total_wl_um", "oroute_total_wl_um"):
         c5[k] = round(c5[k], 3)
+    for side in ("ours", "oroute"):
+        c5[f"{side}_offguide_wl_um_by_layer"] = {
+            l: round(v, 3)
+            for l, v in sorted(c5[f"{side}_offguide_wl_um_by_layer"]
+                               .items())}
     doc["c5_offguide"] = c5
 
     # ---- C6 status ----
@@ -1182,11 +1266,56 @@ def main_md(doc):
         f"oroute={c4['oroute_met2plus_wl_um']:.1f} um "
         f"(share {c4['oroute_met2plus_share']})",
         "",
+    ]
+    split = c4.get("split") or {}
+    if split:
+        lines += ["violating / non-violating met2+ share:", "",
+                  "| scope | side | group | n | wl (um) | met2+ (um) "
+                  "| share |", "|---|---|---|---|---|---|---|"]
+        for scope in ("ours_all_routed", "oroute_all_routed"):
+            for group in ("violating", "non_violating"):
+                b = (split.get(scope) or {}).get(group)
+                if b:
+                    lines.append(
+                        f"| {scope} | {'ours' if scope.startswith('ours') else 'oroute'} "
+                        f"| {group} | {b['n']} | {b['wirelength_um']:.1f} "
+                        f"| {b['met2plus_wl_um']:.1f} | {b['met2plus_share']} |")
+        cs = split.get("common_set") or {}
+        for key in sorted(cs):
+            b = cs[key]
+            lines.append(
+                f"| common_set | {key} | - | {b['n']} "
+                f"| {b['wirelength_um']:.1f} | {b['met2plus_wl_um']:.1f} "
+                f"| {b['met2plus_share']} |")
+        lines.append("")
+    dec = c4.get("per_net_share_deciles") or {}
+    for side in ("ours", "oroute"):
+        d = dec.get(side)
+        if d:
+            lines.append(
+                f"per-net met2+ share deciles ({side}, n={d['n']}): "
+                + " ".join(f"{k}={v}" for k, v in d["deciles"].items())
+                + f" median={d['median']}")
+    if dec:
+        lines.append("")
+    lines += [
         "## C5 off-guide (common set)",
         "",
         f"guided={c5['guided_common']} unguided={c5['unguided_common']} "
         f"ours_offguide={c5['ours_offguide_wl_um']:.1f} um "
         f"oroute_offguide={c5['oroute_offguide_wl_um']:.1f} um",
+        "",
+        "| layer | ours off-guide wl (um) | oroute off-guide wl (um) |",
+        "|---|---|---|",
+    ]
+    layers5 = sorted(set(c5.get("ours_offguide_wl_um_by_layer", {}))
+                     | set(c5.get("oroute_offguide_wl_um_by_layer", {})))
+    for l in layers5:
+        lines.append(
+            f"| {l} "
+            f"| {c5['ours_offguide_wl_um_by_layer'].get(l, 0):.1f} "
+            f"| {c5['oroute_offguide_wl_um_by_layer'].get(l, 0):.1f} |")
+    lines += [
         "",
         "## C6 status",
         "",
