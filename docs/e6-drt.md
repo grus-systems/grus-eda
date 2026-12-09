@@ -1786,3 +1786,30 @@ has zero headroom — a shipping fix needs a cost change provably
 inert on the failing set or a paired routability repair.
 Full numbers: `docs/results.md` 2026-12-09 entry and
 `design/run-record.md`.
+
+**Met1 underuse attribution** (`drt-met1-underuse`, 2026-12-10):
+the flip side of the layer-allocation verdict above — ours puts
+only 17,418 µm on met1 vs OpenROAD's 133,462 µm on the same
+4,930-net common set (met1 share 0.097 vs ~0.52 of routed WL).
+A pre-registered five-class gate (`access-stack` /
+`track-supply` / `cost-term` / `structural` / `diffuse`,
+`kurena/tasks/drt-met1-underuse/design/decision.md`) measured:
+entry census shows ours enters *more* nets on met1 than
+OpenROAD (−20.3pp deficit, access-stack FAIL); met1 channel
+track-supply outside cell hulls is 6.3× oroute demand with only
+2/518 tiles ≥50% utilized (track-supply FAIL); a temporary
+halved `edge_cost` met1 arm moved share +14pp pooled but broke
+the +10% unrouted conjunct on gcd (cost-term FAIL); and 64% of
+oroute's met1 wire-µm falls outside our graph's met1 offer —
+82% of that inside placed-cell hulls masked by
+`hull_masked_layer` (structural PASS, e=2.13; the `GN|` dump
+shows 5.24M/9.17M met1 region nodes hull-masked, the largest
+suppression of any layer). Phase B removed met1 from the mask:
+met1 share rose as predicted (gcd 0.146→0.246, picorv32
+0.097→0.175) but picorv32 unrouted breached 1,814→2,111 —
+reverted per the pre-registered invariant, **measurement-only**,
+no version bump. Named follow-up: hull-interior met1 penalty or
+per-master paint refinement; the zero-headroom unrouted gate now
+blocks both the cost-term and structural directions.
+Full numbers: `docs/results.md` 2026-12-10 entry and
+`kurena/tasks/drt-met1-underuse/design/run-record.md`.

@@ -6110,6 +6110,155 @@ fn test_quality_scoping_census_picorv32_s4() {
 }
 
 // ---------------------------------------------------------------------------
+// drt-met1-underuse — Phase-A router-side census dumps (MA/GN/GV)
+// ---------------------------------------------------------------------------
+
+/// Shared body of the met1-underuse dump legs. Rebuilds
+/// `RouteGraphs` with `LOADED_OPTS` — the same build options
+/// `route_nets_with_progress` documents for its internal per-net
+/// rebuilds (`test_net_graph_rebuild_identity` proves the rebuild is
+/// identical) — then prints the three census line families
+/// `kurena/tasks/drt-met1-underuse/design/legs.md` names:
+///
+///   `MA|net|pin|outcome|cand_min|cand_max|n_cand|offer_clean|
+///   offer_clean_tree|offer_clean_miss|offer_foreign|offer_immovable|
+///   offer_none|blk_net|blk_pin` — one line per guided member pin.
+///   `cand_*` is the layer range of the pin's attach-candidate node
+///   set (`NetGraph::pin_nodes`); `outcome` comes from
+///   `leg.attach.pins` (`not_recorded` when the pin never entered an
+///   attach attempt — the routed-clean majority).
+///   `GN|layer|nodes|nets_with_layer|hull_masked` — region-node
+///   census per routing layer plus the instance-hull mask drop.
+///   `GV|lower|upper|via_edges|nodes_lower|nodes_upper` — strict
+///   via-edge census per adjacent pair with the transition-surface
+///   node counts.
+///
+/// Print-only: nothing on the route path reads the output.
+fn met1_underuse_dump(name: &str, leg: &'static RoutedLeg) {
+    let graphs = grus_eda_core::drt::graph::build_route_graphs_ext(
+        &leg.db, &leg.tech, &leg.tracks, &leg.join, LOADED_OPTS, 0,
+    );
+    let lname = |l: u32| -> String {
+        leg.tech
+            .strings
+            .resolve(leg.tech.routing_layers[l as usize].name)
+            .to_string()
+    };
+    for g in &graphs.nets {
+        let net = net_name(&leg.db, g.net);
+        for (pin, node_ids) in &g.pin_nodes {
+            let mut min_layer = u32::MAX;
+            let mut max_layer = 0u32;
+            for &id in node_ids {
+                let l = g.nodes[id as usize].layer.0 as u32;
+                min_layer = min_layer.min(l);
+                max_layer = max_layer.max(l);
+            }
+            let (outcome, offers, blks) = match leg.attach.pins.get(pin) {
+                Some(r) => (
+                    r.outcome.name(),
+                    format!(
+                        "{}|{}|{}|{}|{}|{}",
+                        r.offer_clean,
+                        r.offer_clean_tree,
+                        r.offer_clean_miss,
+                        r.offer_foreign,
+                        r.offer_immovable,
+                        r.offer_none,
+                    ),
+                    format!("{}|{}", r.blk_net, r.blk_pin),
+                ),
+                None => ("not_recorded", "-".repeat(6), "-".repeat(2)),
+            };
+            println!(
+                "MA|{name}|{net}|{}|{outcome}|{}|{}|{}|{offers}|{blks}",
+                pin_label(&leg.db, *pin),
+                if node_ids.is_empty() {
+                    "-".to_string()
+                } else {
+                    lname(min_layer)
+                },
+                if node_ids.is_empty() {
+                    "-".to_string()
+                } else {
+                    lname(max_layer)
+                },
+                node_ids.len(),
+            );
+        }
+    }
+    // GN: per-layer node census + nets-with-layer + hull mask.
+    let n_layers = leg.tech.routing_layers.len();
+    let mut nodes_per = vec![0usize; n_layers];
+    let mut nets_per = vec![0usize; n_layers];
+    for g in &graphs.nets {
+        let mut seen = vec![false; n_layers];
+        for n in &g.nodes {
+            let l = n.layer.0 as usize;
+            nodes_per[l] += 1;
+            seen[l] = true;
+        }
+        for l in 0..n_layers {
+            if seen[l] {
+                nets_per[l] += 1;
+            }
+        }
+    }
+    for l in 0..n_layers {
+        println!(
+            "GN|{name}|{}|{}|{}|{}",
+            leg.tech.strings.resolve(leg.tech.routing_layers[l].name),
+            nodes_per[l],
+            nets_per[l],
+            graphs.hull_masked.get(l).copied().unwrap_or(0),
+        );
+    }
+    // GV: strict via edges per adjacent pair + surface node counts.
+    for (i, &ve) in graphs.via_edges_per_pair.iter().enumerate() {
+        let lo = leg
+            .tech
+            .strings
+            .resolve(leg.tech.routing_layers[i].name);
+        let hi = leg
+            .tech
+            .strings
+            .resolve(leg.tech.routing_layers[i + 1].name);
+        println!(
+            "GV|{name}|{lo}|{hi}|{ve}|{}|{}",
+            nodes_per[i], nodes_per[i + 1]
+        );
+    }
+    println!(
+        "{name}: MA|pins={} GN|layers={} GV|pairs={}",
+        leg.attach.pins.len(),
+        n_layers,
+        graphs.via_edges_per_pair.len()
+    );
+}
+
+/// `drt-met1-underuse` Phase A — gcd leg (the small-design
+/// counterfactual anchor). Run: `cargo test --release -p
+/// grus-eda-core --test drt test_met1_underuse_dump_gcd -- --exact
+/// --ignored --nocapture`.
+#[test]
+#[ignore]
+fn test_met1_underuse_dump_gcd() {
+    met1_underuse_dump("gcd", leg_for("gcd"));
+}
+
+/// `drt-met1-underuse` Phase A — picorv32 default-posture leg (the
+/// posture of record). Shares `PICORV32_LEG` with the
+/// quality-scoping census — run in the same `cargo test` invocation
+/// when both are wanted. Run: `cargo test --release -p
+/// grus-eda-core --test drt test_met1_underuse_dump_picorv32 --
+/// --exact --ignored --nocapture`.
+#[test]
+#[ignore]
+fn test_met1_underuse_dump_picorv32() {
+    met1_underuse_dump("picorv32", leg_for("picorv32"));
+}
+
+// ---------------------------------------------------------------------------
 // jpeg unrouted probe legs (`drt-jpeg-residual-census`)
 // ---------------------------------------------------------------------------
 

@@ -22410,3 +22410,83 @@ Divergences: none — every pre-registered anchor,
 digest, join, and `cmp` pair is clean; the only recorded
 deviations are the `pocket_analog_pins` population note and the
 iter2/iter4 DEF-identity finding above.
+
+### 2026-12-10 — drt-met1-underuse: why ours underuses met1 vs OpenROAD — verdict mechanism-named:structural, Phase-B hull-unmask arm breaches unrouted gate, measurement-only
+
+Phase-A attribution of the met1 underuse named by
+`drt-router-quality-scoping` (ours met1 wirelength 17,418 µm vs
+OpenROAD 133,462 µm on the 4,930-net common routed set; ours'
+met1 share of routed WL 0.097 vs oroute 0.52 — the other side of
+the same layer-allocation gap). Pre-registered five-class verdict
+gate (`kurena/tasks/drt-met1-underuse/design/decision.md`):
+`access-stack` (entry_deficit ≥ +15pp), `track-supply`
+(met1_supply_ratio < 1.5 AND oroute tile-util ≥ 50%),
+`cost-term` (met1_share_response ≥ +3pp AND unrouted delta ≤ +10%),
+`structural` (met1_region_gap ≥ 30%), `diffuse`. New instruments
+(all deterministic): `tests/designs/met1_underuse_census.py`
+(supply/demand/region-gap/entry census over DEF pairs, `cmp`-clean
+verified on repeat runs), and `#[ignore]`d `MA|`/`GN|`/`GV|`
+router-side dump legs in `crates/grus-eda-core/tests/drt.rs`.
+Full audit trail:
+`kurena/tasks/drt-met1-underuse/design/run-record.md`.
+
+**Verdict metrics** (picorv32 primary; gcd corroborates):
+
+| class | metric | value | threshold | e | verdict |
+|---|---|---|---|---|---|
+| access-stack | entry_deficit (common endpoints) | −20.32pp (oroute 2/14,440 met1-entry vs ours 2,936/14,440; gcd −15.94) | ≥ +15.0pp | −1.35 | FAIL |
+| track-supply | met1_supply_ratio | 6.32 (843,423 µm track-line outside hulls ÷ 133,462 µm oroute demand; guide-bounded 4.44) | < 1.5 AND util ≥ 50% | 0.24 | FAIL — oroute saturates only 2/518 tiles (max util 0.5377) |
+| cost-term | met1_share_response | +14.2pp pooled (gcd +16.43, aes +12.06) | ≥ +3.0pp AND ≤ +10% unrouted | n/a | FAIL — gcd arm +20.0% unrouted breaches conjunct |
+| structural | met1_region_gap | 0.6401 (85,435/133,462 µm outside offer; inside_hull 70,112 = 82% of gap; gcd 0.5717) | ≥ 0.30 | 2.134 | **PASS** |
+
+Exactly one PASS → **`mechanism-named:structural`**. Router-side
+corroboration (`router-dump.txt`, picorv32): `GN|` met1 has
+9,174,748 region nodes of which 5,242,647 (36%) are hull-masked —
+the largest suppression of any layer; `GV|` strict via edges
+met1–met2 only 12,415 vs li1–met1 180,427; `MA|` attach candidates
+are single-layer for 25,943/26,834 pins (only 549 have any met1
+candidate) — the underuse is trunk-side, not access-stack.
+Counterfactual arms: G-strip is catastrophic on all three designs
+(+3.2k–3.9k unrouted — met1 guide coverage is load-bearing);
+G-boost moves met1 share only +0.4–1.8pp; the temporary C-cost arm
+(met1 `edge_cost` base halved, working-tree-only patch) moved share
++12.1–16.4pp — cost asymmetry is real but fails the routability
+conjunct.
+
+**Reading note (flagged for review):** decision.md is ambiguous on
+whether the cost-term unrouted conjunct pools across designs. The
+verdict of record binds it per-design (gcd +20.0% > +10% → FAIL);
+under the pooled reading ((14+151)/(70+3,122) = +5.2%) cost-term
+would PASS at e ≈ 4.7 and win dominance over structural (2.13).
+Recorded in run-record §5 before scoring.
+
+**Phase B — evaluated, not shipped.** Smallest bounded site for
+`structural`: drop `met1` from `hull_masked_layer` (`graph.rs`) —
+met1 transit inside foreign cell hulls is legal (sky130_fd_sc_hd
+masters carry no met1 OBS; foreign pins stay `ObsPin` blocks), and
+the mask suppressed ~36% of met1's region offer. Arm emitted on
+gcd + picorv32 (`--no-self-drc`, version 0.18.21 in-arm only):
+met1 share moved strongly in the predicted direction (gcd
+0.1462→0.2457, picorv32 0.0970→0.1754) **but** picorv32 unrouted
+rose 1,814→2,111 (+16.4%) with total WL +24% — rip-up churn as
+met1-through-hull commits collide with pin access — breaching the
+pre-registered `unrouted ≤ 1,814` invariant. Per phase-b.md
+"breached arm → revert to measurement-only" — `graph.rs`,
+`Cargo.toml`, and the in-arm test-pin updates all reverted; no
+`crates/` diff, no version bump, goldens and committed routed DEFs
+untouched. Failed-arm DEFs/censuses retained under the gitignored
+run dir. Named follow-up candidates: hull-interior met1 *penalty*
+(legal but costly — keeps share gain without the breach) or
+per-master met1-paint mask refinement; both untested. The
+knife-edge unrouted gate (zero headroom, same residual the
+scoping ticket named) now blocks both the cost-term and
+structural directions.
+
+**Runtimes** (honest, this machine): picorv32 router dump test
+974 s wall; guide-arm emits gcd ~4 s / aes ~5 min / picorv32
+~16 min each to iter-8; C-cost arms gcd ~4 s / aes ~5 min;
+Phase-B emits gcd ~4 s / picorv32 ~15 min; census script tens of
+seconds per DEF. Divergences: none — census `cmp`-clean on repeat
+runs, gcd baseline DEF `cmp`-verified against the committed
+artifact, all probe emits deterministic. The only recorded
+deviation is the cost-term conjunct reading ambiguity above.
