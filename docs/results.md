@@ -22595,21 +22595,28 @@ full provenance + patch diff verbatim in
 | picorv32 | p512 | 512 | 4,693 | 2,051 | 231,678.3 | 0.1642 | 0.8296 | 80 | 12 | 746,121 | 3,669,760 | f91b3a75f3b92d3e |
 
 (findings column = total; per-rule compositions in run-record —
-priced arms carry `li.6`×9–20, a new class vs the pinned
-{met1.2, met3.6} baseline; p4 not run — §4 downward rule did
+picorv32/aes priced arms carry `li.6`×9–20, a new class vs the
+pinned {met1.2, met3.6} baseline; gcd priced arms stay at
+findings=0; p4 not run — §4 downward rule did
 not fire; p512 fired per §4 upward rule and saturated ≈ p128:
-byte-identical DEFs on gcd+aes, 1-net drift on picorv32.)
+byte-identical DEFs on gcd+aes, 1-net drift on picorv32.
+`route_ms`/`hull_masked` are emit-log samples from run1 except
+aes masked (run2 = 316,869; run1 = 333,971) and aes p128
+(run2 = 311,616; run1 = 293,719) — both runs emitted
+byte-identical DEFs, so the figure is a load sample, not a
+measurement difference.)
 
 **Gate evaluation**: G = max picorv32 met2+ decrease = **6.124
 pp** (p128) ≥ 2.0 → not `penalty-futile`. No priced arm passes
-all §3 clauses: picorv32 `unrouted` stays 2,048–2,051 vs ≤1,814
-on every K through 512 (the surcharge recovers only ~17–63 of
-open's +297-net breach — response saturates far short of the
-mask) and every priced arm introduces `li.6` findings outside
-the pinned composition; gcd `unrouted` 73–75 breaches ≤70 on
-every unmasked arm. → **`penalty-insufficient`**. Measurement-
-only landing: no `crates/` diff, no version bump, committed
-DEFs/goldens untouched, working-tree patch reverted
+all §3 clauses: picorv32 `unrouted` stays 2,048–2,094 vs ≤1,814
+on every priced K through 512 (the surcharge recovers only
+~17–63 of open's +297-net breach — response saturates far
+short of the mask) and every priced arm on picorv32/aes
+introduces `li.6` findings outside the pinned composition
+(gcd priced arms stay at findings=0); gcd `unrouted` 73–75
+breaches ≤70 on every unmasked arm. → **`penalty-insufficient`**.
+Measurement-only landing: no `crates/` diff, no version bump,
+committed DEFs/goldens untouched, working-tree patch reverted
 (`git checkout -- crates/`, rebuild, gcd masked re-emit
 `cmp`-verified — run-record §6).
 
@@ -22627,3 +22634,30 @@ findings reproduce exactly. Recorded in run-record §0.
 12–16 min/emit (route_ms 2036–963,527 per arm table); census
 ~40–60 s/DEF; `drc --json` ~15–22 s/DEF. All on the patched
 release build; sweep ran with up to 3 concurrent emits.
+
+**Artifact provenance**: PDK
+`~/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef`
++ `…/lef/sky130_fd_sc_hd.lef` (same paths as
+`generate_drt_ours.sh`); placed/guide inputs
+`tests/designs/<d>/<d>.{placed.def,guide}`; emit argv per leg =
+`target/release/grus-eda drt --tlef $PDK_TLEF --lef $PDK_LEF
+--def <d>.placed.def --guide <d>.guide --out-def
+runs/drt-met1-hull-penalty/<d>.<arm>.run<i>.def --no-self-drc
+[--hull-met1-penalty K]` (legs.md L2 / probes.md §3 template).
+Reference
+DEFs: `gcd.drt.ours.routed.def` sha256_16 `ec48baaf68881b1f`;
+picorv32 ours DEF sha256_16 `cc96fe38a035446d` (5,380,125 B ==
+`picorv32.drt.ours.reference.json` `input_def_sha_prefix`/`size`).
+Probe artifacts (DEFs/logs/census/drc JSONs) live under
+`tests/designs/<d>/runs/drt-met1-hull-penalty/` (gitignored);
+patch diff verbatim in run-record §7 + `phase-a.patch`.
+
+**Ran vs pending**: every decision.md §1 arm ran — masked
+(gcd×1 cmp-gated, aes×2, picorv32×1 cmp-gated), open ×2,
+p8/p32/p128 ×2 on all three designs, p512 ×2 on all three
+(fired per §4 upward rule). **Not run**: p4 on all three
+designs — the §4 downward rule did not fire (p8 already showed
+≥2.0 pp share decrease AND unrouted > 1,814, so weakening the
+penalty would only approach the known-bad `open` arm). Repro:
+the emit argv above with `--hull-met1-penalty 4`, then the
+census/drc commands in legs.md L2.

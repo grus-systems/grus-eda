@@ -1864,13 +1864,24 @@ reproduces the predecessor's unmask numbers exactly
 (picorv32 unrouted 2,111 / met1 share 0.1754). Verdict
 **penalty-insufficient**: priced arms move picorv32 met2+
 share −6.0 to −6.1 pp (G=6.124 pp ≥ 2.0) but saturate far short
-of the mask — unrouted stays 2,048–2,051 vs the 1,814 ceiling
-at every K through 512 (only ~17–63 of open's +297-net breach
-recovered), every priced arm also introduces a new `li.6`
-finding class (9–10 picorv32 / 11–20 aes) outside the pinned
-baseline composition, and the gcd control breaches
-`unrouted ≤ 70` on every unmasked arm (73–75). No `crates/`
+of the mask — unrouted stays 2,048–2,094 vs the 1,814 ceiling
+at every priced K through 512 (only ~17–63 of open's
++297-net breach recovered; p8 is the worst at 2,094, K≥32
+sits at 2,048–2,051), picorv32/aes priced arms also introduce
+a new `li.6` finding class (9–20) outside the pinned baseline
+composition, and the gcd control breaches `unrouted ≤ 70` on
+every unmasked arm (73–75, findings stay 0). No `crates/`
 diff, no version bump, committed DEFs untouched.
+
+Condensed arm table (unrouted / met1 share / met2+ share;
+full metrics in `docs/results.md` 2026-12-10):
+
+| design | masked | open | p8 | p32 | p128 | p512 |
+|---|---|---|---|---|---|---|
+| gcd | 70 / .146 / .854 | 73 / .246 / .753 | 75 / .223 / .772 | 75 / .218 / .777 | 74 / .218 / .776 | 74 / .218 / .776 |
+| aes | 3,122 / .106 / .894 | 3,126 / .249 / .749 | 2,951 / .220 / .772 | 2,923 / .220 / .771 | 2,938 / .221 / .770 | 2,938 / .221 / .770 |
+| picorv32 | 1,814 / .109 / .891 | 2,111 / .175 / .824 | 2,094 / .165 / .830 | 2,048 / .164 / .830 | 2,050 / .164 / .829 | 2,051 / .164 / .830 |
+
 Full arm table + verdict: `docs/results.md` 2026-12-10 entry
 and `kurena/tasks/drt-met1-hull-penalty/design/run-record.md`.
 Named residuals: via/relax/access geometry inside foreign hulls
