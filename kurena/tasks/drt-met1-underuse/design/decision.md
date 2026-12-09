@@ -47,10 +47,12 @@ record `n/a` and the class cannot PASS on them.
   guide-met1-boxes ∩ track coverage − cell-hull interior. The
   own-pin-host exception (met1 open inside hulls hosting the net's
   own pins) makes the mask *less* restrictive than the raw hull —
-  the approximation overstates the gap slightly, which is the
-  conservative direction for a structural claim (it can only
-  inflate, so a PASS is robust; a FAIL is not proof of sufficiency —
-  recorded).
+  the approximation overstates the gap slightly — the true gap
+  is ≤ the approximated one, so a PASS is the fragile direction
+  (the true gap could fall below threshold) and a FAIL is the
+  robust one. In practice the PASS survived a common-net-set
+  recomputation (0.647 ≥ 0.30) and the Phase-B hull-unmask arm
+  confirmed the mechanism empirically — recorded, not assumed.
 - **`diffuse`** is the verdict when zero classes PASS, or when ≥2
   PASS and no effect-size dominance (below).
 

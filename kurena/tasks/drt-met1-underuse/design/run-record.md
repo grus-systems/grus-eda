@@ -219,7 +219,10 @@ of its met1 outside the net's own met1 boxes, unreachable for us;
 removing the interior channel space oroute uses for 52.5% of its
 met1; (c) via edges only at shared/relaxed crossings
 (met1–met2 strict edges = 11,148 vs li1–met1 = 180,427 on
-picorv32).
+picorv32 under the pinned `spare_above=0` graph; the operative
+router graph built with `spare_above=1` — the `GV|` dump above —
+reports 12,415 met1–met2 / 730 met3–met4 / 8 met4–met5, both
+counts correct for their respective `GraphOpts`).
 
 ## 3. L3 — cost-term audit (`maze.rs::edge_cost` ~2669–2791 + topology)
 

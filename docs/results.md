@@ -22460,6 +22460,61 @@ under the pooled reading ((14+151)/(70+3,122) = +5.2%) cost-term
 would PASS at e ≈ 4.7 and win dominance over structural (2.13).
 Recorded in run-record §5 before scoring.
 
+**Hypothesis lines** (decision.md §2 format, run-record §5):
+
+- `H_access`: DEF-side entry census shows ours enters met1 on
+  20.3% of common endpoints vs oroute 0.014% — ours is not
+  access-starved; deficit is negative on both designs.
+  Router-side `MA|` dump corroborates: only 549/26,834 pins have
+  any met1 attach candidate; underuse is trunk-side.
+- `H_supply`: 843k µm of met1 track-line outside cell hulls vs
+  133k µm oroute demand (ratio 6.3); oroute saturates only
+  2/518 tiles — supply is abundant, not scarce.
+- `H_cost`: cost arm moves met1 share +14pp pooled (pitch-blind
+  per-step pricing is real) but breaks the +10% unrouted gate on
+  gcd (+20%) — a contributor, not the mechanism.
+- `H_struct`: 64% of oroute's met1 wire-µm falls outside our
+  graph's met1 offer, 82% of that inside placed-cell hulls —
+  the hull mask removes ~36% of met1 region nodes
+  (5.24M/9.17M on picorv32). Bounded site: `hull_masked_layer`
+  in `graph.rs`.
+- `H_diffuse`: n/a — structural passes alone.
+
+**Probe-arm table** (guide-surgery G-strip/G-boost + C-cost +
+Phase-B hull-unmask; met1 WL share of routed wirelength,
+unrouted guided nets; DEF sha256_16 where retained — picorv32
+arm DEFs were emitted and census'd but not retained past the
+run, salvage cap):
+
+| design | arm | met1 share | unrouted | Δunrouted | DEF sha256_16 |
+|---|---|---|---|---|---|
+| gcd | baseline | 0.1462 | 70 | — | `ec48baaf68881b1f` (== committed) |
+| gcd | G-strip | 0.4905 | 199 | +129 | `ef8cae0dd9f01cd8` |
+| gcd | G-boost | 0.1558 | 76 | +6 | `b462aafecad4470f` |
+| gcd | C-cost | 0.3105 | 84 | +14 (+20.0%) | `d461eb8570f3e260` |
+| gcd | hull-unmask | 0.2457 | 73 | +3 | `7c4cd38e9aeb9e82` |
+| aes | baseline | 0.1056 | 3,122 | — | `cb8629c592f2b7a0` |
+| aes | G-strip | 0.4903 | 7,065 | +3,943 | `73379544fb79ae05` |
+| aes | G-boost | 0.1235 | 3,247 | +125 (+4.0%) | `6c85acbdd305715e` |
+| aes | C-cost | 0.2261 | 3,273 | +151 (+4.8%) | `5fff4273d603a5d5` |
+| picorv32 | baseline | 0.0970 | 1,814 | — | committed `cc96fe38a035446d` |
+| picorv32 | G-strip | 0.4895 | 4,978 | +3,164 | not retained |
+| picorv32 | G-boost | 0.1014 | 2,078 | +264 (+14.6%) | not retained |
+| picorv32 | hull-unmask | 0.1754 | 2,111 | +297 (+16.4%) | not retained |
+
+**Artifact provenance** (run-record §0, sha-verified): ours
+picorv32 DEF `cc96fe38a035446d` (5,380,125 B == reference JSON
+`input_def_sha_prefix`); oroute picorv32 DEF `9f5bf14bee45454a`
+(== `picorv32.drc.reference.json`); census script
+`tests/designs/met1_underuse_census.py` (`cmp`-clean on repeat
+runs, anchors vs committed `def_metrics`/`variants.baseline`);
+router dumps via `#[ignore]`d `MA|`/`GN|`/`GV|` legs in
+`crates/grus-eda-core/tests/drt.rs` (picorv32 `router-dump.txt`,
+27,787 lines; test-leg route digests pinned as
+`PICORV32_ROUTE_DIGEST`/`PICORV32_S4_ROUTE_DIGEST` in the
+scoping ticket). PDK: `~/.ciel/sky130A` sky130_fd_sc_hd nom
+TLEF/LEF, same paths as `generate_drt_ours.sh`.
+
 **Phase B — evaluated, not shipped.** Smallest bounded site for
 `structural`: drop `met1` from `hull_masked_layer` (`graph.rs`) —
 met1 transit inside foreign cell hulls is legal (sky130_fd_sc_hd

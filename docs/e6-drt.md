@@ -1811,5 +1811,41 @@ reverted per the pre-registered invariant, **measurement-only**,
 no version bump. Named follow-up: hull-interior met1 penalty or
 per-master paint refinement; the zero-headroom unrouted gate now
 blocks both the cost-term and structural directions.
-Full numbers: `docs/results.md` 2026-12-10 entry and
+
+Supply/demand summary (picorv32, `met1_underuse_census.py`):
+met1 effective channel supply outside cell hulls is the largest
+of any layer (~843k µm track-line both axes, ~593k µm
+guide-bounded) vs oroute met1 demand 133,462 µm — ratio 6.3,
+not scarce. Ours' met1 is stub-dominated (8.1k stub / 9.4k
+through µm, 70.5% of nets stub-only) vs oroute through-dominated
+(14.4k / 119.1k, 34.3% stub-only). oroute saturates only 2/518
+met1 tiles (max util 0.538); ours ≤ ~6% everywhere.
+
+Access-stack census (14,440 common endpoints, R=3 µm): ours
+enters met1 on 20.33% vs oroute 0.014% — ours is *not*
+access-starved (entry_deficit −20.3pp, hypothesis FAIL).
+Router-side `MA|`: only 549/26,834 pins have any met1 attach
+candidate — single-layer li1 access dominates; the underuse is
+trunk-side. `GN|`: 5.24M/9.17M met1 region nodes hull-masked
+(largest suppression of any layer); `GV|` strict met1–met2 via
+edges 12,415 (spare_above=1 operative graph; 11,148 under the
+spare_above=0 pinned graph) vs li1–met1 180,427.
+
+Cost-term audit (`maze.rs::edge_cost`): wire `base` is
+pitch-blind per track-step — met1 (340 DBU pitch) is the most
+expensive layer per µm (~1.35× met2, ~2× met3, ~10× met5), and
+vertical met1 pays OFF_AXIS=2 (~2.7× met2 vertical per µm).
+Via cost is flat per transition. Oroute prices per-µm with
+per-layer weights — our per-step pricing inverts that on the
+finest-pitch layer. Real asymmetry (C-cost arm +14pp pooled)
+but fails the routability conjunct.
+
+Counterfactual outcomes: G-strip catastrophic on all three
+designs (+129 gcd / +3,943 aes / +3,164 picorv32 unrouted —
+met1 guide coverage is load-bearing); G-boost +0.4–1.8pp met1
+share at +6/+125/+264 unrouted (box XY widening does not unlock
+through-routing); C-cost +12.1–16.4pp share at +14/+151
+unrouted (gcd +20.0% breaches per-design conjunct); hull-unmask
++9.9pp/+7.8pp share at picorv32 +297 unrouted (reverted).
+Full tables: `docs/results.md` 2026-12-10 entry and
 `kurena/tasks/drt-met1-underuse/design/run-record.md`.
