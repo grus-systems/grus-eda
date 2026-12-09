@@ -1760,3 +1760,29 @@ nets outside the guide, picorv32's 67 `irq`/`pcpi` ports).
 `test_e2e_ours_def_deterministic_gcd` byte-compares a fresh emit to
 the committed DEF; `test_e2e_ours_reference_picorv32` applies the
 same gate to the committed picorv32 golden.
+
+**Quality-gap scoping** (`drt-router-quality-scoping`, 2026-12-09):
+the ours-vs-OpenROAD picorv32 routing gap (159,384 µm / 4,930
+routed vs 320,162 µm / 6,744; 1,814 unrouted guided nets /
+3,188 failed pins) was decomposed per mechanism class against a
+pre-registered decision gate (`kurena/tasks/
+drt-router-quality-scoping/design/`). Verdict
+**`mechanism-named:layer-allocation`**: on the 4,930-net common
+routed set ours puts 89.06% of wirelength on met2+ vs OpenROAD's
+56.99% (Δ +32.07pp ≥ the +8.0pp gate); detour-quality (median
+wl/HPWL ratio 1.051 < 1.15), ripup-churn (late_share 98.0% but
+Δmet2 +3.7pp < +8pp), and floor-is-real (eff_floor 2.29% < 50%;
+all 40 spot-check samples across both frames classify
+`oroute_through`/`inconclusive` — OpenROAD wires pass through
+every sampled pocket window) all FAIL. Phase B was eligible and
+evaluated: two bounded `edge_cost` wire-layer-bias arms
+(pitch-proportional surcharge, full and half strength) each
+moved the met2+ share −4.9pp in the predicted direction but
+breached the `unrouted ≤ 1814` invariant (+12/+11 nets) — the
+committed route sits at a knife-edge local optimum, so the
+ticket landed **measurement-only** (`maze.rs` reverted, no
+version bump). Named residual for follow-up: the unrouted gate
+has zero headroom — a shipping fix needs a cost change provably
+inert on the failing set or a paired routability repair.
+Full numbers: `docs/results.md` 2026-12-09 entry and
+`design/run-record.md`.
