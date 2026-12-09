@@ -22202,3 +22202,211 @@ Per-net join status unchanged: `drc::antenna` still exact vs
 `check_antennas` — re-verified this run on both DEFs through the
 decompose tool's drc-JSON cross-check (119/119 and 19/19 nets,
 per-pin per-layer rule sets identical).
+
+### 2026-12-09 — drt-router-quality-scoping: picorv32 ours-vs-OpenROAD routing gap decomposed per mechanism class — verdict mechanism-named:layer-allocation, Phase B arms breach unrouted gate, measurement-only
+
+Phase-A measurement scoping of the E6 routing-quality gap (ours
+DEF wirelength 159,383.66 µm / 4,930 routed vs OpenROAD
+320,162.155 µm / 6,744 routed; unrouted residual 1,814 guided
+nets / 3,188 failed pins = `NoPath` 2,111 + `Unattachable` 1,077).
+Inputs: ours `picorv32.drt.ours.routed.def` sha256_16
+`cc96fe38a035446d` (sibling artifact, re-verified — no route
+drift), OpenROAD `picorv32.routed.def` `9f5bf14bee45454a`,
+placed DEF + guide + TLEF/LEF + both reference JSONs + committed
+s4 `NW|` log. New instruments (all deterministic, `cmp`-clean
+verified): `tests/designs/route_quality_census.py` (DEF-pair
+census legs C1–C7 + detour/HPWL + commit-iteration rip-up churn),
+`tests/designs/floor_spotcheck.py` (L4 geometric-floor classifier),
+and `#[ignore]`d `IS|`/`CQ|`/`PQ|`/`PQW|`/`PW|` dump tests in
+`crates/grus-eda-core/tests/drt.rs`. Full audit trail:
+`kurena/tasks/drt-router-quality-scoping/design/run-record.md`.
+No `src/` changes landed; `Cargo.toml` untouched.
+
+**Integrity anchors — all green.** Ours wirelength == committed
+`def_metrics` exactly; oroute == `variants.baseline`; via counts
+exact both DEFs ({mcon 9569, via 15300, via2 4591, via3 142,
+via4 72} = 29,674 vs {26365, 31789, 1784, 90} = 60,028);
+common routed set = 4,930 with unrouted∩guided = 1,814 ==
+`ours_router.unrouted`. Test legs: default `route_digest`
+`0x8d2f2d7cd8944174` (pinned post-measure as
+`PICORV32_ROUTE_DIGEST`), s4 `0x3d563ebdfa3a9637` == pinned
+`PICORV32_S4_ROUTE_DIGEST`; s4 `IS|` iters reproduce committed
+`iter_progress`-family aggregates; s4 `PW|` wall reads ==
+committed `NW|` `pinwall`/`pocketwall` kind+owner on all 20
+sampled pins (0 mismatches); `IS|`↔`CQ|` attempted-count
+cross-check clean on both legs (8 and 20 iters). Prove-red: census
+aborts on swapped/anchor-broken inputs (WP1).
+
+**Class tests** (pre-registered gates, decision.md §1.2; common
+set = 4,930 nets routed in both DEFs):
+
+| class | metric | ours | oroute | threshold | verdict |
+|---|---|---|---|---|---|
+| layer-allocation | met2+ WL share | 0.890621 | 0.569891 | Δ ≥ +8.0pp | **PASS** Δ=+32.073pp, e=4.01 |
+| detour-quality | median detour (wl/HPWL pin-point) | 0.987 | 0.939 | ratio ≥ 1.15 | FAIL ratio=1.051, e=0.91 |
+| ripup-churn | late_share & Δmet2 | 98.03% & +3.725pp | — | ≥15% & ≥+8pp | FAIL (conjunct), e=6.54 |
+| floor-is-real | eff_floor | 2.29% | — | ≥ 50% | FAIL, e=0.05 |
+
+Exactly one PASS → **`mechanism-named:layer-allocation`**.
+Detour distribution (n=4,930, HPWL>0, ≥2 pin points): ours
+median 0.987 / p90 1.234 / Σ(wl−hpwl)=64,849 µm / top-decile
+excess share 0.980; oroute median 0.939 / p90 1.177 /
+23,808 µm / 1.034. Both medians <1 — the pin-point bound is
+mildly optimistic on both routers; the ratio is the metric.
+Violating-net split (common set, committed `antenna_per_net`
+lists): ours' 119 antenna violators carry met2+ share
+**0.9737** vs non-violating 4,811 nets 0.8353; oroute's 19
+violators are all routed but only 7 land on common nets (the
+other 12 are nets ours left unrouted) — in-common violators
+0.4836 vs non-violating 0.5729, i.e. oroute's violators are
+*less* upper-layer concentrated than its typical net.
+
+Per-axis tables (all cells from `census.final.json`; µm
+wirelength on routed geometry):
+
+**C1 — per-layer wire / via census** (all routed nets per DEF):
+
+| layer | ours wl (µm) | oroute wl (µm) |
+|---|---|---|
+| li1 | 15.2 | — |
+| met1 | 17,418.1 | 133,461.7 |
+| met2 | 92,443.3 | 158,775.0 |
+| met3 | 43,955.9 | 25,388.4 |
+| met4 | 3,107.4 | 2,537.1 |
+| met5 | 2,443.8 | — |
+| **total** | **159,383.7** | **320,162.2** |
+
+| via cut | ours | oroute |
+|---|---|---|
+| mcon | 9,569 | 26,365 |
+| via | 15,300 | 31,789 |
+| via2 | 4,591 | 1,784 |
+| via3 | 142 | 90 |
+| via4 | 72 | — |
+| **total** | **29,674** | **60,028** |
+
+**C4 — met2+ share, violating split** (wirelength-weighted;
+`common_set` rows restricted to the 4,930-net join):
+
+| scope | side | group | n | wl (µm) | met2+ (µm) | share |
+|---|---|---|---|---|---|---|
+| all routed | ours | violating | 119 | 63,690.5 | 62,016.7 | 0.9737 |
+| all routed | ours | non-violating | 4,811 | 95,693.1 | 79,933.7 | 0.8353 |
+| all routed | oroute | violating | 19 | 13,920.9 | 8,547.3 | 0.6140 |
+| all routed | oroute | non-violating | 6,725 | 306,241.3 | 178,153.2 | 0.5817 |
+| common set | ours | violating | 119 | 63,690.5 | 62,016.7 | 0.9737 |
+| common set | ours | non-violating | 4,811 | 95,693.1 | 79,933.7 | 0.8353 |
+| common set | oroute | violating | 7 | 3,947.7 | 1,909.2 | 0.4836 |
+| common set | oroute | non-violating | 4,923 | 114,395.7 | 65,533.6 | 0.5729 |
+
+Per-net met2+ share deciles (common set, n=4,930): ours
+median 0.779 (p10 0.361, p90 0.970); oroute median 0.558
+(p10 0.118, p90 0.919) — ours' entire distribution sits above
+oroute's, not just the violating tail.
+
+**C5 — off-guide wirelength by layer** (guided common nets;
+wirelength on layers outside the net's guide set or above its
+`max_metal`):
+
+| layer | ours off-guide (µm) | oroute off-guide (µm) |
+|---|---|---|
+| met2 | 5,405.2 | 3,135.1 |
+| met3 | 22,154.1 | 2,098.2 |
+| met4 | 168.9 | 125.1 |
+| met5 | 2,258.3 | — |
+| **total** | **29,986.5** | **5,358.4** |
+
+Ours' off-guide exposure concentrates on **met3** (74% of its
+off-guide µm) — consistent with the layer-allocation mechanism.
+
+**C6 — routed-status table** (nets × DEF routing state):
+
+| ours \ oroute | routed | unrouted |
+|---|---|---|
+| routed | 4,930 (common) | 0 |
+| unrouted | 1,814 | 67 (unguided) |
+
+Unrouted kinds (`NoPath` 2,111 + `Unattachable` 1,077 pin
+failures over the 1,814 nets); blocker histogram
+`l1Net` 929, `l1Obs` 420, `l2Net` 340, `l0ObsPin` 30,
+`l3Pin` 11, `l0Obs` 8, `l1ObsPin` 2, `l2Obs` 2.
+
+**Detour distribution** (per-net `wirelength/hpwl`, n=4,930,
+HPWL>0, ≥2 resolved pin points):
+
+| stat | ours | oroute |
+|---|---|---|
+| median | 0.987 | 0.939 |
+| p90 | 1.234 | 1.177 |
+| Σ(wl−hpwl) (µm) | 64,849 | 23,808 |
+| top-decile excess share | 0.980 | 1.034 |
+
+(`top_decile_excess_share` >1 for oroute: the top decile's
+excess exceeds the net total because lower-decile nets have
+negative excess — detour <1 — on the optimistic HPWL bound.)
+
+**Rip-up churn** (commit-iteration census, `CQ|`/`IS|` join):
+commit buckets collapse to {iter1: 483 nets, iter8+: 4,447} —
+every rip-up-pool net re-attempts each iteration, so
+`commit_iter` = last attempt; late_share = 98.03% of common-set
+wirelength but Δmet2 = +3.725pp < +8pp → class FAILS on the
+conjunct. Trajectory corroborates: `--max-iters {1,2,4}` DEFs —
+iter2 and iter4 are **byte-identical** to the 8-iter ours DEF
+(`cc96fe38…`); iter1 differs only in wire geometry (−1.11 µm
+Σ over always-routed). Negotiation re-attempts reproduce
+identical geometry — a fixed point, not an improver.
+
+**Floor-is-real**: `geom_floor_pins` = 73 (`geom_pocket`;
+`geom_met3_bridge`=466 excluded as guide-shape residual);
+`pocket_analog_pins` = 606 (legs.md §L4 wall-read rule on all
+1,572 `PW|` NoPath pins); spot-check 20-pin samples — default
+frame 20/20 `oroute_through`, s4 frame 19 `oroute_through` +
+1 `inconclusive` (die-edge `pcpi_rs1[4]`, degenerate W) —
+`spot_frac` = 0.0 both frames → eff_floor = 73/3188 = **2.29%**.
+Recorded deviation: decision.md expected `neg_wave_unattributed`
+to carry no wall reads; all 44 do carry `pocketwall` reads and
+28 satisfy the analog rule — population is 606 not 578, verdict
+unaffected (recorded in run-record).
+
+**Hypothesis verdicts** (§1.4): upper-layer overuse SUPPORTED
+(layer-allocation PASS; 1,290 common nets carry met3+ wire,
+49,507 µm, of which 22,154 µm sits on nets whose guide
+`max_metal` < 3 — not guide-mandated); worse-paths/rip-up
+REFUTED (ours routes shorter-but-differently — detour medians
+≈0.94–0.99 both sides, total WL 159k vs 320k µm); negotiation-
+pushes-survivors REFUTED (ripup-churn FAIL + trajectory
+fixed-point); floor-is-real REFUTED (eff_floor 2.29%,
+oroute wires demonstrably pass every sampled window).
+
+**Phase B — evaluated, not shipped.** Both bounded arms of the
+pre-registered `edge_cost` layer-bias site (`maze.rs`,
+pitch-proportional wire surcharge — arm1 full per-µm
+equalization `ceil(pitch/min)−1`, arm2 half `ceil(pitch/min)/2`)
+were probed on picorv32 (`--no-self-drc` emits, ~10 min each):
+both moved the motivating metric in the predicted direction
+(common-set met2+ share 0.8863→0.8373 / 0.8377, ≈−4.9pp) but
+**breached the `unrouted ≤ 1814` invariant** — 1,826 and 1,825
+unrouted (+12/+11 nets), verified via emit-log iter-8 final and
+single-def census. Halving the surcharge did not reduce the
+loss: the committed route sits at a knife-edge local optimum
+where any layer-cost perturbation costs ~a dozen nets. Per
+phase-b.md "any invariant breach → revert, record the failed
+arm" — `maze.rs` reverted, no `crates/` diff, no version bump,
+goldens untouched. Failed-arm DEFs/censuses retained under the
+gitignored run dir. Named residual for the next ticket: the
+unrouted gate has zero headroom — a shipping fix needs either a
+cost change provably inert on the failing set or a paired
+routability repair.
+
+**Runtimes** (honest, this machine; script-leg walls are
+order-of-magnitude — the picorv32 DEF-pair census parses two
+5.4 MB DEFs plus LEF/TLEF per invocation): default test leg
+501.5 s wall / route_ms 440,557 / probe_ms 56,364 / peak RSS
+1.34 GB; s4 test leg 3,241.9 s wall / route_ms 3,172,344 /
+probe_ms 69,446; trajectory legs route_ms 219,627–398,365
+(each ×2, nice'd alongside s4); floor_spotcheck tens of seconds
+per frame-run; Phase-B probe emits route-to-iter8 530–668 s each.
+Divergences: none — every pre-registered anchor,
+digest, join, and `cmp` pair is clean; the only recorded
+deviations are the `pocket_analog_pins` population note and the
+iter2/iter4 DEF-identity finding above.
