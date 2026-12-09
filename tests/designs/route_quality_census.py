@@ -110,6 +110,27 @@ def parse_def_pins(path):
     return pins
 
 
+RE_VIAS = re.compile(r"^VIAS \d+ ;\n(.*?)^END VIAS", re.M | re.S)
+RE_VIARULE = re.compile(r"\+\s+VIARULE\s+(\S+)")
+
+
+def parse_def_viarules(path):
+    """DEF VIAS -> {via_name: viarule} via `+ VIARULE <name>` — the
+    generated via names (`via2_3_...`) resolve their metal geometry
+    through the VIARULE to the TLEF VIA block."""
+    text = open(path).read()
+    m = RE_VIAS.search(text)
+    out = {}
+    if m is None:
+        return out
+    for e in re.split(r"^\s+- ", m.group(1), flags=re.M)[1:]:
+        name = e.split()[0]
+        rm = RE_VIARULE.search(e)
+        if rm is not None:
+            out[unescape(name)] = unescape(rm.group(1))
+    return out
+
+
 def parse_specialnet_geometry(path, via_cut_tlef):
     """SPECIALNETS routed geometry -> {"segs": [(layer,p,q)],
     "vias": [(cut,x,y,name)], "rects": [(layer,x1,y1,x2,y2)]} DBU.
@@ -141,6 +162,10 @@ def parse_specialnet_geometry(path, via_cut_tlef):
         layer, rest = sm.group(1), sm.group(2)
         rest = rest.split(";")[0]
         rest = re.sub(r"^\s*\d+(?=\s)", "", rest)
+        # `+ SHAPE <FOLLOWPIN|STRIPE|...>` is a routing directive, not
+        # geometry — the points that follow it are absolute like any
+        # other.
+        rest = re.sub(r"\+\s*SHAPE\s+\w+", "", rest)
         seg_prev = None
         last_point = None
         for tok in tokenize_geometry(rest):
@@ -168,6 +193,41 @@ def parse_specialnet_geometry(path, via_cut_tlef):
     return {"segs": segs, "vias": vias, "rects": rects}
 
 
+def parse_guide_boxes(path):
+    """Congestion guide -> {net: [(xl,yl,xh,yh,layer)]} DBU — the full
+    per-net box list `parse_guide`'s layer-set summary drops. The
+    floor spot-check's pocket-proxy window W selects boxes on the
+    recorded wall layers."""
+    out = {}
+    cur = None
+    in_block = False
+    for line in open(path):
+        s = line.strip()
+        if not s:
+            continue
+        if s == "(":
+            in_block = True
+            continue
+        if s == ")":
+            in_block = False
+            cur = None
+            continue
+        if in_block and cur is not None:
+            f = s.split()
+            if len(f) == 5:
+                try:
+                    xl, yl, xh, yh = (int(f[0]), int(f[1]),
+                                      int(f[2]), int(f[3]))
+                except ValueError:
+                    continue
+                cur.append((xl, yl, xh, yh, f[4]))
+            continue
+        if not in_block:
+            cur = []
+            out[unescape(s)] = cur
+    return out
+
+
 # ---------------------------------------------------------------------------
 # TLEF extension parsers
 # ---------------------------------------------------------------------------
@@ -192,6 +252,31 @@ def parse_tlef_widths(path):
         elif s.startswith("END "):
             cur = None
     return widths
+
+
+def parse_tlef_pitches(path):
+    """TLEF -> {routing layer: pitch_dbu} — the first `PITCH` value
+    (x-pitch, microns * 1000). li1's two-axis `PITCH 0.46 0.34`
+    contributes its x-pitch; the spot check freezes one scalar
+    `track_pitch` from this table (recorded in its JSON)."""
+    pitches = {}
+    cur = None
+    is_routing = False
+    for raw in open(path):
+        s = raw.strip()
+        if raw.startswith("LAYER "):
+            cur = s.split()[1].rstrip(";")
+            is_routing = False
+            continue
+        if cur is None:
+            continue
+        if s.startswith("TYPE "):
+            is_routing = s.split()[1].rstrip(";") == "ROUTING"
+        elif s.startswith("PITCH ") and is_routing:
+            pitches[cur] = int(round(float(s.split()[1].rstrip(";")) * 1000))
+        elif s.startswith("END "):
+            cur = None
+    return pitches
 
 
 def parse_tlef_via_rects(path):
@@ -741,13 +826,41 @@ def run_main(args, via_cut_tlef):
         },
         "nets": detour}
 
+    # detour-quality class metric (decision.md §1.2): on common nets
+    # with HPWL > 0 and >=2 resolved pin points, ratio of the median
+    # per-net detour ratios ours/oroute; median-of-ratios recorded
+    # alongside as context.
+    qual = [e for e in detour
+            if e["detour_ours"] is not None
+            and e["detour_oroute"] is not None
+            and e["hpwl_um"] > 0 and e["pts"] >= 2]
+    if qual:
+        mo = sorted(e["detour_ours"] for e in qual)
+        mr = sorted(e["detour_oroute"] for e in qual)
+        n = len(qual)
+        med_o = mo[n // 2] if n % 2 else (mo[n // 2 - 1] + mo[n // 2]) / 2
+        med_r = mr[n // 2] if n % 2 else (mr[n // 2 - 1] + mr[n // 2]) / 2
+        ratios = sorted(e["detour_ours"] / e["detour_oroute"]
+                        for e in qual if e["detour_oroute"])
+        med_ratio = ratios[len(ratios) // 2] if ratios else None
+        doc["detour"]["class_metric"] = {
+            "n_nets": n,
+            "median_detour_ours": round(med_o, 4),
+            "median_detour_oroute": round(med_r, 4),
+            "ratio_of_medians": round(med_o / med_r, 4)
+            if med_r else None,
+            "median_of_ratios": round(med_ratio, 4)
+            if med_ratio is not None else None,
+        }
+
     # ---- trajectory join ----
     if args.trajectory_jsons:
         doc["trajectory"] = trajectory_join(args.trajectory_jsons, ours)
 
     # ---- commit census ----
     if args.cq_log:
-        doc["commit_census"] = commit_census(args.cq_log, ours)
+        doc["commit_census"] = commit_census(args.cq_log, ours,
+                                             common=common)
 
     # ---- emit-log context ----
     if args.ours_log:
@@ -825,10 +938,14 @@ def parse_kv(rest):
     return d
 
 
-def commit_census(cq_path, ours_defd):
+def commit_census(cq_path, ours_defd, common=None):
     """Parse IS|/CQ| lines. Cross-check: per-iter attempted count from
     IS| lines must equal the number of CQ| nets whose attempt_iters
-    contains that iter (every attempted net folds a record)."""
+    contains that iter (every attempted net folds a record).
+
+    `common` (optional) restricts the ripup-churn block to the
+    ours∩oroute common routed set — decision.md §1.2's `late_share`
+    and `Δmet2` denominators."""
     cq = {}
     is_iters = {}
     is_lines = []
@@ -894,7 +1011,7 @@ def commit_census(cq_path, ours_defd):
             la = d.get("last_attempt_iter", "-")
             last_attempt[la] += 1
     tot_wl = sum(wl_by_bucket.values())
-    return {
+    out = {
         "cq_nets": len(cq),
         "is_lines": is_lines,
         "iter_attempted_crosscheck": "ok",
@@ -904,8 +1021,57 @@ def commit_census(cq_path, ours_defd):
             for b in sorted(wl_by_bucket)},
         "ripup_nets_ge2_attempt_iters": ripped,
         "ripup_wl_um": round(ripped_wl, 3),
+        "attempt_iter_histogram": {str(k): per_iter.get(k, 0)
+                                   for k in sorted(per_iter)},
         "unrouted_last_attempt_iter": dict(sorted(last_attempt.items())),
     }
+
+    # ripup-churn class metrics (decision.md §1.2): on the common
+    # routed set, late_share = wirelength share of nets whose final
+    # commit iter >= 5; dmet2_pp = (met2+ share of late-committed) -
+    # (met2+ share of iter-1-committed), percentage points.
+    if common is not None:
+        wl_late = wl_early = m2_late = m2_early = 0.0
+        n_late = n_early = 0
+        for n in common:
+            d = cq.get(n)
+            if d is None:
+                continue
+            ci = d.get("commit_iter", "-")
+            if ci in ("-", "", None):
+                continue
+            g = ours_defd["nets"].get(n)
+            if g is None:
+                continue
+            wl = g["wirelength_um"]
+            m2 = net_met2plus_wl_um(ours_defd, n)
+            if int(ci) >= 5:
+                wl_late += wl
+                m2_late += m2
+                n_late += 1
+            elif int(ci) == 1:
+                wl_early += wl
+                m2_early += m2
+                n_early += 1
+        wl_common = sum(ours_defd["nets"][n]["wirelength_um"]
+                        for n in common if n in ours_defd["nets"])
+        share_late = m2_late / wl_late if wl_late else None
+        share_early = m2_early / wl_early if wl_early else None
+        out["ripup_churn"] = {
+            "common_nets": len(common),
+            "late_nets": n_late,
+            "early_nets": n_early,
+            "late_share": round(wl_late / wl_common, 6)
+            if wl_common else None,
+            "met2plus_share_late": round(share_late, 6)
+            if share_late is not None else None,
+            "met2plus_share_iter1": round(share_early, 6)
+            if share_early is not None else None,
+            "dmet2_pp": round((share_late - share_early) * 100.0, 3)
+            if share_late is not None and share_early is not None
+            else None,
+        }
+    return out
 
 
 # ---------------------------------------------------------------------------
