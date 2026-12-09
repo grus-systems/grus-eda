@@ -8277,7 +8277,8 @@ fn test_emit_unrouted_fixture() {
 /// `_02807_` — one routed met3 component at 190500 < 240000 DBU^2
 /// that Magic tiles into 5 bbox fragments (self_drc counts the one
 /// component; the emit exits VIOLATIONS findings=4 = 3 met1.2 sites
-/// + this area residual, over the pinned tolerance 3).
+/// + this area residual — the pinned `--self-drc-tolerance` budget
+/// is 4 since the v0.18.20 refresh).
 const PINNED_LEF_RESIDUALS: &[(&str, &str, i64)] = &[
     ("picorv32", "li.3", 19),
     ("picorv32", "met1.2", 198),

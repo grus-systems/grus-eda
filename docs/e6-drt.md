@@ -1750,7 +1750,7 @@ sites plus this area residual, recorded not fixed);
 **Test gate** (`tests/drt.rs`): `test_e2e_ours_reference_gcd` joins
 the golden to the `drc.reference.json` taxonomy — strict
 `ours == placed` per unpinned `lef_expressible` rule, the
-`PINNED_LEF_RESIDUALS` mechanism (picorv32 `li.3`/`met1.2`) for
+`PINNED_LEF_RESIDUALS` mechanism (picorv32 `li.3`/`met1.2`/`met3.6`) for
 named residuals, `magic_only` all-inherited, the two-name
 `unclassified` allowlist, the sanity-control liveness asserts, the
 `cli_lines`-evidence census joins, and the viability floor

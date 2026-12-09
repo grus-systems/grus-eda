@@ -22096,7 +22096,7 @@ a measured re-pin of dependent goldens, not a `src/` change.
 | checker | on DEF | net viol | pin viol | notes |
 |---|---|---|---|---|
 | OpenROAD `check_antennas` | `picorv32.drt.ours.routed.def` (v0.18.20) | 119 | 236 | `antenna_per_net` 119 entries |
-| OpenROAD `check_antennas` | same DEF, v0.16.2 golden | 115 | 184 | previous committed JSON |
+| OpenROAD `check_antennas` | previous DEF (v0.16.2 emit) | 115 | 184 | previous committed JSON |
 | OpenROAD `check_antennas` | `picorv32` delegated / baseline variants | 14 / 19 | 16 / 19 | `picorv32.drt.reference.json` inputs, unchanged |
 | ours `drc::antenna` | `picorv32.drt.ours.routed.def` (v0.18.20) | 119 | 236 | **exact 119/119 per-net join** vs `antenna_per_net` (net name, sorted pin labels, violated layer set; OpenROAD's Tcl-escaped names unescaped first — the `picorv32_per_net_matches_reference` method) |
 | ours `drc::antenna` | `picorv32.routed.def` (OpenROAD route) | 19 | 19 | re-measured this run (`runs/drt-ours/grus_drc.picorv32.routed_ref.json`); exact 19/19 join vs `picorv32.drc.reference.json` — the proven case |
@@ -22106,7 +22106,8 @@ a measured re-pin of dependent goldens, not a `src/` change.
 ours−delegated **+325** (was +269 at v0.16.2), ours−baseline
 **+317** (was +261); pin-only deltas +220/+217. **Ours is
 worse than the v0.16.2 emit by +4 nets / +52 pins** and ~6×
-OpenROAD's own routed DEF (119/236 vs 19/19) — the surplus
+OpenROAD's own routed DEF on nets (~12× on pins; 119/236 vs
+19/19) — the surplus
 grew with the better route (`routed` 4607→4930). On this
 emit all 119 violating nets are *routed* nets — zero overlap
 with the 1814-net unrouted census or the 67 unguided io nets
