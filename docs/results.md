@@ -22545,3 +22545,85 @@ seconds per DEF. Divergences: none — census `cmp`-clean on repeat
 runs, gcd baseline DEF `cmp`-verified against the committed
 artifact, all probe emits deterministic. The only recorded
 deviation is the cost-term conjunct reading ambiguity above.
+
+### 2026-12-10 — `drt-met1-hull-penalty` — hull-interior met1 legal-but-costly penalty sweep (measurement-only)
+
+**Verdict: `penalty-insufficient`** — pre-registered gate in
+`kurena/tasks/drt-met1-hull-penalty/design/decision.md`. Phase-A
+working-tree patch (never committed, reverted after measurement):
+`HullMask::seg_priced` foreign-hull band query +
+`HullMask::unmask_layer`, `MazeConfig.hull_met1_penalty:
+Option<u32>` (absent=masked / 0=open / K=flat `edge_cost`
+surcharge on met1 plane edges transiting a foreign cell hull),
+`--hull-met1-penalty` CLI flag, probe plumbing. li1 stays
+hard-masked on every arm; via/relax/access geometry inside
+hulls legal-unpenalized (named approximation).
+
+**Inertness + determinism**: masked controls `cmp`-identical —
+gcd DEF == `gcd.drt.ours.routed.def`, picorv32 DEF == committed
+ours DEF (sha256_16 `cc96fe38a035446d`); aes masked ×2
+self-`cmp` + anchors exact (unrouted 3,122 / WL 228,134.3 µm /
+met1 share 0.1056). Every priced leg ×2 `cmp`-identical.
+Open-arm corroboration: picorv32 open reproduces the predecessor
+hull-unmask arm to the digit (unrouted 2,111, routed 4,633,
+WL 223,611.7 vs 223,612 µm, met1 share 0.1754); gcd open
+identical (73 / 3,816.2 / 0.2457).
+
+**Arm table** (census `--single-def` + `grus-eda drc --json`;
+full provenance + patch diff verbatim in
+`kurena/tasks/drt-met1-hull-penalty/design/run-record.md`):
+
+| design | arm | K | routed | unrouted | WL µm | met1 sh | met2+ sh | ant | findings | route_ms | hull_masked | DEF sha16 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| gcd | masked | — | 199 | 70 | 4,263.0 | 0.1462 | 0.8538 | 0 | 0 | 2,036 | 227,182 | ec48baaf68881b1f |
+| gcd | open | 0 | 196 | 73 | 3,816.2 | 0.2457 | 0.7527 | 0 | 0 | 4,241 | 108,431 | 7c4cd38e9aeb9e82 |
+| gcd | p8 | 8 | 194 | 75 | 4,074.2 | 0.2231 | 0.7720 | 0 | 0 | 5,631 | 108,431 | 21a3bd5e88d8d154 |
+| gcd | p32 | 32 | 194 | 75 | 4,143.6 | 0.2181 | 0.7769 | 0 | 0 | 4,646 | 108,431 | 34a6a0ea60dc841c |
+| gcd | p128 | 128 | 195 | 74 | 4,157.1 | 0.2184 | 0.7755 | 0 | 0 | 4,624 | 108,431 | d14ffce980719183 |
+| gcd | p512 | 512 | 195 | 74 | 4,157.1 | 0.2184 | 0.7755 | 0 | 0 | 2,894 | 108,431 | d14ffce980719183 |
+| aes | masked | — | 5,917 | 3,122 | 228,134.3 | 0.1056 | 0.8942 | 205 | 3 | 316,869 | 13,587,939 | cb8629c592f2b7a0 |
+| aes | open | 0 | 5,913 | 3,126 | 210,684.7 | 0.2494 | 0.7492 | 196 | 3 | 379,702 | 5,378,496 | 407e0c2f56a000bd |
+| aes | p8 | 8 | 6,088 | 2,951 | 228,225.1 | 0.2199 | 0.7721 | 188 | 12 | 263,894 | 5,378,496 | 5bdc90daee7c0fff |
+| aes | p32 | 32 | 6,116 | 2,923 | 231,148.4 | 0.2200 | 0.7706 | 189 | 21 | 301,762 | 5,378,496 | 2745d11aad21461f |
+| aes | p128 | 128 | 6,101 | 2,938 | 230,677.1 | 0.2206 | 0.7698 | 189 | 23 | 311,616 | 5,378,496 | 963a7cc0054cb7a5 |
+| aes | p512 | 512 | 6,101 | 2,938 | 230,677.1 | 0.2206 | 0.7698 | 189 | 23 | 294,255 | 5,378,496 | 963a7cc0054cb7a5 |
+| picorv32 | masked | — | 4,930 | 1,814 | 159,383.7 | 0.1093 | 0.8906 | 119 | 4 | 895,562 | 8,912,407 | cc96fe38a035446d |
+| picorv32 | open | 0 | 4,633 | 2,111 | 223,611.7 | 0.1754 | 0.8237 | 84 | 3 | 963,527 | 3,669,760 | 710a2409f969741c |
+| picorv32 | p8 | 8 | 4,650 | 2,094 | 227,440.9 | 0.1648 | 0.8300 | 81 | 12 | 744,760 | 3,669,760 | 9554f4d856412cbf |
+| picorv32 | p32 | 32 | 4,696 | 2,048 | 231,613.3 | 0.1637 | 0.8303 | 79 | 13 | 751,065 | 3,669,760 | da8f55c23d7fe96c |
+| picorv32 | p128 | 128 | 4,694 | 2,050 | 231,521.3 | 0.1644 | 0.8294 | 81 | 12 | 741,164 | 3,669,760 | b8d3ebec30428087 |
+| picorv32 | p512 | 512 | 4,693 | 2,051 | 231,678.3 | 0.1642 | 0.8296 | 80 | 12 | 746,121 | 3,669,760 | f91b3a75f3b92d3e |
+
+(findings column = total; per-rule compositions in run-record —
+priced arms carry `li.6`×9–20, a new class vs the pinned
+{met1.2, met3.6} baseline; p4 not run — §4 downward rule did
+not fire; p512 fired per §4 upward rule and saturated ≈ p128:
+byte-identical DEFs on gcd+aes, 1-net drift on picorv32.)
+
+**Gate evaluation**: G = max picorv32 met2+ decrease = **6.124
+pp** (p128) ≥ 2.0 → not `penalty-futile`. No priced arm passes
+all §3 clauses: picorv32 `unrouted` stays 2,048–2,051 vs ≤1,814
+on every K through 512 (the surcharge recovers only ~17–63 of
+open's +297-net breach — response saturates far short of the
+mask) and every priced arm introduces `li.6` findings outside
+the pinned composition; gcd `unrouted` 73–75 breaches ≤70 on
+every unmasked arm. → **`penalty-insufficient`**. Measurement-
+only landing: no `crates/` diff, no version bump, committed
+DEFs/goldens untouched, working-tree patch reverted
+(`git checkout -- crates/`, rebuild, gcd masked re-emit
+`cmp`-verified — run-record §6).
+
+**Anchor note**: decision.md §2 quotes the predecessor's
+arm-table shares (picorv32 met1 0.0970 / met2+ 0.8910, implied
+denominator ≈179.7k µm). The committed `--single-def` census
+denominates on DEF wirelength = 159,383.66 µm (== committed
+`def_metrics.total_wirelength_um`), giving 0.109284/0.890621 —
+the predecessor's WL/share column used a different accounting;
+all absolute §3 thresholds and arm-vs-arm deltas here use the
+single consistent instrument, and `unrouted`/`antenna`/per-rule
+findings reproduce exactly. Recorded in run-record §0.
+
+**Runtimes**: gcd ~2–5 s/emit; aes ~5–7 min/emit; picorv32
+12–16 min/emit (route_ms 2036–963,527 per arm table); census
+~40–60 s/DEF; `drc --json` ~15–22 s/DEF. All on the patched
+release build; sweep ran with up to 3 concurrent emits.
