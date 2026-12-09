@@ -5806,6 +5806,310 @@ fn test_unrouted_probe_picorv32_s4() {
 }
 
 // ---------------------------------------------------------------------------
+// picorv32 quality-scoping census dumps (`drt-router-quality-scoping`)
+// ---------------------------------------------------------------------------
+
+/// `k<kind>@L<layer>:<owner|->` — the `PQW|`/`PW|` wall render: the
+/// `NW|` census's `nw_wall` plus the blocker layer resolved through
+/// the tech db (`NW|` prints kind+owner only; leg L4's window census
+/// is per-layer, so the dump keeps `L<l>`).
+fn qs_wall(db: &DesignDb, tech: &TechDb, w: Option<WaveBlocker>) -> String {
+    match w {
+        None => "-".to_string(),
+        Some(b) => {
+            let layer = tech
+                .routing_layers
+                .get(b.layer as usize)
+                .map(|l| tech.strings.resolve(l.name))
+                .unwrap_or("?");
+            match b.owner {
+                Some(o) => format!("k{}@L{}:{}", b.kind, layer, net_name(db, o)),
+                None => format!("k{}@L{}", b.kind, layer),
+            }
+        }
+    }
+}
+
+/// `AttemptPinRecord.attempt_iters` bitmask → 1-based iter list
+/// (`"1,3,8"`; bit `i` is iteration `i + 1`). `"-"` when empty.
+fn qs_iters(mask: u64) -> String {
+    let v: Vec<String> = (0..64)
+        .filter(|i| mask >> i & 1 == 1)
+        .map(|i| (i + 1).to_string())
+        .collect();
+    if v.is_empty() {
+        "-".to_string()
+    } else {
+        v.join(",")
+    }
+}
+
+fn qs_opt_u32(v: u32) -> String {
+    if v == 0 || v == u32::MAX {
+        "-".to_string()
+    } else {
+        v.to_string()
+    }
+}
+
+/// The `CQ|` commit census — one line per guided net in
+/// `leg.join.nets` order. `attempt_iters` is the OR of member pins'
+/// `AttachPinRecord.attempt_iters` masks; `commit_iter`/`last_
+/// attempt_iter` are the max member `rec.iter`, labelled by final
+/// state. Caveat (legs.md): `commit_iter` is the last *attempt*
+/// iteration — for a routed net that equals its final commit; a
+/// net that routed early, was re-queued, and failed its last
+/// attempt is unrouted and reports `last_attempt_iter` instead.
+/// Pins without census records contribute nothing (counted in
+/// `norec` and the summary line).
+fn quality_census_cq(name: &str, leg: &RoutedLeg) {
+    let r = &leg.route;
+    let routed_set: BTreeSet<NetId> = r.nets.iter().map(|n| n.net).collect();
+    let unrouted_set: BTreeSet<NetId> = r.unrouted.iter().map(|u| u.net).collect();
+    let mut pins_without_records = 0usize;
+    for (net, _boxes) in &leg.join.nets {
+        let mut mask = 0u64;
+        let mut max_iter = 0u32;
+        let mut norec = 0usize;
+        for &p in leg.db.net_pins(*net) {
+            match leg.attach.pins.get(&p) {
+                Some(rec) => {
+                    mask |= rec.attempt_iters;
+                    max_iter = max_iter.max(rec.iter);
+                }
+                None => norec += 1,
+            }
+        }
+        pins_without_records += norec;
+        let is_routed = routed_set.contains(net);
+        let is_unrouted = unrouted_set.contains(net);
+        let commit = if is_routed {
+            qs_opt_u32(max_iter)
+        } else {
+            "-".to_string()
+        };
+        let last = if is_unrouted {
+            qs_opt_u32(max_iter)
+        } else {
+            "-".to_string()
+        };
+        println!(
+            "CQ|net={}|routed={}|unrouted={}|pins={}|norec={}|attempt_iters={}|commit_iter={}|last_attempt_iter={}",
+            net_name(&leg.db, *net),
+            u8::from(is_routed),
+            u8::from(is_unrouted),
+            leg.db.net_pins(*net).len(),
+            norec,
+            qs_iters(mask),
+            commit,
+            last,
+        );
+    }
+    println!(
+        "{name}: CQ| nets={} pins_without_records={}",
+        leg.join.nets.len(),
+        pins_without_records
+    );
+}
+
+/// The `PQ|`/`PQW|` wave-death dumps — one `PQ|` per unrouted net
+/// carrying `wave_death`, one `PQW|` per `PocketWall`. Field-for-
+/// field folds of `WaveDeath`/`PocketWall`; `wall` keeps the layer
+/// name (`L<l>`) the `NW|` render drops.
+fn quality_census_pq(name: &str, leg: &RoutedLeg) {
+    let r = &leg.route;
+    let mut deaths = 0usize;
+    let mut pockets = 0usize;
+    for u in &r.unrouted {
+        let Some(d) = &u.wave_death else { continue };
+        deaths += 1;
+        pockets += d.pocket_walls.len();
+        let kind = match d.kind {
+            WaveDeathKind::Exhausted => "Exhausted",
+            WaveDeathKind::BacktrackOverflow => "BacktrackOverflow",
+        };
+        println!(
+            "PQ|net={}|death={}|reached={}|seen={}|unreached={}|boundary={}|pockets={}",
+            net_name(&leg.db, u.net),
+            kind,
+            d.reached_nodes,
+            d.seen_nodes,
+            d.unreached_seen,
+            d.boundary_nodes,
+            d.pocket_walls.len(),
+        );
+        for w in &d.pocket_walls {
+            println!(
+                "PQW|net={}|component={}|attach_pins={}|boundary_nodes={}|arcs_eval={}|arcs_blocked={}|truncated={}|wall={}",
+                net_name(&leg.db, u.net),
+                w.component,
+                w.attach_pins,
+                w.boundary_nodes,
+                w.arcs_eval,
+                w.arcs_blocked,
+                u8::from(w.truncated),
+                qs_wall(&leg.db, &leg.tech, w.wall),
+            );
+        }
+    }
+    println!("{name}: PQ| deaths={deaths} pockets={pockets}");
+}
+
+/// The `PW|` per-pin wave-death dump — the `NW|` census's exact
+/// join (`rep.nets` zips `route.unrouted`; `pinwall` is the real
+/// route's `u.blockers` relayed as `wave_evidence`, `pocketwall`
+/// is `wave_death.pocket_walls[diag.pocket].wall`), minus the
+/// ext-coverage arms. One `probe_unrouted` call per leg — the same
+/// arguments the `test_unrouted_probe_*` tests pass; `rep.elapsed`
+/// is the probe wall time (measurement.md §6).
+fn quality_census_pw(name: &str, leg: &RoutedLeg, rep: &ProbeReport) {
+    let r = &leg.route;
+    let mut pins = 0usize;
+    for (pn, u) in rep.nets.iter().zip(&r.unrouted) {
+        assert_eq!(
+            pn.net, u.net,
+            "{name}: probe/unrouted order mismatch at {}",
+            u.net.0
+        );
+        let death = u.wave_death.as_ref().map(|d| d.kind);
+        for pp in &pn.pins {
+            if !matches!(
+                pp.cause,
+                RootCause::NegWave
+                    | RootCause::NegWaveObsFrontier
+                    | RootCause::NegWaveUnattributed
+            ) {
+                continue;
+            }
+            pins += 1;
+            let diag = u.wave_pins.iter().find(|d| d.pin == pp.pin);
+            let pinwall = pp.wave_evidence;
+            let pocketwall = match diag.map(|d| d.pocket) {
+                Some(p) if p != u32::MAX => u
+                    .wave_death
+                    .as_ref()
+                    .and_then(|d| d.pocket_walls.iter().find(|w| w.component == p))
+                    .and_then(|w| w.wall),
+                _ => None,
+            };
+            let hops = diag.map(|d| d.wall_hops).filter(|&h| h != u32::MAX);
+            let pocket = diag.map(|d| d.pocket).filter(|&p| p != u32::MAX);
+            let fail = match pp.real_kind {
+                FailKind::NoPath => "NoPath",
+                FailKind::Unattachable => "Unattachable",
+            };
+            let death_s = match death {
+                Some(WaveDeathKind::Exhausted) => "Exhausted",
+                Some(WaveDeathKind::BacktrackOverflow) => "BacktrackOverflow",
+                None => "none",
+            };
+            println!(
+                "PW|net={}|pin={}|cause={}|fail={}|hops={}|pocket={}|pinwall={}|pocketwall={}|death={}",
+                net_name(&leg.db, u.net),
+                pin_label(&leg.db, pp.pin),
+                pp.cause.name(),
+                fail,
+                hops.map_or_else(|| "-".to_string(), |h| h.to_string()),
+                pocket.map_or_else(|| "-".to_string(), |p| p.to_string()),
+                qs_wall(&leg.db, &leg.tech, pinwall),
+                qs_wall(&leg.db, &leg.tech, pocketwall),
+                death_s,
+            );
+        }
+    }
+    println!("{name}: PW| pins={pins}");
+}
+
+/// Shared body of the two quality-scoping census tests — prints
+/// `route_ms`, `route_digest`, one `IS|` per `iter_stats` entry,
+/// the `CQ|` commit census, the `PQ|`/`PQW|` wave-death dumps,
+/// then runs `probe_unrouted` once and prints the `PW|` per-pin
+/// dump. Print-only: nothing on the route path reads the output.
+fn quality_scoping_census(name: &str, leg: &'static RoutedLeg, digest_pin: Option<u64>) {
+    let r = &leg.route;
+    println!("{name}: route_ms={}", leg.route_ms);
+    let digest = route_digest(r);
+    println!("{name}: route_digest={digest:#x}");
+    if let Some(pin) = digest_pin {
+        assert_eq!(digest, pin, "{name}: route_digest drifted");
+    }
+    for (i, s) in r.iter_stats.iter().enumerate() {
+        println!(
+            "IS|iter={}|attempted={}|routed={}|prov={}|wave_deaths={}|wave_exhausted={}|wave_backtrack={}|wave_nopath_pins={}|wave_pocket_pins={}|wave_frontier_true={}|wave_reached_attach={}|wave_attach_frontier={}",
+            i + 1,
+            s.attempted,
+            s.routed,
+            s.prov_collisions,
+            s.wave.deaths,
+            s.wave.exhausted,
+            s.wave.backtrack,
+            s.wave.nopath_pins,
+            s.wave.pocket_pins,
+            s.wave.frontier_true_pins,
+            s.wave.reached_attach_pins,
+            s.wave.attach_frontier_pins,
+        );
+    }
+    println!("{name}: IS| iters={}", r.iter_stats.len());
+    quality_census_cq(name, leg);
+    quality_census_pq(name, leg);
+    let rep = probe_unrouted(
+        &leg.db,
+        &leg.tech,
+        &leg.tracks,
+        &leg.join,
+        LOADED_OPTS,
+        &leg.vias,
+        r,
+        0,
+        leg.cfg.wave_steer,
+        leg.cfg.attach_block_price,
+        leg.cfg.steer_surcharge,
+        leg.cfg.displacer(),
+    );
+    println!("{name}: probe_ms={}", rep.elapsed.as_millis());
+    quality_census_pw(name, leg, &rep);
+}
+
+/// `route_digest` pin-after-measure (printed on the first measured
+/// run, asserted from then on) — the `0x8d2f2d7cd8944174` value in
+/// `docs/results.md` turned out current: the first census run
+/// reproduced it exactly.
+const PICORV32_ROUTE_DIGEST: u64 = 0x8d2f2d7cd8944174;
+
+/// `drt-router-quality-scoping` L3b — the default-posture leg.
+/// Run: `cargo test --release -p grus-eda-core --test drt
+/// test_quality_scoping_census_picorv32 -- --exact --ignored
+/// --nocapture` (own invocation — `_s4` shares the name prefix).
+#[test]
+#[ignore]
+fn test_quality_scoping_census_picorv32() {
+    quality_scoping_census(
+        "picorv32-default",
+        leg_for("picorv32"),
+        Some(PICORV32_ROUTE_DIGEST),
+    );
+}
+
+/// `drt-router-quality-scoping` L3b — the s4+displacer leg. The
+/// digest is hard-pinned to `PICORV32_S4_ROUTE_DIGEST` (same guard
+/// as `test_unrouted_probe_picorv32_s4`); the `PW|` per-pin wall
+/// reads must reproduce the committed `NW|` census columns for
+/// sampled pins — the built-in cross-validation legs.md names.
+/// Run: `cargo test --release -p grus-eda-core --test drt
+/// test_quality_scoping_census_picorv32_s4 -- --exact --ignored
+/// --nocapture`.
+#[test]
+#[ignore]
+fn test_quality_scoping_census_picorv32_s4() {
+    quality_scoping_census(
+        "picorv32-s4",
+        s4_leg_for("picorv32"),
+        Some(PICORV32_S4_ROUTE_DIGEST),
+    );
+}
+
+// ---------------------------------------------------------------------------
 // jpeg unrouted probe legs (`drt-jpeg-residual-census`)
 // ---------------------------------------------------------------------------
 
