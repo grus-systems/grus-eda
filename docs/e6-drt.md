@@ -1733,6 +1733,20 @@ the serial/parallel identity tests and gcd's byte-compare test —
 the last clean `--verify` double-emit is the `v0.12.9` record
 (`OURS-DETERMINISTIC` sha256 `505baea2f937702f`, `docs/results.md`).
 
+Refresh (`e7-antenna-refresh`, 2026-12-09): the golden was
+regenerated at `v0.18.20` on the HEAD default-posture emit
+(DEF sha256_16 `cc96fe38a035446d`, ~12 min `route_ms`=713,898 —
+the `v0.16.2` emit's ~46 min). Census `routed=4930
+unrouted=1814 unguided=67`; `lef_expressible` nonzero rows
+`li.3`=19, `met1.2`=198, `met3.6`=5 — the last is the emit's
+named `area_residual _02807_` (self-DRC exits VIOLATIONS
+findings=4 over the tolerance-3 budget: the same 3 `met1.2`
+sites plus this area residual, recorded not fixed);
+`PINNED_LEF_RESIDUALS` re-pinned to match. OpenROAD
+`check_antennas` reports 119 net / 236 pin and our
+`drc::antenna` joins it exactly (119/119 per-net, also
+119/236). Numbers in `docs/results.md` 2026-12-09.
+
 **Test gate** (`tests/drt.rs`): `test_e2e_ours_reference_gcd` joins
 the golden to the `drc.reference.json` taxonomy — strict
 `ours == placed` per unpinned `lef_expressible` rule, the
