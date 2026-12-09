@@ -22125,3 +22125,80 @@ byte-equal to the committed DEF on both profiles); picorv32
 
 **Version decision**: no bump — artifact/golden/docs refresh
 only; `Cargo.toml` untouched (workspace stays `0.18.20`).
+
+### 2026-12-09 — drt-antenna-attrib: picorv32 antenna gap decomposed per net — verdict diffuse, measurement-only
+
+Phase-A attribution of the 119-vs-19 `check_antennas` gap recorded
+by `e7-antenna-refresh` (same day, same DEFs — ours
+`picorv32.drt.ours.routed.def` sha256_16 `cc96fe38a035446d`
+re-verified against the committed reference `input_def_sha_prefix`,
+OpenROAD `picorv32.routed.def` `9f5bf14bee45454a`). No `src/`
+changes, `Cargo.toml` untouched, committed goldens untouched.
+New tooling: `tests/designs/antenna_probe.sh` (container
+`check_antennas -verbose` probe, commit `e74f237`) and
+`tests/designs/antenna_decompose.py` (verbose-log + DEF + guide +
+LEF/TLEF join into the T1–T8 tables and the pre-registered
+`decision.md` §1 classifier, commit `218c014`). Full measured
+record: `kurena/tasks/drt-antenna-attrib/design/run-record.md`.
+
+**Probe legs** (`antenna_probe.sh`, librelane:3.0.16, ×2 per DEF,
+logs `cmp`-clean): ours DEF 119 net / 236 pin violations at ~2 s
+container wall per leg; OpenROAD DEF 19/19 at ~31 s. `grus-eda
+drc` ×2 per DEF: `runtime_ms.antenna` ours 40.72/40.39 ms,
+oroute 144.67/220.53 ms (wall-clock field varies; antenna JSON
+blocks identical). gcd controls 0/0 on both `gcd.routed.def` and
+`gcd.drt.ours.routed.def`.
+
+**Integrity gates** (`antenna_decompose.py`, ~0.8 s/run): verbose
+self-anchors + committed goldens (ours 119/236, oroute 19/19);
+per-(pin, layer, rule) violated-cell set equality vs `grus-eda
+drc` JSON on both DEFs; total DEF wirelength 159383.66 µm ==
+committed `def_metrics` exactly; zero unrouted overlap. Prove-red:
+swapped logs → anchor abort; renamed net → absent-from-DEF abort;
+dropped segment → wirelen mismatch abort. Determinism: three
+same-input runs `cmp`-identical; run2 probe inputs identical
+modulo embedded path strings.
+
+**Decomposition shares** (all violated cells are partial-family
+`psr` — `Required ratio: 400.00 (Side area)`; zero cumulative):
+
+| DEF | pin_access | low_route (met2) | upper_route (met3/4/5) |
+|---|---|---|---|
+| ours cells / nets | 0 / 0 | 85 / 31 | 152 / 92 (met3=130, met4=6, met5=16) |
+| oroute cells / nets | 11 / 11 (met1) | 4 / 4 | 4 / 4 (met3) |
+
+T2 severity: ours median max_severity 1.912, top-10 share of
+total severity 0.207 (diffuse, not extreme-wire-dominated);
+oroute median 1.308, top-10 share 0.657. T5: ours violating nets
+carry median 132.5 µm wire (p90 1247.8) with 98.7% of wire on
+met2+ vs non-violating routed nets' 77.3%; oroute violators
+median 381.7 µm with only 62.4% on met2+. T6 guide correlation:
+23.6% of ours violated cells (56/237) sit on layers absent from
+/ above the net's guide vs 0.0% for oroute's 19.
+
+**Verdict: `diffuse`** — T8 class counts on the 119 ours
+violating nets: `layer_choice` 42, `antenna_unaware_long_wire`
+39, `unclassified_residual` 38; no class reaches the
+pre-registered ≥60-net dominant threshold → **no Phase B, no
+version bump**. Sharpened residual: the gap is a diffuse tail —
+38 unclassified nets (median severity 1.53, mostly 1–3 cells on
+met2/met3, on-guide, thin margin over the 400 limit) plus two
+near-tie mechanism classes; ours' surplus is upper-layer
+exposure per unit wire (98.7% met2+ share, 23.6% off-guide
+cells) rather than pin-access paint, missing diodes, or one
+dominant long-wire population.
+
+Hypothesis lines (decision.md §2): antenna_unaware_routing —
+contributing not sole (ours violates on *shorter* wire per
+violating pin than oroute but with far higher upper-layer
+share); missing_antenna_diodes — **refuted** (0 diodes in ours,
+oroute, and placed DEFs; `sky130_fd_sc_hd__diode_2` unused;
+coverage 0/119); pin_access_paint — **refuted for ours** (0 of
+237 cells); layer_choice — largest class at 42/119 but below
+gate, partially inherited from guide (met3 allowed for 61/119
+violating nets' guides).
+
+Per-net join status unchanged: `drc::antenna` still exact vs
+`check_antennas` — re-verified this run on both DEFs through the
+decompose tool's drc-JSON cross-check (119/119 and 19/19 nets,
+per-pin per-layer rule sets identical).
