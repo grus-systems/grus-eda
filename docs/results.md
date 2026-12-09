@@ -22243,7 +22243,7 @@ set = 4,930 nets routed in both DEFs):
 | class | metric | ours | oroute | threshold | verdict |
 |---|---|---|---|---|---|
 | layer-allocation | met2+ WL share | 0.890621 | 0.569891 | Δ ≥ +8.0pp | **PASS** Δ=+32.073pp, e=4.01 |
-| detour-quality | median detour (wl/HPWL pin-point) | 0.9872 | 0.9393 | ratio ≥ 1.15 | FAIL ratio=1.051, e=0.91 |
+| detour-quality | median detour (wl/HPWL pin-point) | 0.987 | 0.939 | ratio ≥ 1.15 | FAIL ratio=1.051, e=0.91 |
 | ripup-churn | late_share & Δmet2 | 98.03% & +3.725pp | — | ≥15% & ≥+8pp | FAIL (conjunct), e=6.54 |
 | floor-is-real | eff_floor | 2.29% | — | ≥ 50% | FAIL, e=0.05 |
 
@@ -22253,10 +22253,97 @@ median 0.987 / p90 1.234 / Σ(wl−hpwl)=64,849 µm / top-decile
 excess share 0.980; oroute median 0.939 / p90 1.177 /
 23,808 µm / 1.034. Both medians <1 — the pin-point bound is
 mildly optimistic on both routers; the ratio is the metric.
-Violating-net split (common set): ours' 119 antenna violators
-carry met2+ share **0.9737** vs non-violating 0.8353; oroute's
-7 in-common violators 0.4836 vs 0.5729 — the upper-layer
-exposure concentrates exactly on the nets that violate.
+Violating-net split (common set, committed `antenna_per_net`
+lists): ours' 119 antenna violators carry met2+ share
+**0.9737** vs non-violating 4,811 nets 0.8353; oroute's 19
+violators are all routed but only 7 land on common nets (the
+other 12 are nets ours left unrouted) — in-common violators
+0.4836 vs non-violating 0.5729, i.e. oroute's violators are
+*less* upper-layer concentrated than its typical net.
+
+Per-axis tables (all cells from `census.final.json`; µm
+wirelength on routed geometry):
+
+**C1 — per-layer wire / via census** (all routed nets per DEF):
+
+| layer | ours wl (µm) | oroute wl (µm) |
+|---|---|---|
+| li1 | 15.2 | — |
+| met1 | 17,418.1 | 133,461.7 |
+| met2 | 92,443.3 | 158,775.0 |
+| met3 | 43,955.9 | 25,388.4 |
+| met4 | 3,107.4 | 2,537.1 |
+| met5 | 2,443.8 | — |
+| **total** | **159,383.7** | **320,162.2** |
+
+| via cut | ours | oroute |
+|---|---|---|
+| mcon | 9,569 | 26,365 |
+| via | 15,300 | 31,789 |
+| via2 | 4,591 | 1,784 |
+| via3 | 142 | 90 |
+| via4 | 72 | — |
+| **total** | **29,674** | **60,028** |
+
+**C4 — met2+ share, violating split** (wirelength-weighted;
+`common_set` rows restricted to the 4,930-net join):
+
+| scope | side | group | n | wl (µm) | met2+ (µm) | share |
+|---|---|---|---|---|---|---|
+| all routed | ours | violating | 119 | 63,690.5 | 62,016.7 | 0.9737 |
+| all routed | ours | non-violating | 4,811 | 95,693.1 | 79,933.7 | 0.8353 |
+| all routed | oroute | violating | 19 | 13,920.9 | 8,547.3 | 0.6140 |
+| all routed | oroute | non-violating | 6,725 | 306,241.3 | 178,153.2 | 0.5817 |
+| common set | ours | violating | 119 | 63,690.5 | 62,016.7 | 0.9737 |
+| common set | ours | non-violating | 4,811 | 95,693.1 | 79,933.7 | 0.8353 |
+| common set | oroute | violating | 7 | 3,947.7 | 1,909.2 | 0.4836 |
+| common set | oroute | non-violating | 4,923 | 114,395.7 | 65,533.6 | 0.5729 |
+
+Per-net met2+ share deciles (common set, n=4,930): ours
+median 0.779 (p10 0.361, p90 0.970); oroute median 0.558
+(p10 0.118, p90 0.919) — ours' entire distribution sits above
+oroute's, not just the violating tail.
+
+**C5 — off-guide wirelength by layer** (guided common nets;
+wirelength on layers outside the net's guide set or above its
+`max_metal`):
+
+| layer | ours off-guide (µm) | oroute off-guide (µm) |
+|---|---|---|
+| met2 | 5,405.2 | 3,135.1 |
+| met3 | 22,154.1 | 2,098.2 |
+| met4 | 168.9 | 125.1 |
+| met5 | 2,258.3 | — |
+| **total** | **29,986.5** | **5,358.4** |
+
+Ours' off-guide exposure concentrates on **met3** (74% of its
+off-guide µm) — consistent with the layer-allocation mechanism.
+
+**C6 — routed-status table** (nets × DEF routing state):
+
+| ours \ oroute | routed | unrouted |
+|---|---|---|
+| routed | 4,930 (common) | 0 |
+| unrouted | 1,814 | 67 (unguided) |
+
+Unrouted kinds (`NoPath` 2,111 + `Unattachable` 1,077 pin
+failures over the 1,814 nets); blocker histogram
+`l1Net` 929, `l1Obs` 420, `l2Net` 340, `l0ObsPin` 30,
+`l3Pin` 11, `l0Obs` 8, `l1ObsPin` 2, `l2Obs` 2.
+
+**Detour distribution** (per-net `wirelength/hpwl`, n=4,930,
+HPWL>0, ≥2 resolved pin points):
+
+| stat | ours | oroute |
+|---|---|---|
+| median | 0.987 | 0.939 |
+| p90 | 1.234 | 1.177 |
+| Σ(wl−hpwl) (µm) | 64,849 | 23,808 |
+| top-decile excess share | 0.980 | 1.034 |
+
+(`top_decile_excess_share` >1 for oroute: the top decile's
+excess exceeds the net total because lower-decile nets have
+negative excess — detour <1 — on the optimistic HPWL bound.)
 
 **Rip-up churn** (commit-iteration census, `CQ|`/`IS|` join):
 commit buckets collapse to {iter1: 483 nets, iter8+: 4,447} —

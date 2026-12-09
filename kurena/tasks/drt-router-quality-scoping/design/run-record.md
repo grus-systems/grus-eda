@@ -50,6 +50,7 @@ python3 tests/designs/route_quality_census.py \
   --lef $PDK/lef/sky130_fd_sc_hd.lef \
   --ours-ref tests/designs/picorv32/picorv32.drt.ours.reference.json \
   --oroute-ref tests/designs/picorv32/picorv32.drt.reference.json \
+  --drc-ref tests/designs/picorv32/picorv32.drc.reference.json \
   --ours-log runs/drt-quality-scoping/sibling/picorv32.drt.ours.log \
   --cq-log runs/drt-quality-scoping/census.default.log \
   --trajectory-jsons <iter1,iter2,iter4 single-def JSONs> \
@@ -60,16 +61,28 @@ python3 tests/designs/route_quality_census.py \
 Final re-run `census.final.json`/`.md` adds the commit-iter
 ripup-churn block, detour `class_metric`, and trajectory join —
 all additive; every WP1 anchor re-verified green on the final
-output.
+output. A post-review revision added `--drc-ref` and made the
+C4 violating/non-violating met2+ split, per-net share deciles,
+and the C5 per-layer off-guide breakdown script-emitted fields
+(`c4_met2plus.split`, `c4_met2plus.per_net_share_deciles`,
+`c5_offguide.*_offguide_wl_um_by_layer`) plus three hard anchors
+per side (`violating_nets_count`, `violating_nets_in_def`,
+`violating_nets_routed`) — 15 anchors total, all green on the
+re-run `census.final.json`.
 
 ### C2 integrity anchors — all green (both designs)
 
 picorv32: common=4930, ours wirelength 159383.66 µm ==
 `def_metrics`, oroute 320162.155 == `variants.baseline`, vias
 {mcon 9569, via 15300, via2 4591, via3 142, via4 72}=29674 and
-oroute {26365,31789,1784,90}=60028 exact, violating sets 119/19,
-unrouted∩guided=1814 == `ours_router.unrouted`, CQ routed set ==
-DEF `has_geom` set. gcd control: all anchors green (common=199).
+oroute {26365,31789,1784,90}=60028 exact, violating sets 119/19
+(all names in-DEF and routed — ours 119 ⊆ common set; oroute 19
+routed but only 7 land on common nets, the other 12 sit on nets
+ours left unrouted), unrouted∩guided=1814 ==
+`ours_router.unrouted`, CQ routed set == DEF `has_geom` set.
+gcd control: all anchors green (common=199; both
+`antenna_per_net` lists empty → split arms emit n=0/`None`
+gracefully).
 
 ### Headline tables (census.run1.json, pre-final fields)
 
@@ -80,8 +93,29 @@ DEF `has_geom` set. gcd control: all anchors green (common=199).
 - **C4 met2+ share, common set**: ours 141950.36/159383.66 =
   **0.890621**; oroute 67442.815/118343.455 = **0.569891** →
   Δshare = **+32.073pp**.
-- **C5 off-guide** (guided common): ours 29986.46 µm vs oroute
-  5358.43 µm (of totals 159383.66 / 118343.455).
+- **C4 violating split** (`c4_met2plus.split`, script-emitted;
+  violating sets = committed `antenna_per_net` lists):
+  - ours all-routed: violating n=119 wl=63,690.5 share
+    **0.973719**; non-violating n=4,811 wl=95,693.1 share
+    **0.835313**. On the common set the split is identical
+    (all 119 ours violators are common nets).
+  - oroute all-routed: violating n=19 wl=13,920.9 share
+    **0.613992**; non-violating n=6,725 wl=306,241.3 share
+    **0.581741**. On the common set only 7 of the 19 violators
+    appear (the other 12 are nets ours left unrouted):
+    violating share **0.483612** vs non-violating
+    **0.572868** — oroute's violators are *less* upper-layer
+    concentrated than its typical net.
+  - per-net met2+ share deciles (common set, n=4930): ours
+    median 0.779 (p10 0.361 … p90 0.970); oroute median 0.558
+    (p10 0.118 … p90 0.919) — ours' whole distribution sits
+    above oroute's, not just the violating tail.
+- **C5 off-guide** (guided common): ours 29,986.46 µm vs oroute
+  5,358.43 µm (of totals 159383.66 / 118343.455). Per layer
+  (`*_offguide_wl_um_by_layer`): ours met2 5,405.2 / met3
+  22,154.1 / met4 168.9 / met5 2,258.3; oroute met2 3,135.1 /
+  met3 2,098.2 / met4 125.1 — ours' off-guide exposure is
+  concentrated on **met3** (74% of its off-guide µm).
 - **C3 common set**: 4930; oroute-only 1814; ours-only 0;
   unguided 67.
 - **Detour class metric** (`census.final.json` → `detour.
@@ -191,6 +225,63 @@ sum −1.11 µm over the 4930 always-routed nets).
   zero guide boxes on li1 → degenerate W; reported per spec.
   Run ×2 (`floor.s4.json` / `.run2.json`) — identical modulo
   input-path fields; cmp-clean.
+
+#### Spot-check samples (legs.md §L4 pre-registered lists)
+
+Default frame (`floor.default.json`, population=606 analog
+pins, evenly-spaced positions ⌊i·606/20⌋):
+
+| # | net | pin | class | walls (kind@layer:owner) | hops | R (µm) |
+|---|---|---|---|---|---|---|
+| 0 | _00011_ | _09495_/A1 | oroute_through | 0@li1:- | 3 | 5.0 |
+| 1 | _01619_ | _08880_/B | oroute_through | 0@met1:- | 76 | 20.0 |
+| 2 | _01647_ | _09496_/B1 | oroute_through | 0@li1:- | 64 | 20.0 |
+| 3 | _01987_ | _05418_/A2 | oroute_through | 1@li1:_01754_; 0@li1:- | 1 | 5.0 |
+| 4 | _02675_ | _06484_/A1 | oroute_through | 0@li1:- | 369 | 20.0 |
+| 5 | _02695_ | _06310_/B | oroute_through | 0@met1:- | 50 | 17.0 |
+| 6 | _02789_ | _06694_/S | oroute_through | 0@met1:- | 137 | 20.0 |
+| 7 | _02792_ | _06760_/S | oroute_through | 0@li1:- | 169 | 20.0 |
+| 8 | _02812_ | _07278_/S | oroute_through | 0@li1:- | 21 | 7.1 |
+| 9 | _02814_ | _07342_/S | oroute_through | 0@li1:- | 19 | 6.5 |
+| 10 | _02815_ | _07375_/S | oroute_through | 0@li1:- | 132 | 20.0 |
+| 11 | _02926_ | _07583_/A2 | oroute_through | 1@li1:count_cycle[36]; 0@li1:- | 12 | 5.0 |
+| 12 | _04364_ | _09219_/C1 | oroute_through | 0@li1:- | 43 | 14.6 |
+| 13 | alu_out[13] | _09960_/D | oroute_through | 0@met1:-; 0@li1:- | 90 | 20.0 |
+| 14 | decoded_imm[23] | _09531_/A1 | oroute_through | 0@li1:- | 185 | 20.0 |
+| 15 | mem_wordsize[1] | _04991_/B2 | oroute_through | 0@li1:- | 13 | 5.0 |
+| 16 | pcpi_rs1[1] | _05619_/A2 | oroute_through | 0@li1:- | 147 | 20.0 |
+| 17 | pcpi_rs1[28] | _09075_/A | oroute_through | 0@li1:- | 2 | 5.0 |
+| 18 | resetn | _05050_/B | oroute_through | 0@li1:- | 1 | 5.0 |
+| 19 | resetn | _07684_/B | oroute_through | 0@li1:- | 6 | 5.0 |
+
+s4 frame (`floor.s4.json`, population=1022 `pocket_geometric`
+pins, positions ⌊i·1022/20⌋):
+
+| # | net | pin | class | walls (kind@layer:owner) | hops | R (µm) |
+|---|---|---|---|---|---|---|
+| 0 | _00007_ | _07428_/S0 | oroute_through | 0@met1:- | 2 | 5.0 |
+| 1 | _00010_ | _09544_/C1 | oroute_through | 0@met1:- | 94 | 20.0 |
+| 2 | _01567_ | _08127_/A1 | oroute_through | 0@li1:- | 8 | 5.0 |
+| 3 | _01585_ | _06064_/S | oroute_through | 0@li1:- | 36 | 12.2 |
+| 4 | _01611_ | _07910_/A1 | oroute_through | 0@li1:- | 79 | 20.0 |
+| 5 | _01647_ | _09254_/A2 | oroute_through | 0@li1:- | 74 | 20.0 |
+| 6 | _02631_ | _09847_/S | oroute_through | 0@li1:- | 3 | 5.0 |
+| 7 | _02675_ | _06884_/A1 | oroute_through | 0@met1:- | 421 | 20.0 |
+| 8 | _02728_ | _06662_/A0 | oroute_through | 0@li1:- | 32 | 10.9 |
+| 9 | _02746_ | _07331_/A0 | oroute_through | 0@met1:- | 150 | 20.0 |
+| 10 | _02794_ | _06812_/S | oroute_through | 0@li1:- | 244 | 20.0 |
+| 11 | _02798_ | _06897_/S | oroute_through | 0@li1:- | 7 | 5.0 |
+| 12 | _02812_ | _07298_/S | oroute_through | 0@li1:- | 47 | 16.0 |
+| 13 | _02814_ | _07360_/S | oroute_through | 0@li1:- | 90 | 20.0 |
+| 14 | _03440_ | _08473_/C1 | oroute_through | 0@li1:- | 86 | 20.0 |
+| 15 | _04364_ | _09253_/C1 | oroute_through | 0@li1:- | 31 | 10.5 |
+| 16 | cpuregs[3][23] | _09523_/A3 | oroute_through | 0@met1:-; 0@met1:- | 1 | 5.0 |
+| 17 | instr_rdinstrh | _05733_/A2 | oroute_through | 0@li1:- | 80 | 20.0 |
+| 18 | pcpi_rs1[0] | _08266_/A | oroute_through | 0@li1:- | 45 | 15.3 |
+| 19 | pcpi_rs1[4] | pcpi_rs1[4] | inconclusive | 0@li1:- | 46 | 15.6 |
+
+Wall render: `kind@layer:owner` — kind 0=Obs, 1=ObsPin, 2=Net,
+3=Pin; owner `-` = none (kind-0 Obs always ownerless).
 
 ## Class tests (decision.md §1.2)
 
