@@ -115,6 +115,14 @@ Verification on the patched tree:
 | picorv32 | p512 | 512 | 4,693 | 2,051 | 231,678.3 | 0.1642 | 0.8296 | 80 | 12 {met1.2:3, li.6:9} | 746,121 | 3,669,760 | f91b3a75f3b92d3e |
 | picorv32 | p4 | 4 | _not run — §4 downward rule did not fire_ | | | | | | | | | |
 
+`route_ms`/`hull_masked` are emit-log samples: run1 for every row
+except **aes masked** (run2 `route_ms=316,869`; run1 was
+333,971) and **aes p128** (run2 `route_ms=311,616`; run1 was
+293,719). Both runs emitted `cmp`-byte-identical DEFs, so the
+figure is a load sample, not a measurement difference — full
+per-run values recoverable from `runs/drt-met1-hull-penalty/
+<d>.<arm>.run<i>.log`.
+
 ## 4. Verdict computation
 
 G = max picorv32 `met2plus_share` decrease across priced arms =
@@ -177,9 +185,18 @@ router-internal figure in every emit log — arm table column):
 | picorv32 open ×2 | 16 m 04 s / ~16 m | ~60 s | ~22 s |
 | picorv32 p8/p32/p128/p512 ×2 | 12 m 21 s–12 m 31 s per emit (run1 figures; contention-free tail) | ~60 s each | ~22 s each |
 
-Determinism instrument: census script `cmp`-clean requirement was
-met by construction — every arm's two emits were `cmp`-verified
-byte-identical before census (§2/§3); census re-run on run1 only.
+Determinism instrument: every arm's two emits were
+`cmp`-verified byte-identical before census (§2/§3); census ran
+on run1 for every arm (`<d>.<arm>.census.json`). Instrument
+re-runs producing a second census JSON exist for **gcd p512**
+(`.run1`/`.run2`), **aes masked** (`.run1`/`.run2`), and
+**picorv32 p512** (`.census.json` + `.run2.census.json`) — in
+each pair every field except the embedded `def` path is
+identical (verified by JSON diff, not raw `cmp`, since the
+script records its input path). Arms without a second census
+JSON relied on the byte-identical DEFs plus this instrument
+check. DRC ran once per arm DEF (`drc --json` is a pure
+function of DEF+LEF+TLEF).
 
 ## 6. Ran vs pending
 

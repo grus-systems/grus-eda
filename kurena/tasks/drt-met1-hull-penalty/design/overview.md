@@ -49,10 +49,18 @@ parallel structure is built.
 
 **File-scope note (flagged for review):** the spec's `## Files`
 list names `crates/grus-eda-core/src/drt/{graph,maze}.rs` but not
-`crates/grus-eda/src/main.rs`. The per-arm magnitude must enter
-each emit invocation somehow; the CLI flag `--hull-met1-penalty`
-(Phase B: shipped-default override) is the natural parameterization
-and touches `main.rs`'s `DrtArgs` + `MazeConfig` literal. The
+`crates/grus-eda/src/main.rs` or
+`crates/grus-eda-core/src/drt/probe.rs`. The per-arm magnitude
+must enter each emit invocation somehow; the CLI flag
+`--hull-met1-penalty` (Phase B: shipped-default override) is the
+natural parameterization and touches `main.rs`'s `DrtArgs` +
+`MazeConfig` literal. `probe.rs` needed a matching `hull_penalty`
+parameter threaded `probe_unrouted` → `probe_net` → `route_one_net`
+because `route_one_net`'s signature gained one (call sites in
+`tests/drt.rs` pass `cfg.hull_met1_penalty.unwrap_or(0)`); the
+probe keeps its masked `HullMask::new` per legs.md L1.3, so
+`seg_priced` early-outs there and the surcharge stays inert —
+consistent with "probes are not arm legs". The
 alternative — an env var read inside `maze.rs` — was rejected:
 hidden state, no `--help` discoverability, and Phase B would want
 the flag anyway. Recorded here so the gate decides knowingly;
