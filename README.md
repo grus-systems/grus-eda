@@ -3,7 +3,8 @@
 A physical-design research toolkit for the open SkyWater sky130 PDK, written in Rust.
 Each stage is checked against the established open-source tool that does the same
 job (OpenSTA, OpenROAD, Magic, or PDNSim) on the same inputs, and a stage counts
-as done only when its numbers agree with that tool's or its residual is named.
+as done only when its numbers agree with that tool's. A named residual explains a
+known miss; it does not by itself make the stage done.
 
 > The repository is self-contained: every test design is public (see
 > [`tests/designs/README.md`](tests/designs/README.md)), and reference outputs are
@@ -84,9 +85,13 @@ VCD/SAIF, and route guides are verified as part of the stage that consumes them.
 
 Out of scope: sign-off, GDS output, LVS, full Magic-deck DRC replacement, and
 production-quality detailed routing — OpenROAD, OpenSTA, Magic, KLayout, and
-PDNSim remain the reference and sign-off tools. The DRC command covers the
-LEF-expressible subset; the detailed router is a research implementation whose
-unrouted and residual cases are reported rather than hidden.
+PDNSim remain the reference and sign-off tools. The supported detailed-routing
+path is explicit delegation, not a single bundled `grus-eda` subcommand:
+`grus-eda route` emits route guides, OpenROAD reads them with `read_guides`,
+and OpenROAD `detailed_route` emits the routed DEF. The DRC
+command covers the LEF-expressible subset. The built-in detailed router is a
+research implementation whose unrouted and residual cases are reported rather
+than hidden; do not use it when routed-DEF completeness matters.
 
 A GPU path (Metal) may come after a stage's CPU version agrees with the reference
 tool. The GPU result must then equal the CPU result.

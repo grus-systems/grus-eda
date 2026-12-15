@@ -14,7 +14,7 @@ and the STA end-to-end path are later tickets.
 | **E4.1** | Guide topology vs OpenROAD | `global_route -guide_file <d>.guide` on `<d>.placed.def` (step 5c of `generate_ref.sh`) | Per-net guide-box overlap share ≥ 0.70 on `gcd` and `picorv32` (box-weighted over reference boxes; provisional bound — see `docs/results.md`) |
 | **E4.2** | Guide wirelength proxy | same | Total guide-box count within 15% of the reference on each design, with the per-net deltas examined (not only the total) |
 | **E4.3** | OpenROAD round-trip | `read_guides <ours>` + `estimate_parasitics -global_routing` (`check_guide_readback.sh`) | `read_guides` accepts the emitted file in the pinned container; any error is a failure |
-| **E4.4** | End-to-end STA | `sta --spef <d>.guide.ours.spef` vs OpenSTA `read_guides` + `estimate_parasitics -global_routing` golden (step 9c of `generate_ref.sh`) | Every endpoint's arrival/slack within `max(5 ps, 1%)` on gcd; picorv32 follows the routed-SPEF floors in `docs/status.md` — **measured, not met** (see `docs/results.md` `e4-sta-e2e`) |
+| **E4.4** | End-to-end STA | `sta --spef <d>.guide.ours.spef` vs OpenSTA `read_guides` + `estimate_parasitics -global_routing` golden (step 9c of `generate_ref.sh`) | Strict target: every endpoint's arrival/slack within `max(5 ps, 1%)` on gcd; picorv32 follows the routed-SPEF floors in `docs/status.md` — **still not met**. After `e4-topology`, worst total error is 232.75 ps on gcd and 2.512/2.516 ns arrival/slack on picorv32; current wide floors are regression guards, not passes |
 
 The E4.1/E4.2 bounds are provisional per `kurena/tasks/next-stage-scoping/design/done-when.md`.
 
@@ -166,7 +166,7 @@ block; gcd's `_003_` — two pins in one GCell — does).
 
 ## 8. API
 
-See `crates/grus-core/src/congestion/guide.rs`: `GuideBox`, `NetGuide`,
+See `crates/grus-eda-core/src/congestion/guide.rs`: `GuideBox`, `NetGuide`,
 `build_guides`, `write_guides`, `parse_guides`, `escape_guide_name`,
 `guide_net_name`; `congestion/route.rs`: `RouteOutput`, `RoutedDesign`,
 `route_design`; `congestion/rsmt.rs`: `decompose_design_nets_indexed`;

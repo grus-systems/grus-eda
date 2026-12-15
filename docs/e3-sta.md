@@ -420,7 +420,7 @@ published method (Dartu, Menezes, Pileggi, IEEE TCAD 1996), not from OpenSTA's s
 Done criterion for every E3 step: worst slack, and arrival and required time of every endpoint, within
 `max(5 ps, 1%)` of OpenSTA. Where a test uses a looser value, the cause is in `docs/results.md`.
 
-| Test (`cargo test --release -p grus-core sta`) | Status | Tolerance differing from the criterion |
+| Test (`cargo test -p grus-eda-core --profile verify sta`) | Status | Tolerance differing from the criterion |
 |---|---|---|
 | gcd zero wire | pass | none |
 | picorv32 zero wire | pass | none |
@@ -577,4 +577,4 @@ bash tests/designs/picorv32/generate_ref.sh   # runs the container by itself whe
 
 The picorv32 tests panic (they do not skip) when `picorv32.placed.def`, `picorv32.routed.spef` or
 `picorv32.sta.reference.json` is missing. Run the whole suite with
-`cargo test --release -p grus-core sta` (about 17 s).
+`cargo test -p grus-eda-core --profile verify sta` (about 17 s).
