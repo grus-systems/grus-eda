@@ -121,9 +121,21 @@ snapshot_ciel() { # suffix -> ciel/ls_gf180mcu_<suffix>.json etc.
 
 phase_flow() {
     echo "==> phase flow: A1 LibreLane default Ciel path"
+    # Drop every prior flow run dir and capture up front: when A1
+    # succeeds the A2 branch never runs, so without this a stale
+    # probe-a2 run/capture from an earlier invocation would leak into
+    # census.json (stale decisive run + stale artifacts).
+    rm -rf "${RUNS}/probe" "${RUNS}/probe-a2"
+    rm -f "${RUNS}/probe.librelane.log" "${RUNS}/probe-a2.librelane.log" \
+        "${CENSUS}/probe.command" "${CENSUS}/probe.exit" \
+        "${CENSUS}/probe.runtime_s" \
+        "${CENSUS}/probe-a2.command" "${CENSUS}/probe-a2.exit" \
+        "${CENSUS}/probe-a2.runtime_s" "${CENSUS}/probe-a2.extra.json" \
+        "${CENSUS}/a2.fetch.log" "${CENSUS}/a2.enable.log" \
+        "${CIEL_DIR}/ls_gf180mcu_a1.json" "${CIEL_DIR}/output_gf180mcu_a1.txt" \
+        "${CIEL_DIR}/ls_gf180mcu_a2.json" "${CIEL_DIR}/output_gf180mcu_a2.txt"
     local t0 rc rt cmd
     t0="$(date +%s)"
-    rm -rf "${RUNS}/probe"
     mkdir -p "${RUNS}"
     cmd="librelane config.yaml --run-tag probe --pdk-root /pdk --pdk gf180mcuD --from Yosys.JsonHeader --to OpenROAD.DetailedPlacement"
     echo "${cmd}" > "${CENSUS}/probe.command"

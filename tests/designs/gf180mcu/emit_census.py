@@ -128,25 +128,43 @@ def step_completed(step_path: str) -> bool:
     return os.path.isfile(os.path.join(step_path, "state_out.json"))
 
 
-def status_for_slug(text: str) -> str:
-    s = text.lower()
-    if (
-        "yosys" in s
-        or "verilator" in s
-        or s.startswith("checker-lint")
-        or s.startswith("checker-yosys")
-        or s.startswith("checker-netlist")
-    ):
-        return "synth_failed"
-    if "checksdcfiles" in s or "staprenr" in s:
-        return "sdc_rejected"
-    if "checkmacroinstances" in s:
+# Step slugs named by the probe.md failure taxonomy. Only these get a
+# dedicated class; checker/ODB/other steps fall through to 'other' or
+# mid_pnr_step_failed by position.
+SYNTH_STEP_SLUGS = ("yosys-jsonheader", "yosys-synthesis")
+SDC_STEP_SLUGS = ("openroad-checksdcfiles", "openroad-staprenr")
+FLOORPLAN_STEP_SLUGS = ("openroad-floorplan", "openroad-dumprcvalues")
+PLACEMENT_STEP_SLUGS = ("openroad-globalplacement", "openroad-detailedplacement")
+
+
+def status_for_step(dir_name: str, step_records) -> str:
+    """Classify a step dir per the probe.md failure taxonomy.
+
+    mid_pnr_step_failed covers every step strictly between Floorplan
+    and DetailedPlacement that is not itself a named class (this
+    includes GlobalPlacementSkipIO, STAMidPNR, RepairDesignPostGPL);
+    pre-floorplan steps the taxonomy does not name (checkers, macro
+    checks, …) and anything after DetailedPlacement are 'other'.
+    """
+    m = STEP_DIR_RE.match(dir_name)
+    if not m:
         return "other"
-    if "floorplan" in s or "dumprcvalues" in s:
+    ordinal = int(m.group(1))
+    slug = m.group(2)
+    if slug in SYNTH_STEP_SLUGS:
+        return "synth_failed"
+    if slug in SDC_STEP_SLUGS:
+        return "sdc_rejected"
+    if slug in FLOORPLAN_STEP_SLUGS:
         return "floorplan_failed"
-    if "globalplacement" in s or "detailedplacement" in s:
+    if slug in PLACEMENT_STEP_SLUGS:
         return "placement_failed"
-    return "mid_pnr_step_failed"
+    ordinals = {s["slug"]: s["ordinal"] for s in step_records}
+    fp = ordinals.get("openroad-floorplan")
+    dp = ordinals.get("openroad-detailedplacement")
+    if fp is not None and dp is not None and fp < ordinal < dp:
+        return "mid_pnr_step_failed"
+    return "other"
 
 
 def find_pdk_config():
@@ -262,7 +280,7 @@ def classify_run(run_dir: str, log_path: str, exit_code: int):
     if incomplete:
         blocker = incomplete[0]
         result["blocking_step"] = blocker["dir"]
-        result["status"] = status_for_slug(blocker["slug"])
+        result["status"] = status_for_step(blocker["dir"], step_records)
         result["error_excerpt"] = step_log_tail(
             os.path.join(run_dir, blocker["dir"]), log_path
         )
@@ -273,12 +291,17 @@ def classify_run(run_dir: str, log_path: str, exit_code: int):
         # If the last-announced step already completed, the failure was
         # post-step (deferred errors, final views) rather than in a step.
         running_slug = slugify_step_id(running)
-        if any(s["slug"].startswith(running_slug) for s in completed):
+        if any(s["slug"] == running_slug for s in completed):
             result["status"] = "other"
             result["blocking_step"] = None
         else:
+            # The running step has no dir yet; infer its position as the
+            # next ordinal after the last completed step.
+            next_ord = completed[-1]["ordinal"] + 1 if completed else 0
             result["blocking_step"] = running
-            result["status"] = status_for_slug(running)
+            result["status"] = status_for_step(
+                f"{next_ord:02d}-{running_slug}", step_records
+            )
         result["error_excerpt"] = tail_lines(log_path, 60)
         return result
 
@@ -315,12 +338,14 @@ def cell_prefixes(nl_v_paths):
     return dict(sorted(prefixes.items(), key=lambda kv: -kv[1]))
 
 
-def gather_artifacts():
+def gather_artifacts(run_tags):
     artifacts = []
     for run_glob in sorted(glob.glob(os.path.join(RUNS, "probe*"))):
         if not os.path.isdir(run_glob):
             continue
         tag = os.path.basename(run_glob)
+        if tag not in run_tags:
+            continue
         for dirpath, _dirs, files in os.walk(run_glob):
             for name in files:
                 if not any(fnmatch.fnmatch(name, pat) for pat in ARTIFACT_PATTERNS):
@@ -560,7 +585,10 @@ def build_flow():
         exit_s = load_census_capture(f"{tag}.exit")
         rt_s = load_census_capture(f"{tag}.runtime_s")
         cmd = load_census_capture(f"{tag}.command")
-        if cmd is None and not os.path.isdir(run_dir):
+        if cmd is None:
+            # A run dir without its command capture is not a probe.sh
+            # product (probe.sh writes the capture before invoking
+            # librelane); ignore it so stale dirs cannot leak in.
             continue
         exit_code = int(exit_s) if exit_s and exit_s.lstrip("-").isdigit() else None
         rec = classify_run(run_dir, log_path, exit_code if exit_code is not None else 1)
@@ -632,13 +660,14 @@ def cmd_a2_gate(a1_exit: int):
 
 def cmd_census():
     flow, decisive_run_dir = build_flow()
+    run_tags = {r["run_tag"] for r in flow["runs"]}
     census = {
         "meta": build_meta(),
         "tools": build_tools(),
         "acquisition": build_acquisition(),
         "pdk": build_pdk(decisive_run_dir),
         "flow": flow,
-        "artifacts": gather_artifacts(),
+        "artifacts": gather_artifacts(run_tags),
     }
     tmp = CENSUS_JSON + ".tmp"
     with open(tmp, "w") as f:
