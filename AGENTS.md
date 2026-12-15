@@ -18,8 +18,8 @@ Instructions for AI coding agents working in this repository.
 - Every stage in `README.md` has a **reference tool**. **Passing your own unit tests does not mean a stage is done.** A stage is done only when run on the exact same inputs as the reference tool and its numbers meet the "done when" criteria in `README.md` and `docs/status.md`, or when the residual is explicitly named there.
 - **Never hand-write or round reference numbers**: Golden reference files (`*.reference.json`) must be emitted directly by Tcl/scripts running inside OpenROAD or OpenSTA, and integration tests must deserialize and assert against those files directly.
 - **No silent test skips**: Integration tests that require PDK or design files must fail loudly if the files are missing (do not `eprintln!("Skipping...")` and `return` green).
-- **Honest runtime measurement**: When reporting cold parse vs. warm cache runtimes in `docs/results.md`, explicitly remove the cache file before timing the cold path.
-- Record every comparison in `docs/results.md`: date, design, reference tool value, our value, difference, and our runtime.
+- **Honest runtime measurement**: When reporting cold parse vs. warm cache runtimes in `docs/results.md` (the monthly shard under `docs/results/`), explicitly remove the cache file before timing the cold path.
+- Record every comparison in the monthly shard indexed by `docs/results.md`: date, design, reference tool value, our value, difference, and our runtime.
   Keep failed or divergent runs in the log as well, along with the root cause identified.
 - Commit reference tool output files (golden files) only when they are small (< 1 MB). For larger outputs, commit the exact reproduction script/command instead.
 - Reference tools come from the cached LibreLane container image (`ghcr.io/librelane/librelane:3.0.16`).
@@ -32,7 +32,7 @@ Instructions for AI coding agents working in this repository.
 ## 3. Picking Up Work
 
 - Cross-stage status, tolerances and known gaps are in `docs/status.md`; stage-specific detail is in the `docs/e*-*.md`
-  documents. `docs/results.md` is the log of every comparison, including failures.
+  documents. `docs/results.md` indexes the monthly logs of every comparison, including failures.
 - Before running tests that use `picorv32`, generate its inputs (`docs/e3-sta.md` Section 6).
 - Licensing: OpenROAD is BSD 3-Clause; since the user's decision of 2026-11-15 its source may be read (the
   pinned revision is the reference), but its code must not be copied into this repository — implementations
@@ -88,7 +88,7 @@ reproduced. Each item below is a rule that came out of that review.
 5. **For integer quantities, a small difference is a bug, not a tolerance.** The HPWL gap of 5 DBU
    (0.0001%) hid a systematic 1-DBU error on 208 of 877 pins: a rounding-order mismatch with
    OpenROAD's `getAvgXY`. Compare per element (per pin, per net), not only the total. Loosen a
-   tolerance only after the root cause is named in `docs/results.md`.
+   tolerance only after the root cause is named in the verification log indexed by `docs/results.md`.
 6. **Reproduce the reference tool's arithmetic, not just its formula.** That means the order of
    operations, the rounding direction (`int(double)` rounds toward zero), and when a transform is
    applied. Write the rule in `docs/` first, then the code.
@@ -97,6 +97,6 @@ reproduced. Each item below is a rule that came out of that review.
 8. **Keep `docs/` in step with the code.** `e0-readers.md` described a bbox-union pin center
    that the code never implemented. If the code is right, fix the spec in the same change.
 9. **Say what you ran.** If you rerun only part of a script (for example, steps 6–8 of
-   `generate_ref.sh`), name the steps in the commit and in `docs/results.md`.
+   `generate_ref.sh`), name the steps in the commit and in the verification log indexed by `docs/results.md`.
 10. **Time a cold path only after deleting the cache.** A "cold parse 5 ms" figure was really a
     cache hit (the real cold parse is about 50 ms).

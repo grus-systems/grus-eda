@@ -12,8 +12,8 @@ Start here. Everything under `docs/` is written in English.
    [`e9-reporting.md`](e9-reporting.md). E8 IR drop and N7 power estimation do not yet have
    consolidated stage documents; their current evidence is in `status.md`, `results.md`, and `roadmap.md`.
 4. [`status.md`](status.md): the current state of each stage, the tolerances actually used, and the known gaps.
-5. [`results.md`](results.md): the log of every comparison against OpenROAD, OpenSTA, Magic, and PDNSim,
-   including the runs that failed and why.
+5. [`results.md`](results.md): the index of the monthly verification logs comparing against OpenROAD,
+   OpenSTA, Magic, and PDNSim, including the runs that failed and why.
 6. [`roadmap.md`](roadmap.md): remaining correctness and performance work.
 
 ## History
