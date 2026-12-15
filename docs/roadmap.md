@@ -9,6 +9,12 @@ This file lists what is missing before the tool can be trusted on designs beyond
 flip-flop logic. It is a plan, not a promise: items can change order or be dropped when a
 measurement says so.
 
+**Current-state note (2026-12-15):** [`status.md`](status.md) is authoritative. Older
+entries below use phrases such as "closed with named residual"; under the current rules a
+named residual is not completion. In particular E4.4 remains unmet, E5 is partial, N7 is
+partial, and native E6 detailed routing is frozen in favor of guide delegation into OpenROAD
+`detailed_route`.
+
 ## Principles
 
 - **The reference tool decides.** An item is done when grus-eda matches OpenSTA (or OpenROAD)
@@ -674,12 +680,13 @@ surface, from the first large-design run's feedback
   `e4-topology`.
 - Probe note: guide parasitics halve the placement-estimate gap to routed
   truth on gcd (median per-net C diff vs RCX: 27.6% vs 44.2%).
-- **Closed 2026-11-22**: criteria 1–3 pass; criterion 4 closed as named
-  residual — the remaining e2e error is route-path topology divergence vs
-  OpenROAD's GRT (gcd total max 232.75 ps; picorv32 named high-fanout
-  dead-detour class), not emission, parasitics (~0 median), or engine
-  (≤74 ps). The delegation path (our guides → `read_guides` →
-  `detailed_route`) is the recorded use case. See `docs/status.md` E4.
+- **Reclassified 2026-12-15**: criteria 1–3 pass; criterion 4 remains
+  **FAIL(named)**, so E4 is PARTIAL rather than closed — the remaining e2e
+  error is route-path topology divergence vs OpenROAD's GRT (gcd total max
+  232.75 ps; picorv32 named high-fanout dead-detour class), not emission,
+  parasitics (~0 median), or engine (≤74 ps). The delegation path (our
+  guides → `read_guides` → `detailed_route`) is the recorded use case. See
+  `docs/status.md` E4.
 - Sizing: ~6–8 tickets (M). Ticket sketch in `design/order.md`.
 
 ### E5. Clock tree synthesis
@@ -768,7 +775,7 @@ surface, from the first large-design run's feedback
   (picorv32 VGND does not meet it). The residual gap is the
   N7↔OpenSTA estimator feed (-72.5 % total on gcd, -43.5 % on
   picorv32), quantified in `docs/results.md` 2026-11-23.
-- Progress 2026-11-23 (ticket `e8-e2e`): **done with named residual** —
+- Progress 2026-11-23 (ticket `e8-e2e`): **mesh/solver gate passed; N7 feed residual named** —
   `crates/grus-core/tests/irdrop.rs` gates our maps against the
   `embedded` goldens on both designs and rails. gcd passes both
   done-when bounds (per-pin max |dV| 5.4e-4 / 5.0e-4 V, worst-drop
@@ -853,7 +860,13 @@ surface, from the first large-design run's feedback
 - Sizing: ~3 small tickets (`ux-sta-paths`, `ux-sta-summary`,
   `ux-top-sdc`).
 
-### E6/E7 — authorized 2026-11-23
+### E6/E7 — authorized 2026-11-23; native E6 frozen 2026-12-15
+
+**2026-12-15 update:** the delegated path (`read_guides` on grus-eda guides →
+OpenROAD `detailed_route`) is the supported routed-DEF path. The native maze
+router documented below is a frozen research implementation. The progress
+entries remain as history; statements that native E6 "replaces" delegation are
+superseded.
 
 - **E6 detailed routing** is a TritonRoute-class build (LEF `VIA`/`SPACING`
   and DEF `VIAS`/`NONDEFAULTRULES` parse, signal-net wire storage, DRC-aware

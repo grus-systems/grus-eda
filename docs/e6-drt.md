@@ -1,8 +1,16 @@
 # E6 — Detailed Routing Substrate (`docs/e6-drt.md`)
 
+**Current role (2026-12-15): research implementation, frozen.** The supported
+routed-DEF path is delegation: grus-eda emits route guides, OpenROAD reads them
+with `read_guides`, and OpenROAD `detailed_route` emits the routed DEF
+(`tests/designs/generate_drt_ref.sh`). Do not use the built-in router when
+routed-DEF completeness matters. Incremental heuristic work on the maze router
+is frozen; any future native-routing work must start as a separately approved,
+deadline-bounded rebuild with a known detailed-routing architecture.
+
 The on-grid model the maze router needs: which tracks exist per layer,
 and where each routed pin can legally attach to them. The delegation
-reference this substrate replaces is `e6-drt-ref`
+reference this substrate was measured against is `e6-drt-ref`
 (`tests/designs/generate_drt_ref.sh`, `<d>.drt.reference.json`).
 
 Non-goals for this stage: maze routing, via insertion, DEF route
@@ -1611,7 +1619,7 @@ inside the island (the r5 `met1.2` class, closed at emit — see §9).
 The claim boundary of §4 stands: this is our subset on our DEF; the
 full Magic deck check on our routed DEF is `e6-drt-e2e`.
 
-**CLI** — the delegation path's native replacement:
+**CLI** — the research router command (not the supported routed-DEF path):
 
 ```
 grus-eda drt --tlef <t> --lef <l> --def <placed.def> \

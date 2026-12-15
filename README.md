@@ -85,9 +85,12 @@ VCD/SAIF, and route guides are verified as part of the stage that consumes them.
 
 Out of scope: sign-off, GDS output, LVS, full Magic-deck DRC replacement, and
 production-quality detailed routing — OpenROAD, OpenSTA, Magic, KLayout, and
-PDNSim remain the reference and sign-off tools. The DRC command covers the
-LEF-expressible subset; the detailed router is a research implementation whose
-unrouted and residual cases are reported rather than hidden.
+PDNSim remain the reference and sign-off tools. The supported detailed-routing
+path is delegation: grus-eda emits route guides, OpenROAD reads them with
+`read_guides`, and OpenROAD `detailed_route` emits the routed DEF. The DRC
+command covers the LEF-expressible subset. The built-in detailed router is a
+research implementation whose unrouted and residual cases are reported rather
+than hidden; do not use it when routed-DEF completeness matters.
 
 A GPU path (Metal) may come after a stage's CPU version agrees with the reference
 tool. The GPU result must then equal the CPU result.

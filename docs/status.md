@@ -115,9 +115,9 @@ example surface match their documented OpenSTA goldens.
 
 ## Current follow-ups
 
-1. **E6 strategy**: choose explicitly between freezing the research router in favor of the
-   verified OpenROAD delegation path, or one bounded rebuild using a known detailed-routing
-   architecture. Do not continue unbounded heuristic accretion.
+1. **E6 freeze**: the supported routed-DEF path is guide delegation into OpenROAD
+   `detailed_route`. The native router remains a frozen research implementation; any future
+   rebuild needs a separately approved, deadline-bounded architecture decision.
 2. **E4 topology**: end-to-end guide STA remains blocked by route-topology divergence and
    disconnected guide-stub island handling.
 3. **E3 jpeg**: decide whether the OpenSTA #582 out-of-table class is a permanent documented
