@@ -75,9 +75,12 @@ SCC, and non-driver `-pins` activity is per-net in our model but per-pin in Open
 
 Guide emission, overlap, capacitance, and OpenROAD read-back pass their documented gates, and
 the delegation path into OpenROAD (`read_guides`, `estimate_parasitics`, `detailed_route`) is
-verified. End-to-end guide STA does **not** meet the criterion: gcd misses the strict bound
-by about 40× and picorv32 by about 50×, caused by route-topology divergence and the treatment
-of disconnected guide-stub islands.
+verified. End-to-end guide STA still does **not** meet the strict criterion. After the island
+and topology fixes, the measured worst total guide-STA error is 232.75 ps on gcd and 2.512 ns
+arrival / 2.516 ns slack on picorv32; the 0.26 ns / 2.6 ns regression floors are guards, not
+passes. The remaining cause is route-topology/guide-coverage divergence: our fully connected
+guide emission carries live distributed RC where OpenROAD's guide leaves detour branches dead
+or lumped.
 
 ### E5 — Clock-tree synthesis — **PARTIAL**
 
@@ -119,8 +122,8 @@ example surface match their documented OpenSTA goldens.
    OpenROAD `detailed_route` (not a single bundled `grus-eda` subcommand). The native
    router remains a frozen research implementation; any future rebuild needs a separately
    approved, deadline-bounded architecture decision.
-2. **E4 topology**: end-to-end guide STA remains blocked by route-topology divergence and
-   disconnected guide-stub island handling.
+2. **E4 topology**: end-to-end guide STA remains blocked by route-topology/guide-coverage
+   divergence, including the live-versus-dead treatment of detour branches.
 3. **E3 jpeg**: decide whether the OpenSTA #582 out-of-table class is a permanent documented
    exclusion or whether a bounded model-extension experiment is justified.
 4. **E5 latency level**: the remaining tree-shape level shift needs construction-time sizing
