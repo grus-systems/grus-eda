@@ -6,6 +6,26 @@ main LibreLane/Ciel support path. This ticket is measurement and
 inventory only: do not implement production PDK abstraction and do not
 claim gf180mcu support.
 
+## Public anchors
+
+- PDK source/license: `google/gf180mcu-pdk` is Apache-2.0, while the upstream
+  project still describes the open PDK as experimental preview/alpha.
+- LibreLane PDK documentation: `gf180mcuD` is the default gf180mcu variant;
+  A/B are unsupported and C is not the forward-looking shuttle target.
+- Ciel supports the `gf180mcu` family in Open PDKs layout. The exact
+  revision/hash expected by the pinned LibreLane environment must be recorded,
+  not guessed.
+- Open PDKs gf180mcu configuration historically defaults
+  `STD_CELL_LIBRARY` to `gf180mcu_fd_sc_mcu7t5v0`. Treat that as the initial
+  candidate only; the scoping output must record the default SCL actually used
+  by the LibreLane version under test.
+
+The repository's pinned reference-tool image is currently
+`ghcr.io/librelane/librelane:3.0.16`. Whether that image's LibreLane/Ciel
+combination is sufficient for gf180mcuD is itself a P0 question. Do not silently
+upgrade the reference image; if a newer image is required, name that as a
+follow-up decision.
+
 ## Pre-registered questions
 
 1. Can the pinned LibreLane/OpenROAD environment used by this repository

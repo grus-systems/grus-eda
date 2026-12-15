@@ -8,6 +8,36 @@ routed-DEF completeness matters. Incremental heuristic work on the maze router
 is frozen; any future native-routing work must start as a separately approved,
 deadline-bounded rebuild with a known detailed-routing architecture.
 
+## Delegated routed-DEF workflow
+
+The verified reference implementation of the delegation boundary is
+`tests/designs/generate_drt_ref.sh` for `gcd` and `picorv32`. It is a
+verification harness, not a turnkey user command: grus-eda owns guide generation
+and OpenROAD owns detailed routing. The shape of the flow is:
+
+```
+grus-eda route --tlef <tech.lef> --lef <cells.lef> \
+    --def <placed.def> --guide-out <ours.guide>
+```
+
+Then, inside the pinned OpenROAD environment, load the same library/LEF/DEF/SDC
+inputs and run the delegation leg:
+
+```
+set_routing_layers -signal met1-met5 -clock met3-met5
+read_guides <ours.guide>
+detailed_route -output_drc <drc.rpt> -verbose 0
+write_def <routed.def>
+```
+
+The layer window above is the sky130 verification spelling from
+`generate_drt_ref.sh`, not a PDK-independent default. The script additionally
+runs the baseline (`global_route` + `detailed_route`), antenna checks, and
+metrics extraction so the delegated output can be compared against the reference
+path. A nonzero delegated DRC or antenna count is measurement data, not something
+to hide; completeness claims come from the emitted reference JSON and the monthly
+verification log.
+
 The on-grid model the maze router needs: which tracks exist per layer,
 and where each routed pin can legally attach to them. The delegation
 reference this substrate was measured against is `e6-drt-ref`

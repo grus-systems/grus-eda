@@ -21,8 +21,10 @@ partial, and native E6 detailed routing is frozen in favor of guide delegation i
   on the same inputs within a stated tolerance, recorded in [`results.md`](results.md).
   Passing our own unit tests is not enough (`AGENTS.md` Section 2).
 - **Public designs only.** Every test input is a public design (the OpenROAD-flow-scripts
-  `sky130hd` designs, `picorv32`, `ibex`, or a small hand-written fixture that uses only
-  `sky130_fd_sc_hd` cells). Designs or numbers from private work never enter this repository.
+  `sky130hd` designs, `picorv32`, `ibex`, or a small hand-written fixture using only public
+  PDK data). Today the supported implementation PDK is `sky130_fd_sc_hd`; the gf180mcuD track
+  below is a portability proposal, not existing multi-PDK support. Designs or numbers from
+  private work never enter this repository.
 - **Fail loudly, but say how much is unsupported.** A feature we do not model must not
   silently shrink the answer. Either the run stops, or the report states what was skipped
   and how much of the design it covers.
