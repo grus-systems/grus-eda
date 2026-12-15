@@ -218,7 +218,7 @@ The items below close these gaps, in the order proposed at the end.
   committed golden that no longer reproduces from its committed script fails CI before
   the test job runs. The sta_edge goldens are committed files, so there is no artifact
   to upload; the large design inputs keep the existing artifact path. All sta_edge
-  fixtures' non-ignored tests run under `cargo test --release` in the `test` job, and
+  fixtures' non-ignored tests run under `cargo test --workspace --profile verify` in the `test` job, and
   every `#[ignore]` carries its measured reason in the attribute and `docs/results.md`.
 - Verified locally 2026-11-17: all 11 `generate_ref.sh` scripts rerun clean and leave
   `git status` empty on `tests/designs/sta_edge/` (byte-identical goldens).
