@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import datetime
+import fnmatch
 import glob
 import hashlib
 import json
@@ -52,6 +53,14 @@ ARTIFACT_PATTERNS = ("*.nl.v", "*.nl.v.json", "*.def", "*.sdc", "*.rpt", "*.spef
 
 STEP_DIR_RE = re.compile(r"^(\d+)-(.+)$")
 RUNNING_RE = re.compile(r"Running '([^']+)'")
+
+# STD_CELL_LIBRARY assignment forms only; plain mentions (e.g. inside
+# $::env(...) path expressions) and lookalike vars (_OPT, _CDL) must not match.
+SCL_ASSIGN_RES = (
+    re.compile(r"^\s*set\s+::env\(STD_CELL_LIBRARY\)\s+(.+?)\s*$"),
+    re.compile(r"^\s*set_env\s+STD_CELL_LIBRARY\s+(.+?)\s*$"),
+    re.compile(r"^\s*set\s+STD_CELL_LIBRARY\s+(.+?)\s*$"),
+)
 
 
 def sha256_file(path: str) -> str:
@@ -154,14 +163,14 @@ def extract_default_scl(config_text: str):
     value = None
     line_out = None
     for line in config_text.splitlines():
-        if "STD_CELL_LIBRARY" not in line:
-            continue
-        m = re.search(r'STD_CELL_LIBRARY[^"\'\n]*["\']([^"\'\n]+)["\']', line)
-        if not m:
-            m = re.search(r"STD_CELL_LIBRARY\s+([A-Za-z0-9_.-]+)\s*$", line.strip())
-        if m:
-            value = m.group(1)
-            line_out = line.strip()
+        for pat in SCL_ASSIGN_RES:
+            m = pat.match(line)
+            if m:
+                raw = m.group(1).strip().strip('"').strip("'").strip()
+                if raw:
+                    value = raw
+                    line_out = line.strip()
+                break
     return value, line_out
 
 
@@ -314,7 +323,7 @@ def gather_artifacts():
         tag = os.path.basename(run_glob)
         for dirpath, _dirs, files in os.walk(run_glob):
             for name in files:
-                if not any(fnmatch(name, pat) for pat in ARTIFACT_PATTERNS):
+                if not any(fnmatch.fnmatch(name, pat) for pat in ARTIFACT_PATTERNS):
                     continue
                 path = os.path.join(dirpath, name)
                 try:
@@ -468,19 +477,19 @@ def build_acquisition():
         "attempts": [],
         "post_state": {},
     }
-    for branch in ("a1", "a2"):
-        cmd = load_census_capture(f"{branch}.command")
+    for branch, tag in (("a1", "probe"), ("a2", "probe-a2")):
+        cmd = load_census_capture(f"{tag}.command")
         if cmd is None:
             continue
-        exit_s = load_census_capture(f"{branch}.exit")
-        rt_s = load_census_capture(f"{branch}.runtime_s")
+        exit_s = load_census_capture(f"{tag}.exit")
+        rt_s = load_census_capture(f"{tag}.runtime_s")
         attempt = {
             "branch": branch.upper(),
             "command": cmd,
             "exit_code": int(exit_s) if exit_s and exit_s.lstrip("-").isdigit() else None,
             "runtime_s": int(rt_s) if rt_s and rt_s.isdigit() else None,
         }
-        extra = load_census_json_capture(f"{branch}.extra.json")
+        extra = load_census_json_capture(f"{tag}.extra.json")
         if extra:
             attempt.update(extra)
         acq["attempts"].append(attempt)
@@ -564,6 +573,7 @@ def build_flow():
             "blocking_step": rec["blocking_step"],
             "last_completed_step": rec["last_completed_step"],
             "error_excerpt": rec["error_excerpt"],
+            "steps": rec["steps"],
             "log": rel(log_path, HERE) if os.path.isfile(log_path) else None,
             "run_dir": rel(run_dir, HERE) if os.path.isdir(run_dir) else None,
         }
