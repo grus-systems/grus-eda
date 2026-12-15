@@ -93,8 +93,10 @@ paths.
 
 The emitted DEF is deterministic and gcd is clean across the implemented LEF-expressible DRC
 subset, but the router does not meet its practical purpose. Default picorv32 routing leaves
-1,814 of 6,744 guided nets unrouted (about 27%); `--preset quality` reduces that to 752 nets
-at 3.6–7.3× runtime, and jpeg remains thousands of nets unrouted even after long runs. Recent
+1,814 of 6,744 guided nets unrouted (about 27%); the quality posture leaves 752 nets
+unrouted in the post-B1 measurement of its explicit-flag equivalent (`--preset quality` is
+sugar for those flags), at 3.6–7.3× runtime, and jpeg remains thousands of nets unrouted even
+after long runs. Recent
 measurement tickets found zero unrouted headroom and a structural met1-access/hull-mask cause;
 there is currently no evidence-backed incremental fix.
 

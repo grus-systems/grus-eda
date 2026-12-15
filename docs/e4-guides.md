@@ -166,7 +166,7 @@ block; gcd's `_003_` — two pins in one GCell — does).
 
 ## 8. API
 
-See `crates/grus-core/src/congestion/guide.rs`: `GuideBox`, `NetGuide`,
+See `crates/grus-eda-core/src/congestion/guide.rs`: `GuideBox`, `NetGuide`,
 `build_guides`, `write_guides`, `parse_guides`, `escape_guide_name`,
 `guide_net_name`; `congestion/route.rs`: `RouteOutput`, `RoutedDesign`,
 `route_design`; `congestion/rsmt.rs`: `decompose_design_nets_indexed`;

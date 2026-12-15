@@ -42,10 +42,11 @@ has named the PDK-specific seams.
 
 Initial scope is measurement-first, not a claim of full support:
 
-1. **P0 scoping**: obtain gf180mcuD through the documented public Ciel/LibreLane path without
-   committing PDK data; synthesize the already-public `gcd` RTL; record exact library, LEF,
-   DEF, corner, and layer names; test which grus-eda readers and zero-wire STA paths already
-   work; inventory sky130-specific assumptions that block the port.
+1. **P0 scoping**: first prove the tooling path — obtain gf180mcuD through the documented
+   public Ciel/LibreLane path without committing PDK data and synthesize/floorplan the
+   already-public `gcd` RTL. Follow-up scoping tickets then test which grus-eda readers and
+   zero-wire STA paths already work and inventory sky130-specific assumptions that block
+   the port.
 2. **P1 small-design STA**: reproduce OpenSTA zero-wire timing on gf180mcuD `gcd` within the
    documented tolerance or name the exact parser/model gaps.
 3. **P2 physical stages**: placement/congestion on `gcd`, then `picorv32` only after P1 is
@@ -827,7 +828,7 @@ surface, from the first large-design run's feedback
   N7↔OpenSTA estimator feed (-72.5 % total on gcd, -43.5 % on
   picorv32), quantified in `docs/results.md` 2026-11-23.
 - Progress 2026-11-23 (ticket `e8-e2e`): **mesh/solver gate passed; N7 feed residual named** —
-  `crates/grus-core/tests/irdrop.rs` gates our maps against the
+  `crates/grus-eda-core/tests/irdrop.rs` gates our maps against the
   `embedded` goldens on both designs and rails. gcd passes both
   done-when bounds (per-pin max |dV| 5.4e-4 / 5.0e-4 V, worst-drop
   deltas −4.1e-4 / −3.3e-4 V). picorv32 meets the `max(5%, 5 mV)`
@@ -926,7 +927,7 @@ superseded.
   delegation path is measured, not hypothetical: P-GR showed `read_guides`
   + `detailed_route` on a foreign guide file produces a clean routed DEF
   (0 DRC) on gcd, so our guides already drive OpenROAD's own DRT — native
-  E6 is the replacement, not the enabler. Suggested first ticket:
+  E6 is the replacement, not the enabler (superseded 2026-12-15). Suggested first ticket:
   reference generation (`detailed_route` on our guide + Magic/OpenROAD
   DRC goldens on gcd), matching the per-stage pattern.
 - Progress 2026-11-23 (ticket `e6-drt-ref`): delegation reference
@@ -992,9 +993,10 @@ superseded.
   `db.net_geoms` (square-cap `seg ± w/2` model, `ViaTable`-default
   vias, conns-only unrouted records) and `write_routed_def` splices a
   canonical zero-width `NETS` section into the placed template —
-  write → parse → write byte-stable. `grus-eda drt` replaces the
-  delegation path (placed DEF + guide → routed DEF; `--reference`
-  census deltas, `--self-drc`). Emit-driven maze fixes: PDN metal as
+  write → parse → write byte-stable. `grus-eda drt` replaces the delegation
+  path (historical claim, superseded 2026-12-15; delegation is now the
+  supported path). It takes placed DEF + guide → routed DEF, with `--reference`
+  census deltas and `--self-drc`. Emit-driven maze fixes: PDN metal as
   `Obs(u32::MAX)`, io-port rects as `Pin(own_net)`, projected-pin
   access stubs. Verdict: `run_all`'s 50-rule subset on our own
   re-parsed DEF reports **0 findings on gcd** (picorv32 leg detached

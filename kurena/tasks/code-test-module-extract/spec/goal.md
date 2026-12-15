@@ -26,8 +26,9 @@ pattern and reviewability before applying it to much larger modules.
 - Record before/after line and byte counts for `main.rs` and the new test
   module file in the dated results-shard entry.
 - Record before/after `cargo test --workspace --profile verify -- --list`
-  test counts per target/test binary (or the closest stable cargo test
-  listing command); counts must not shrink.
+  output per target/test binary (or the closest stable cargo test listing
+  command); normalize it to test names where possible. The sorted test-name
+  set must be identical, not merely non-shrinking in count.
 - The production portion must be byte-identical except for replacing the
   inline test module with the module declaration. Confirm this in the design
   notes with a diff summary.
