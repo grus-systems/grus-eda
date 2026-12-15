@@ -62,9 +62,10 @@ Four files carry about 45% of the repository's Rust bytes: `sta/analysis.rs`,
 with a risky semantic split of the maze router. The safe order is mechanical first,
 architectural later:
 
-1. **Test-module extraction** (`code-test-module-extract` spec): move embedded
-   `#[cfg(test)]` bodies out of `analysis.rs`, `maze.rs`, and `main.rs` without
-   changing test names or assertions.
+1. **Test-module extraction** (`code-test-module-extract` spec): pilot the move of
+   the embedded `#[cfg(test)]` body out of `main.rs` without changing test names or
+   assertions, then apply the validated pattern to `analysis.rs` and `maze.rs` in
+   separate reviewable tickets.
 2. **Observability surface**: centralize the remaining DRT environment knobs in
    one documented module. `GRUS_DRT_TIMING`/`GRUS_DRT_MEM` are observational;
    `GRUS_DRT_HARD_PROBE` changes output and must either become an explicit config
