@@ -3,7 +3,8 @@
 A physical-design research toolkit for the open SkyWater sky130 PDK, written in Rust.
 Each stage is checked against the established open-source tool that does the same
 job (OpenSTA, OpenROAD, Magic, or PDNSim) on the same inputs, and a stage counts
-as done only when its numbers agree with that tool's or its residual is named.
+as done only when its numbers agree with that tool's. A named residual explains a
+known miss; it does not by itself make the stage done.
 
 > The repository is self-contained: every test design is public (see
 > [`tests/designs/README.md`](tests/designs/README.md)), and reference outputs are

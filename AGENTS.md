@@ -15,7 +15,7 @@ Instructions for AI coding agents working in this repository.
 
 ## 2. Verification Discipline (Most Important Rule)
 
-- Every stage in `README.md` has a **reference tool**. **Passing your own unit tests does not mean a stage is done.** A stage is done only when run on the exact same inputs as the reference tool and its numbers meet the "done when" criteria in `README.md` and `docs/status.md`, or when the residual is explicitly named there.
+- Every stage in `README.md` has a **reference tool**. **Passing your own unit tests does not mean a stage is done.** A stage is done only when run on the exact same inputs as the reference tool and its numbers meet the "done when" criteria in `README.md` and `docs/status.md`; an explicitly named residual explains a miss but does not by itself make the stage done.
 - **Never hand-write or round reference numbers**: Golden reference files (`*.reference.json`) must be emitted directly by Tcl/scripts running inside OpenROAD or OpenSTA, and integration tests must deserialize and assert against those files directly.
 - **No silent test skips**: Integration tests that require PDK or design files must fail loudly if the files are missing (do not `eprintln!("Skipping...")` and `return` green).
 - **Honest runtime measurement**: When reporting cold parse vs. warm cache runtimes in `docs/results.md` (the monthly shard under `docs/results/`), explicitly remove the cache file before timing the cold path.
