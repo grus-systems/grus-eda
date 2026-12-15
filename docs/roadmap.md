@@ -29,6 +29,54 @@ partial, and native E6 detailed routing is frozen in favor of guide delegation i
 - **OpenSTA source is not read or copied.** OpenROAD is BSD-licensed and may be read;
   OpenSTA is GPL and is used only through its published papers and its output.
 
+## Portability track — second public PDK (proposed 2026-12-15)
+
+sky130-only support is now a portability risk: fitted constants such as `RD_SCALE` and
+several test/tooling paths are only exercised against `sky130_fd_sc_hd`. The first second-PDK
+target should be **gf180mcuD**, not because it is closest to sky130 but because it is the
+lowest-friction portability probe: the PDK is Apache-2.0, public, and supported by the main
+LibreLane/Ciel distribution path. IHP `sg13g2` is the follow-up candidate once the first port
+has named the PDK-specific seams.
+
+Initial scope is measurement-first, not a claim of full support:
+
+1. **P0 scoping**: obtain gf180mcuD through the documented public Ciel/LibreLane path without
+   committing PDK data; synthesize the already-public `gcd` RTL; record exact library, LEF,
+   DEF, corner, and layer names; test which grus-eda readers and zero-wire STA paths already
+   work; inventory sky130-specific assumptions that block the port.
+2. **P1 small-design STA**: reproduce OpenSTA zero-wire timing on gf180mcuD `gcd` within the
+   documented tolerance or name the exact parser/model gaps.
+3. **P2 physical stages**: placement/congestion on `gcd`, then `picorv32` only after P1 is
+   green. E4+ follows the reference-tool boundary; native E6 remains frozen either way.
+4. **P3 power/IR drop**: extend N7/E8 only after the STA and extraction inputs are stable.
+
+The port must remain public-evidence-only: no PDK data in the repository, committed scripts
+and small goldens only, and every deviation recorded in the monthly verification log.
+
+## Code-structure cleanup track (proposed 2026-12-15)
+
+Four files carry about 45% of the repository's Rust bytes: `sta/analysis.rs`,
+`drt/maze.rs`, `tests/drt.rs`, and `main.rs`. Native E6 is frozen, so do not start
+with a risky semantic split of the maze router. The safe order is mechanical first,
+architectural later:
+
+1. **Test-module extraction** (`code-test-module-extract` spec): move embedded
+   `#[cfg(test)]` bodies out of `analysis.rs`, `maze.rs`, and `main.rs` without
+   changing test names or assertions.
+2. **Observability surface**: centralize the remaining DRT environment knobs in
+   one documented module. `GRUS_DRT_TIMING`/`GRUS_DRT_MEM` are observational;
+   `GRUS_DRT_HARD_PROBE` changes output and must either become an explicit config
+   input with a measurement-artifact warning or be removed. `DRT_DEBUG_NET`
+   should use the same `GRUS_` naming policy if it survives.
+3. **Integration-test split**: split `tests/drt.rs` only after shared fixture and
+   helper ownership is designed; do not duplicate expensive route executions.
+4. **STA/CLI module boundaries**: split `sta/analysis.rs` and the CLI only along
+   measured domain seams (prepare/evaluate/report, command parsing/execution),
+   with behavior-preserving commits and test-count invariants.
+
+No big-bang rewrites. Each step keeps production behavior unchanged unless the
+step explicitly names a behavior-changing observability knob.
+
 ## What failed before the R-items (2026-11 snapshot — all four closed)
 
 This section is the dated record of why the R0-R10 work items exist. Designs that use
