@@ -12,6 +12,7 @@ tests/designs/aes/runs
 tests/designs/jpeg/runs
 tests/designs/ibex/runs
 tests/designs/picorv32/runs
+tests/designs/gf180mcu/runs/
 tests/designs/picorv32/picorv32.synth.v
 tests/designs/picorv32/picorv32.synth.json
 tests/designs/picorv32/picorv32.floorplan.def
