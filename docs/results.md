@@ -33,6 +33,7 @@ Rules for new entries:
 - 2026-12-09 — drt-router-quality-scoping: picorv32 ours-vs-OpenROAD routing gap decomposed per mechanism class — verdict mechanism-named:layer-allocation, Phase B arms breach unrouted gate, measurement-only ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-10 — drt-met1-underuse: why ours underuses met1 vs OpenROAD — verdict mechanism-named:structural, Phase-B hull-unmask arm breaches unrouted gate, measurement-only ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-10 — `drt-met1-hull-penalty` — hull-interior met1 legal-but-costly penalty sweep (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-16 — pdk-gf180-scoping: gf180mcuD tooling probe — acquisition + gcd synthesis/floorplan succeed end-to-end on branch A1 (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 

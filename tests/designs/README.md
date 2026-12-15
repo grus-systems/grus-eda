@@ -85,6 +85,14 @@ This directory contains public benchmark designs used for verification against r
 
 - **Directory**: `tests/designs/repro_extreme_ceff/` — hand-written reproduction of OpenSTA issue #582 (`Ceff` falls as input slew grows): `top.v` is a one-`nor2_2` netlist, `top.spef` its extracted RC tree, and `repro.tcl` sweeps `set_input_transition` on `a` through `report_dcalc` inside the pinned image (`LIB=<lib path> sta -no_init -exit repro.tcl`). `sweep_reference.txt` is the committed OpenSTA console output (7 input slews × 2 transitions = 14 rows). `test_repro_extreme_ceff_sweep_vs_opensta` replays the sweep against our NLDM extrapolation + `solve_dmp` and also feeds `test_dmp_ceff_matches_opensta_report_dcalc`-family checks.
 
+### `gf180mcuD probe` (gf180mcuD tooling probe)
+
+- **Directory**: `tests/designs/gf180mcu/` — tooling probe, not a benchmark design; no golden reference metrics.
+- **Origin/license**: PDK is Google/GlobalFoundries gf180mcu, Apache-2.0 (`github.com/google/gf180mcu-pdk`), built into Open PDKs layout by fossi-foundation/open_pdks at revision `54435919abffb937387ec956209f9cf5fd2dfbee` and distributed as a prebuilt Ciel archive; fetched by Ciel 2.4.0 / LibreLane 3.0.16 inside `ghcr.io/librelane/librelane:3.0.16`. RTL input is `tests/designs/gcd/gcd.v` (BSD 3-Clause, ORFS — see the `gcd` entry), reused unmodified.
+- **Acquisition path**: PDK root = host `~/.ciel` (mounted `/pdk` in the container); LibreLane's default Ciel path fetches the pinned open_pdks rev; explicit `ciel fetch`/`enable` is the documented fallback (`probe.sh` phase A2). **No PDK data is committed** — it lives under `~/.ciel/ciel/gf180mcu/versions/<hash>/` outside the repo.
+- **Committed**: `probe.sh`, `config.yaml`, `emit_census.py`, `census.json` (paths, sizes, SHA-256 of toolchain/PDK/run artifacts — metadata only). **Gitignored**: `runs/` (LibreLane run dirs, logs, generated DEF/netlist/SDC — regenerate with `bash tests/designs/gf180mcu/probe.sh`).
+- **Scope statement**: measurement only (kurena `pdk-gf180-scoping`). Records whether the public tooling path can obtain gf180mcuD and run `gcd.v` through synthesis + floorplan/placement — the 2026-12-16 run succeeded end-to-end (details in `kurena/tasks/pdk-gf180-scoping/design/census.md` and `docs/results/2026-12.md`). It does **not** claim gf180mcu, sg13g2, or multi-PDK support.
+
 ## 2. Reference Artifacts (`tests/designs/gcd/`)
 
 All golden files are strictly under 1 MB and generated from a single canonical run inside `ghcr.io/librelane/librelane:3.0.16`:
