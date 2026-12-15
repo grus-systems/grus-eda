@@ -41,9 +41,12 @@ logs under `tests/designs/gf180mcu/runs/` (gitignored).
 
 - Resolved paths: version dir
   `/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/`,
-  variant dir `…/gf180mcuD`. Ciel store now ~3.8 GB under host
-  `~/.ciel/ciel/gf180mcu`. No `/pdk/gf180mcuD` symlink and no
-  `ciel/gf180mcu/current` file — the A1 path does not run
+  variant dir `…/gf180mcuD`. Ciel versions are family-scoped, so the
+  fetch materialized all four variants (`gf180mcuA`–`gf180mcuD`)
+  under the version dir — ~3.8 GB total on the host
+  `~/.ciel/ciel/gf180mcu` (`du -sh`: A 938 MB, B 962 MB, C/D 986 MB
+  each; `gf180mcuD` alone ~986 MB). No `/pdk/gf180mcuD` symlink and
+  no `ciel/gf180mcu/current` file — the A1 path does not run
   `ciel enable`; the flow resolves the version dir directly.
 - Wall time: 60 s for the whole `librelane` invocation (fetch +
   extract + flow). Log timestamps bracket the Classic flow itself at
