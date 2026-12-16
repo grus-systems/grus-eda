@@ -1,0 +1,512 @@
+{
+  "schema": "pdk-assumption-rows/1",
+  "rows": [
+    {
+      "id": "drc-width-layer-tokens",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/drc/width.rs"],
+      "match": {
+        "family": "layer-token",
+        "pattern": "(?-i:^(?:li1|mcon|met[1-5]|via[2-5]?)$)"
+      },
+      "regions": ["production", "unknown"],
+      "effect": "Width-rule table names sky130 layers literally (li1, mcon, met1-5, via, via2-4). On a PDK whose LEF uses different layer names every rule silently skips, so width DRC reports zero violations.",
+      "gf180_impact": "gf180 layer names differ; all width rules become vacuous unless the table is regenerated per PDK.",
+      "evidence": [
+        "crates/grus-eda-core/src/drc/width.rs:47-126",
+        "crates/grus-eda-core/src/drc/width.rs:524-535"
+      ],
+      "follow_up": "Generate the rule tables from the target PDK's Magic rule deck or gate the whole DRC stage per-PDK."
+    },
+    {
+      "id": "drc-width-rule-ids",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/drc/width.rs"],
+      "match": { "family": "magic-rule-id", "pattern": ".*" },
+      "regions": ["production", "unknown"],
+      "effect": "rule/rule_name fields embed sky130 Magic rule ids (met1.1, via.1a, ...). The ids are only labels for reporting, but they pin the table to the sky130 deck.",
+      "gf180_impact": "Rule ids have no meaning on gf180; reports cite nonexistent rules.",
+      "evidence": ["crates/grus-eda-core/src/drc/width.rs:47-126"],
+      "follow_up": "Same as drc-width-layer-tokens; keep rule ids as opaque strings sourced from the PDK deck."
+    },
+    {
+      "id": "drc-spacing-layer-tokens",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/drc/spacing.rs"],
+      "match": {
+        "family": "layer-token",
+        "pattern": "(?-i:^(?:li1|mcon|met[1-5]|via[2-5]?)$)"
+      },
+      "regions": ["production", "unknown"],
+      "effect": "Spacing-rule table names sky130 layers literally; absent layers skip silently, so spacing DRC is vacuous on differently-named stacks.",
+      "gf180_impact": "All spacing rules vacuous on gf180 layer names.",
+      "evidence": ["crates/grus-eda-core/src/drc/spacing.rs:72-213"],
+      "follow_up": "Per-PDK rule table generation, same as width."
+    },
+    {
+      "id": "drc-spacing-rule-ids",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/drc/spacing.rs"],
+      "match": { "family": "magic-rule-id", "pattern": ".*" },
+      "regions": ["production", "unknown"],
+      "effect": "Spacing rules embed sky130 Magic rule ids in rule/rule_name fields.",
+      "gf180_impact": "Ids meaningless on gf180.",
+      "evidence": ["crates/grus-eda-core/src/drc/spacing.rs:72-213"],
+      "follow_up": "Per-PDK rule table generation, same as width."
+    },
+    {
+      "id": "drc-enclosure-layer-tokens",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/drc/enclosure.rs"],
+      "match": {
+        "family": "layer-token",
+        "pattern": "(?-i:^(?:li1|mcon|met[1-5]|via[2-5]?)$)"
+      },
+      "regions": ["production", "unknown"],
+      "effect": "Enclosure-rule table names sky130 layers literally; absent layers skip silently.",
+      "gf180_impact": "All enclosure rules vacuous on gf180 layer names.",
+      "evidence": ["crates/grus-eda-core/src/drc/enclosure.rs:78-151"],
+      "follow_up": "Per-PDK rule table generation, same as width."
+    },
+    {
+      "id": "drc-enclosure-rule-ids",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/drc/enclosure.rs"],
+      "match": { "family": "magic-rule-id", "pattern": ".*" },
+      "regions": ["production", "unknown"],
+      "effect": "Enclosure rules embed sky130 Magic rule ids in rule/rule_name fields.",
+      "gf180_impact": "Ids meaningless on gf180.",
+      "evidence": ["crates/grus-eda-core/src/drc/enclosure.rs:78-151"],
+      "follow_up": "Per-PDK rule table generation, same as width."
+    },
+    {
+      "id": "drc-area-layer-tokens",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/drc/area.rs"],
+      "match": {
+        "family": "layer-token",
+        "pattern": "(?-i:^(?:li1|mcon|met[1-5]|via[2-5]?)$)"
+      },
+      "regions": ["production", "unknown"],
+      "effect": "Area/hole rule table names sky130 layers literally; absent layers skip silently (area.rs:103).",
+      "gf180_impact": "All area rules vacuous on gf180 layer names.",
+      "evidence": ["crates/grus-eda-core/src/drc/area.rs:34-79", "crates/grus-eda-core/src/drc/area.rs:103"],
+      "follow_up": "Per-PDK rule table generation, same as width."
+    },
+    {
+      "id": "drc-area-rule-ids",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/drc/area.rs"],
+      "match": { "family": "magic-rule-id", "pattern": ".*" },
+      "regions": ["production", "unknown"],
+      "effect": "Area rules embed sky130 Magic rule ids in rule/rule_name fields.",
+      "gf180_impact": "Ids meaningless on gf180.",
+      "evidence": ["crates/grus-eda-core/src/drc/area.rs:34-79"],
+      "follow_up": "Per-PDK rule table generation, same as width."
+    },
+    {
+      "id": "lef-site-unithd",
+      "class": "production-parameter",
+      "paths": ["crates/grus-eda-core/src/readers/lef.rs"],
+      "match": { "family": "site-token", "token": "unithd" },
+      "regions": ["production", "unknown"],
+      "effect": "Site selection prefers the site literally named 'unithd' over first-CORE-site order — a sky130 site name baked into LEF parsing.",
+      "gf180_impact": "gf180 site names differ; the override never fires and whichever CORE site parses first wins silently.",
+      "evidence": ["crates/grus-eda-core/src/readers/lef.rs:484-489"],
+      "follow_up": "Make the preferred site name a TechDb/CLI parameter; keep first-CORE fallback."
+    },
+    {
+      "id": "lef-units-dbu",
+      "class": "production-parameter",
+      "paths": ["crates/grus-eda-core/src/readers/lef.rs"],
+      "match": { "family": "model-id", "token": "dbu_per_micron" },
+      "regions": ["production", "unknown"],
+      "effect": "When a LEF lacks UNITS DATABASE MICRONS, dbu_per_micron silently defaults to 1000 — the sky130 DBU-per-micron value — instead of failing.",
+      "gf180_impact": "A gf180 LEF without UNITS would be interpreted at sky130 scale, corrupting every DBU conversion.",
+      "evidence": ["crates/grus-eda-core/src/readers/lef.rs:242-243", "crates/grus-eda-core/src/readers/lef.rs:430-447"],
+      "follow_up": "Fail loudly on missing UNITS, or make the fallback an explicit CLI/TechDb parameter."
+    },
+    {
+      "id": "cts-config-sky130-defaults",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/cts/mod.rs"],
+      "regions": ["production", "unknown"],
+      "effect": "CtsConfig::default hardcodes sky130 clock buffers (clkbuf_8/4/2, root clkbuf_16) and wire_layer 'met2'. run_cts is invoked with CtsConfig::default() and no CLI seam exposes buf_list/root_buf, so CTS cannot run on a PDK without those exact cells.",
+      "gf180_impact": "gf180mcuD has no sky130_fd_sc_hd__clkbuf_* cells; run_cts fails macro lookup or silently builds a wrong tree.",
+      "evidence": [
+        "crates/grus-eda-core/src/cts/mod.rs:46-58",
+        "crates/grus-eda/src/main.rs:2693-2699"
+      ],
+      "follow_up": "Expose buf_list/root_buf/wire_layer as CLI or spec-file inputs; derive candidates from the loaded library."
+    },
+    {
+      "id": "cts-dummy-candidates",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/cts/tree.rs"],
+      "match": { "family": "pdk-name", "pattern": "^sky130_fd_sc_hd__" },
+      "regions": ["production", "unknown"],
+      "effect": "DUMMY_CANDIDATES is a const array of seven sky130 cell names used for capacitance-dummy insertion during CTS; there is no configuration seam at all.",
+      "gf180_impact": "Dummy insertion finds no matching cells on gf180; sink capacitance is under-filled and skew targets drift.",
+      "evidence": ["crates/grus-eda-core/src/cts/tree.rs:767-778"],
+      "follow_up": "Source dummy candidates from the library (e.g. all buffer/inverter cells under a cap budget) or a config input."
+    },
+    {
+      "id": "cts-dummy-candidate-cells",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/cts/tree.rs"],
+      "match": { "family": "cell-fragment", "pattern": "^(clkbuf|clkinv)_\\d+$" },
+      "regions": ["production", "unknown"],
+      "effect": "The clkbuf_*/clkinv_* fragments of the same DUMMY_CANDIDATES literals — same blocker, tracked per family for census attribution.",
+      "gf180_impact": "Same as cts-dummy-candidates.",
+      "evidence": ["crates/grus-eda-core/src/cts/tree.rs:771-776"],
+      "follow_up": "Same as cts-dummy-candidates."
+    },
+    {
+      "id": "cts-instance-naming",
+      "class": "false-positive",
+      "paths": ["crates/grus-eda-core/src/cts/tree.rs"],
+      "match": { "family": "cell-fragment", "pattern": "^clkbuf_$" },
+      "regions": ["production", "unknown"],
+      "effect": "format!(\"clkbuf_{ctr}_{root}\") is the TritonCTS instance-naming convention for inserted CTS cells — an instance name prefix, not a master-cell lookup.",
+      "gf180_impact": "None; instance names are arbitrary DEF identifiers.",
+      "evidence": ["crates/grus-eda-core/src/cts/tree.rs:1215"],
+      "follow_up": "None."
+    },
+    {
+      "id": "drt-hull-mask-layer-names",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/drt/graph.rs"],
+      "match": { "family": "layer-token", "pattern": "^(li1|met1)$" },
+      "regions": ["production", "unknown"],
+      "effect": "hull_masked_layer/hull_host_open_layer key the instance-hull routing mask on the literal layer names 'li1' and 'met1' — justified by sky130_fd_sc_hd masters painting only li1/met1 internals. On a PDK whose masters route on differently-named layers the mask either over-blocks (starving nets) or under-blocks.",
+      "gf180_impact": "gf180 master internals use different layer names; the mask mis-fires and corridors die or leak.",
+      "evidence": [
+        "crates/grus-eda-core/src/drt/graph.rs:416-439"
+      ],
+      "follow_up": "Derive masked/open layers from the library's per-master OBS/pin layer usage instead of fixed names."
+    },
+    {
+      "id": "guide-signal-layers",
+      "class": "production-parameter",
+      "paths": ["crates/grus-eda-core/src/congestion/guide.rs"],
+      "match": { "family": "layer-token", "pattern": "^(met1|met2)$" },
+      "regions": ["production", "unknown"],
+      "effect": "Guide emission prefers the literal layer names 'met1' (horizontal) and 'met2' (vertical) for the signal band, falling back to preferred-direction matching when the names are absent. Identifier hits are the resolved bindings of that preference.",
+      "gf180_impact": "On gf180 the name lookup misses and the direction fallback picks whatever layers exist — guides may bind to a different band than intended.",
+      "evidence": [
+        "crates/grus-eda-core/src/congestion/guide.rs:30-65",
+        "crates/grus-eda-core/src/congestion/guide.rs:132-203"
+      ],
+      "follow_up": "Expose the signal-band layer names as parameters; keep the direction fallback."
+    },
+    {
+      "id": "parasitics-pin-attach-layer",
+      "class": "production-parameter",
+      "paths": ["crates/grus-eda-core/src/sta/parasitics.rs"],
+      "match": { "family": "layer-token", "pattern": "^met1$" },
+      "regions": ["production", "unknown"],
+      "effect": "Pin attachment for parasitic extraction assumes routing_layers[1] is the 'met1'-equivalent layer (LayerId((len>1) as u8)) — the sky130 stack shape where index 0 is the local interconnect and index 1 is the first signal metal.",
+      "gf180_impact": "If gf180's LEF orders layers differently, pins attach on the wrong layer and extracted parasitics are wrong.",
+      "evidence": [
+        "crates/grus-eda-core/src/sta/parasitics.rs:737",
+        "crates/grus-eda-core/src/sta/parasitics.rs:968-971"
+      ],
+      "follow_up": "Name the attach layer explicitly (first non-local-interconnect routing layer) instead of index arithmetic."
+    },
+    {
+      "id": "cli-wire-layer-default",
+      "class": "production-parameter",
+      "paths": ["crates/grus-eda/src/main.rs"],
+      "match": { "family": "layer-token", "pattern": "^met2$" },
+      "regions": ["production", "unknown"],
+      "effect": "Four subcommands default --wire-layer to 'met2' (the sky130 STA placement-RC layer). The flag exists, so this is a named seam, but the default silently mis-measures RC on PDKs whose met2 differs or is absent.",
+      "gf180_impact": "gf180 users must know to override --wire-layer; the default is wrong or missing.",
+      "evidence": [
+        "crates/grus-eda/src/main.rs:304",
+        "crates/grus-eda/src/main.rs:392",
+        "crates/grus-eda/src/main.rs:467",
+        "crates/grus-eda/src/main.rs:525"
+      ],
+      "follow_up": "Pick the default from the tech DB (e.g. second preferred-direction signal layer) or require the flag."
+    },
+    {
+      "id": "cli-about-sky130hd",
+      "class": "documentation-only",
+      "paths": ["crates/grus-eda/src/main.rs"],
+      "match": { "family": "pdk-name", "token": "sky130hd" },
+      "regions": ["production", "unknown"],
+      "effect": "CLI about text reads 'Physical-design research toolkit for sky130hd' — help output only, no behavior.",
+      "gf180_impact": "None; cosmetic.",
+      "evidence": ["crates/grus-eda/src/main.rs:38"],
+      "follow_up": "Reword when multi-PDK support lands."
+    },
+    {
+      "id": "sta-rd-scale",
+      "class": "production-calibration",
+      "paths": [
+        "crates/grus-eda-core/src/sta/analysis.rs",
+        "crates/grus-eda-core/src/cts/delay.rs",
+        "crates/grus-eda-core/src/sta/dmp.rs"
+      ],
+      "match": { "family": "model-id", "token": "RD_SCALE" },
+      "regions": ["production", "unknown"],
+      "effect": "RD_SCALE (3.01x) scales driver resistance in the DMP/Elmore delay path; fitted on sky130/picorv32 arcs. The dmp.rs hits are the rd_scale parameter that carries the same quantity.",
+      "gf180_impact": "Reusing 3.01x on gf180 Liberty arcs mis-estimates slew/delay; needs per-PDK fitting.",
+      "evidence": [
+        "crates/grus-eda-core/src/sta/analysis.rs:23",
+        "crates/grus-eda-core/src/sta/analysis.rs:1228",
+        "crates/grus-eda-core/src/cts/delay.rs:264",
+        "crates/grus-eda-core/src/sta/dmp.rs:524-527"
+      ],
+      "follow_up": "Fit rd_scale per PDK/corner against the reference tool; document the fitting procedure."
+    },
+    {
+      "id": "sta-wire-slew-factor",
+      "class": "production-calibration",
+      "paths": [
+        "crates/grus-eda-core/src/sta/analysis.rs",
+        "crates/grus-eda-core/src/cts/delay.rs"
+      ],
+      "match": { "family": "model-id", "token": "WIRE_SLEW_FACTOR" },
+      "regions": ["production", "unknown"],
+      "effect": "WIRE_SLEW_FACTOR scales wire slew in the OpenSTA-style slew model; the algorithm is generic but the constant was validated on sky130 skies only.",
+      "gf180_impact": "Constant may need refitting for gf180 wire/load characteristics.",
+      "evidence": [
+        "crates/grus-eda-core/src/sta/analysis.rs:27",
+        "crates/grus-eda-core/src/sta/analysis.rs:405",
+        "crates/grus-eda-core/src/sta/analysis.rs:2312",
+        "crates/grus-eda-core/src/sta/analysis.rs:2349",
+        "crates/grus-eda-core/src/cts/delay.rs:414"
+      ],
+      "follow_up": "Validate or refit per PDK against OpenSTA wire-slew behavior."
+    },
+    {
+      "id": "techdb-pdk-fields",
+      "class": "false-positive",
+      "paths": ["crates/grus-eda/src/**", "crates/grus-eda-core/src/**"],
+      "match": {
+        "family": "model-id",
+        "pattern": "^(?:dbu_per_micron|site_name|site_width_dbu|site_height_dbu)$"
+      },
+      "regions": ["production", "unknown"],
+      "effect": "dbu_per_micron/site_name/site_width_dbu/site_height_dbu are TechDb fields populated from LEF/CLI inputs; the hits are field accesses, not sky130 literals. lef.rs dbu_per_micron hits are claimed earlier by lef-units-dbu.",
+      "gf180_impact": "None; the fields are the parameterization seam itself.",
+      "evidence": ["crates/grus-eda-core/src/tech_db.rs:374-398"],
+      "follow_up": "None."
+    },
+    {
+      "id": "via-layer-token-false-positive",
+      "class": "false-positive",
+      "paths": ["crates/grus-eda/src/**", "crates/grus-eda-core/src/**"],
+      "match": { "family": "layer-token", "pattern": "^via$" },
+      "regions": ["production", "unknown"],
+      "effect": "Remaining via/Via/VIA hits are Rust identifiers (for via in, ResistorKind::Via, ViaTable, expand_via), LEF/DEF 'VIA' record keywords, or English 'via' inside CLI help/format strings — never sky130 layer names. Real 'via' layer literals live only in the DRC rule tables and are claimed by the drc-*-layer-tokens rows above.",
+      "gf180_impact": "None.",
+      "evidence": [
+        "crates/grus-eda-core/src/readers/def.rs:686-741",
+        "crates/grus-eda-core/src/readers/lef.rs:920-1009",
+        "crates/grus-eda/src/main.rs:316"
+      ],
+      "follow_up": "None."
+    },
+    {
+      "id": "test-support-pdk",
+      "class": "test-only",
+      "paths": [
+        "crates/grus-eda-core/src/test_support.rs",
+        "crates/grus-eda/src/tests.rs"
+      ],
+      "regions": ["test-file", "test-inline", "test-integration"],
+      "effect": "Test-support helpers hardcode the sky130 PDK location (PDK_ROOT, sky130_hd() paths) — explicit test coupling, never reachable from production stages.",
+      "gf180_impact": "None for production; tests would need a gf180 fixture root.",
+      "evidence": ["crates/grus-eda-core/src/test_support.rs:7-20"],
+      "follow_up": "None for portability; add gf180 fixtures when multi-PDK testing lands."
+    },
+    {
+      "id": "tests-pdk-coupling",
+      "class": "test-only",
+      "paths": ["crates/grus-eda-core/tests/**"],
+      "regions": ["test-integration", "test-file", "test-inline"],
+      "effect": "Integration tests under crates/grus-eda-core/tests reference sky130 PDK paths and tt_025C_1v80 corners — test-only coupling by construction.",
+      "gf180_impact": "None for production.",
+      "evidence": ["crates/grus-eda-core/tests/"],
+      "follow_up": "None for portability."
+    },
+    {
+      "id": "gcell-layer-index-alpha",
+      "class": "production-calibration",
+      "paths": ["crates/grus-eda-core/src/congestion/gcell.rs"],
+      "regions": ["production", "unknown"],
+      "effect": "GCell congestion alpha defaults are per-layer-index constants (0.30 at index 1, 0.20 for indices 2-5, 0.0 above) with index 0 skipped as 'local interconnect' — calibrated on the sky130 six-layer stack; no layer names appear, so the lexical scan cannot see it.",
+      "gf180_impact": "A differently-shaped stack gets sky130-tuned congestion derating; routing quality degrades silently.",
+      "evidence": ["crates/grus-eda-core/src/congestion/gcell.rs:169-184"],
+      "follow_up": "Derive alphas from layer properties or expose per-PDK congestion parameters."
+    },
+    {
+      "id": "lef-layer-ordering",
+      "class": "production-parameter",
+      "paths": [
+        "crates/grus-eda-core/src/readers/lef.rs",
+        "crates/grus-eda-core/src/tech_db.rs"
+      ],
+      "regions": ["production", "unknown"],
+      "effect": "routing_layers/cut_layers keep LEF declaration order and consumers assume index 0 is the local-interconnect layer and index 1 the first signal metal (parasitics pin attach, gcell skip, guide .skip(1) convention). The convention is sky130-stack-shaped even though the data itself is LEF-driven.",
+      "gf180_impact": "A LEF whose first routing layer is not a local interconnect shifts every index-based consumer by one.",
+      "evidence": [
+        "crates/grus-eda-core/src/tech_db.rs:379-398",
+        "crates/grus-eda-core/src/readers/lef.rs:724-740",
+        "crates/grus-eda-core/src/congestion/guide.rs:30-47"
+      ],
+      "follow_up": "Tag the local-interconnect role explicitly in TechDb instead of relying on index 0."
+    },
+    {
+      "id": "lef-site-selection",
+      "class": "production-parameter",
+      "paths": ["crates/grus-eda-core/src/readers/lef.rs"],
+      "regions": ["production", "unknown"],
+      "effect": "TechDb records a single core site: the first CORE SITE wins unless a site named 'unithd' appears (lexical row lef-site-unithd). Multi-site or site-variant LEFs are silently reduced to one site.",
+      "gf180_impact": "gf180 LEFs may define several sites; the chosen site may not be the intended one and there is no warning.",
+      "evidence": [
+        "crates/grus-eda-core/src/readers/lef.rs:449-490",
+        "crates/grus-eda-core/src/tech_db.rs:374-377"
+      ],
+      "follow_up": "Record all CORE sites and select by name (CLI --site-name already exists for floorplan)."
+    },
+    {
+      "id": "pdn-first-layer",
+      "class": "production-parameter",
+      "paths": [
+        "crates/grus-eda-core/src/pdn.rs",
+        "crates/grus-eda-core/src/pdn/mesh.rs",
+        "crates/grus-eda-core/src/pdn/solve.rs"
+      ],
+      "regions": ["production", "unknown"],
+      "effect": "VoltageRow.layer reports the first routing layer's name as a PDNSim map convention ('sky130 li1'); rail/stripe geometry and via resistance are otherwise LEF-driven with loud errors on missing RESISTANCE.",
+      "gf180_impact": "Report consumers keyed to 'li1' see a different first-layer name; values still correct but labels shift.",
+      "evidence": [
+        "crates/grus-eda-core/src/pdn/solve.rs:86-88",
+        "crates/grus-eda-core/src/pdn/solve.rs:250-265",
+        "crates/grus-eda-core/src/pdn/mesh.rs:321-357"
+      ],
+      "follow_up": "Document the convention or emit the actual node layer."
+    },
+    {
+      "id": "cts-cell-shape",
+      "class": "production-parameter",
+      "paths": [
+        "crates/grus-eda-core/src/cts/tree.rs",
+        "crates/grus-eda-core/src/cts/delay.rs"
+      ],
+      "regions": ["production", "unknown"],
+      "effect": "CTS assumes buffer-shaped cells (exactly one non-power input and one non-power output; power pins may be INOUT) and that inverting cells appear only as dummy sinks — a shape validated on the sky130 clock-cell family. clkbuf_*/clknet_* instance naming is the TritonCTS convention (false-positive, see cts-instance-naming).",
+      "gf180_impact": "A cell library whose clock buffers expose different pin shapes fails run_cts validation loudly; libraries relying on inverting buffers in the tree silently mis-delay.",
+      "evidence": [
+        "crates/grus-eda-core/src/cts/tree.rs:195-214",
+        "crates/grus-eda-core/src/cts/delay.rs:15-22",
+        "crates/grus-eda-core/src/cts/tree.rs:1215"
+      ],
+      "follow_up": "Keep the loud shape validation; document the inverting-cell restriction as a per-library assumption."
+    },
+    {
+      "id": "floorplan-site-rows",
+      "class": "production-parameter",
+      "paths": [
+        "crates/grus-eda-core/src/floorplan.rs",
+        "crates/grus-eda-core/src/placement/**"
+      ],
+      "regions": ["production", "unknown"],
+      "effect": "Floorplan row geometry derives entirely from tech_db.site_width_dbu/site_height_dbu — the single site selected at LEF parse (see lef-site-selection). Placement snaps to that same site grid; there is no multi-site or non-uniform-row path.",
+      "gf180_impact": "Correct only if the LEF-selected site matches the intended gf180 site; wrong site silently shifts every row.",
+      "evidence": [
+        "crates/grus-eda-core/src/floorplan.rs:94-115",
+        "crates/grus-eda-core/src/placement/density.rs:336-372"
+      ],
+      "follow_up": "Multi-site support follows lef-site-selection; until then the CLI site check (floorplan.rs:97-108) is the guard."
+    },
+    {
+      "id": "placement-site-policy",
+      "class": "production-parameter",
+      "paths": [
+        "crates/grus-eda-core/src/placement/legalize.rs",
+        "crates/grus-eda-core/src/placement/density.rs",
+        "crates/grus-eda-core/src/placement/nesterov.rs",
+        "crates/grus-eda-core/src/placement/wirelength.rs"
+      ],
+      "regions": ["production", "unknown"],
+      "effect": "Placement legality and density binning consume tech_db.site_width_dbu/site_height_dbu as inputs; density.rs caps bin height at 2x site height — a heuristic scaled by whatever site the LEF selected, not a hardcoded sky130 value.",
+      "gf180_impact": "Input-driven; inherits whatever site lef-site-selection picked.",
+      "evidence": [
+        "crates/grus-eda-core/src/placement/density.rs:336-372",
+        "crates/grus-eda-core/src/placement/legalize.rs"
+      ],
+      "follow_up": "None beyond lef-site-selection."
+    },
+    {
+      "id": "congestion-layer-band",
+      "class": "production-parameter",
+      "paths": [
+        "crates/grus-eda-core/src/congestion/route.rs",
+        "crates/grus-eda-core/src/congestion/guide.rs",
+        "crates/grus-eda-core/src/congestion/gcell.rs",
+        "crates/grus-eda-core/src/congestion/rsmt.rs",
+        "crates/grus-eda-core/src/congestion/pdr.rs"
+      ],
+      "regions": ["production", "unknown"],
+      "effect": "The 'signal band' convention assumes routing_layers[0] is a local-interconnect layer skipped by routers and met1..met5 form the signal stack (guide.rs index-0 skip, gcell.rs index-1 alpha). route.rs and rsmt.rs show no production layer literals; their layer references are index/direction-driven.",
+      "gf180_impact": "A stack without a local-interconnect first layer shifts the whole band by one index.",
+      "evidence": [
+        "crates/grus-eda-core/src/congestion/guide.rs:30-47",
+        "crates/grus-eda-core/src/congestion/gcell.rs:169-172"
+      ],
+      "follow_up": "Tag local-interconnect vs signal role in TechDb (shared with lef-layer-ordering)."
+    },
+    {
+      "id": "drt-layer-stack",
+      "class": "production-parameter",
+      "paths": ["crates/grus-eda-core/src/drt/**"],
+      "regions": ["production", "unknown"],
+      "effect": "Via candidates model only adjacent routing-layer pairs (l, l+1); multi-cut or layer-skipping via defs become named 'unmatched' findings and empty pairs become 'gaps' — loud, not silent, but routing still only traverses single-step transitions. The instance-hull layer names are covered by drt-hull-mask-layer-names.",
+      "gf180_impact": "A PDK relying on multi-level vias loses those transitions; gaps are reported but routes may fail.",
+      "evidence": [
+        "crates/grus-eda-core/src/drt/via.rs:1-6",
+        "crates/grus-eda-core/src/drt/via.rs:102-123",
+        "crates/grus-eda-core/src/drt/graph.rs:416-439"
+      ],
+      "follow_up": "Extend via candidates to arbitrary (lower, cut-set, upper) stacks when a PDK needs them."
+    },
+    {
+      "id": "power-activity-function-shape",
+      "class": "production-calibration",
+      "paths": [
+        "crates/grus-eda-core/src/power.rs",
+        "crates/grus-eda-core/src/activity.rs"
+      ],
+      "regions": ["production", "unknown"],
+      "effect": "Sequential activity propagation assumes a seq output pin's Liberty 'function' equals the state_var/state_var_n name (sky130's IQ/IQ_N convention); expression-form next_state/data_in falls to Default->Unknown by design. Combinational function parsing itself is generic Boolean-expression evaluation.",
+      "gf180_impact": "gf180 seq cells using expression-form functions leave those nets Unknown — activity reports lose coverage silently (named residual, not counted as unresolvable).",
+      "evidence": [
+        "crates/grus-eda-core/src/activity.rs:305-360",
+        "crates/grus-eda-core/src/activity.rs:332"
+      ],
+      "follow_up": "Extend seq_function_table to evaluate expression-form next_state functions, or document the coverage boundary per PDK."
+    },
+    {
+      "id": "techdb-single-site-model",
+      "class": "production-parameter",
+      "paths": [
+        "crates/grus-eda-core/src/tech_db.rs",
+        "crates/grus-eda-core/src/readers/lef.rs",
+        "crates/grus-eda-core/src/floorplan.rs"
+      ],
+      "regions": ["production", "unknown"],
+      "effect": "TechDb stores exactly one site (site_name/site_width_dbu/site_height_dbu scalars); LEF parsing keeps only the first CORE site (plus the unithd preference). The single-site model is the deepest floorplan/placement assumption and is sky130-shaped only through site selection policy.",
+      "gf180_impact": "Multi-site gf180 LEFs collapse to whichever CORE site parses first; rows/floorplan may use the wrong site silently.",
+      "evidence": [
+        "crates/grus-eda-core/src/tech_db.rs:374-398",
+        "crates/grus-eda-core/src/readers/lef.rs:449-490",
+        "crates/grus-eda-core/src/floorplan.rs:94-115"
+      ],
+      "follow_up": "Store a site table in TechDb and select explicitly; pairs with lef-site-selection."
+    }
+  ]
+}
