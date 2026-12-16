@@ -534,6 +534,9 @@ def probe_table():
 def run_one_probe(grus: str, spec: dict, records: dict) -> dict:
     name = spec["name"]
     argv = [grus] + spec["args"]
+    sta_json = spec.get("sta_json")
+    if sta_json:
+        sta_json.unlink(missing_ok=True)
     rec = {
         "ran": True,
         "argv": ["grus-eda"] + [logical_path(Path(a)) if a.startswith("/") else a for a in spec["args"]],
@@ -608,6 +611,21 @@ def cmd_probes() -> int:
     PROBES_DIR.mkdir(parents=True, exist_ok=True)
     specs = probe_table()
     records: dict = {}
+
+    build_exit_s = read_text(PROBES_DIR / "cargo-build.exit").strip()
+    if build_exit_s and build_exit_s != "0":
+        reason = (
+            "cargo build --release failed with exit "
+            f"{build_exit_s}; see runs/reader-probe/probes/cargo-build.log"
+        )
+        for spec in specs:
+            rec = {"ran": False, "reason": reason, "build_exit": build_exit_s}
+            (PROBES_DIR / f"{spec['name']}.json").write_text(
+                json.dumps(rec, indent=2) + "\n"
+            )
+            records[spec["name"]] = rec
+        print(f"probes: {reason}")
+        return 0
 
     if not GRUS.is_file():
         reason = f"grus-eda binary not found: {GRUS}"
@@ -926,6 +944,12 @@ def build_comparison(sta_rec, ref):
     comp = {"possible": False, "endpoint_set": None, "fields": {}, "report_level": {}, "top_divergences": [], "tolerance": None}
     ours_report = (sta_rec or {}).get("sta_report")
     ref_zw = ref.get("_zero_wire_full") if ref else None
+    if (sta_rec or {}).get("exit_code") != 0:
+        comp["note"] = "no comparison possible: sta probe did not complete successfully"
+        return comp
+    if not ref or ref.get("exit_code") != 0 or not ref.get("json_valid"):
+        comp["note"] = "no comparison possible: reference did not produce valid JSON in this run"
+        return comp
     if not isinstance(ours_report, dict) or not isinstance(ref_zw, dict):
         comp["note"] = "no comparison possible: ours or reference report absent"
         return comp
@@ -1050,6 +1074,11 @@ def classify_reference_failure(ref) -> str:
     excerpt = ref.get("error_excerpt") or ""
     log = read_text(REF_DIR / "openroad.log")
     tail = "\n".join((excerpt + "\n" + log).splitlines()[-60:])
+    if re.search(
+        r"(?i)(containerized ref re-exec failed|docker|mise|colima|permission denied|cannot connect)",
+        tail,
+    ):
+        return "env_unavailable"
     classes = {
         "read_liberty": "liberty_construct",
         "read_lef": "lef_construct",
@@ -1089,9 +1118,21 @@ def first_blocking_class(artifacts, probes, ref, comparison):
             "env_unavailable", "ours", "artifacts",
             f"inputs unobtainable after probe.sh env+flow: {names}",
         )
-    if all(
+    tier1_missing = all(
         (recs.get(n) or {}).get("ran") is False
-        and "binary not found" in ((recs.get(n) or {}).get("reason") or "")
+        for n in ("liberty", "lef", "yosys_json")
+    )
+    tier1_reason = next(
+        ((recs.get(n) or {}).get("reason") or "" for n in ("liberty", "lef", "yosys_json") if (recs.get(n) or {}).get("reason")),
+        "",
+    )
+    if tier1_missing and "cargo build" in tier1_reason:
+        return result(
+            "env_unavailable", "ours", "probes",
+            tier1_reason[:240],
+        )
+    if tier1_missing and all(
+        "binary not found" in ((recs.get(n) or {}).get("reason") or "")
         for n in ("liberty", "lef", "yosys_json")
     ):
         return result(
@@ -1136,7 +1177,8 @@ def first_blocking_class(artifacts, probes, ref, comparison):
     if not ref or not ref.get("ran") or ref.get("exit_code") != 0 or not ref.get("json_valid"):
         cls = classify_reference_failure(ref or {})
         basis = (ref or {}).get("error_excerpt") or (ref or {}).get("skip_reason") or "reference failed"
-        return result(cls, "reference", "reference", str(basis)[:240])
+        side = "ours" if cls == "env_unavailable" else "reference"
+        return result(cls, side, "reference", str(basis)[:240])
 
     # 10. both machine-readable reports exist and the comparison built
     comp = comparison or {}
@@ -1218,6 +1260,9 @@ def build_environment(ref):
     if GRUS.is_file():
         grus_version = tool_version([str(GRUS), "--version"])
     git_rev = tool_version(["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"])
+    build_exit_s = read_text(PROBES_DIR / "cargo-build.exit").strip()
+    build_exit = int(build_exit_s) if build_exit_s.isdigit() else None
+    build_log = PROBES_DIR / "cargo-build.log"
     return {
         "host": host,
         "docker": docker,
@@ -1228,6 +1273,8 @@ def build_environment(ref):
             "git_rev": git_rev,
             "build_profile": "release",
             "binary_present": GRUS.is_file(),
+            "build_exit": build_exit,
+            "build_log": rel_design(build_log) if build_log.is_file() else None,
         },
         "openroad": (ref or {}).get("openroad_version"),
         "image": IMAGE,

@@ -57,7 +57,10 @@ detail). The printed verdict uses the same three words.
 
 1. `cargo build --release -p grus-eda` once (same pattern as
    `tests/designs/generate_guide_ours_spef.sh`); build time is **not**
-   attributed to any probe runtime.
+   attributed to any probe runtime. The build output/exit are captured
+   as `cargo-build.log`/`cargo-build.exit`; a nonzero build makes the
+   emitter write `ran:false` probe records rather than measuring a
+   stale binary.
 2. `python3 emit_reader_probe.py probes` — runs every probe below as
    an independent subprocess with `time.monotonic` wall timing,
    capturing `runs/reader-probe/probes/<name>.stdout.log`,
@@ -119,8 +122,8 @@ Liberty:
 
 | probe | argv (after `$GRUS sta`) |
 |---|---|
-| `sta_zero_wire` | `--lib $LIB --tlef $TLEF --lef $LEF --def $DEF --sdc $SDC --parasitics none --json runs/reader-probe/probes/sta_zero_wire.json` |
-| `sta_zero_wire_strict` | same + `--strict`, `--json …/sta_zero_wire_strict.json` |
+| `sta_zero_wire` | `--lib $LIB --tlef $TLEF --lef $LEF --def $DEF --sdc $SDC --parasitics none --json runs/reader-probe/probes/sta_zero_wire.sta.json` |
+| `sta_zero_wire_strict` | same + `--strict`, `--json …/sta_zero_wire_strict.sta.json` |
 
 The SDC has no standalone CLI consumer — it is probed through the STA
 path (`sta::load_sdc` inside `sta_compute`); the `--json` report's
@@ -159,11 +162,18 @@ exact `probe.sh` docker pattern (same image, `-u`, `/work` + `/pdk`
 mounts, `PDK_ROOT=/pdk`, colima/mise fallback) and re-execs
 `reader_probe.sh ref` inside; inside the container the phase runs
 directly. Inside-container guard: `/.dockerenv` or the nix openroad
-path, same test as `probe.sh`.
+path, same test as `probe.sh`. Before the handoff the host deletes the
+prior `sta_reference.json`/`openroad.*` captures and records the
+container re-exec as `container_reexec.*`; if the handoff itself
+fails, it writes a failure-shaped `openroad.exit/log/command` capture
+so the census classifies this attempt instead of comparing stale JSON.
+When `reader_probe.sh ref` is invoked as part of `all`, a nonzero ref
+phase is recorded but does not stop `phase_census`.
 
 Body (container paths):
 
-1. Verify the 4 container-side inputs exist:
+1. Remove stale `sta_reference.json`/`openroad.*` captures, then
+   verify the 4 container-side inputs exist:
    `/pdk/ciel/gf180mcu/versions/<pin>/gf180mcuD/libs.ref/…/{tt lib, cell lef, nom tlef}`,
    `/work/tests/designs/gf180mcu/runs/probe/final/{def/gcd.def, sdc/gcd.sdc}`.
    Missing → write `runs/reader-probe/ref/skipped.txt` with the reason

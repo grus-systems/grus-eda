@@ -49,6 +49,19 @@ if [ "${PHASE}" = "ref" ] && [ ! -f /.dockerenv ] && [ ! -f /nix/var/nix/profile
     # invoking user so the -u user can write the Ciel store.
     mkdir -p "${PDK_HOST_ROOT}"
 
+    # Invalidate the reference outputs before the container handoff. If the
+    # handoff itself fails, the census must classify this attempt rather than
+    # compare against a stale sta_reference.json from an earlier run.
+    ref_dir="${SCRIPT_DIR}/runs/reader-probe/ref"
+    mkdir -p "${ref_dir}"
+    rm -f "${ref_dir}/sta_reference.json" "${ref_dir}/openroad.exit" \
+        "${ref_dir}/openroad.runtime_s" "${ref_dir}/openroad.log" \
+        "${ref_dir}/openroad.command" "${ref_dir}/openroad.version.txt" \
+        "${ref_dir}/container_reexec.exit" "${ref_dir}/container_reexec.runtime_s" \
+        "${ref_dir}/container_reexec.log"
+
+    t0="$(python3 -c 'import time; print(time.time())')"
+    set +e
     ${docker_cmd} run --rm \
         -u "$(id -u):$(id -g)" \
         -v "${REPO_ROOT}:/work" \
@@ -60,8 +73,25 @@ if [ "${PHASE}" = "ref" ] && [ ! -f /.dockerenv ] && [ ! -f /nix/var/nix/profile
         -e PROBE_MACHINE="${machine}" \
         -w "/work/tests/designs/gf180mcu" \
         "${CONTAINER_IMAGE}" \
-        bash /work/tests/designs/gf180mcu/reader_probe.sh ref
-    exit 0
+        bash /work/tests/designs/gf180mcu/reader_probe.sh ref \
+        > "${ref_dir}/container_reexec.log" 2>&1
+    rc=$?
+    set -e
+    rt_s="$(python3 -c 'import time,sys; print(f"{time.time() - float(sys.argv[1]):.3f}")' "${t0}")"
+    echo "${rc}" > "${ref_dir}/container_reexec.exit"
+    echo "${rt_s}" > "${ref_dir}/container_reexec.runtime_s"
+    cat "${ref_dir}/container_reexec.log" || true
+
+    if [ "${rc}" -ne 0 ]; then
+        {
+            echo "containerized ref re-exec failed before openroad capture"
+            cat "${ref_dir}/container_reexec.log" 2>/dev/null || true
+        } > "${ref_dir}/openroad.log"
+        echo "container re-exec: ${docker_cmd} run ... reader_probe.sh ref" > "${ref_dir}/openroad.command"
+        echo "${rc}" > "${ref_dir}/openroad.exit"
+        echo "${rt_s}" > "${ref_dir}/openroad.runtime_s"
+    fi
+    exit "${rc}"
 fi
 
 phase_artifacts() {
@@ -80,7 +110,15 @@ phase_artifacts() {
 
 phase_probes() {
     echo "==> phase probes: build + run grus-eda reader/STA probes"
-    if ! (cd "${REPO_ROOT}" && cargo build --release -p grus-eda); then
+    local probes_dir="${SCRIPT_DIR}/runs/reader-probe/probes"
+    mkdir -p "${probes_dir}"
+    set +e
+    (cd "${REPO_ROOT}" && cargo build --release -p grus-eda) \
+        > "${probes_dir}/cargo-build.log" 2>&1
+    local build_rc=$?
+    set -e
+    echo "${build_rc}" > "${probes_dir}/cargo-build.exit"
+    if [ "${build_rc}" -ne 0 ]; then
         echo "cargo build --release failed; probes record ran:false" >&2
     fi
     python3 "${EMIT}" probes
@@ -90,11 +128,15 @@ phase_ref() {
     echo "==> phase ref: OpenSTA/OpenROAD zero-wire reference"
     local ref_dir="${SCRIPT_DIR}/runs/reader-probe/ref"
     mkdir -p "${ref_dir}"
-    # A stale skip marker from an earlier missing-inputs run must not
-    # masquerade as this run's outcome.
-    rm -f "${ref_dir}/skipped.txt"
+    # Stale captures from an earlier run must not masquerade as this
+    # run's outcome — neither a skip marker nor a successful JSON.
+    rm -f "${ref_dir}/skipped.txt" "${ref_dir}/sta_reference.json" \
+        "${ref_dir}/openroad.exit" "${ref_dir}/openroad.runtime_s" \
+        "${ref_dir}/openroad.log" "${ref_dir}/openroad.command" \
+        "${ref_dir}/openroad.version.txt"
 
-    local pdk="${PDK_ROOT}/ciel/gf180mcu/versions/${PIN}/${VARIANT}"
+    local pdk_root="${PDK_ROOT:-${PDK_HOST_ROOT}}"
+    local pdk="${pdk_root}/ciel/gf180mcu/versions/${PIN}/${VARIANT}"
     local lib="${pdk}/libs.ref/${SCL}/lib/${SCL}__tt_025C_5v00.lib"
     local tlef="${pdk}/libs.ref/${SCL}/techlef/${SCL}__nom.tlef"
     local lef="${pdk}/libs.ref/${SCL}/lef/${SCL}.lef"
@@ -259,7 +301,13 @@ case "${PHASE}" in
     all)
         phase_artifacts
         phase_probes
+        set +e
         bash "${SCRIPT_DIR}/reader_probe.sh" ref
+        ref_rc=$?
+        set -e
+        if [ "${ref_rc}" -ne 0 ]; then
+            echo "ref phase failed (exit ${ref_rc}); continuing to census" >&2
+        fi
         phase_census
         ;;
     *) echo "usage: $0 [all|artifacts|probes|ref|census]" >&2; exit 2 ;;

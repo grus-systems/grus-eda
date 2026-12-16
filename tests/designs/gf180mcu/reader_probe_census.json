@@ -1,6 +1,6 @@
 {
   "ticket": "pdk-gf180-reader-probe",
-  "generated_at": "2026-12-16T05:33:53Z",
+  "generated_at": "2026-12-16T06:02:51Z",
   "environment": {
     "host": "Darwin 27.2.0 arm64",
     "docker": "Docker version 29.9.3, build 5457199",
@@ -8,9 +8,11 @@
     "grus_eda": {
       "binary": "target/release/grus-eda",
       "version": "grus-eda 0.18.20",
-      "git_rev": "0aba66c95148e80b471d5278ccfe2b742cabd1e6",
+      "git_rev": "23dc0c1b7fb8a2f3593c62ef849ec2e1f5f4e1bc",
       "build_profile": "release",
-      "binary_present": true
+      "binary_present": true,
+      "build_exit": 0,
+      "build_log": "runs/reader-probe/probes/cargo-build.log"
     },
     "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0 ",
     "image": "ghcr.io/librelane/librelane:3.0.16"
@@ -108,7 +110,7 @@
         "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib"
       ],
       "exit_code": 0,
-      "runtime_ms": 519,
+      "runtime_ms": 346,
       "counts": {
         "library": "gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00",
         "lib_cells": "229",
@@ -137,7 +139,7 @@
         "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef"
       ],
       "exit_code": 0,
-      "runtime_ms": 16,
+      "runtime_ms": 17,
       "counts": {
         "library": "gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00",
         "lib_cells": "229",
@@ -220,7 +222,7 @@
         "tests/designs/gf180mcu/runs/probe/final/nl/gcd.nl.v"
       ],
       "exit_code": 0,
-      "runtime_ms": 13,
+      "runtime_ms": 11,
       "counts": {
         "library": "gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00",
         "lib_cells": "229",
@@ -309,7 +311,7 @@
         "tests/designs/gf180mcu/runs/probe/final/def/gcd.def"
       ],
       "exit_code": 0,
-      "runtime_ms": 5,
+      "runtime_ms": 4,
       "counts": {
         "design": "gcd",
         "grid_x": "16",
@@ -421,7 +423,7 @@
         "hold_wns": "0.838816",
         "hold_tns": "0.000000",
         "hold_viol": "0",
-        "elapsed_ms": "1.54",
+        "elapsed_ms": "1.58",
         "pulse_width_checks": "140",
         "pulse_width_violating": "0",
         "lef_skipped_statements": "27"
@@ -431,7 +433,7 @@
       "stderr_excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)\nwarning: STA skipped unsupported_arcs[Other=70]; the report does not model these",
       "stdout_log": "runs/reader-probe/probes/sta_zero_wire.stdout.log",
       "stderr_log": "runs/reader-probe/probes/sta_zero_wire.stderr.log",
-      "elapsed_ms_reported": 1.54,
+      "elapsed_ms_reported": 1.58,
       "json_path": "runs/reader-probe/probes/sta_zero_wire.sta.json",
       "endpoints": 53,
       "wns_max_ns": -1.5699134,
@@ -493,7 +495,7 @@
         "tests/designs/gf180mcu/runs/reader-probe/probes/sta_zero_wire_strict.sta.json"
       ],
       "exit_code": 1,
-      "runtime_ms": 12,
+      "runtime_ms": 11,
       "counts": {
         "parasitic_mode": "zero wire",
         "endpoints": "53",
@@ -503,7 +505,7 @@
         "hold_wns": "0.838816",
         "hold_tns": "0.000000",
         "hold_viol": "0",
-        "elapsed_ms": "1.48",
+        "elapsed_ms": "1.38",
         "pulse_width_checks": "140",
         "pulse_width_violating": "0",
         "lef_skipped_statements": "27"
@@ -513,7 +515,7 @@
       "stderr_excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)\nwarning: STA skipped unsupported_arcs[Other=70]; the report does not model these\nError: strict: the run skipped inputs; see the summary above",
       "stdout_log": "runs/reader-probe/probes/sta_zero_wire_strict.stdout.log",
       "stderr_log": "runs/reader-probe/probes/sta_zero_wire_strict.stderr.log",
-      "elapsed_ms_reported": 1.48,
+      "elapsed_ms_reported": 1.38,
       "json_path": "runs/reader-probe/probes/sta_zero_wire_strict.sta.json",
       "endpoints": 53,
       "wns_max_ns": -1.5699134,
@@ -558,7 +560,7 @@
     "ran": true,
     "exit_code": 0,
     "runtime_ms": 11,
-    "elapsed_ms_reported": 1.54,
+    "elapsed_ms_reported": 1.58,
     "endpoints": 53,
     "wns_max_ns": -1.5699134,
     "tns_max_ns": -47.394142,
@@ -826,7 +828,7 @@
     "tool": "openroad (OpenSTA inside ghcr.io/librelane/librelane:3.0.16)",
     "ran": true,
     "exit_code": 0,
-    "runtime_s": 0.386,
+    "runtime_s": 0.35,
     "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/reader-probe/ref/dump_sta_ref.tcl",
     "tcl_path": "runs/reader-probe/ref/dump_sta_ref.tcl",
     "json_path": "runs/reader-probe/ref/sta_reference.json",

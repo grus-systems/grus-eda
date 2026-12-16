@@ -21,7 +21,9 @@ probe output, and every block records *what ran* vs *what did not*.
       "version": "<--version output>",
       "git_rev": "<git rev-parse HEAD>",
       "build_profile": "release",
-      "binary_present": true
+      "binary_present": true,
+      "build_exit": 0,
+      "build_log": "runs/reader-probe/probes/cargo-build.log"
     },
     "openroad": "<openroad -version first line from ref phase, or null>",
     "image": "ghcr.io/librelane/librelane:3.0.16"
@@ -229,8 +231,10 @@ authoritative:
 8. `sta_zero_wire` exits 0 but `endpoints == 0` while the DEF census
    shows sequential cells → `sta_graph_construction` (degenerate
    report), basis = endpoint/def counts.
-9. Reference fails → `side:"reference"`, class by failing command
-   (see `reference.md`), basis = log excerpt.
+9. Reference fails → class by failing command (see `reference.md`),
+   basis = log excerpt. A container/docker handoff failure is
+   `env_unavailable`, side `ours`; failures inside OpenSTA/OpenROAD
+   keep side `reference`.
 10. Both machine-readable reports exist and the comparison built →
     `class:"none"`. If `sta_zero_wire` exits 0 but its `--json` report
     is missing or unparseable, classify first as
@@ -265,18 +269,21 @@ tests/designs/gf180mcu/reader_probe.sh all`. Full data:
 `tests/designs/gf180mcu/reader_probe_census.json`; per-probe logs,
 STA JSON endpoint tables, the OpenROAD reference JSON/Tcl/log, and
 floorplan byproduct DEFs stay under gitignored
-`tests/designs/gf180mcu/runs/reader-probe/`.
+`tests/designs/gf180mcu/runs/reader-probe/`. The final committed
+census is a phase composition: the artifacts capture is the original
+regeneration run, while probes/ref/census were rerun after the
+counts-schema and stale-output robustness fixes.
 
 ## Inputs
 
-`artifacts.decision = regenerated`: this worktree had no `runs/`,
-so the first hash pass missed all 4 run artifacts (the 3 PDK files
-matched the scoping census immediately — the Ciel store on the
-host is shared). `probe.sh env` + `probe.sh flow` regenerated them
-(A1 `librelane` exit 0, 12 s wall; env/flow exit codes 0/0 in
-`flow_rerun`), and the post-regen pass matched **all 7 pinned
-inputs** byte-for-byte against `census.json` — the scoping hashes
-reproduce exactly.
+`artifacts.decision = regenerated` with
+`first_pass_all_match = false`; `artifacts.json` does not retain the
+per-file first-pass detail, so this narrative does not infer which
+inputs missed that pass. `probe.sh env` + `probe.sh flow` regenerated
+the run artifacts (A1 `librelane` exit 0, 12 s wall; env/flow exit
+codes 0/0 in `flow_rerun`), and the post-regen pass matched **all 7
+pinned inputs** byte-for-byte against `census.json` — the scoping
+hashes reproduce exactly.
 
 ## Readers — all ten probes ran, all tier-1/tier-2 exits 0
 
@@ -284,10 +291,10 @@ reproduce exactly.
 
 | probe | exit | ms | headline counts |
 |---|---|---|---|
-| `liberty` | 0 | 355 | library `gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00`, 229 cells, 944 pins, 3,596 arcs (48 seq: 36 ff + 12 latch) |
-| `lef` | 0 | 11 | dbu/um 2000, site `GF018hv5v_mcu_sc7` 1120×7840 dbu, 5 routing layers, 229 macros, 1,748 macro pins |
-| `yosys_json` | 0 | 12 | design `gcd`, 255 cells, 291 nets, 54 io pins |
-| `verilog` | 0 | 12 | design `gcd`, 474 cells, 349 nets, 54 io pins |
+| `liberty` | 0 | 346 | library `gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00`, 229 cells, 944 pins, 3,596 arcs (48 seq: 36 ff + 12 latch) |
+| `lef` | 0 | 17 | dbu/um 2000, site `GF018hv5v_mcu_sc7` 1120×7840 dbu, 5 routing layers, 229 macros, 1,748 macro pins |
+| `yosys_json` | 0 | 15 | design `gcd`, 255 cells, 291 nets, 54 io pins |
+| `verilog` | 0 | 11 | design `gcd`, 474 cells, 349 nets, 54 io pins |
 | `def` | 0 | 11 | design `gcd`, 474 cells, 31 rows, 10 tracks, 349 nets, HPWL 7,626.9 µm |
 
 Every LEF-loading probe reports `lef: skipped 27 statements` on
@@ -320,7 +327,7 @@ fillers). STA-time resolution agrees: `skipped.unmapped_cells = 0`,
 ## Zero-wire STA vs OpenSTA reference
 
 Ours — `grus-eda sta --parasitics none` (explicit; it is also the
-default), exit 0, 14 ms wall / 1.71 ms tool-reported:
+default), exit 0, 11 ms wall / 1.58 ms tool-reported:
 
 - 53 endpoints, one domain (`core_clk`), 193 total endpoints seen
 - setup WNS **−1.5699134 ns**, TNS **−47.394142 ns**, 45 setup
@@ -329,7 +336,7 @@ default), exit 0, 14 ms wall / 1.71 ms tool-reported:
 
 Reference — `openroad -no_init -no_splash dump_sta_ref.tcl` inside
 the pinned image (Tcl adapted from `generate_ref.sh` step 9,
-max-first endpoint collection), exit 0, **0.386 s**:
+max-first endpoint collection), exit 0, **0.350 s**:
 
 - WNS −1.569914, TNS −47.394136, WNS_min +0.838816, TNS_min 0.0,
   53 endpoints
