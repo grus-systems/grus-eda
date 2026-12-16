@@ -1,6 +1,6 @@
 {
   "ticket": "pdk-gf180-reader-probe",
-  "generated_at": "2026-12-16T06:02:51Z",
+  "generated_at": "2026-12-16T06:26:25Z",
   "environment": {
     "host": "Darwin 27.2.0 arm64",
     "docker": "Docker version 29.9.3, build 5457199",
@@ -8,7 +8,7 @@
     "grus_eda": {
       "binary": "target/release/grus-eda",
       "version": "grus-eda 0.18.20",
-      "git_rev": "23dc0c1b7fb8a2f3593c62ef849ec2e1f5f4e1bc",
+      "git_rev": "982dbd0293ef90a21551447205d7315ff365871f",
       "build_profile": "release",
       "binary_present": true,
       "build_exit": 0,
@@ -603,6 +603,7 @@
   "cell_names": {
     "def": {
       "source": "runs/probe/final/def/gcd.def COMPONENTS section",
+      "parseable": true,
       "instances": 474,
       "distinct_cells": 29,
       "gf180_prefixed_cells": 29,

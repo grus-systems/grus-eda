@@ -54,7 +54,8 @@ if [ "${PHASE}" = "ref" ] && [ ! -f /.dockerenv ] && [ ! -f /nix/var/nix/profile
     # compare against a stale sta_reference.json from an earlier run.
     ref_dir="${SCRIPT_DIR}/runs/reader-probe/ref"
     mkdir -p "${ref_dir}"
-    rm -f "${ref_dir}/sta_reference.json" "${ref_dir}/openroad.exit" \
+    rm -f "${ref_dir}/skipped.txt" "${ref_dir}/dump_sta_ref.tcl" \
+        "${ref_dir}/sta_reference.json" "${ref_dir}/openroad.exit" \
         "${ref_dir}/openroad.runtime_s" "${ref_dir}/openroad.log" \
         "${ref_dir}/openroad.command" "${ref_dir}/openroad.version.txt" \
         "${ref_dir}/container_reexec.exit" "${ref_dir}/container_reexec.runtime_s" \
@@ -130,10 +131,10 @@ phase_ref() {
     mkdir -p "${ref_dir}"
     # Stale captures from an earlier run must not masquerade as this
     # run's outcome — neither a skip marker nor a successful JSON.
-    rm -f "${ref_dir}/skipped.txt" "${ref_dir}/sta_reference.json" \
-        "${ref_dir}/openroad.exit" "${ref_dir}/openroad.runtime_s" \
-        "${ref_dir}/openroad.log" "${ref_dir}/openroad.command" \
-        "${ref_dir}/openroad.version.txt"
+    rm -f "${ref_dir}/skipped.txt" "${ref_dir}/dump_sta_ref.tcl" \
+        "${ref_dir}/sta_reference.json" "${ref_dir}/openroad.exit" \
+        "${ref_dir}/openroad.runtime_s" "${ref_dir}/openroad.log" \
+        "${ref_dir}/openroad.command" "${ref_dir}/openroad.version.txt"
 
     local pdk_root="${PDK_ROOT:-${PDK_HOST_ROOT}}"
     local pdk="${pdk_root}/ciel/gf180mcu/versions/${PIN}/${VARIANT}"

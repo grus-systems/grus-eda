@@ -717,19 +717,23 @@ def yosys_json_types(path: Path) -> set:
     return out
 
 
-def def_component_types(path: Path) -> tuple[set, int]:
-    """Cell-type names from the DEF COMPONENTS section + instance count."""
+def def_component_types(path: Path):
+    """Cell-type names + instance count, or (None, None) if the DEF is absent/unparseable."""
     types = set()
     count = 0
     in_components = False
+    saw_components = False
+    closed_components = False
     try:
         with open(path, "r", errors="replace") as f:
             for line in f:
                 s = line.strip()
                 if s.startswith("COMPONENTS"):
                     in_components = True
+                    saw_components = True
                     continue
                 if in_components and s.startswith("END COMPONENTS"):
+                    closed_components = True
                     break
                 if not in_components:
                     continue
@@ -738,22 +742,27 @@ def def_component_types(path: Path) -> tuple[set, int]:
                     types.add(m.group(2))
                     count += 1
     except OSError:
-        return set(), 0
+        return None, None
+    if not saw_components or not closed_components:
+        return None, None
     return types, count
 
 
 def build_cell_names():
     cell = {"def": None, "name_sets": {}, "resolution_diffs": {}, "note": None}
     def_types, def_count = def_component_types(DEF)
+    def_parseable = def_types is not None
+    def_type_set = def_types or set()
     cell["def"] = {
         "source": "runs/probe/final/def/gcd.def COMPONENTS section",
+        "parseable": def_parseable,
         "instances": def_count,
-        "distinct_cells": len(def_types),
+        "distinct_cells": len(def_type_set) if def_parseable else None,
         "gf180_prefixed_cells": sum(
-            1 for t in def_types if t.startswith(f"{SCL}__")
-        ),
-        "gf180_prefixed_names": sorted(t for t in def_types if t.startswith(f"{SCL}__"))[:NAME_CAP],
-        "non_gf180_names": sorted(t for t in def_types if not t.startswith(f"{SCL}__"))[:NAME_CAP],
+            1 for t in def_type_set if t.startswith(f"{SCL}__")
+        ) if def_parseable else None,
+        "gf180_prefixed_names": sorted(t for t in def_type_set if t.startswith(f"{SCL}__"))[:NAME_CAP] if def_parseable else None,
+        "non_gf180_names": sorted(t for t in def_type_set if not t.startswith(f"{SCL}__"))[:NAME_CAP] if def_parseable else None,
     }
 
     lef_macros = set()
@@ -775,8 +784,8 @@ def build_cell_names():
         return sorted(a - b)[:NAME_CAP] if a and b else ([] if a == b else None)
 
     cell["resolution_diffs"] = {
-        "def_not_in_lef": diff(def_types, lef_macros) if def_types else [],
-        "def_not_in_liberty": diff(def_types, liberty_cells) if def_types else [],
+        "def_not_in_lef": diff(def_type_set, lef_macros) if def_parseable else None,
+        "def_not_in_liberty": diff(def_type_set, liberty_cells) if def_parseable else None,
         "verilog_not_in_lef": diff(v_types, lef_macros),
         "verilog_not_in_liberty": diff(v_types, liberty_cells),
         "json_not_in_lef": diff(j_types, lef_macros),
@@ -810,14 +819,14 @@ def build_reference():
         "json_valid": False,
         "zero_wire": None,
     }
-    skipped = read_text(REF_DIR / "skipped.txt").strip()
-    if skipped:
-        ref["skip_reason"] = skipped
-        return ref
     exit_s = read_text(REF_DIR / "openroad.exit").strip()
     rt_s = read_text(REF_DIR / "openroad.runtime_s").strip()
     if not exit_s:
-        ref["skip_reason"] = "ref phase did not run (no openroad.exit capture)"
+        skipped = read_text(REF_DIR / "skipped.txt").strip()
+        if skipped:
+            ref["skip_reason"] = skipped
+        else:
+            ref["skip_reason"] = "ref phase did not run (no openroad.exit capture)"
         return ref
     ref["ran"] = True
     ref["exit_code"] = int(exit_s) if exit_s.lstrip("-").isdigit() else None
@@ -1167,7 +1176,7 @@ def first_blocking_class(artifacts, probes, ref, comparison):
     if sta and sta.get("ran") and sta.get("exit_code") == 0:
         eps = sta.get("endpoints")
         _, def_cells = def_component_types(DEF)
-        if eps == 0 and def_cells > 0:
+        if eps == 0 and def_cells is not None and def_cells > 0:
             return result(
                 "sta_graph_construction", "ours", "sta_zero_wire",
                 f"sta reported 0 endpoints while the DEF has {def_cells} components",
