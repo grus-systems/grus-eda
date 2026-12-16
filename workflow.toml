@@ -22,6 +22,10 @@ worktree_seed = ["tests/designs/"]
 [auto]
 drive = false
 approve = "on_pass"
+# Self-decision is only for small, low-risk diffs. Production Rust,
+# workspace manifests, and CI configuration always wait for a human.
+max_diff_lines = 500
+never_auto = ["crates/", "Cargo.toml", "Cargo.lock", ".github/"]
 
 # Host-capability runners (routing tokens, no container exec):
 [runner.eda]
