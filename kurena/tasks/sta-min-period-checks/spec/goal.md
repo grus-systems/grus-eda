@@ -63,7 +63,7 @@ semantics for them.
   A non-scalar `minimum_period` constraint must be counted loudly as an
   unsupported shape rather than silently evaluated with unmeasured semantics.
 - Select the actual period from the existing per-pin clock-domain
-  annotation. If a check pin has no unique clock domain, emit no row and
+  annotation. If a check pin has no clock-domain annotation, emit no row and
   count a named skipped candidate rather than silently choosing the first
   SDC clock. Single-clock behavior is the measured scope; multi-clock
   correctness is not claimed.

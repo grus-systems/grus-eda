@@ -23,10 +23,9 @@
 - [ ] `StaReport` exposes an independent sorted min-period report family
       with pin, actual, required, and slack. The rows do not enter ordinary
       endpoints, WNS/TNS, setup/hold violation counts, or critical paths.
-- [ ] The period comes from the check pin's unique clock-domain
-      annotation. A pin with no unique clock domain produces no row and a
-      named skipped candidate rather than silently using the first SDC
-      clock.
+- [ ] The period comes from the check pin's clock-domain annotation. A pin
+      with no clock-domain annotation produces no row and a named skipped
+      candidate rather than silently using the first SDC clock.
 - [ ] Actual equals the clock period and slack equals `actual - required`;
       clock uncertainty, propagated clock-network delay, slews, and derates
       do not affect the rows.
