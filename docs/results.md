@@ -13,13 +13,15 @@ The chronological verification log is split by month so the index stays readable
 | month | entries | file |
 |---|---:|---|
 | 2026-11 | 169 | [`results/2026-11.md`](results/2026-11.md) |
-| 2026-12 | 85 | [`results/2026-12.md`](results/2026-12.md) |
+| 2026-12 | 92 | [`results/2026-12.md`](results/2026-12.md) |
 
 Rules for new entries:
 
 - Append the entry to the file for its month, not to this index.
 - Keep the date, design, reference-tool value, our value, difference, runtime, and what was
   not run. Failed or divergent runs stay in the log with their root cause.
+- Update the month entry count and the latest-entry list below in the same commit
+  (`rg -c "^#{2,3} 2026-" docs/results/YYYY-MM.md`).
 - Ticket-level implementation detail belongs in `kurena/tasks/`; this log keeps the
   verification evidence and the decision needed to interpret current status.
 
@@ -33,8 +35,13 @@ Rules for new entries:
 - 2026-12-09 — drt-router-quality-scoping: picorv32 ours-vs-OpenROAD routing gap decomposed per mechanism class — verdict mechanism-named:layer-allocation, Phase B arms breach unrouted gate, measurement-only ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-10 — drt-met1-underuse: why ours underuses met1 vs OpenROAD — verdict mechanism-named:structural, Phase-B hull-unmask arm breaches unrouted gate, measurement-only ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-10 — `drt-met1-hull-penalty` — hull-interior met1 legal-but-costly penalty sweep (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-16 — code-test-module-extract: CLI test module moved to `src/tests.rs` (structural only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-16 — pdk-gf180-scoping: gf180mcuD tooling probe — acquisition + gcd synthesis/floorplan succeed end-to-end on branch A1 (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-16 — pdk-gf180-reader-probe: grus-eda readers + zero-wire STA on gf180mcuD artifacts — all probes parse, STA endpoint set identical to OpenSTA (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-16 — sta-analysis-test-extract: STA analysis test module moved to `sta/analysis/tests.rs` (structural only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-16 — sta-min-period-reference: OpenSTA `minimum_period` fixture on patched sky130hd Liberty (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-16 — sta-min-period-checks: Liberty `minimum_period` evaluated as an independent STA report family (v0.18.21) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-16 — pdk-gf180-min-period-recheck: gf180mcuD min-period row set matches OpenSTA `-violators` at 1 ns; strict is clean (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 
