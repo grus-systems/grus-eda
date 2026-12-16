@@ -13,7 +13,7 @@ The chronological verification log is split by month so the index stays readable
 | month | entries | file |
 |---|---:|---|
 | 2026-11 | 169 | [`results/2026-11.md`](results/2026-11.md) |
-| 2026-12 | 92 | [`results/2026-12.md`](results/2026-12.md) |
+| 2026-12 | 93 | [`results/2026-12.md`](results/2026-12.md) |
 
 Rules for new entries:
 
@@ -27,6 +27,7 @@ Rules for new entries:
 
 ## Latest dated entries
 
+- 2026-12-17 — pdk-sky130-assumption-inventory: production sky130-assumption census — 566 production hits all row-covered, 12 blockers named (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-08 — n7-activity-golden: first per-pin OpenSTA activity golden on picorv32 — divergence tracks `still_moving` (H3), measurement-only ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-08 — n7-cyclic-iterate: OpenSTA per-pin activity lies on our iterate trajectory — `iteration-semantics`, `CYCLIC_MAX_SWEEPS` 512→96 ships (v0.18.18) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-08 — n7-residual-sweep: seven named N7 residuals measured against goldens — one bounded fix ships (activity seed precedence), v0.18.20 ([`results/2026-12.md`](results/2026-12.md))
