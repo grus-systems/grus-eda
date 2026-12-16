@@ -20,7 +20,8 @@ probe output, and every block records *what ran* vs *what did not*.
       "binary": "target/release/grus-eda",
       "version": "<--version output>",
       "git_rev": "<git rev-parse HEAD>",
-      "build_profile": "release"
+      "build_profile": "release",
+      "binary_present": true
     },
     "openroad": "<openroad -version first line from ref phase, or null>",
     "image": "ghcr.io/librelane/librelane:3.0.16"
@@ -80,7 +81,7 @@ probe output, and every block records *what ran* vs *what did not*.
     "pulse_width_checks": …,
     "critical_paths": …, "domains": …,
     "skipped": { /* full StaReport.skipped object */ },
-    "json_path": "runs/reader-probe/probes/sta_zero_wire.json"
+    "json_path": "runs/reader-probe/probes/sta_zero_wire.sta.json"
   },
 
   "cell_names": {
@@ -244,3 +245,118 @@ compatibility class.
 - Any pass/fail verdict on grus-eda correctness — this is a
   compatibility measurement; divergences are data for the next
   ticket, not bugs to fix here.
+
+---
+
+# Measured results — 2026-12-16
+
+Machine: Apple M4 (macOS 27.2.0 arm64), docker route `native`
+(Colima context), image `ghcr.io/librelane/librelane:3.0.16`
+(unchanged from scoping). Harness: `bash
+tests/designs/gf180mcu/reader_probe.sh all`. Full data:
+`tests/designs/gf180mcu/reader_probe_census.json`; per-probe logs,
+STA JSON endpoint tables, the OpenROAD reference JSON/Tcl/log, and
+floorplan byproduct DEFs stay under gitignored
+`tests/designs/gf180mcu/runs/reader-probe/`.
+
+## Inputs
+
+`artifacts.decision = regenerated`: this worktree had no `runs/`,
+so the first hash pass missed all 4 run artifacts (the 3 PDK files
+matched the scoping census immediately — the Ciel store on the
+host is shared). `probe.sh env` + `probe.sh flow` regenerated them
+(A1 `librelane` exit 0, 12 s wall; env/flow exit codes 0/0 in
+`flow_rerun`), and the post-regen pass matched **all 7 pinned
+inputs** byte-for-byte against `census.json` — the scoping hashes
+reproduce exactly.
+
+## Readers — all ten probes ran, all tier-1/tier-2 exits 0
+
+`check-e0`, one process per input (wall ms incl. process spawn):
+
+| probe | exit | ms | headline counts |
+|---|---|---|---|
+| `liberty` | 0 | 355 | library `gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00`, 229 cells, 944 pins, 3,596 arcs (48 seq: 36 ff + 12 latch) |
+| `lef` | 0 | 11 | dbu/um 2000, site `GF018hv5v_mcu_sc7` 1120×7840 dbu, 5 routing layers, 229 macros, 1,748 macro pins |
+| `yosys_json` | 0 | 12 | design `gcd`, 255 cells, 291 nets, 54 io pins |
+| `verilog` | 0 | 12 | design `gcd`, 474 cells, 349 nets, 54 io pins |
+| `def` | 0 | 11 | design `gcd`, 474 cells, 31 rows, 10 tracks, 349 nets, HPWL 7,626.9 µm |
+
+Every LEF-loading probe reports `lef: skipped 27 statements` on
+stderr (VIARULE ×16, BUSBITCHARS/DIVIDERCHAR/VERSION ×2 each,
+CLEARANCEMEASURE, MANUFACTURINGGRID, NOWIREEXTENSIONATPIN,
+PROPERTYDEFINITIONS, USEMINSPACING ×1) — tech-LEF constructs the
+cell reader does not model; recorded, not a failure.
+
+Lib-free tier (Liberty deliberately absent): `lef_def_nolib`
+(`congestion`) exit 0 — grid 16×18, tile 16,800 dbu;
+`json_nolib`/`verilog_nolib` (`floorplan`) exit 0 — JSON-sourced
+die 241,304² dbu / 25 rows, Verilog-sourced die 281,917² dbu /
+30 rows, site `GF018hv5v_mcu_sc7`. Netlist→DEF generation works
+without a Liberty.
+
+## Cell-name resolution — zero gaps at both levels
+
+DEF COMPONENTS: 474 instances, **29 distinct cell types, all
+`gf180mcu_fd_sc_mcu7t5v0__*`-prefixed, zero non-gf180 names**.
+Static name-set diffs across LEF macros (229), Liberty cells
+(229), Verilog types (29), JSON types (23), DEF types (29):
+**every diff empty**. The JSON's smaller type set is exactly the
+six cells later flow steps add — `buf_2`, `buf_4`, `dffq_2`,
+`dlyb_1`, `endcap`, `filltie` (CTS buffering, delay cells,
+fillers). STA-time resolution agrees: `skipped.unmapped_cells = 0`,
+`unresolved_arcs = 0`, `unreached_endpoints = 0`,
+`skipped_endpoints = []`; the only skip category is
+`unsupported_arcs = {"Other": 70}` of 2,060 arcs (3.40%).
+
+## Zero-wire STA vs OpenSTA reference
+
+Ours — `grus-eda sta --parasitics none` (explicit; it is also the
+default), exit 0, 14 ms wall / 1.71 ms tool-reported:
+
+- 53 endpoints, one domain (`core_clk`), 193 total endpoints seen
+- setup WNS **−1.5699134 ns**, TNS **−47.394142 ns**, 45 setup
+  violations; hold WNS **+0.8388158 ns**, TNS 0.0, 0 violations
+- 140 pulse-width checks, 0 violating
+
+Reference — `openroad -no_init -no_splash dump_sta_ref.tcl` inside
+the pinned image (Tcl adapted from `generate_ref.sh` step 9,
+max-first endpoint collection), exit 0, **0.386 s**:
+
+- WNS −1.569914, TNS −47.394136, WNS_min +0.838816, TNS_min 0.0,
+  53 endpoints
+
+**Endpoint sets are identical**: 53 common, 0 ours-only, 0
+ref-only — grus-eda's `EndpointReport.pin` strings already use
+OpenSTA's `inst/pin` spelling (`_423_/D`, `resp_val`), so the
+non-authoritative normalization diagnostic matched 0 extra names.
+
+Per-field over the 53 common endpoints (8 fields × 53 compared,
+zero nulls on either side): max abs diff **0.0011 ps** on the
+slack/arrival fields and **0.2014 ps / 0.1562 ps** on
+`max_slew_ns` / `min_slew_ns` — every one of the 53×8 cells
+inside `max(5 ps, 1%·|ref|)`. Report-level diffs ≤ 0.006 ps
+(TNS −47.394142 vs −47.394136). The residual is f32-vs-`%.6f`
+rounding, not a modeling gap. Top divergences are D-input slack
+rows (`_424_`–`_430_/D` class) at ~0.001 ps.
+
+`sta_zero_wire_strict` (`--strict`): exit **1** — expected and
+recorded as data. `--json` is written before the bail, and the
+report is identical to the base run; `--strict` exits nonzero
+because `skipped.is_clean()` is false on the 70 `Other`
+unsupported arcs. That is the one measured sharp edge: gf180mcuD
+cell arcs resolve completely, but 70 arcs land in the
+unclassified `Other` bucket and trip strict mode.
+
+## First blocking class
+
+`none` — both zero-wire reports produced; per-field differences
+recorded. No reader, STA-graph, SDC, or reference stage blocked.
+
+## Not run (spec boundary, unchanged)
+
+placement/guide RC parasitics, SPEF, routing/DRT, DRC,
+power/CTS/IR-drop, multi-corner STA, production Rust changes,
+multi-PDK abstraction, sky130-assumption inventory, PDK data or
+large artifacts committed, gf180mcu/sg13g2/multi-PDK support
+claims, OpenSTA source reading (GPL — command output only).
