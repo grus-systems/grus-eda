@@ -10,9 +10,11 @@
 # Phases: artifacts (hash the 7 pinned inputs against the committed
 # scoping census; on miss/mismatch rerun the committed probe.sh env+flow
 # — never probe.sh census, which would rewrite census.json) -> probes
-# (host grus-eda reader + zero-wire STA probes, one process per input)
-# -> ref (OpenSTA/OpenROAD zero-wire reference inside the pinned
-# LibreLane container) -> census (emit reader_probe_census.json).
+# (host grus-eda reader + zero-wire STA probes, one process per input;
+# includes the transformed-SDC min-period enumeration probe) -> ref
+# (OpenSTA/OpenROAD zero-wire reference plus the min-period
+# -violators capture on the 1 ns SDC, inside the pinned LibreLane
+# container) -> census (emit reader_probe_census.json).
 # Large outputs stay under runs/reader-probe/ (gitignored);
 # reader_probe_census.json is the only committed result.
 #
@@ -58,6 +60,14 @@ if [ "${PHASE}" = "ref" ] && [ ! -f /.dockerenv ] && [ ! -f /nix/var/nix/profile
         "${ref_dir}/sta_reference.json" "${ref_dir}/openroad.exit" \
         "${ref_dir}/openroad.runtime_s" "${ref_dir}/openroad.log" \
         "${ref_dir}/openroad.command" "${ref_dir}/openroad.version.txt" \
+        "${ref_dir}/min_period_violators.txt" \
+        "${ref_dir}/min_period_reference.json" \
+        "${ref_dir}/dump_min_period_ref.tcl" \
+        "${ref_dir}/openroad_minperiod.exit" \
+        "${ref_dir}/openroad_minperiod.runtime_s" \
+        "${ref_dir}/openroad_minperiod.log" \
+        "${ref_dir}/openroad_minperiod.command" \
+        "${ref_dir}/min_period_skipped.txt" \
         "${ref_dir}/container_reexec.exit" "${ref_dir}/container_reexec.runtime_s" \
         "${ref_dir}/container_reexec.log"
 
@@ -134,7 +144,15 @@ phase_ref() {
     rm -f "${ref_dir}/skipped.txt" "${ref_dir}/dump_sta_ref.tcl" \
         "${ref_dir}/sta_reference.json" "${ref_dir}/openroad.exit" \
         "${ref_dir}/openroad.runtime_s" "${ref_dir}/openroad.log" \
-        "${ref_dir}/openroad.command" "${ref_dir}/openroad.version.txt"
+        "${ref_dir}/openroad.command" "${ref_dir}/openroad.version.txt" \
+        "${ref_dir}/min_period_violators.txt" \
+        "${ref_dir}/min_period_reference.json" \
+        "${ref_dir}/dump_min_period_ref.tcl" \
+        "${ref_dir}/openroad_minperiod.exit" \
+        "${ref_dir}/openroad_minperiod.runtime_s" \
+        "${ref_dir}/openroad_minperiod.log" \
+        "${ref_dir}/openroad_minperiod.command" \
+        "${ref_dir}/min_period_skipped.txt"
 
     local pdk_root="${PDK_ROOT:-${PDK_HOST_ROOT}}"
     local pdk="${pdk_root}/ciel/gf180mcu/versions/${PIN}/${VARIANT}"
@@ -287,6 +305,48 @@ TCL_EOF
     echo "${rc}" > "${ref_dir}/openroad.exit"
     echo "${rt_s}" > "${ref_dir}/openroad.runtime_s"
     echo "ref: openroad exit=${rc} runtime=${rt_s}s log=${ref_dir}/openroad.log"
+
+    # Min-period leg: independent OpenROAD process on the same inputs
+    # plus the 1 ns transformed SDC (read_sdc accumulates, so it cannot
+    # share the endpoint run's session). A failure here must not erase
+    # the endpoint reference above.
+    local sdc_1ns="${SCRIPT_DIR}/runs/reader-probe/sdc/gcd.1ns.sdc"
+    python3 "${EMIT}" transform-sdc || true
+    if [ ! -f "${sdc_1ns}" ]; then
+        echo "skipped: transformed SDC unavailable — see runs/reader-probe/sdc-transform.json" \
+            > "${ref_dir}/min_period_skipped.txt"
+        echo "ref(min-period): skipped (transformed SDC unavailable)"
+        return 0
+    fi
+
+    local mp_tcl="${ref_dir}/dump_min_period_ref.tcl"
+    local mp_txt="${ref_dir}/min_period_violators.txt"
+    cat > "${mp_tcl}" <<TCL_EOF
+# Min-period reference for the gf180mcuD gcd reader probe: OpenSTA
+# report_check_types -min_period -violators on the 1 ns transformed
+# SDC (every expected row violates there, so -violators enumerates the
+# full row set; MET rows are not enumerable — see
+# sta-min-period-reference/design/probe.md). Row parsing is host-side
+# in emit_reader_probe.py; this capture is the raw report text.
+read_liberty "${lib}"
+read_lef "${tlef}"
+read_lef "${lef}"
+read_def "${def}"
+read_sdc "${sdc_1ns}"
+report_check_types -min_period -violators -digits 6 > "${mp_txt}"
+exit
+TCL_EOF
+
+    t0="$(python3 -c 'import time; print(time.time())')"
+    echo "openroad -no_init -no_splash ${mp_tcl}" > "${ref_dir}/openroad_minperiod.command"
+    set +e
+    openroad -no_init -no_splash "${mp_tcl}" > "${ref_dir}/openroad_minperiod.log" 2>&1
+    rc=$?
+    set -e
+    rt_s="$(python3 -c 'import time,sys; print(f"{time.time() - float(sys.argv[1]):.3f}")' "${t0}")"
+    echo "${rc}" > "${ref_dir}/openroad_minperiod.exit"
+    echo "${rt_s}" > "${ref_dir}/openroad_minperiod.runtime_s"
+    echo "ref(min-period): openroad exit=${rc} runtime=${rt_s}s log=${ref_dir}/openroad_minperiod.log"
 }
 
 phase_census() {

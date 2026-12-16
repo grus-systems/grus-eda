@@ -11,6 +11,7 @@ census. Everything large stays under gitignored runs/reader-probe/.
 Usage:
     emit_reader_probe.py artifacts [--post-regen] [--env-exit N] [--flow-exit N]
     emit_reader_probe.py probes
+    emit_reader_probe.py transform-sdc
     emit_reader_probe.py census
 """
 
@@ -54,6 +55,10 @@ DEF = RUNS / "probe" / "final" / "def" / "gcd.def"
 VERILOG = RUNS / "probe" / "final" / "nl" / "gcd.nl.v"
 SDC = RUNS / "probe" / "final" / "sdc" / "gcd.sdc"
 JSON_NL = RUNS / "probe" / "02-yosys-synthesis" / "gcd.nl.v.json"
+SDC_1NS = RP / "sdc" / "gcd.1ns.sdc"
+TRANSFORM_CAPTURE = RP / "sdc-transform.json"
+MINPERIOD_TXT = REF_DIR / "min_period_violators.txt"
+MINPERIOD_REF_JSON = REF_DIR / "min_period_reference.json"
 
 GRUS = Path(
     os.environ.get("GRUS_EDA_BIN", str(REPO_ROOT / "target" / "release" / "grus-eda"))
@@ -64,6 +69,10 @@ NAME_CAP = 50
 TOP_DIVERGENCES = 20
 TOL_ABS_PS = 5.0
 TOL_REL = 0.01
+MP_TOL_NS = 1e-6
+MP_REPRESENTATIVE = 20
+MP_DIVERGENCES = 20
+STA_PATHS = 100
 
 ENDPOINT_FIELDS = [
     "max_arr_ns",
@@ -272,6 +281,74 @@ def cmd_artifacts(post_regen: bool, env_exit, flow_exit) -> int:
 
 
 # ---------------------------------------------------------------------------
+# SDC transform (5 ns -> 1 ns clock period, single occurrence)
+# ---------------------------------------------------------------------------
+
+# Exactly one create_clock -period 5.0000 line must exist in the pinned
+# SDC; zero or multiple matches fail loudly so a regenerated SDC with a
+# different shape cannot silently produce a wrong transformed file.
+RE_SDC_PERIOD_5NS = re.compile(r"(?m)^[ \t]*create_clock[^\n]*?-period[ \t]+5\.0000\b")
+RE_SDC_PERIOD_TOKEN = re.compile(r"(-period[ \t]+)5\.0000\b")
+
+
+def run_transform_sdc() -> dict:
+    """Rewrite the pinned SDC's single 5.0000 clock period to 1.0000.
+
+    Deterministic: same source bytes -> same output bytes; only the
+    `5.0000` token on the matched line changes. Writes the provenance
+    capture to TRANSFORM_CAPTURE and the transformed SDC to SDC_1NS on
+    success; on failure no transformed file is left behind (a stale
+    one is removed) so dependents see the absence, not old data.
+    """
+    capture = {
+        "status": "failed",
+        "source_path": rel_design(SDC),
+        "source_sha256": None,
+        "transformed_path": rel_design(SDC_1NS),
+        "transformed_sha256": None,
+        "replacements": 0,
+        "period_from": "5.0000",
+        "period_to": "1.0000",
+        "error": None,
+    }
+    RP.mkdir(parents=True, exist_ok=True)
+    if not SDC.is_file():
+        capture["error"] = "source SDC missing"
+    else:
+        capture["source_sha256"] = sha256_file(SDC)
+        try:
+            text = SDC.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            capture["error"] = f"source SDC unreadable: {e}"
+            text = None
+        if text is not None:
+            matches = list(RE_SDC_PERIOD_5NS.finditer(text))
+            if len(matches) == 0:
+                capture["error"] = (
+                    "zero create_clock 5.0000 period matches — SDC shape changed"
+                )
+            elif len(matches) > 1:
+                capture["error"] = f"{len(matches)} matches — ambiguous"
+            else:
+                m = matches[0]
+                line = m.group(0)
+                newline = RE_SDC_PERIOD_TOKEN.sub(r"\g<1>1.0000", line, count=1)
+                if newline == line:
+                    capture["error"] = "internal: period token substitution failed"
+                else:
+                    new_text = text[: m.start()] + newline + text[m.end() :]
+                    SDC_1NS.parent.mkdir(parents=True, exist_ok=True)
+                    SDC_1NS.write_bytes(new_text.encode("utf-8"))
+                    capture["status"] = "ok"
+                    capture["replacements"] = 1
+                    capture["transformed_sha256"] = sha256_file(SDC_1NS)
+    if capture["status"] != "ok":
+        SDC_1NS.unlink(missing_ok=True)
+    TRANSFORM_CAPTURE.write_text(json.dumps(capture, indent=2) + "\n")
+    return capture
+
+
+# ---------------------------------------------------------------------------
 # probes
 # ---------------------------------------------------------------------------
 
@@ -306,6 +383,7 @@ RE_STA = re.compile(
     r"tns=(\S+) viol=(\d+), elapsed=([\d.]+)ms"
 )
 RE_PULSE = re.compile(r"pulse-width checks: (\d+) \((\d+) violating\)")
+RE_MIN_PERIOD = re.compile(r"min-period checks: (\d+) \((\d+) violating\)")
 RE_LEF_SKIP = re.compile(r"lef: skipped (\d+) statements")
 FIRST_ERR_RE = re.compile(r"(^|\s)(Error:|error:|panicked)")
 
@@ -378,6 +456,10 @@ def extract_counts(stdout_text: str, stderr_text: str, kind: str) -> dict:
     if m:
         counts["pulse_width_checks"] = m.group(1)
         counts["pulse_width_violating"] = m.group(2)
+    m = RE_MIN_PERIOD.search(stdout_text)
+    if m:
+        counts["min_period_checks"] = m.group(1)
+        counts["min_period_violating"] = m.group(2)
     m = RE_LEF_SKIP.search(stderr_text)
     if m:
         counts["lef_skipped_statements"] = m.group(1)
@@ -420,6 +502,11 @@ def sta_fields_from_json(json_path: Path):
             if isinstance(report.get("pulse_width_checks"), list)
             else None
         ),
+        "min_period_checks": (
+            len(report["min_period_checks"])
+            if isinstance(report.get("min_period_checks"), list)
+            else None
+        ),
         "critical_paths": (
             len(report["critical_paths"])
             if isinstance(report.get("critical_paths"), list)
@@ -437,6 +524,7 @@ def probe_table():
     out_dir = PROBES_DIR
     sta_json = out_dir / "sta_zero_wire.sta.json"
     sta_strict_json = out_dir / "sta_zero_wire_strict.sta.json"
+    sta_mp_json = out_dir / "sta_min_period_1ns.sta.json"
     fp_json = out_dir / "floorplan_json.def"
     fp_v = out_dir / "floorplan_verilog.def"
     base_sta = [
@@ -447,6 +535,10 @@ def probe_table():
         "--def", str(DEF),
         "--sdc", str(SDC),
         "--parasitics", "none",
+        # critical_paths is skip_serializing_if empty and --paths defaults
+        # to 0; 100 >= the 53-endpoint design size so every endpoint's
+        # worst trace per corner lands in the measured JSON.
+        "--paths", str(STA_PATHS),
     ]
     return [
         {
@@ -527,6 +619,27 @@ def probe_table():
             "args": base_sta + ["--strict", "--json", str(sta_strict_json)],
             "sta_json": sta_strict_json,
             "gate_on": "sta_zero_wire",
+        },
+        {
+            # Enumeration leg on the 1 ns transformed SDC: at 1 ns every
+            # expected min-period row violates, so the full row set is in
+            # the JSON. No --strict (measurement, not a gate) and no
+            # --paths (its ordinary endpoint slacks are not a regression
+            # baseline — different constraints).
+            "name": "sta_min_period_1ns",
+            "kind": "sta",
+            "args": [
+                "sta",
+                "--lib", str(LIB),
+                "--tlef", str(TLEF),
+                "--lef", str(LEF),
+                "--def", str(DEF),
+                "--sdc", str(SDC_1NS),
+                "--parasitics", "none",
+                "--json", str(sta_mp_json),
+            ],
+            "sta_json": sta_mp_json,
+            "requires_sdc_1ns": True,
         },
     ]
 
@@ -609,6 +722,11 @@ def run_one_probe(grus: str, spec: dict, records: dict) -> dict:
 
 def cmd_probes() -> int:
     PROBES_DIR.mkdir(parents=True, exist_ok=True)
+    # Refresh the transformed SDC before the probe loop so
+    # sta_min_period_1ns sees a current file; a failed transform leaves
+    # no file and the probe records ran:false below.
+    transform = run_transform_sdc()
+    print(f"transform-sdc: {transform['status']}")
     specs = probe_table()
     records: dict = {}
 
@@ -652,6 +770,18 @@ def cmd_probes() -> int:
                 )
                 records[spec["name"]] = rec
                 continue
+        if spec.get("requires_sdc_1ns") and not SDC_1NS.is_file():
+            rec = {
+                "ran": False,
+                "reason": "transformed SDC absent — see runs/reader-probe/sdc-transform.json",
+            }
+            if spec.get("sta_json"):
+                spec["sta_json"].unlink(missing_ok=True)
+            (PROBES_DIR / f"{spec['name']}.json").write_text(
+                json.dumps(rec, indent=2) + "\n"
+            )
+            records[spec["name"]] = rec
+            continue
         rec = run_one_probe(str(GRUS), spec, records)
         tail = f"exit={rec['exit_code']} {rec['runtime_ms']}ms"
         print(f"probe {spec['name']}: {tail}")
@@ -1019,6 +1149,594 @@ def build_comparison(sta_rec, ref):
 
 
 # ---------------------------------------------------------------------------
+# min_period census section
+# ---------------------------------------------------------------------------
+
+# report_check_types -min_period -violators -digits 6 row:
+#   <pin> <period> <min_period> <slack> (VIOLATED|MET)
+RE_MIN_PERIOD_ROW = re.compile(
+    r"^\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+\((MET|VIOLATED)\)\s*$"
+)
+MP_SCOPE_NOTE = (
+    "measurement only — no production change, no gf180mcu/multi-PDK "
+    "claim; the 5 ns run is a count/independence measurement (OpenSTA "
+    "cannot enumerate MET rows)"
+)
+MP_FIELD_MAP = [
+    ("actual_ns", "period_ns"),
+    ("required_ns", "min_period_ns"),
+    ("slack_ns", "slack_ns"),
+]
+
+
+def _mp_table_noise(line: str) -> bool:
+    """Header/dash/blank lines of the report_check_types table."""
+    s = line.strip()
+    if not s or set(s) <= {"-"}:
+        return True
+    return all(tok in ("Min", "Period", "Pin", "Slack") for tok in s.split())
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def parse_min_period_report():
+    """Parse ref/min_period_violators.txt into rows and write the parsed
+    reference JSON under runs/. Returns (rows, parse_status); the raw
+    text stays the authoritative capture and every non-table line is
+    counted in unmatched_lines rather than dropped silently."""
+    rows = []
+    unmatched = 0
+    status = "ok"
+    if not MINPERIOD_TXT.is_file():
+        status = "failed"
+    else:
+        try:
+            lines = MINPERIOD_TXT.read_text(errors="replace").splitlines()
+        except OSError:
+            status = "failed"
+            lines = []
+        for line in lines:
+            if _mp_table_noise(line):
+                continue
+            m = RE_MIN_PERIOD_ROW.match(line)
+            parsed = None
+            if m:
+                pin, period, req, slack, st = m.groups()
+                try:
+                    parsed = {
+                        "pin": pin,
+                        "period_ns": float(period),
+                        "min_period_ns": float(req),
+                        "slack_ns": float(slack),
+                        "status": st,
+                    }
+                except ValueError:
+                    parsed = None
+            if parsed is None:
+                unmatched += 1
+            else:
+                rows.append(parsed)
+    rows.sort(key=lambda r: r["pin"])
+    parse_status = {
+        "rows_parsed": len(rows),
+        "unmatched_lines": unmatched,
+        "status": status,
+    }
+    payload = {
+        "design": "gf180mcuD gcd",
+        "pdk": SCL,
+        "corner": "nom_tt_025C_5v00",
+        "sdc": rel_design(SDC_1NS),
+        "report_command": "report_check_types -min_period -violators -digits 6",
+        "rows": rows,
+        "parse_status": parse_status,
+    }
+    MINPERIOD_REF_JSON.parent.mkdir(parents=True, exist_ok=True)
+    MINPERIOD_REF_JSON.write_text(json.dumps(payload, indent=2) + "\n")
+    return rows, parse_status
+
+
+def _mp_rows(report):
+    """`min_period_checks` rows of a StaReport dict, or None when absent."""
+    if not isinstance(report, dict):
+        return None
+    rows = report.get("min_period_checks")
+    return rows if isinstance(rows, list) else None
+
+
+def _mp_pin_set(rows) -> set:
+    return {
+        r["pin"]
+        for r in rows or []
+        if isinstance(r, dict) and isinstance(r.get("pin"), str)
+    }
+
+
+def _mp_slack_neg(row) -> bool:
+    s = row.get("slack_ns") if isinstance(row, dict) else None
+    return _is_num(s) and float(s) < 0.0
+
+
+def mp_field_distribution(rows, field: str) -> dict:
+    numeric = [
+        float(r[field])
+        for r in rows or []
+        if isinstance(r, dict) and _is_num(r.get(field))
+    ]
+    vals = sorted(set(numeric))
+    return {
+        "count": len(numeric),
+        "min": vals[0] if vals else None,
+        "max": vals[-1] if vals else None,
+        "distinct_count": len(vals),
+        "distinct_values": vals[:MP_REPRESENTATIVE],
+        "distinct_truncated": len(vals) > MP_REPRESENTATIVE,
+    }
+
+
+def build_min_period_normal(rec) -> dict:
+    """The 5 ns sta_zero_wire run: row count, violation count, compact
+    distributions, and deterministic representative rows. A count /
+    independence measurement only — the reference cannot enumerate MET
+    rows, so no full-row equality is claimed here."""
+    out = {
+        "ran": bool((rec or {}).get("ran")),
+        "rows": None,
+        "violating": None,
+        "met": None,
+        "distributions": None,
+        "representative_rows": None,
+        "sort": "slack_ns,pin",
+    }
+    rows = _mp_rows((rec or {}).get("sta_report"))
+    if rows is None:
+        return out
+    out["rows"] = len(rows)
+    violating = sum(1 for r in rows if _mp_slack_neg(r))
+    out["violating"] = violating
+    out["met"] = len(rows) - violating
+    out["distributions"] = {
+        f: mp_field_distribution(rows, f)
+        for f in ("actual_ns", "required_ns", "slack_ns")
+    }
+    rep = sorted(
+        (
+            r
+            for r in rows
+            if isinstance(r, dict) and _is_num(r.get("slack_ns"))
+        ),
+        key=lambda r: (float(r["slack_ns"]), str(r.get("pin", ""))),
+    )[:MP_REPRESENTATIVE]
+    out["representative_rows"] = [
+        {
+            "pin": r.get("pin"),
+            "actual_ns": r.get("actual_ns"),
+            "required_ns": r.get("required_ns"),
+            "slack_ns": r.get("slack_ns"),
+        }
+        for r in rep
+    ]
+    return out
+
+
+def build_min_period_skip_accounting(report) -> dict:
+    """The strict-relevant fields of StaReport.skipped plus the arc-family
+    maps — exactly what SkipReport::is_clean judges."""
+    skipped = report.get("skipped") if isinstance(report, dict) else None
+    measured = isinstance(skipped, dict) and bool(skipped)
+    skipped = skipped if measured else {}
+    se = skipped.get("skipped_endpoints")
+    se_list = se if isinstance(se, list) else []
+    by_kind = {}
+    for e in se_list:
+        if isinstance(e, dict):
+            k = e.get("kind")
+            k = k if isinstance(k, str) else "unknown"
+            by_kind[k] = by_kind.get(k, 0) + 1
+
+    def get(k):
+        return skipped.get(k) if measured else None
+
+    return {
+        "unsupported_arcs": get("unsupported_arcs"),
+        "recognized_check_arcs": get("recognized_check_arcs"),
+        "min_period_unsupported": get("min_period_unsupported"),
+        "latch_arcs_dropped": get("latch_arcs_dropped"),
+        "unresolved_arcs": get("unresolved_arcs"),
+        "incomplete_checks": get("incomplete_checks"),
+        "unreached_endpoints": get("unreached_endpoints"),
+        "cross_domain_endpoints": get("cross_domain_endpoints"),
+        "undeclared_endpoints": get("undeclared_endpoints"),
+        "unmapped_cells": get("unmapped_cells"),
+        "unmodelled_latch_cells": get("unmodelled_latch_cells"),
+        "cell_driven_clock_nets": get("cell_driven_clock_nets"),
+        "unresolved_driving_cells": get("unresolved_driving_cells"),
+        "unsupported_multicycle_endpoints": get("unsupported_multicycle_endpoints"),
+        "unsupported_path_delay_endpoints": get("unsupported_path_delay_endpoints"),
+        "unresolved_exception_selectors": get("unresolved_exception_selectors"),
+        "unresolved_load_selectors": get("unresolved_load_selectors"),
+        "false_path_endpoints": get("false_path_endpoints"),
+        "sdc_ignored_options": get("sdc_ignored_options"),
+        "sdc_ignored_commands": get("sdc_ignored_commands"),
+        "skipped_endpoints_count": len(se_list) if measured else None,
+        "skipped_endpoints_by_kind": by_kind if measured else None,
+        "total_arcs": get("total_arcs"),
+        "note": "exactly the SkipReport::is_clean inputs plus arc-family maps — what --strict judges",
+    }
+
+
+def build_min_period_endpoint_accounting(report) -> dict:
+    """Raw arithmetic: total_endpoints vs ordinary endpoints + pulse-width
+    rows + min-period rows. residual is computed, not interpreted — the
+    residual_components name the skip categories that can explain it."""
+    skipped = report.get("skipped") if isinstance(report, dict) else None
+    skipped = skipped if isinstance(skipped, dict) else {}
+    endpoints = report.get("endpoints") if isinstance(report, dict) else None
+    pulse = report.get("pulse_width_checks") if isinstance(report, dict) else None
+    mp = _mp_rows(report)
+    ordinary = len(endpoints) if isinstance(endpoints, list) else None
+    pulse_n = len(pulse) if isinstance(pulse, list) else None
+    mp_n = len(mp) if mp is not None else None
+    total = skipped.get("total_endpoints")
+    parts = (ordinary, pulse_n, mp_n)
+    residual = (
+        total - sum(parts)
+        if _is_num(total) and all(p is not None for p in parts)
+        else None
+    )
+    se = skipped.get("skipped_endpoints")
+    return {
+        "total_endpoints": total,
+        "ordinary_endpoints": ordinary,
+        "pulse_width_rows": pulse_n,
+        "min_period_rows": mp_n,
+        "residual": residual,
+        "residual_components": {
+            "skipped_endpoints_count": (
+                len(se) if isinstance(se, list) else None
+            ),
+            "false_path_endpoints": skipped.get("false_path_endpoints"),
+            "unsupported_multicycle_endpoints": skipped.get(
+                "unsupported_multicycle_endpoints"
+            ),
+            "unsupported_path_delay_endpoints": skipped.get(
+                "unsupported_path_delay_endpoints"
+            ),
+            "undeclared_endpoints": skipped.get("undeclared_endpoints"),
+        },
+        "note": "total_endpoints = endpoint_pins + pulse_row_count + min_period_candidates (analysis.rs); residual = candidates that produced no reported row — compare against residual_components, do not infer",
+    }
+
+
+def build_min_period_strict(rec) -> dict:
+    """Mirror of probes.sta_zero_wire_strict: --json lands before the
+    --strict bail, so the report exists even on exit 1."""
+    rec = rec or {}
+    json_written = False
+    json_path = rec.get("json_path")
+    if isinstance(json_path, str):
+        jp = HERE / json_path
+        json_written = jp.is_file() and isinstance(read_json(jp), dict)
+    return {
+        "ran": bool(rec.get("ran")),
+        "exit_code": rec.get("exit_code"),
+        "runtime_ms": rec.get("runtime_ms"),
+        "elapsed_ms_reported": rec.get("elapsed_ms_reported"),
+        "first_error": rec.get("first_error"),
+        "json_written": json_written,
+    }
+
+
+def build_min_period_transform() -> dict:
+    cap = read_json(TRANSFORM_CAPTURE)
+    if not isinstance(cap, dict):
+        return {
+            "status": "missing",
+            "error": "sdc-transform.json absent — transform-sdc did not run",
+        }
+    return cap
+
+
+def build_min_period_enumerating(rec) -> dict:
+    rec = rec or {}
+    report = rec.get("sta_report")
+    rows = _mp_rows(report)
+    violating = (
+        sum(1 for r in rows if _mp_slack_neg(r)) if rows is not None else None
+    )
+    return {
+        "ran": bool(rec.get("ran")),
+        "exit_code": rec.get("exit_code"),
+        "runtime_ms": rec.get("runtime_ms"),
+        "min_period_rows": len(rows) if rows is not None else None,
+        "min_period_violating": violating,
+        "json_path": rec.get("json_path"),
+        "note": "ordinary endpoint slacks on this run are NOT a regression baseline — different constraints",
+    }
+
+
+def build_min_period_independence(report) -> dict:
+    """Measured-JSON evidence that min-period rows stay out of the
+    ordinary endpoint family on the 5 ns run: pin-set overlaps, the
+    slack-histogram sum vs endpoints.len(), and critical-path endpoint
+    overlap. Launch-anchor clock pins legitimately appear in
+    stages[] — the check is on the endpoint field only."""
+    report = report if isinstance(report, dict) else {}
+    endpoints = report.get("endpoints")
+    endpoints = endpoints if isinstance(endpoints, list) else []
+    mp_rows = _mp_rows(report) or []
+    mp_pins = _mp_pin_set(mp_rows)
+    ep_pins = {
+        e["pin"]
+        for e in endpoints
+        if isinstance(e, dict) and isinstance(e.get("pin"), str)
+    }
+    hist = report.get("slack_histogram")
+    hist = hist if isinstance(hist, list) else []
+    hist_total = sum(
+        b.get("count", 0) for b in hist if isinstance(b, dict) and _is_num(b.get("count"))
+    )
+    cps = report.get("critical_paths")
+    cps = cps if isinstance(cps, list) else []
+    cp_endpoints = {
+        c["endpoint"]
+        for c in cps
+        if isinstance(c, dict) and isinstance(c.get("endpoint"), str)
+    }
+    domains = report.get("domains")
+    domains = domains if isinstance(domains, list) else []
+    domains_sum = sum(
+        d.get("endpoints", 0)
+        for d in domains
+        if isinstance(d, dict) and _is_num(d.get("endpoints"))
+    )
+    return {
+        "endpoint_minperiod_pin_overlap": len(ep_pins & mp_pins),
+        "slack_histogram_total": hist_total,
+        "endpoints_reported": len(endpoints),
+        "critical_paths_requested": STA_PATHS,
+        "critical_paths_emitted": len(cps),
+        "critical_path_endpoint_minperiod_overlap": len(cp_endpoints & mp_pins),
+        "critical_path_stage_note": "launch-anchor clock pins legitimately appear in stages[]; the check is on the endpoint field only",
+        "report_counts": {
+            "wns_max_ns": report.get("wns_max_ns"),
+            "tns_max_ns": report.get("tns_max_ns"),
+            "setup_violations": report.get("setup_violations"),
+            "hold_violations": report.get("hold_violations"),
+            "domains_endpoints_sum": domains_sum,
+        },
+    }
+
+
+def build_min_period_reference(ref_rows, parse_status) -> dict:
+    """The min-period leg of the ref phase: independent OpenROAD capture
+    of report_check_types -min_period -violators on the transformed SDC."""
+    exit_s = read_text(REF_DIR / "openroad_minperiod.exit").strip()
+    rt_s = read_text(REF_DIR / "openroad_minperiod.runtime_s").strip()
+    skip = read_text(REF_DIR / "min_period_skipped.txt").strip()
+    out = {
+        "ran": False,
+        "exit_code": None,
+        "runtime_s": None,
+        "command": None,
+        "tcl_path": "runs/reader-probe/ref/dump_min_period_ref.tcl",
+        "report_txt_path": "runs/reader-probe/ref/min_period_violators.txt",
+        "json_path": "runs/reader-probe/ref/min_period_reference.json",
+        "log_path": "runs/reader-probe/ref/openroad_minperiod.log",
+        "skip_reason": skip or None,
+        "parse_status": parse_status,
+    }
+    if not exit_s:
+        if not skip:
+            out["skip_reason"] = (
+                "min-period ref leg did not run (no openroad_minperiod.exit capture)"
+            )
+        return out
+    out["ran"] = True
+    out["exit_code"] = int(exit_s) if exit_s.lstrip("-").isdigit() else None
+    try:
+        out["runtime_s"] = float(rt_s) if rt_s else None
+    except ValueError:
+        out["runtime_s"] = None
+    out["command"] = (
+        read_text(REF_DIR / "openroad_minperiod.command").strip() or None
+    )
+    if out["exit_code"] != 0 or parse_status.get("status") == "failed":
+        log = read_text(REF_DIR / "openroad_minperiod.log")
+        lines = log.splitlines()
+        out["error_excerpt"] = "\n".join(lines[-20:]) if lines else None
+    return out
+
+
+def _mp_comparison_blocked(blocker: str) -> dict:
+    return {
+        "possible": False,
+        "blocker": blocker,
+        "tolerance_ns": MP_TOL_NS,
+        "row_set": None,
+        "fields": {},
+        "sign_mismatches": None,
+        "met_findings": None,
+        "top_divergences": [],
+    }
+
+
+def build_min_period_comparison(
+    ours_rows, ref_rows, parse_status
+) -> dict:
+    """Full row-set comparison of the 1 ns enumerating run vs the parsed
+    reference -violators table. Pin names first, then actual/period,
+    required/min-period and slack within 1e-6 ns absolute; violation
+    signs checked; MET rows in the -violators output are findings."""
+    transform = read_json(TRANSFORM_CAPTURE)
+    if not isinstance(transform, dict) or transform.get("status") != "ok":
+        return _mp_comparison_blocked("transform_failed")
+    # ours_rows is None here only when the probe ran but its report is
+    # missing — the did-not-run case is classified by the caller.
+    if ours_rows is None:
+        return _mp_comparison_blocked("ours_report_missing")
+    exit_s = read_text(REF_DIR / "openroad_minperiod.exit").strip()
+    if not exit_s:
+        return _mp_comparison_blocked("ref_capture_missing")
+    ref_exit = int(exit_s) if exit_s.lstrip("-").isdigit() else None
+    if ref_exit != 0:
+        # Covers a nonzero exit and an unparsable exit capture alike.
+        return _mp_comparison_blocked("ref_openroad_failed")
+    if not MINPERIOD_TXT.is_file():
+        return _mp_comparison_blocked("ref_report_missing")
+    if not isinstance(parse_status, dict) or parse_status.get("status") == "failed":
+        return _mp_comparison_blocked("ref_parse_failed")
+
+    comp = _mp_comparison_blocked(None)
+    comp["possible"] = True
+
+    ours_map = {
+        r["pin"]: r
+        for r in ours_rows
+        if isinstance(r, dict) and isinstance(r.get("pin"), str)
+    }
+    ref_map = {
+        r["pin"]: r
+        for r in ref_rows or []
+        if isinstance(r, dict) and isinstance(r.get("pin"), str)
+    }
+    ours_only = sorted(set(ours_map) - set(ref_map))
+    ref_only = sorted(set(ref_map) - set(ours_map))
+    common = sorted(set(ours_map) & set(ref_map))
+    comp["row_set"] = {
+        "ours": len(ours_map),
+        "ref": len(ref_map),
+        "common": len(common),
+        "ours_only_count": len(ours_only),
+        "ref_only_count": len(ref_only),
+        "ours_only": ours_only[:MP_REPRESENTATIVE],
+        "ref_only": ref_only[:MP_REPRESENTATIVE],
+    }
+
+    cells = []
+    for of, rf in MP_FIELD_MAP:
+        compared = within = 0
+        max_abs = None
+        max_rel = None
+        for pin in common:
+            o = ours_map[pin].get(of)
+            r = ref_map[pin].get(rf)
+            if not _is_num(o) or not _is_num(r):
+                continue
+            o_f, r_f = float(o), float(r)
+            compared += 1
+            d = abs(o_f - r_f)
+            if d <= MP_TOL_NS:
+                within += 1
+            if max_abs is None or d > max_abs:
+                max_abs = d
+            rel = d / abs(r_f) if r_f != 0 else None
+            if rel is not None and (max_rel is None or rel > max_rel):
+                max_rel = rel
+            cells.append((pin, of, o_f, r_f, d))
+        comp["fields"][of] = {
+            "compared": compared,
+            "within_tolerance": within,
+            "max_abs_diff_ns": max_abs,
+            "max_rel_diff": max_rel,
+        }
+
+    sign_rows = []
+    for pin in common:
+        o_slack = ours_map[pin].get("slack_ns")
+        r = ref_map[pin]
+        r_status = r.get("status")
+        r_slack = r.get("slack_ns")
+        ours_viol = _is_num(o_slack) and float(o_slack) < 0.0
+        if r_status == "VIOLATED":
+            ref_viol = True
+        elif r_status == "MET":
+            ref_viol = False
+        else:
+            ref_viol = _is_num(r_slack) and float(r_slack) < 0.0
+        if ours_viol != ref_viol:
+            sign_rows.append(
+                {
+                    "pin": pin,
+                    "ours_slack": o_slack,
+                    "ref_status": r_status,
+                    "ref_slack": r_slack,
+                }
+            )
+    comp["sign_mismatches"] = {
+        "count": len(sign_rows),
+        "rows": sign_rows[:MP_DIVERGENCES],
+    }
+
+    ref_met_pins = sorted(
+        pin for pin, r in ref_map.items() if r.get("status") == "MET"
+    )
+    ours_only_met = sorted(
+        pin
+        for pin in ours_only
+        if _is_num(ours_map[pin].get("slack_ns"))
+        and float(ours_map[pin]["slack_ns"]) >= 0.0
+    )
+    comp["met_findings"] = {
+        "ref_rows_status_met": len(ref_met_pins),
+        "ref_met_pins": ref_met_pins[:MP_REPRESENTATIVE],
+        "ours_only_met_rows": {
+            "count": len(ours_only_met),
+            "pins": ours_only_met[:MP_REPRESENTATIVE],
+        },
+        "note": "MET rows are not enumerable by the reference (-violators prints VIOLATED only); ours-only MET rows are consistent with that invisibility, not silently dropped — ours-MET rows matched to a ref row surface in sign_mismatches instead",
+    }
+
+    comp["top_divergences"] = [
+        {
+            "pin": pin,
+            "field": field,
+            "ours": o,
+            "ref": r,
+            "abs_diff_ns": d,
+        }
+        for pin, field, o, r, d in sorted(
+            cells, key=lambda c: (-c[4], c[0], c[1])
+        )[:MP_DIVERGENCES]
+    ]
+    return comp
+
+
+def build_min_period(probes) -> dict:
+    normal_rec = probes.get("sta_zero_wire") or {}
+    strict_rec = probes.get("sta_zero_wire_strict") or {}
+    mp1_rec = probes.get("sta_min_period_1ns") or {}
+    normal_report = normal_rec.get("sta_report")
+    ref_rows, parse_status = parse_min_period_report()
+
+    # ours_rows None covers both "probe did not run" and "report missing";
+    # split them for the classified blocker.
+    ours_rows = _mp_rows(mp1_rec.get("sta_report"))
+    ours_probe_ran = bool(mp1_rec.get("ran"))
+    if ours_rows is None and not ours_probe_ran:
+        comparison = _mp_comparison_blocked("ours_probe_missing")
+    elif ours_rows is None:
+        comparison = _mp_comparison_blocked("ours_report_missing")
+    else:
+        comparison = build_min_period_comparison(ours_rows, ref_rows, parse_status)
+
+    return {
+        "scope_note": MP_SCOPE_NOTE,
+        "normal_run": build_min_period_normal(normal_rec),
+        "skip_accounting": build_min_period_skip_accounting(normal_report),
+        "endpoint_accounting": build_min_period_endpoint_accounting(normal_report),
+        "strict": build_min_period_strict(strict_rec),
+        "sdc_transform": build_min_period_transform(),
+        "enumerating_run": build_min_period_enumerating(mp1_rec),
+        "independence": build_min_period_independence(normal_report),
+        "reference": build_min_period_reference(ref_rows, parse_status),
+        "comparison": comparison,
+    }
+
+
+# ---------------------------------------------------------------------------
 # blocking classification
 # ---------------------------------------------------------------------------
 
@@ -1330,6 +2048,7 @@ def cmd_census() -> int:
             "setup_violations": sta_rec.get("setup_violations"),
             "hold_violations": sta_rec.get("hold_violations"),
             "pulse_width_checks": sta_rec.get("pulse_width_checks"),
+            "min_period_checks": sta_rec.get("min_period_checks"),
             "critical_paths": sta_rec.get("critical_paths"),
             "domains": sta_rec.get("domains"),
             "skipped": sta_rec.get("skipped"),
@@ -1365,7 +2084,7 @@ def cmd_census() -> int:
     ]
 
     census = {
-        "ticket": "pdk-gf180-reader-probe",
+        "ticket": "pdk-gf180-min-period-recheck",
         "generated_at": iso_now(),
         "environment": build_environment(ref),
         "inputs": {
@@ -1390,6 +2109,7 @@ def cmd_census() -> int:
         "cell_names": build_cell_names(),
         "reference": {k: v for k, v in ref.items() if not k.startswith("_")},
         "comparison": comparison,
+        "min_period": build_min_period(probes),
         "first_blocking_class": first_blocking_class(
             artifacts, {**probes_out, "sta_zero_wire": sta_rec}, ref, comparison
         ),
@@ -1420,6 +2140,11 @@ def main() -> int:
         return cmd_artifacts(post_regen, env_exit, flow_exit)
     if cmd == "probes":
         return cmd_probes()
+    if cmd == "transform-sdc":
+        cap = run_transform_sdc()
+        suffix = f" ({cap['error']})" if cap.get("error") else ""
+        print(f"transform-sdc: {cap['status']}{suffix}")
+        return 0 if cap["status"] == "ok" else 1
     if cmd == "census":
         return cmd_census()
     print(f"unknown subcommand: {cmd}\n{__doc__}")
