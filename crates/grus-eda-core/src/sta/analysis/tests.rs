@@ -1,8 +1,10 @@
 use super::*;
 use crate::interner::StringInterner;
-use crate::readers::{load_liberty, load_tech_db, parse_def};
+use crate::readers::{load_liberty, load_tech_db, parse_def, parse_liberty_bytes};
 use crate::sta::sdc::{load_sdc, parse_sdc};
-use crate::test_support::{design_dir, sky130_hd};
+use crate::test_support::{design_dir, require, sky130_hd};
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 
 #[test]
 fn skip_report_is_clean_exempts_only_design_rules_and_deferred_checks() {
@@ -4626,6 +4628,7 @@ fn test_gate_kind_classifies_liberty_functions() {
                 is_clock: false,
                 max_cap: None,
                 max_transition: None,
+                min_period: None,
                 function: if dir == PinDir::Output {
                     Some(lib.strings.intern(expr))
                 } else {
@@ -5117,6 +5120,506 @@ fn test_sta_edge_min_pulse_width_viol() {
         "viol",
         Tol::STRICT,
     );
+}
+
+// ---- `minimum_period` selection rules ---------------------------------
+//
+// `select_min_period_required` is a pure function over `&LibDb` + arc
+// indices; the cases below mirror the shapes `patch_min_period.py`
+// emits (measured `sta_edge/min_period`), plus the probe-only corners
+// the fixture cannot distinguish.
+
+/// Minimal sequential cell for selection tests: a CLK pin carrying
+/// `pin_extra` (e.g. `"            min_period : 0.7;"`) and one
+/// `timing()` block per `arc_bodies` entry, in order. Always declares
+/// the `mp_tpl` 2x1 template so non-scalar constraint tables parse.
+fn min_period_sel_lib(pin_extra: &str, arc_bodies: &[String]) -> LibDb {
+    let arcs = arc_bodies
+        .iter()
+        .map(|b| format!("            timing () {{\n{b}\n            }}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    parse_liberty_bytes(
+        format!(
+            r#"library (mp_sel) {{
+    time_unit : "1ns";
+    capacitive_load_unit (1, pf);
+
+    lu_table_template (mp_tpl) {{
+        variable_1 : input_net_transition;
+        variable_2 : total_output_net_capacitance;
+        index_1 ("0.01, 0.1");
+        index_2 ("0.001");
+    }}
+
+    cell (mp_dff) {{
+        area : 1.0;
+        ff ("IQ", "IQ_N") {{
+            clocked_on : "CLK";
+            next_state : "D";
+        }}
+        pin (CLK) {{
+            direction : input;
+            clock : true;
+{pin_extra}
+{arcs}
+        }}
+        pin (D) {{ direction : input; }}
+        pin (Q) {{ direction : output; }}
+    }}
+}}
+"#
+        )
+        .as_bytes(),
+    )
+    .expect("selection-test library parses")
+}
+
+/// One self-related `minimum_period` arc body: `related_pin : "CLK"`,
+/// the given constraint-table lines, `timing_type`, optional `when`.
+fn mp_sel_arc(when: Option<&str>, constraints: &[&str]) -> String {
+    let mut s = String::from("                related_pin : \"CLK\";\n");
+    for c in constraints {
+        s.push_str(&format!("                {c}\n"));
+    }
+    s.push_str("                timing_type : \"minimum_period\";\n");
+    if let Some(w) = when {
+        s.push_str(&format!("                when : \"{w}\";\n"));
+    }
+    s
+}
+
+fn scalar_rise(v: &str) -> String {
+    format!("rise_constraint(scalar) {{ values(\"{v}\"); }}")
+}
+
+fn scalar_fall(v: &str) -> String {
+    format!("fall_constraint(scalar) {{ values(\"{v}\"); }}")
+}
+
+/// Global arc indices of the single test cell, in library order.
+fn sel_arc_indices(lib: &LibDb) -> Vec<u32> {
+    let cell = &lib.cells[0];
+    (cell.arc_offset..cell.arc_offset + u32::from(cell.arc_count)).collect()
+}
+
+#[test]
+fn test_min_period_selection_arc_beats_attr_and_when_groups() {
+    // A usable rise arc beats even a larger pin attribute (measured:
+    // `main/u_ff/CLK` reports 0.9, not the 1.0 attr).
+    let lib = min_period_sel_lib(
+        "            min_period : 0.7;",
+        &[mp_sel_arc(Some("D"), &[&scalar_rise("0.5")])],
+    );
+    assert_eq!(
+        select_min_period_required(&lib, Some(0.7), &sel_arc_indices(&lib)),
+        Some(0.5)
+    );
+
+    // `when` grouping: first arc per exact-`when` group, last distinct
+    // group wins (measured: `u_lt/GATE_N` 2.950@!D, 2.900@D, 2.850@!D
+    // reports 2.9; `u_ff/CLK` 0.950@!D, 0.900@D reports 0.9).
+    let lib = min_period_sel_lib(
+        "",
+        &[
+            mp_sel_arc(Some("!D"), &[&scalar_rise("2.950")]),
+            mp_sel_arc(Some("D"), &[&scalar_rise("2.900")]),
+            mp_sel_arc(Some("!D"), &[&scalar_rise("2.850")]),
+        ],
+    );
+    assert_eq!(
+        select_min_period_required(&lib, None, &sel_arc_indices(&lib)),
+        Some(2.9)
+    );
+    let lib = min_period_sel_lib(
+        "",
+        &[
+            mp_sel_arc(Some("!D"), &[&scalar_rise("0.950")]),
+            mp_sel_arc(Some("D"), &[&scalar_rise("0.900")]),
+        ],
+    );
+    assert_eq!(
+        select_min_period_required(&lib, None, &sel_arc_indices(&lib)),
+        Some(0.9)
+    );
+
+    // First arc of a repeated `when` group wins — probe-measured
+    // mechanics, not committed-fixture evidence.
+    let lib = min_period_sel_lib(
+        "",
+        &[
+            mp_sel_arc(Some("!D"), &[&scalar_rise("0.950")]),
+            mp_sel_arc(Some("!D"), &[&scalar_rise("0.900")]),
+        ],
+    );
+    assert_eq!(
+        select_min_period_required(&lib, None, &sel_arc_indices(&lib)),
+        Some(0.95)
+    );
+
+    // Arcs without `when` form one `None` group; group order is
+    // first-occurrence, so the last group wins either way.
+    let lib = min_period_sel_lib(
+        "",
+        &[
+            mp_sel_arc(None, &[&scalar_rise("0.950")]),
+            mp_sel_arc(Some("D"), &[&scalar_rise("0.900")]),
+        ],
+    );
+    assert_eq!(
+        select_min_period_required(&lib, None, &sel_arc_indices(&lib)),
+        Some(0.9)
+    );
+    let lib = min_period_sel_lib(
+        "",
+        &[
+            mp_sel_arc(Some("D"), &[&scalar_rise("0.900")]),
+            mp_sel_arc(None, &[&scalar_rise("0.950")]),
+        ],
+    );
+    assert_eq!(
+        select_min_period_required(&lib, None, &sel_arc_indices(&lib)),
+        Some(0.95)
+    );
+}
+
+#[test]
+fn test_min_period_selection_attr_fallback_and_both_table() {
+    // Fall-only arcs have no usable rise table: the pin attribute is
+    // the fallback (measured: `u_dfr/CLK_N` reports its 1.1 attr).
+    let lib = min_period_sel_lib(
+        "            min_period : 1.1;",
+        &[
+            mp_sel_arc(Some("D"), &[&scalar_fall("1.300")]),
+            mp_sel_arc(Some("!D"), &[&scalar_fall("1.500")]),
+        ],
+    );
+    assert_eq!(
+        select_min_period_required(&lib, Some(1.1), &sel_arc_indices(&lib)),
+        Some(1.1)
+    );
+
+    // No usable rise and no attribute → no row (measured: the `noattr`
+    // and `arcs` variants drop `u_dfr/CLK_N` entirely).
+    assert_eq!(
+        select_min_period_required(&lib, None, &sel_arc_indices(&lib)),
+        None
+    );
+
+    // A both-table arc reports its rise table (measured: `both`
+    // variant `u_ff/CLK` reports 0.9). Whether OpenSTA takes
+    // rise-vs-max(rise,fall) is not distinguished by the fixture.
+    let lib = min_period_sel_lib(
+        "            min_period : 1.0;",
+        &[mp_sel_arc(
+            Some("D"),
+            &[&scalar_rise("0.9"), &scalar_fall("0.8")],
+        )],
+    );
+    assert_eq!(
+        select_min_period_required(&lib, Some(1.0), &sel_arc_indices(&lib)),
+        Some(0.9)
+    );
+}
+
+#[test]
+fn test_min_period_selection_non_scalar_constraints() {
+    // A non-scalar rise table is unusable → attribute fallback, and the
+    // arc is counted under `non_scalar_constraint`.
+    let lib = min_period_sel_lib(
+        "            min_period : 1.0;",
+        &[mp_sel_arc(
+            Some("D"),
+            &["rise_constraint(mp_tpl) { values(\"0.7, 0.6\"); }"],
+        )],
+    );
+    let arc = &lib.arcs[sel_arc_indices(&lib)[0] as usize];
+    assert!(!min_period_usable_rise(arc));
+    assert!(min_period_arc_has_non_scalar(arc));
+    assert_eq!(
+        select_min_period_required(&lib, Some(1.0), &sel_arc_indices(&lib)),
+        Some(1.0)
+    );
+
+    // Scalar rise + non-scalar fall: the rise table still supplies the
+    // bound while the arc counts as non-scalar.
+    let lib = min_period_sel_lib(
+        "",
+        &[mp_sel_arc(
+            Some("D"),
+            &[
+                &scalar_rise("0.9"),
+                "fall_constraint(mp_tpl) { values(\"0.8, 0.7\"); }",
+            ],
+        )],
+    );
+    let arc = &lib.arcs[sel_arc_indices(&lib)[0] as usize];
+    assert!(min_period_usable_rise(arc));
+    assert!(min_period_arc_has_non_scalar(arc));
+    assert_eq!(
+        select_min_period_required(&lib, None, &sel_arc_indices(&lib)),
+        Some(0.9)
+    );
+}
+
+// ---- `sta_edge/min_period` fixture integration ------------------------
+//
+// `patch_min_period.py` rewrites the public sky130hd tt library with
+// synthetic `minimum_period` content per variant; the committed golden
+// `min_period.reference.json` was emitted by OpenSTA
+// `report_check_types -min_period` inside the pinned LibreLane image.
+// Patched libraries live only in a per-process tempdir — never in the
+// repo.
+
+static MIN_PERIOD_LIBS: OnceLock<Mutex<BTreeMap<String, PathBuf>>> = OnceLock::new();
+
+/// Run `patch_min_period.py --variant <v>` against the committed
+/// sky130 library into a per-variant tempdir; returns the patched
+/// `.lib` path. The four variants share one patched library per
+/// process via the cache.
+fn min_period_lib(variant: &str) -> PathBuf {
+    let cache = MIN_PERIOD_LIBS.get_or_init(|| Mutex::new(BTreeMap::new()));
+    let mut cache = cache.lock().expect("min_period lib cache");
+    if let Some(p) = cache.get(variant) {
+        return p.clone();
+    }
+    let case = require(design_dir("sta_edge").join("min_period"));
+    let src = require(sky130_hd().join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib"));
+    let dir = std::env::temp_dir().join(format!(
+        "grus-min-period-{}-{}",
+        std::process::id(),
+        variant
+    ));
+    std::fs::create_dir_all(&dir).expect("min_period scratch dir");
+    let out = dir.join(format!("{variant}.lib"));
+    let status = std::process::Command::new("python3")
+        .arg(case.join("patch_min_period.py"))
+        .arg("--lib")
+        .arg(&src)
+        .arg("--variant")
+        .arg(variant)
+        .arg("--out")
+        .arg(&out)
+        .output()
+        .expect("spawn patch_min_period.py");
+    assert!(
+        status.status.success(),
+        "patch_min_period.py --variant {variant} failed: {}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+    cache.insert(variant.to_string(), out.clone());
+    out
+}
+
+/// DEF/SDC/tech load + `run_sta` for one min_period fixture input set —
+/// shared by the patched-variant runs and the unpatched isolation run.
+fn min_period_fixture_run(lib: &LibDb, sdc_stem: &str) -> StaReport {
+    let lib_dir = sky130_hd();
+    let mut interner = StringInterner::new();
+    let tech = load_tech_db(
+        &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
+        &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
+        &mut interner,
+    )
+    .expect("LEF")
+    .0;
+    let case = require(design_dir("sta_edge").join("min_period"));
+    let design = parse_def(&case.join("min_period.def"), &tech, Some(lib)).expect("DEF");
+    let sdc = load_sdc(&case.join(format!("{sdc_stem}.sdc"))).expect("SDC");
+    run_sta(&design, lib, &sdc, None).expect("STA")
+}
+
+fn min_period_run(variant: &str, sdc_stem: &str) -> StaReport {
+    let lib = load_liberty(&min_period_lib(variant)).expect("patched Liberty");
+    min_period_fixture_run(&lib, sdc_stem)
+}
+
+/// All 16 fixture runs (`<variant>/<sdc-stem>` → report), computed once.
+fn min_period_reports() -> &'static BTreeMap<String, StaReport> {
+    static REPORTS: OnceLock<BTreeMap<String, StaReport>> = OnceLock::new();
+    REPORTS.get_or_init(|| {
+        let mut out = BTreeMap::new();
+        for variant in ["main", "noattr", "both", "arcs"] {
+            for sdc in ["viol_unc", "viol_nounc", "viol_prop", "ideal"] {
+                out.insert(format!("{variant}/{sdc}"), min_period_run(variant, sdc));
+            }
+        }
+        out
+    })
+}
+
+fn min_period_reference() -> &'static serde_json::Value {
+    static REF: OnceLock<serde_json::Value> = OnceLock::new();
+    REF.get_or_init(|| {
+        let case = require(design_dir("sta_edge").join("min_period"));
+        serde_json::from_slice(
+            &std::fs::read(case.join("min_period.reference.json")).expect("golden file"),
+        )
+        .expect("golden JSON")
+    })
+}
+
+const MIN_PERIOD_TOL_NS: f64 = 1e-6;
+
+/// The 16-run golden comparison: 12 violating runs assert the full
+/// row set (OpenSTA `-violators` enumerates every VIOLATED row); the
+/// 4 `ideal` runs assert only the worst row — `report_check_types
+/// -min_period` without `-violators` prints a single row, so MET rows
+/// beyond the worst are not enumerable in the golden and full MET-row
+/// equality is not claimed.
+#[test]
+fn test_sta_edge_min_period_rows() {
+    let reference = min_period_reference();
+    let runs = reference["runs"].as_array().expect("golden runs");
+    assert_eq!(runs.len(), 16, "golden must cover 4 variants x 4 SDCs");
+    let reports = min_period_reports();
+    for golden in runs {
+        let name = golden["name"].as_str().unwrap();
+        let report = reports
+            .get(name)
+            .unwrap_or_else(|| panic!("no report for {name}"));
+        let rows = golden["rows"].as_array().expect("rows");
+        if rows.is_empty() {
+            // Non-violating: no negative-slack row, and our min-slack
+            // row is the golden `worst_row`.
+            assert!(
+                report.min_period_checks.iter().all(|r| r.slack_ns >= 0.0),
+                "{name}: ideal run produced a violated row"
+            );
+            let worst = report
+                .min_period_checks
+                .iter()
+                .min_by(|a, b| a.slack_ns.total_cmp(&b.slack_ns))
+                .unwrap_or_else(|| panic!("{name}: no min_period rows"));
+            let w = &golden["worst_row"];
+            assert_eq!(worst.pin, w["pin"].as_str().unwrap(), "{name} worst pin");
+            assert!(
+                (worst.actual_ns as f64 - w["period_ns"].as_f64().unwrap()).abs()
+                    <= MIN_PERIOD_TOL_NS,
+                "{name} actual_ns"
+            );
+            assert!(
+                (worst.required_ns as f64 - w["min_period_ns"].as_f64().unwrap()).abs()
+                    <= MIN_PERIOD_TOL_NS,
+                "{name} required_ns"
+            );
+            assert!(
+                (worst.slack_ns as f64 - w["slack_ns"].as_f64().unwrap()).abs()
+                    <= MIN_PERIOD_TOL_NS,
+                "{name} slack_ns"
+            );
+            assert!(worst.slack_ns > 0.0, "{name}: worst row must be MET");
+            continue;
+        }
+        // Violating: the full row set must match pin-for-pin.
+        assert_eq!(
+            report.min_period_checks.len(),
+            rows.len(),
+            "{name}: row count"
+        );
+        let mut matched = vec![false; report.min_period_checks.len()];
+        for row in rows {
+            let pin = row["pin"].as_str().unwrap();
+            let idx = report
+                .min_period_checks
+                .iter()
+                .position(|r| r.pin == pin)
+                .unwrap_or_else(|| panic!("{name}: missing row for {pin}"));
+            matched[idx] = true;
+            let r = &report.min_period_checks[idx];
+            assert!(r.slack_ns < 0.0, "{name}/{pin}: golden row is VIOLATED");
+            for (ours, field) in [
+                (r.actual_ns as f64, "period_ns"),
+                (r.required_ns as f64, "min_period_ns"),
+                (r.slack_ns as f64, "slack_ns"),
+            ] {
+                let want = row[field].as_f64().unwrap();
+                assert!(
+                    (ours - want).abs() <= MIN_PERIOD_TOL_NS,
+                    "{name}/{pin}.{field}: ours={ours} ref={want}"
+                );
+            }
+        }
+        assert!(
+            matched.iter().all(|m| *m),
+            "{name}: golden rows do not cover every report row"
+        );
+    }
+}
+
+/// `actual` is the bare SDC clock period: uncertainty, propagated
+/// clock delay, input slews and derates must not leak in. The three
+/// violating scenarios must produce bit-identical rows per variant —
+/// this goes red if `sdc.period_ns()` or an uncertainty term ever
+/// feeds `actual_ns`.
+#[test]
+fn test_sta_edge_min_period_scenario_invariance() {
+    let reports = min_period_reports();
+    for variant in ["main", "noattr", "both", "arcs"] {
+        let unc = &reports[&format!("{variant}/viol_unc")];
+        for sdc in ["viol_nounc", "viol_prop"] {
+            let other = &reports[&format!("{variant}/{sdc}")];
+            let key =
+                |r: &MinPeriodCheckReport| (r.pin.clone(), r.actual_ns, r.required_ns, r.slack_ns);
+            let a: Vec<_> = unc.min_period_checks.iter().map(key).collect();
+            let b: Vec<_> = other.min_period_checks.iter().map(key).collect();
+            assert_eq!(a, b, "{variant}: {sdc} rows differ from viol_unc");
+        }
+    }
+}
+
+/// Every arc/attr the patcher emits is a supported shape
+/// (self-related, scalar, sequential/latch carrier), so any
+/// `min_period_unsupported` count is a classification bug. `is_clean`
+/// is deliberately not asserted — ideal-clock runs legitimately count
+/// `cell_driven_clock_nets` for the buf-driven clock net.
+#[test]
+fn test_sta_edge_min_period_unsupported_silence() {
+    for (name, report) in min_period_reports().iter() {
+        assert!(
+            report.skipped.min_period_unsupported.is_empty(),
+            "{name}: {:?}",
+            report.skipped.min_period_unsupported
+        );
+    }
+}
+
+/// The family is additive: `minimum_period` arcs are consumed before
+/// edge construction, so ordinary endpoints, WNS/TNS and violation
+/// counts are bit-identical between the patched and unpatched
+/// libraries — and the unpatched library emits no rows at all.
+#[test]
+fn test_sta_edge_min_period_isolation_endpoints_unchanged() {
+    let patched = &min_period_reports()["main/viol_unc"];
+    let lib_dir = sky130_hd();
+    let base_lib = load_liberty(&require(
+        lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib"),
+    ))
+    .expect("Liberty");
+    let base = min_period_fixture_run(&base_lib, "viol_unc");
+
+    assert!(
+        base.min_period_checks.is_empty(),
+        "unpatched sky130 must emit no min-period rows"
+    );
+    assert!(!patched.min_period_checks.is_empty());
+
+    let endpoints_json = |r: &StaReport| serde_json::to_value(&r.endpoints).unwrap();
+    assert_eq!(
+        endpoints_json(&base),
+        endpoints_json(patched),
+        "endpoints must be identical patched vs unpatched"
+    );
+    for (a, b) in [
+        (base.wns_max_ns, patched.wns_max_ns),
+        (base.tns_max_ns, patched.tns_max_ns),
+        (base.wns_min_ns, patched.wns_min_ns),
+        (base.tns_min_ns, patched.tns_min_ns),
+    ] {
+        assert_eq!(a, b);
+    }
+    assert_eq!(base.setup_violations, patched.setup_violations);
+    assert_eq!(base.hold_violations, patched.hold_violations);
 }
 
 /// `u_la3/D` is the named symptom of the latch-Q borrow-launch collapse
@@ -7231,6 +7734,7 @@ fn report(endpoints: Vec<EndpointReport>) -> StaReport {
             .count() as u32,
         endpoints,
         pulse_width_checks: Vec::new(),
+        min_period_checks: Vec::new(),
         critical_paths: Vec::new(),
         domains: Vec::new(),
         slack_histogram: Vec::new(),

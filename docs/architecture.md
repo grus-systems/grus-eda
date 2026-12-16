@@ -230,6 +230,8 @@ pub enum TimingType {
     Clear,
     RemovalRising,
     RecoveryRising,
+    MinPulseWidth,   // intra-cell check, never a data-propagation arc
+    MinimumPeriod,   // intra-cell check on the clock pin
     Other,
 }
 
@@ -255,6 +257,7 @@ pub struct NldmTable {
 pub struct LibTimingArc {
     pub related_pin: LibPinId, // Global index into LibDb::pins
     pub target_pin: LibPinId,  // Global index into LibDb::pins
+    pub when: Option<SymbolId>, // Raw `when` expression, never evaluated
     pub timing_sense: TimingSense,
     pub timing_type: TimingType,
     pub cell_rise: Option<NldmTable>,
@@ -275,6 +278,7 @@ pub struct LibPin {
     pub is_clock: bool,
     pub max_cap: Option<f32>,
     pub max_transition: Option<f32>,
+    pub min_period: Option<f32>, // ns; fallback bound for minimum_period rows
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

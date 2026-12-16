@@ -2094,6 +2094,18 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     violating,
                 );
             }
+            if !report.min_period_checks.is_empty() {
+                let violating = report
+                    .min_period_checks
+                    .iter()
+                    .filter(|r| r.slack_ns < 0.0)
+                    .count();
+                println!(
+                    "min-period checks: {} ({} violating)",
+                    report.min_period_checks.len(),
+                    violating,
+                );
+            }
             if !report.domains.is_empty() {
                 println!("domains:");
                 println!(

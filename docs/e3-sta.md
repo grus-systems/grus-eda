@@ -283,12 +283,16 @@ generic text above disagree, this section wins.
    `set_input_transition 0.15 [all_inputs]` matches `clk`. Only `RisingEdge` arcs are used
    for `dfxtp`; `min_pulse_width` is a separate evaluated check family (`v0.1.93`,
    `StaReport::pulse_width_checks`, measured OpenSTA semantics in `docs/results.md`
-   2026-11-19) and `three_state_*` enable/disable arcs propagate as delay arcs
+   2026-11-19), `minimum_period` is a second one (`v0.18.21`,
+   `StaReport::min_period_checks`, measured semantics below), and `three_state_*`
+   enable/disable arcs propagate as delay arcs
    (`v0.2.11`, `docs/results.md` 2026-11-21). The remaining recognised check arcs —
    `non_seq_*`, `preserve`, async `Clear`/`Preset`, `min_pulse_width` arcs off the
    clock network, and `min_pulse_width` arcs on non-sequential cells (OpenSTA rows
    pulse checks on sequential cells only — `dlclkp`/`sdlclkp` excluded, v0.18.3) —
-   are deferred and counted.
+   are deferred and counted; `minimum_period` shapes outside the measured model
+   (non-self-related arcs, non-scalar constraint tables, non-sequential/non-latch
+   carriers) are counted under `skipped.min_period_unsupported` instead.
    `set_propagated_clock` switches to the propagated mode (`v0.1.60`, roadmap R2): a separate
    pass walks clock nets through combinational arcs and computes arrival/slew per transition
    at every consumer clock pin, tracking the clock-edge index parity so inverting paths pick
@@ -338,6 +342,24 @@ generic text above disagree, this section wins.
 11. **Units.** Liberty time unit `1ns`, cap unit `1pF` in sky130; keep everything in ns / pF `f32`.
 12. **Comparison.** Per endpoint and per field: pass if `|ours − ref| <= max(0.005, 0.01 * |ref|)`.
     Report the max abs diff per field in `docs/results.md`, and list any failing endpoint by name.
+
+**`minimum_period` rows (`v0.18.21`, measured on `tests/designs/sta_edge/min_period/` —
+OpenSTA `report_check_types -min_period`, `docs/results/2026-12.md`).** Only
+self-related `minimum_period` arcs on sequential/latch cells and pin-level `min_period`
+attributes participate; everything else is counted under
+`skipped.min_period_unsupported`, never evaluated. Row selection: a scalar
+`rise_constraint` on the winning arc beats the pin attribute regardless of magnitude
+(measured: arc 0.5 over attr 0.7); duplicate conditional arcs group by exact `when`
+text — first arc per group, first arc of the last distinct group wins (`u_lt/GATE_N`
+2.950@`!D`, 2.900@`D`, 2.850@`!D` → 2.900); `when` is never Boolean-evaluated and
+unconditional duplicates are unmeasured mechanics. No usable rise arc → the pin
+attribute; fall-only arcs are inert. An arc carrying both scalar rise and fall
+tables reports the rise table (rise-vs-`max(rise,fall)` is not distinguished by the
+fixture). `actual` is the check pin's clock-domain period — uncertainty, propagated
+clock delay, slews and derates do not enter; a pin with no clock-domain annotation
+produces a named `NoClockDomain` skip, never a first-clock fallback. Rows are an
+independent report family (`StaReport::min_period_checks`): they never enter
+`endpoints`, WNS/TNS, violation counts or critical paths.
 
 ---
 

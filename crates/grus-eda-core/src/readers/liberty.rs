@@ -15,8 +15,9 @@ use xxhash_rust::xxh3::xxh3_64;
 
 const CACHE_MAGIC: [u8; 8] = *b"GRUSLIB2";
 // Bump when the serialized LibDb layout changes (e.g. new TimingType variants shift
-// discriminant values and old caches would deserialize `Other` arcs as real types).
-const CACHE_VERSION: u32 = 9;
+// discriminant values and old caches would deserialize `Other` arcs as real types,
+// or new struct fields like `LibPin.min_period`/`LibTimingArc.when` are absent).
+const CACHE_VERSION: u32 = 10;
 
 #[derive(Serialize, Deserialize)]
 struct CacheFile {
@@ -236,6 +237,7 @@ fn parse_timing_type(s: &str) -> TimingType {
         "recovery_falling" => TimingType::RecoveryFalling,
         "removal_falling" => TimingType::RemovalFalling,
         "min_pulse_width" => TimingType::MinPulseWidth,
+        "minimum_period" => TimingType::MinimumPeriod,
         "non_seq_setup_rising" => TimingType::NonSeqSetupRising,
         "non_seq_setup_falling" => TimingType::NonSeqSetupFalling,
         "non_seq_hold_rising" => TimingType::NonSeqHoldRising,
@@ -606,6 +608,25 @@ fn parse_template_body(lexer: &mut Lexer, db: &LibDb) -> Result<TemplateDef> {
     Ok(tpl)
 }
 
+/// One `timing()` block's collected attributes, carried unresolved from
+/// `parse_timing_body` through `parse_pin_body` to `parse_cell_body`,
+/// where `related` resolves to a `LibPinId` and a `LibTimingArc` is
+/// emitted. `when` is retained verbatim for `minimum_period` group
+/// selection; it is never evaluated.
+struct RawArc {
+    /// Unresolved `related_pin` name; resolved at cell close.
+    related: SymbolId,
+    when: Option<SymbolId>,
+    sense: TimingSense,
+    ttype: TimingType,
+    cell_rise: Option<NldmTable>,
+    cell_fall: Option<NldmTable>,
+    rise_trans: Option<NldmTable>,
+    fall_trans: Option<NldmTable>,
+    rise_const: Option<NldmTable>,
+    fall_const: Option<NldmTable>,
+}
+
 fn parse_cell_body(
     lexer: &mut Lexer,
     db: &mut LibDb,
@@ -731,23 +752,22 @@ fn parse_cell_body(
     // `related_pin` is missing or names a pin the cell does not declare (e.g. a skipped
     // `pg_pin`) is dropped: substituting the target pin would fabricate a self-loop arc
     // that levelization reports as a combinational loop.
-    for (target_pin_id, rel_sym, sense, ttype, rise, fall, r_trans, f_trans, r_const, f_const) in
-        pending_arcs
-    {
-        let Some(&rel_pin_id) = local_pin_names.get(&rel_sym) else {
+    for (target_pin_id, raw) in pending_arcs {
+        let Some(&rel_pin_id) = local_pin_names.get(&raw.related) else {
             continue;
         };
         db.arcs.push(LibTimingArc {
             related_pin: rel_pin_id,
             target_pin: target_pin_id,
-            timing_sense: sense,
-            timing_type: ttype,
-            cell_rise: rise,
-            cell_fall: fall,
-            rise_transition: r_trans,
-            fall_transition: f_trans,
-            rise_constraint: r_const,
-            fall_constraint: f_const,
+            when: raw.when,
+            timing_sense: raw.sense,
+            timing_type: raw.ttype,
+            cell_rise: raw.cell_rise,
+            cell_fall: raw.cell_fall,
+            rise_transition: raw.rise_trans,
+            fall_transition: raw.fall_trans,
+            rise_constraint: raw.rise_const,
+            fall_constraint: raw.fall_const,
         });
     }
 
@@ -818,6 +838,7 @@ fn parse_seq_cell_block(
                 is_clock: false,
                 max_cap: None,
                 max_transition: None,
+                min_period: None,
                 function: None,
                 is_tristate: false,
                 internal_power: Vec::new(),
@@ -942,25 +963,13 @@ fn parse_leakage_power_block(lexer: &mut Lexer, db: &mut LibDb) -> Result<Option
     }))
 }
 
-#[allow(clippy::type_complexity)]
 fn parse_pin_body(
     lexer: &mut Lexer,
     db: &mut LibDb,
     pin_name: SymbolId,
     target_pin_id: LibPinId,
     templates: &HashMap<String, TemplateDef>,
-    pending_arcs: &mut Vec<(
-        LibPinId,
-        SymbolId,
-        TimingSense,
-        TimingType,
-        Option<NldmTable>,
-        Option<NldmTable>,
-        Option<NldmTable>,
-        Option<NldmTable>,
-        Option<NldmTable>,
-        Option<NldmTable>,
-    )>,
+    pending_arcs: &mut Vec<(LibPinId, RawArc)>,
 ) -> Result<()> {
     let mut dir = PinDir::Input;
     let mut cap = 0.0f32;
@@ -971,6 +980,7 @@ fn parse_pin_body(
     let mut is_clock = false;
     let mut max_cap = None;
     let mut max_transition = None;
+    let mut min_period = None;
     let mut function = None;
 
     // Temporary list of timing arcs defined inside this pin
@@ -1033,6 +1043,13 @@ fn parse_pin_body(
                     && let Some(Token::Ident(s) | Token::Str(s)) = lexer.next_token()
                 {
                     max_transition = Some(number_value(s, "max_transition")? * db.time_unit_ns);
+                }
+            }
+            Token::Ident("min_period") => {
+                if let Some(Token::Colon) = lexer.next_token()
+                    && let Some(Token::Ident(s) | Token::Str(s)) = lexer.next_token()
+                {
+                    min_period = Some(number_value(s, "min_period")? * db.time_unit_ns);
                 }
             }
             // `state_function` is a different attribute and must not match here.
@@ -1098,10 +1115,11 @@ fn parse_pin_body(
         is_clock,
         max_cap,
         max_transition,
+        min_period,
         function,
         is_tristate: pin_arcs.iter().any(|a| {
             matches!(
-                a.2,
+                a.ttype,
                 TimingType::ThreeStateEnable | TimingType::ThreeStateDisable
             )
         }),
@@ -1116,19 +1134,8 @@ fn parse_pin_body(
         db.pins.push(pin);
     }
 
-    for (rel_sym, sense, ttype, rise, fall, r_trans, f_trans, r_const, f_const) in pin_arcs {
-        pending_arcs.push((
-            target_pin_id,
-            rel_sym,
-            sense,
-            ttype,
-            rise,
-            fall,
-            r_trans,
-            f_trans,
-            r_const,
-            f_const,
-        ));
+    for raw in pin_arcs {
+        pending_arcs.push((target_pin_id, raw));
     }
 
     if !closed {
@@ -1208,27 +1215,17 @@ fn parse_internal_power_block(
     Ok(entry)
 }
 
-#[allow(clippy::type_complexity)]
 fn parse_timing_body(
     lexer: &mut Lexer,
     db: &mut LibDb,
     _target_pin_id: LibPinId,
     templates: &HashMap<String, TemplateDef>,
-    arcs_out: &mut Vec<(
-        SymbolId,
-        TimingSense,
-        TimingType,
-        Option<NldmTable>,
-        Option<NldmTable>,
-        Option<NldmTable>,
-        Option<NldmTable>,
-        Option<NldmTable>,
-        Option<NldmTable>,
-    )>,
+    arcs_out: &mut Vec<RawArc>,
 ) -> Result<()> {
     let mut related_pins_str = String::new();
     let mut sense = TimingSense::NonUnate;
     let mut ttype = TimingType::Combinational;
+    let mut when: Option<SymbolId> = None;
 
     let mut cell_rise = None;
     let mut cell_fall = None;
@@ -1283,11 +1280,17 @@ fn parse_timing_body(
             Token::Ident("fall_constraint") => {
                 fall_const = parse_nldm_table(lexer, db, templates)?;
             }
+            Token::Ident("when") => {
+                if let Some(Token::Colon) = lexer.next_token()
+                    && let Some(Token::Str(s) | Token::Ident(s)) = lexer.next_token()
+                {
+                    when = Some(db.strings.intern(s));
+                }
+            }
             Token::LBrace => {
                 lexer.skip_balanced_braces();
             }
-            // Unknown timing attributes (including `when` conditionals, whose arcs this
-            // parser does not model) are skipped with their values.
+            // Unknown timing attributes are skipped with their values.
             Token::Ident(_) if skip_statement_or_group(lexer) => {
                 closed = true;
                 break;
@@ -1299,23 +1302,33 @@ fn parse_timing_body(
     let rel_parts: Vec<&str> = related_pins_str.split_whitespace().collect();
     if rel_parts.is_empty() {
         let sym = db.strings.intern("");
-        arcs_out.push((
-            sym, sense, ttype, cell_rise, cell_fall, rise_trans, fall_trans, rise_const, fall_const,
-        ));
+        arcs_out.push(RawArc {
+            related: sym,
+            when,
+            sense,
+            ttype,
+            cell_rise,
+            cell_fall,
+            rise_trans,
+            fall_trans,
+            rise_const,
+            fall_const,
+        });
     } else {
         for rel in rel_parts {
             let sym = db.strings.intern(rel.trim_matches('"'));
-            arcs_out.push((
-                sym,
+            arcs_out.push(RawArc {
+                related: sym,
+                when,
                 sense,
                 ttype,
-                cell_rise.clone(),
-                cell_fall.clone(),
-                rise_trans.clone(),
-                fall_trans.clone(),
-                rise_const.clone(),
-                fall_const.clone(),
-            ));
+                cell_rise: cell_rise.clone(),
+                cell_fall: cell_fall.clone(),
+                rise_trans: rise_trans.clone(),
+                fall_trans: fall_trans.clone(),
+                rise_const: rise_const.clone(),
+                fall_const: fall_const.clone(),
+            });
         }
     }
 
@@ -2271,6 +2284,186 @@ library (t) {
         let seq = cell.seq.as_ref().expect("seq");
         assert_eq!(db.strings.resolve(seq.state_var), "IQ");
         assert_eq!(seq.data_pin, None);
+    }
+
+    /// `minimum_period` fixture: a sequential cell whose CLK pin carries a
+    /// pin-level `min_period` attribute and four arcs — `when`-grouped rise
+    /// constraints, a fall-only arc, and a non-scalar rise table (the shape
+    /// the analysis side rejects). `related_output_pin`/`sim_opt` prove the
+    /// unrelated attributes still skip cleanly.
+    const MIN_PERIOD_LIB: &str = r#"
+library (min_period_lib) {
+    time_unit : "1ns";
+    capacitive_load_unit (1, pf);
+
+    lu_table_template (mp_tpl) {
+        variable_1 : input_net_transition;
+        variable_2 : total_output_net_capacitance;
+        index_1 ("0.01, 0.1");
+        index_2 ("0.001");
+    }
+
+    cell (mp_dff) {
+        area : 1.0;
+        ff ("IQ", "IQ_N") {
+            clocked_on : "CLK";
+            next_state : "D";
+        }
+        pin (CLK) {
+            direction : input;
+            clock : true;
+            min_period : 1.1;
+            timing () {
+                related_output_pin : "Q";
+                related_pin : "CLK";
+                rise_constraint(scalar) {
+                    values("0.950");
+                }
+                fall_constraint(scalar) {
+                    values("0.800");
+                }
+                sim_opt : "runlvl=5 accurate=1";
+                timing_type : "minimum_period";
+                when : "!D";
+            }
+            timing () {
+                related_pin : "CLK";
+                rise_constraint(scalar) {
+                    values("0.900");
+                }
+                timing_type : "minimum_period";
+                when : "D";
+            }
+            timing () {
+                related_pin : "CLK";
+                fall_constraint(scalar) {
+                    values("1.300");
+                }
+                timing_type : "minimum_period";
+            }
+            timing () {
+                related_pin : "CLK";
+                rise_constraint(mp_tpl) {
+                    values("0.700, 0.600");
+                }
+                timing_type : "minimum_period";
+            }
+        }
+        pin (D) {
+            direction : input;
+        }
+        pin (Q) {
+            direction : output;
+        }
+    }
+}
+"#;
+
+    fn mp_dff_cell(db: &LibDb) -> &LibCell {
+        db.cells
+            .iter()
+            .find(|c| db.strings.resolve(c.name) == "mp_dff")
+            .expect("mp_dff cell")
+    }
+
+    /// Global `LibPinId` and reference of the fixture's CLK pin.
+    fn mp_clk_pin(db: &LibDb) -> (LibPinId, &LibPin) {
+        let cell = mp_dff_cell(db);
+        let pins = db.cell_pins(cell);
+        let idx = pins
+            .iter()
+            .position(|p| db.strings.resolve(p.name) == "CLK")
+            .expect("CLK pin");
+        (LibPinId((cell.pin_offset + idx as u32) as u16), &pins[idx])
+    }
+
+    /// The fixture's CLK-targeted arcs, in library order.
+    fn mp_clk_arcs(db: &LibDb) -> Vec<&LibTimingArc> {
+        let (clk_id, _) = mp_clk_pin(db);
+        db.cell_arcs(mp_dff_cell(db))
+            .iter()
+            .filter(|a| a.target_pin == clk_id)
+            .collect()
+    }
+
+    #[test]
+    fn test_minimum_period_type_and_when() {
+        let db = parse_liberty_bytes(MIN_PERIOD_LIB.as_bytes()).expect("parse failed");
+        let (clk_id, clk_pin) = mp_clk_pin(&db);
+        assert_eq!(clk_pin.min_period, Some(1.1));
+
+        let arcs = mp_clk_arcs(&db);
+        assert_eq!(arcs.len(), 4);
+        for arc in &arcs {
+            assert_eq!(arc.timing_type, TimingType::MinimumPeriod);
+            assert_eq!(arc.related_pin, clk_id);
+        }
+        assert_eq!(db.strings.resolve(arcs[0].when.expect("when")), "!D");
+        assert_eq!(db.strings.resolve(arcs[1].when.expect("when")), "D");
+        assert_eq!(arcs[2].when, None);
+        assert_eq!(arcs[3].when, None);
+        assert_eq!(arcs[0].rise_constraint.as_ref().unwrap().values, vec![0.95]);
+        assert_eq!(arcs[0].fall_constraint.as_ref().unwrap().values, vec![0.8]);
+        assert_eq!(arcs[1].rise_constraint.as_ref().unwrap().values, vec![0.9]);
+        assert!(arcs[1].fall_constraint.is_none());
+        assert!(arcs[2].rise_constraint.is_none());
+        assert_eq!(arcs[2].fall_constraint.as_ref().unwrap().values, vec![1.3]);
+    }
+
+    #[test]
+    fn test_pin_min_period_time_unit() {
+        // `min_period` scales by `time_unit` like `max_transition`.
+        let lib = MIN_PERIOD_LIB
+            .replace("time_unit : \"1ns\";", "time_unit : \"2ns\";")
+            .replace("min_period : 1.1;", "min_period : 0.5;");
+        let db = parse_liberty_bytes(lib.as_bytes()).expect("parse failed");
+        let (_, clk_pin) = mp_clk_pin(&db);
+        assert_eq!(clk_pin.min_period, Some(1.0));
+    }
+
+    #[test]
+    fn test_non_scalar_min_period_constraint() {
+        let db = parse_liberty_bytes(MIN_PERIOD_LIB.as_bytes()).expect("parse failed");
+        let arcs = mp_clk_arcs(&db);
+        let non_scalar = arcs
+            .iter()
+            .find(|a| {
+                a.rise_constraint
+                    .as_ref()
+                    .is_some_and(|t| t.values.len() != 1)
+            })
+            .expect("non-scalar rise_constraint arc");
+        assert_eq!(
+            non_scalar.rise_constraint.as_ref().unwrap().values,
+            vec![0.7, 0.6]
+        );
+    }
+
+    #[test]
+    fn test_cache_roundtrip_min_period() {
+        let temp_dir =
+            std::env::temp_dir().join(format!("grus_test_mp_cache_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&temp_dir);
+        let lib_file = temp_dir.join("mp.lib");
+        std::fs::write(&lib_file, MIN_PERIOD_LIB).expect("write failed");
+        let cache_dir = temp_dir.join("cache");
+
+        load_liberty_in(&lib_file, &cache_dir).expect("cold load failed");
+
+        // The warm path: `read_cache` must return the new fields intact.
+        let bytes = std::fs::read(&lib_file).expect("read lib");
+        let hash = xxh3_64(&bytes);
+        let cached = read_cache(&cache_file(&cache_dir, hash), bytes.len() as u64, hash)
+            .expect("cache entry must exist and decode");
+        let (_, clk_pin) = mp_clk_pin(&cached);
+        assert_eq!(clk_pin.min_period, Some(1.1));
+        let arcs = mp_clk_arcs(&cached);
+        assert_eq!(arcs.len(), 4);
+        assert_eq!(arcs[0].timing_type, TimingType::MinimumPeriod);
+        assert_eq!(cached.strings.resolve(arcs[0].when.expect("when")), "!D");
+        assert_eq!(arcs[2].when, None);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 
     #[test]
