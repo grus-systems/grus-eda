@@ -183,11 +183,18 @@ Rules:
   one path segment (implement a small matcher; do **not** use
   `fnmatch` on the whole path — its `*` crosses `/`).
 - `match` (optional — omit for manual-audit rows that correspond to
-  no scanned token, e.g. the gcell per-index alphas):
+  no scanned token, e.g. the gcell per-index alphas, and for the
+  test-coupling declaration rows):
   - `family` required when `match` is present;
   - exactly one of `token` (case-insensitive equality against the
     hit's `match_text`) or `pattern` (regex, `re.IGNORECASE`,
     `re.search` against `match_text`).
+  - **A match-less row can never classify a `production` or
+    `unknown` hit** — it covers only test-region hits. This keeps
+    audit rows from silently absorbing a future production hit in
+    their `paths`; such a hit stays uncovered and fails the check.
+    Every production/unknown hit therefore needs a row with an
+    explicit `match`.
 - `regions` (optional): subset of the five region names; default =
   all regions. Use it to keep a `production-blocker` row from
   absorbing `test-inline` hits in the same file (those stay
