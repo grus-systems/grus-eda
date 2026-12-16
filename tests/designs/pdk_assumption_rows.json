@@ -130,14 +130,37 @@
       "id": "cts-config-sky130-defaults",
       "class": "production-blocker",
       "paths": ["crates/grus-eda-core/src/cts/mod.rs"],
+      "match": { "family": "pdk-name", "pattern": "^sky130_fd_sc_hd__" },
       "regions": ["production", "unknown"],
-      "effect": "CtsConfig::default hardcodes sky130 clock buffers (clkbuf_8/4/2, root clkbuf_16) and wire_layer 'met2'. run_cts is invoked with CtsConfig::default() and no CLI seam exposes buf_list/root_buf, so CTS cannot run on a PDK without those exact cells.",
+      "effect": "CtsConfig::default hardcodes sky130 clock buffer masters (clkbuf_8/4/2, root clkbuf_16; sibling rows cts-config-cell-names/-wire-layer cover the other families). run_cts is invoked with CtsConfig::default() and no CLI seam exposes buf_list/root_buf, so CTS cannot run on a PDK without those exact cells.",
       "gf180_impact": "gf180mcuD has no sky130_fd_sc_hd__clkbuf_* cells; run_cts fails macro lookup or silently builds a wrong tree.",
       "evidence": [
         "crates/grus-eda-core/src/cts/mod.rs:46-58",
         "crates/grus-eda/src/main.rs:2693-2699"
       ],
       "follow_up": "Expose buf_list/root_buf/wire_layer as CLI or spec-file inputs; derive candidates from the loaded library."
+    },
+    {
+      "id": "cts-config-cell-names",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/cts/mod.rs"],
+      "match": { "family": "cell-fragment", "pattern": "^clkbuf_\\d+$" },
+      "regions": ["production", "unknown"],
+      "effect": "The clkbuf_N fragments of the same CtsConfig::default buffer list — same blocker, tracked per family for census attribution.",
+      "gf180_impact": "Same as cts-config-sky130-defaults.",
+      "evidence": ["crates/grus-eda-core/src/cts/mod.rs:50-54"],
+      "follow_up": "Same as cts-config-sky130-defaults."
+    },
+    {
+      "id": "cts-config-wire-layer",
+      "class": "production-blocker",
+      "paths": ["crates/grus-eda-core/src/cts/mod.rs"],
+      "match": { "family": "layer-token", "token": "met2" },
+      "regions": ["production", "unknown"],
+      "effect": "CtsConfig::default sets wire_layer 'met2' for CTS delay estimation — a sky130 layer name with no CLI seam (unlike the STA --wire-layer flag).",
+      "gf180_impact": "CTS wire RC resolves the wrong layer or fails lookup on gf180.",
+      "evidence": ["crates/grus-eda-core/src/cts/mod.rs:56"],
+      "follow_up": "Same as cts-config-sky130-defaults."
     },
     {
       "id": "cts-dummy-candidates",
@@ -250,8 +273,8 @@
       ],
       "match": { "family": "model-id", "token": "RD_SCALE" },
       "regions": ["production", "unknown"],
-      "effect": "RD_SCALE (3.01x) scales driver resistance in the DMP/Elmore delay path; fitted on sky130/picorv32 arcs. The dmp.rs hits are the rd_scale parameter that carries the same quantity.",
-      "gf180_impact": "Reusing 3.01x on gf180 Liberty arcs mis-estimates slew/delay; needs per-PDK fitting.",
+      "effect": "RD_SCALE (3.0) scales driver resistance in the DMP/Elmore delay path; the shipped constant was fitted as 3.01x delay_slope on sky130/picorv32 shielded arcs. The dmp.rs hits are the rd_scale parameter that carries the same quantity.",
+      "gf180_impact": "Reusing the sky130-fitted constant on gf180 Liberty arcs mis-estimates slew/delay; needs per-PDK fitting.",
       "evidence": [
         "crates/grus-eda-core/src/sta/analysis.rs:23",
         "crates/grus-eda-core/src/sta/analysis.rs:1228",

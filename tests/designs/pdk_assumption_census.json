@@ -1,5 +1,5 @@
 {
-  "input_revision": "3d395cf97f999e82166482ff815ac4b103556756",
+  "input_revision": "54f8e9b933231efce11db427714978dab2e35de1",
   "rows": {
     "audit_only_rows": [
       "congestion-layer-band",
@@ -17,7 +17,7 @@
     "by_class": {
       "documentation-only": 1,
       "false-positive": 3,
-      "production-blocker": 12,
+      "production-blocker": 14,
       "production-calibration": 4,
       "production-parameter": 14,
       "test-only": 2
@@ -54,8 +54,24 @@
       },
       {
         "class": "production-blocker",
-        "effect": "CtsConfig::default hardcodes sky130 clock buffers (clkbuf_8/4/2, root clkbuf_16) and wire_layer 'met2'. run_cts is invoked with CtsConfig::default() and no CLI seam exposes buf_list/root_buf, so CTS cannot run on a PDK without those exact cells.",
+        "effect": "The clkbuf_N fragments of the same CtsConfig::default buffer list \u2014 same blocker, tracked per family for census attribution.",
+        "id": "cts-config-cell-names",
+        "paths": [
+          "crates/grus-eda-core/src/cts/mod.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "CtsConfig::default hardcodes sky130 clock buffer masters (clkbuf_8/4/2, root clkbuf_16; sibling rows cts-config-cell-names/-wire-layer cover the other families). run_cts is invoked with CtsConfig::default() and no CLI seam exposes buf_list/root_buf, so CTS cannot run on a PDK without those exact cells.",
         "id": "cts-config-sky130-defaults",
+        "paths": [
+          "crates/grus-eda-core/src/cts/mod.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "CtsConfig::default sets wire_layer 'met2' for CTS delay estimation \u2014 a sky130 layer name with no CLI seam (unlike the STA --wire-layer flag).",
+        "id": "cts-config-wire-layer",
         "paths": [
           "crates/grus-eda-core/src/cts/mod.rs"
         ]
@@ -254,7 +270,7 @@
       },
       {
         "class": "production-calibration",
-        "effect": "RD_SCALE (3.01x) scales driver resistance in the DMP/Elmore delay path; fitted on sky130/picorv32 arcs. The dmp.rs hits are the rd_scale parameter that carries the same quantity.",
+        "effect": "RD_SCALE (3.0) scales driver resistance in the DMP/Elmore delay path; the shipped constant was fitted as 3.01x delay_slope on sky130/picorv32 shielded arcs. The dmp.rs hits are the rd_scale parameter that carries the same quantity.",
         "id": "sta-rd-scale",
         "paths": [
           "crates/grus-eda-core/src/sta/analysis.rs",
@@ -282,7 +298,7 @@
         ]
       }
     ],
-    "total": 36
+    "total": 38
   },
   "scan": {
     "file_counts": {
@@ -620,7 +636,7 @@
     "unknown_region_spans": []
   },
   "scanner": {
-    "coverage_rule": "Comment-context hits are always documentation-only and never need a row. Other hits are covered by the first row (JSON file order) whose paths glob, match (family + token equality or pattern search, case-insensitive) and regions (default all) apply. Uncovered hits in test regions are test-only; uncovered hits in production/unknown regions fail the check.",
+    "coverage_rule": "Comment-context hits are always documentation-only and never need a row. Other hits are covered by the first row (JSON file order) whose paths glob, match (family + token equality or pattern search, case-insensitive) and regions (default all) apply. A row without `match` covers only test-region hits \u2014 it can never classify production or unknown hits, so a new production hit in an audit row's paths fails loudly. Uncovered hits in test regions are test-only; uncovered hits in production/unknown regions fail the check.",
     "families": {
       "cell-fragment": {
         "kind": "regex",

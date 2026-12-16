@@ -114,7 +114,9 @@ def _char_literal_end(text, i):
     if j >= n:
         return None
     if text[j] == "\\":
-        k = j + 1
+        # `\` escapes exactly one char; skip both before scanning for the
+        # closing quote so `'\\'` and `'\''` terminate correctly.
+        k = j + 2
         while k < n:
             ch = text[k]
             if ch == "\\":
@@ -144,10 +146,12 @@ def _string_prefix_at(text, quote_pos):
         return None
     c = text[i]
     if c == "r":
-        start = i
+        # `r`, `br`, `cr` are raw-string prefixes.
+        start = i - 1 if i - 1 >= 0 and text[i - 1] in "bc" else i
         is_raw = True
     elif c in "bc":
-        # `br`/`cr` are raw; bare `b`/`c` are escaped strings.
+        # bare `b`/`c` are escaped strings; `rb`/`rc` are not valid Rust
+        # prefixes but treating them as raw is the safe direction.
         if i - 1 >= 0 and text[i - 1] == "r":
             start = i - 1
             is_raw = True
@@ -613,11 +617,16 @@ def load_rows(root):
 
 
 def row_covers(row, hit):
+    m = row["match"]
+    if m is None and hit["region"] not in TEST_REGIONS:
+        # A row without `match` is an audit/test-coupling declaration: it may
+        # classify test-region hits but must never silently classify a
+        # production or unknown hit — those stay uncovered and fail loudly.
+        return False
     if row["regions"] is not None and hit["region"] not in row["regions"]:
         return False
     if not any(_glob_match(hit["file"], p) for p in row["paths"]):
         return False
-    m = row["match"]
     if m is None:
         return True
     if m["family"] != hit["family"]:
@@ -877,8 +886,11 @@ def build_census(root, rows_raw, rows, rule_ids, collected, regions, unknown_spa
                 "need a row. Other hits are covered by the first row (JSON "
                 "file order) whose paths glob, match (family + token equality "
                 "or pattern search, case-insensitive) and regions (default "
-                "all) apply. Uncovered hits in test regions are test-only; "
-                "uncovered hits in production/unknown regions fail the check."
+                "all) apply. A row without `match` covers only test-region "
+                "hits — it can never classify production or unknown hits, so "
+                "a new production hit in an audit row's paths fails loudly. "
+                "Uncovered hits in test regions are test-only; uncovered hits "
+                "in production/unknown regions fail the check."
             ),
         },
         "scan": {
