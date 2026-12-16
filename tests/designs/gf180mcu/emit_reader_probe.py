@@ -1,0 +1,1363 @@
+#!/usr/bin/env python3
+"""Assemble the gf180mcuD reader/zero-wire-STA probe census.
+
+Unlike emit_census.py (which runs inside the pinned LibreLane
+container), this script runs on the host: it hashes the pinned inputs
+against the committed scoping census, executes the grus-eda reader
+probes as independent subprocesses, compares the zero-wire STA report
+against the OpenROAD reference JSON, and writes the compact committed
+census. Everything large stays under gitignored runs/reader-probe/.
+
+Usage:
+    emit_reader_probe.py artifacts [--post-regen] [--env-exit N] [--flow-exit N]
+    emit_reader_probe.py probes
+    emit_reader_probe.py census
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[2]
+RUNS = HERE / "runs"
+RP = RUNS / "reader-probe"
+PROBES_DIR = RP / "probes"
+REF_DIR = RP / "ref"
+SCOPING_CENSUS = HERE / "census.json"
+OUT_CENSUS = HERE / "reader_probe_census.json"
+
+IMAGE = "ghcr.io/librelane/librelane:3.0.16"
+PIN = "54435919abffb937387ec956209f9cf5fd2dfbee"
+FAMILY = "gf180mcu"
+VARIANT = "gf180mcuD"
+SCL = "gf180mcu_fd_sc_mcu7t5v0"
+PDK_HOST_ROOT = Path(os.environ.get("PDK_ROOT", os.path.expanduser("~/.ciel")))
+VARIANT_DIR = PDK_HOST_ROOT / "ciel" / FAMILY / "versions" / PIN / VARIANT
+SCL_DIR = VARIANT_DIR / "libs.ref" / SCL
+
+LIB = SCL_DIR / "lib" / f"{SCL}__tt_025C_5v00.lib"
+LEF = SCL_DIR / "lef" / f"{SCL}.lef"
+TLEF = SCL_DIR / "techlef" / f"{SCL}__nom.tlef"
+
+DEF = RUNS / "probe" / "final" / "def" / "gcd.def"
+VERILOG = RUNS / "probe" / "final" / "nl" / "gcd.nl.v"
+SDC = RUNS / "probe" / "final" / "sdc" / "gcd.sdc"
+JSON_NL = RUNS / "probe" / "02-yosys-synthesis" / "gcd.nl.v.json"
+
+GRUS = Path(
+    os.environ.get("GRUS_EDA_BIN", str(REPO_ROOT / "target" / "release" / "grus-eda"))
+)
+
+PROBE_TIMEOUT_S = 900
+NAME_CAP = 50
+TOP_DIVERGENCES = 20
+TOL_ABS_PS = 5.0
+TOL_REL = 0.01
+
+ENDPOINT_FIELDS = [
+    "max_arr_ns",
+    "max_req_ns",
+    "max_slack_ns",
+    "max_slew_ns",
+    "min_arr_ns",
+    "min_req_ns",
+    "min_slack_ns",
+    "min_slew_ns",
+]
+RANK_FIELDS = ["max_slack_ns", "min_slack_ns", "max_arr_ns", "min_arr_ns"]
+REPORT_FIELDS = ["wns_max_ns", "tns_max_ns", "wns_min_ns", "tns_min_ns"]
+
+NOT_RUN = [
+    "placement/guide RC parasitics",
+    "SPEF",
+    "routing/DRT",
+    "DRC",
+    "power/CTS/IR-drop",
+    "multi-corner STA",
+    "production Rust changes",
+    "multi-PDK abstraction",
+    "sky130-assumption inventory",
+    "PDK data or large artifacts committed",
+    "gf180mcu/sg13g2/multi-PDK support claims",
+    "OpenSTA source reading (GPL — command output only)",
+]
+
+
+def iso_now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def read_json(path: Path):
+    try:
+        with open(path, "r", errors="replace") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def rel_design(path: Path) -> str:
+    """Path relative to the gf180mcu design dir (runs/... style)."""
+    try:
+        return str(path.resolve().relative_to(HERE))
+    except ValueError:
+        return str(path)
+
+
+def logical_path(path: Path) -> str:
+    """Repo-relative or pdk-relative path for census argv records."""
+    try:
+        return str(path.resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        pass
+    try:
+        return "pdk/" + str(path.resolve().relative_to(PDK_HOST_ROOT))
+    except ValueError:
+        return str(path)
+
+
+# ---------------------------------------------------------------------------
+# inputs / artifacts
+# ---------------------------------------------------------------------------
+
+
+def input_specs():
+    pdk_prefix = f"ciel/{FAMILY}/versions/{PIN}/{VARIANT}"
+
+    def pdk_file(name: str, host: Path):
+        return {
+            "group": "pdk",
+            "key": name,
+            "logical_path": f"libs.ref/{SCL}/{name}",
+            "host_path": host,
+            "container_path": f"/pdk/{pdk_prefix}/libs.ref/{SCL}/{name}",
+        }
+
+    def artifact(logical: str, host: Path):
+        return {
+            "group": "artifacts",
+            "key": Path(logical).stem,
+            "logical_path": logical,
+            "host_path": host,
+            "container_path": None,
+        }
+
+    return [
+        pdk_file(f"lib/{SCL}__tt_025C_5v00.lib", LIB),
+        pdk_file(f"lef/{SCL}.lef", LEF),
+        pdk_file(f"techlef/{SCL}__nom.tlef", TLEF),
+        artifact("runs/probe/final/def/gcd.def", DEF),
+        artifact("runs/probe/final/nl/gcd.nl.v", VERILOG),
+        artifact("runs/probe/final/sdc/gcd.sdc", SDC),
+        artifact("runs/probe/02-yosys-synthesis/gcd.nl.v.json", JSON_NL),
+    ]
+
+
+def expected_hashes():
+    """{(group, logical_path): {bytes, sha256}} from the scoping census."""
+    exp = {}
+    census = read_json(SCOPING_CENSUS)
+    if not isinstance(census, dict):
+        return exp
+    for a in census.get("artifacts", []):
+        exp[("artifacts", a.get("path"))] = {
+            "bytes": a.get("bytes"),
+            "sha256": a.get("sha256"),
+        }
+    for rel, v in (census.get("pdk", {}) or {}).get("key_files", {}).items():
+        exp[("pdk", rel)] = {"bytes": v.get("bytes"), "sha256": v.get("sha256")}
+    return exp
+
+
+def measure_inputs():
+    exp = expected_hashes()
+    records = []
+    for spec in input_specs():
+        e = exp.get((spec["group"], spec["logical_path"])) or {}
+        rec = {
+            "group": spec["group"],
+            "logical_path": spec["logical_path"],
+            "host_path": str(spec["host_path"]),
+            "present": False,
+            "bytes": None,
+            "sha256": None,
+            "expected_sha256": e.get("sha256"),
+            "expected_bytes": e.get("bytes"),
+            "match": False,
+        }
+        if spec["group"] == "pdk":
+            rec["container_path"] = spec["container_path"]
+        p = spec["host_path"]
+        if p.is_file():
+            rec["present"] = True
+            rec["bytes"] = p.stat().st_size
+            rec["sha256"] = sha256_file(p)
+            rec["match"] = bool(
+                e.get("sha256")
+                and rec["sha256"] == e.get("sha256")
+                and rec["bytes"] == e.get("bytes")
+            )
+        records.append(rec)
+    return records
+
+
+def cmd_artifacts(post_regen: bool, env_exit, flow_exit) -> int:
+    records = measure_inputs()
+    all_match = all(r["match"] for r in records)
+    # --post-regen re-measures after probe.sh env+flow; the first-pass
+    # verdict recorded by the earlier call must survive the overwrite.
+    prior = read_json(RP / "artifacts.json") or {}
+    if post_regen:
+        decision = "regenerated" if all_match else "mismatch"
+        first_pass = prior.get("first_pass_all_match")
+        if first_pass is None:
+            first_pass = False
+        flow_rerun = {
+            "phases_run": ["env", "flow"],
+            "post_regen_all_match": all_match,
+            "env_exit": env_exit,
+            "flow_exit": flow_exit,
+        }
+    else:
+        decision = "reused" if all_match else "regenerated"
+        first_pass = all_match
+        flow_rerun = (
+            None
+            if all_match
+            else {"phases_run": [], "post_regen_all_match": None}
+        )
+    payload = {
+        "decision": decision,
+        "first_pass_all_match": first_pass,
+        "generated_at": iso_now(),
+        "files": records,
+        "flow_rerun": flow_rerun,
+    }
+    RP.mkdir(parents=True, exist_ok=True)
+    tmp = RP / "artifacts.json.tmp"
+    tmp.write_text(json.dumps(payload, indent=2) + "\n")
+    os.replace(tmp, RP / "artifacts.json")
+    if not post_regen and all_match:
+        print("reused")
+    elif post_regen and not all_match:
+        print("mismatch")
+    else:
+        print("regenerated")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# probes
+# ---------------------------------------------------------------------------
+
+RE_LIBERTY = re.compile(
+    r"Loaded Liberty: library=(\S+), cells=(\d+), pins=(\d+), "
+    r"seq_cells=(\d+) \(ff=(\d+), latch=(\d+)\), arcs=(\d+)"
+)
+RE_LEF = re.compile(
+    r"Loaded LEF: dbu/um=(\d+), site=(\S+) \((\d+)x(\d+) dbu\), "
+    r"routing_layers=(\d+), macros=(\d+), macro_pins=(\d+)"
+)
+RE_NETLIST = re.compile(
+    r"Loaded (Yosys JSON|Verilog): design=(\S+), cells=(\d+), nets=(\d+), io_pins=(\d+)"
+)
+RE_DEF = re.compile(
+    r"Loaded DEF: design=(\S+), cells=(\d+), rows=(\d+), tracks=(\d+), "
+    r"nets=(\d+), io_pins=(\d+), hpwl=([\d.]+)um \((\d+) dbu\)"
+)
+RE_FLOORPLAN = re.compile(
+    r"Floorplan: design=(\S+), cells=(\d+), nets=(\d+), io_pins=(\d+), "
+    r"die=(\d+)x(\d+) dbu, rows=(\d+), site=([^,\s]+)"
+)
+RE_CONGESTION = re.compile(
+    r"Congestion Estimation: design=(\S+), grid=(\d+)x(\d+), "
+    r"tile_w=(\d+) dbu, tile_h=(\d+) dbu"
+)
+# {:.6} formatting can yield NaN/inf for absent timing, so slack fields
+# take any non-space token rather than a numeric pattern.
+RE_STA = re.compile(
+    r"STA \(([^)]+)\): endpoints=(\d+), setup wns=(\S+) "
+    r"tns=(\S+) viol=(\d+), hold wns=(\S+) "
+    r"tns=(\S+) viol=(\d+), elapsed=([\d.]+)ms"
+)
+RE_PULSE = re.compile(r"pulse-width checks: (\d+) \((\d+) violating\)")
+RE_LEF_SKIP = re.compile(r"lef: skipped (\d+) statements")
+FIRST_ERR_RE = re.compile(r"(^|\s)(Error:|error:|panicked)")
+
+# check-e0 stdout stage markers: "Loading X" opens a stage, the matching
+# "Loaded X:" line closes it. The last open stage at failure time is the
+# one that died; none open after all loads means post_parse.
+CHECK_E0_STAGES = [
+    ("Loading Liberty", "Loaded Liberty:", "liberty"),
+    ("Loading LEF", "Loaded LEF:", "lef"),
+    ("Loading Yosys JSON", "Loaded Yosys JSON:", "yosys_json"),
+    ("Loading Verilog", "Loaded Verilog:", "verilog"),
+    ("Loading DEF", "Loaded DEF:", "def"),
+]
+
+
+def failed_stage_check_e0(stdout_text: str) -> str | None:
+    pending = None
+    seen = False
+    for line in stdout_text.splitlines():
+        for load_m, done_m, stage in CHECK_E0_STAGES:
+            if load_m in line:
+                pending = stage
+                seen = True
+            elif done_m in line:
+                if pending == stage:
+                    pending = None
+    if not seen:
+        return None
+    return pending if pending is not None else "post_parse"
+
+
+def extract_counts(stdout_text: str, stderr_text: str, kind: str) -> dict:
+    counts: dict = {}
+    for rx, keys in (
+        (RE_LIBERTY, ["library", "cells", "pins", "seq_cells", "ff", "latch", "arcs"]),
+        (
+            RE_LEF,
+            ["dbu_per_um", "site", "site_w_dbu", "site_h_dbu", "routing_layers", "macros", "macro_pins"],
+        ),
+        (RE_NETLIST, ["netlist_kind", "design", "cells", "nets", "io_pins"]),
+        (
+            RE_DEF,
+            ["design", "cells", "rows", "tracks", "nets", "io_pins", "hpwl_um", "hpwl_dbu"],
+        ),
+        (
+            RE_FLOORPLAN,
+            ["design", "cells", "nets", "io_pins", "die_w_dbu", "die_h_dbu", "rows", "site"],
+        ),
+        (RE_CONGESTION, ["design", "grid_x", "grid_y", "tile_w_dbu", "tile_h_dbu"]),
+        (
+            RE_STA,
+            [
+                "parasitic_mode",
+                "endpoints",
+                "setup_wns",
+                "setup_tns",
+                "setup_viol",
+                "hold_wns",
+                "hold_tns",
+                "hold_viol",
+                "elapsed_ms",
+            ],
+        ),
+    ):
+        m = rx.search(stdout_text)
+        if m:
+            for k, v in zip(keys, m.groups()):
+                counts[k] = v
+    m = RE_PULSE.search(stdout_text)
+    if m:
+        counts["pulse_width_checks"] = m.group(1)
+        counts["pulse_width_violating"] = m.group(2)
+    m = RE_LEF_SKIP.search(stderr_text)
+    if m:
+        counts["lef_skipped_statements"] = m.group(1)
+    return counts
+
+
+def first_error_excerpt(stderr_text: str, stdout_text: str, limit: int = 20) -> str | None:
+    for text in (stderr_text, stdout_text):
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            if FIRST_ERR_RE.search(line):
+                return "\n".join(lines[i : i + limit])
+    return None
+
+
+def stderr_excerpt(stderr_text: str, limit: int = 10) -> str | None:
+    lines = [ln for ln in stderr_text.splitlines() if ln.strip()]
+    if not lines:
+        return None
+    return "\n".join(lines[:limit])
+
+
+def sta_fields_from_json(json_path: Path):
+    """Flatten the fields the census `sta` block needs from a StaReport."""
+    report = read_json(json_path)
+    if not isinstance(report, dict):
+        return None
+    endpoints = report.get("endpoints")
+    skipped = report.get("skipped")
+    return {
+        "endpoints": len(endpoints) if isinstance(endpoints, list) else None,
+        "wns_max_ns": report.get("wns_max_ns"),
+        "tns_max_ns": report.get("tns_max_ns"),
+        "wns_min_ns": report.get("wns_min_ns"),
+        "tns_min_ns": report.get("tns_min_ns"),
+        "setup_violations": report.get("setup_violations"),
+        "hold_violations": report.get("hold_violations"),
+        "pulse_width_checks": (
+            len(report["pulse_width_checks"])
+            if isinstance(report.get("pulse_width_checks"), list)
+            else None
+        ),
+        "critical_paths": (
+            len(report["critical_paths"])
+            if isinstance(report.get("critical_paths"), list)
+            else None
+        ),
+        "domains": (
+            len(report["domains"]) if isinstance(report.get("domains"), list) else None
+        ),
+        "skipped": skipped if isinstance(skipped, dict) else None,
+        "report": report,
+    }
+
+
+def probe_table():
+    out_dir = PROBES_DIR
+    sta_json = out_dir / "sta_zero_wire.sta.json"
+    sta_strict_json = out_dir / "sta_zero_wire_strict.sta.json"
+    fp_json = out_dir / "floorplan_json.def"
+    fp_v = out_dir / "floorplan_verilog.def"
+    base_sta = [
+        "sta",
+        "--lib", str(LIB),
+        "--tlef", str(TLEF),
+        "--lef", str(LEF),
+        "--def", str(DEF),
+        "--sdc", str(SDC),
+        "--parasitics", "none",
+    ]
+    return [
+        {
+            "name": "liberty",
+            "kind": "check-e0",
+            "args": ["check-e0", "--lib", str(LIB)],
+        },
+        {
+            "name": "lef",
+            "kind": "check-e0",
+            "args": [
+                "check-e0", "--lib", str(LIB),
+                "--tlef", str(TLEF), "--lef", str(LEF),
+            ],
+        },
+        {
+            "name": "yosys_json",
+            "kind": "check-e0",
+            "args": [
+                "check-e0", "--lib", str(LIB),
+                "--tlef", str(TLEF), "--lef", str(LEF),
+                "--json", str(JSON_NL),
+            ],
+        },
+        {
+            "name": "verilog",
+            "kind": "check-e0",
+            "args": [
+                "check-e0", "--lib", str(LIB),
+                "--tlef", str(TLEF), "--lef", str(LEF),
+                "--verilog", str(VERILOG),
+            ],
+        },
+        {
+            "name": "def",
+            "kind": "check-e0",
+            "args": [
+                "check-e0", "--lib", str(LIB),
+                "--tlef", str(TLEF), "--lef", str(LEF),
+                "--def", str(DEF),
+            ],
+        },
+        {
+            "name": "lef_def_nolib",
+            "kind": "congestion",
+            "args": [
+                "congestion",
+                "--tlef", str(TLEF), "--lef", str(LEF), "--def", str(DEF),
+            ],
+        },
+        {
+            "name": "json_nolib",
+            "kind": "floorplan",
+            "args": [
+                "floorplan",
+                "--tlef", str(TLEF), "--lef", str(LEF),
+                "--json", str(JSON_NL), "--out", str(fp_json),
+            ],
+        },
+        {
+            "name": "verilog_nolib",
+            "kind": "floorplan",
+            "args": [
+                "floorplan",
+                "--tlef", str(TLEF), "--lef", str(LEF),
+                "--verilog", str(VERILOG), "--out", str(fp_v),
+            ],
+        },
+        {
+            "name": "sta_zero_wire",
+            "kind": "sta",
+            "args": base_sta + ["--json", str(sta_json)],
+            "sta_json": sta_json,
+        },
+        {
+            "name": "sta_zero_wire_strict",
+            "kind": "sta",
+            "args": base_sta + ["--strict", "--json", str(sta_strict_json)],
+            "sta_json": sta_strict_json,
+            "gate_on": "sta_zero_wire",
+        },
+    ]
+
+
+def run_one_probe(grus: str, spec: dict, records: dict) -> dict:
+    name = spec["name"]
+    argv = [grus] + spec["args"]
+    rec = {
+        "ran": True,
+        "argv": ["grus-eda"] + [logical_path(Path(a)) if a.startswith("/") else a for a in spec["args"]],
+        "exit_code": None,
+        "runtime_ms": None,
+        "counts": {},
+        "failed_stage": None,
+        "first_error": None,
+        "stderr_excerpt": None,
+        "stdout_log": rel_design(PROBES_DIR / f"{name}.stdout.log"),
+        "stderr_log": rel_design(PROBES_DIR / f"{name}.stderr.log"),
+    }
+    t0 = time.monotonic()
+    try:
+        cp = subprocess.run(
+            argv, capture_output=True, timeout=PROBE_TIMEOUT_S
+        )
+        rc = cp.returncode
+        out_b, err_b = cp.stdout, cp.stderr
+        timed_out = False
+    except subprocess.TimeoutExpired as e:
+        rc = None
+        out_b = e.stdout or b""
+        err_b = e.stderr or b""
+        timed_out = True
+    rec["runtime_ms"] = int((time.monotonic() - t0) * 1000)
+    rec["exit_code"] = rc
+
+    out_text = out_b.decode("utf-8", "replace")
+    err_text = err_b.decode("utf-8", "replace")
+    (PROBES_DIR / f"{name}.stdout.log").write_text(out_text)
+    (PROBES_DIR / f"{name}.stderr.log").write_text(err_text)
+
+    rec["counts"] = extract_counts(out_text, err_text, spec["kind"])
+    rec["stderr_excerpt"] = stderr_excerpt(err_text)
+
+    failed = timed_out or rc != 0
+    if failed:
+        if timed_out:
+            rec["first_error"] = f"probe timed out after {PROBE_TIMEOUT_S}s"
+        else:
+            rec["first_error"] = first_error_excerpt(err_text, out_text)
+        if spec["kind"] == "check-e0":
+            rec["failed_stage"] = failed_stage_check_e0(out_text)
+
+    if spec["kind"] == "sta":
+        elapsed = rec["counts"].get("elapsed_ms")
+        sta = {
+            "ran": True,
+            "exit_code": rc,
+            "runtime_ms": rec["runtime_ms"],
+            "elapsed_ms_reported": (
+                float(elapsed) if elapsed is not None else None
+            ),
+            "json_path": rel_design(spec["sta_json"]),
+        }
+        fields = sta_fields_from_json(spec["sta_json"])
+        if fields is not None:
+            report = fields.pop("report")
+            sta.update(fields)
+            rec["sta_report"] = report
+        else:
+            sta["report_missing"] = True
+        rec.update(sta)
+
+    (PROBES_DIR / f"{name}.json").write_text(json.dumps(rec, indent=2) + "\n")
+    records[name] = rec
+    return rec
+
+
+def cmd_probes() -> int:
+    PROBES_DIR.mkdir(parents=True, exist_ok=True)
+    specs = probe_table()
+    records: dict = {}
+
+    if not GRUS.is_file():
+        reason = f"grus-eda binary not found: {GRUS}"
+        for spec in specs:
+            rec = {"ran": False, "reason": reason}
+            (PROBES_DIR / f"{spec['name']}.json").write_text(
+                json.dumps(rec, indent=2) + "\n"
+            )
+            records[spec["name"]] = rec
+        print(f"probes: {reason}")
+        return 0
+
+    for spec in specs:
+        gate = spec.get("gate_on")
+        if gate is not None:
+            base = records.get(gate)
+            if not (base and base.get("ran") and base.get("exit_code") == 0):
+                rec = {
+                    "ran": False,
+                    "reason": "base sta failed before reporting",
+                }
+                (PROBES_DIR / f"{spec['name']}.json").write_text(
+                    json.dumps(rec, indent=2) + "\n"
+                )
+                records[spec["name"]] = rec
+                continue
+        rec = run_one_probe(str(GRUS), spec, records)
+        tail = f"exit={rec['exit_code']} {rec['runtime_ms']}ms"
+        print(f"probe {spec['name']}: {tail}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# cell-name census
+# ---------------------------------------------------------------------------
+
+RE_MACRO = re.compile(r"^MACRO\s+(\S+)", re.M)
+RE_LIB_CELL = re.compile(r'^\s*cell\s*\(\s*"?([^"\s)]+)"?')
+RE_VERILOG_TOKEN = re.compile(r"[A-Za-z_\\][A-Za-z0-9_\\\[\].]*")
+RE_DEF_COMP = re.compile(r"^-\s+(\S+)\s+(\S+)\s+\+")
+
+
+def unescape_name(name: str) -> str:
+    return name[1:] if name.startswith("\\") else name
+
+
+def capped(names, cap=NAME_CAP):
+    s = sorted(names)
+    return {"count": len(s), "names": s[:cap]}
+
+
+def name_set(path: Path, regex, unescape=False) -> set:
+    out = set()
+    try:
+        with open(path, "r", errors="replace") as f:
+            for line in f:
+                m = regex.match(line)
+                if m:
+                    name = m.group(1)
+                    out.add(unescape_name(name) if unescape else name)
+    except OSError:
+        return set()
+    return out
+
+
+def verilog_cell_types(path: Path, lef_macros: set) -> set:
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return set()
+    out = set()
+    for tok in RE_VERILOG_TOKEN.findall(text):
+        t = unescape_name(tok)
+        if "__" in t or t in lef_macros:
+            out.add(t)
+    return out
+
+
+def yosys_json_types(path: Path) -> set:
+    data = read_json(path)
+    out = set()
+    if not isinstance(data, dict):
+        return out
+    for mod in (data.get("modules") or {}).values():
+        for cell in (mod.get("cells") or {}).values():
+            t = cell.get("type") if isinstance(cell, dict) else None
+            if isinstance(t, str) and t:
+                out.add(unescape_name(t))
+    return out
+
+
+def def_component_types(path: Path) -> tuple[set, int]:
+    """Cell-type names from the DEF COMPONENTS section + instance count."""
+    types = set()
+    count = 0
+    in_components = False
+    try:
+        with open(path, "r", errors="replace") as f:
+            for line in f:
+                s = line.strip()
+                if s.startswith("COMPONENTS"):
+                    in_components = True
+                    continue
+                if in_components and s.startswith("END COMPONENTS"):
+                    break
+                if not in_components:
+                    continue
+                m = RE_DEF_COMP.match(s)
+                if m:
+                    types.add(m.group(2))
+                    count += 1
+    except OSError:
+        return set(), 0
+    return types, count
+
+
+def build_cell_names():
+    cell = {"def": None, "name_sets": {}, "resolution_diffs": {}, "note": None}
+    def_types, def_count = def_component_types(DEF)
+    cell["def"] = {
+        "source": "runs/probe/final/def/gcd.def COMPONENTS section",
+        "instances": def_count,
+        "distinct_cells": len(def_types),
+        "gf180_prefixed_cells": sum(
+            1 for t in def_types if t.startswith(f"{SCL}__")
+        ),
+        "gf180_prefixed_names": sorted(t for t in def_types if t.startswith(f"{SCL}__"))[:NAME_CAP],
+        "non_gf180_names": sorted(t for t in def_types if not t.startswith(f"{SCL}__"))[:NAME_CAP],
+    }
+
+    lef_macros = set()
+    for p in (LEF, TLEF):
+        if p.is_file():
+            lef_macros |= name_set(p, RE_MACRO)
+    liberty_cells = name_set(LIB, RE_LIB_CELL) if LIB.is_file() else set()
+    v_types = verilog_cell_types(VERILOG, lef_macros) if VERILOG.is_file() else set()
+    j_types = yosys_json_types(JSON_NL) if JSON_NL.is_file() else set()
+
+    cell["name_sets"] = {
+        "lef_macros": capped(lef_macros) if (LEF.is_file() or TLEF.is_file()) else None,
+        "liberty_cells": capped(liberty_cells) if LIB.is_file() else None,
+        "verilog_cell_types": capped(v_types) if VERILOG.is_file() else None,
+        "yosys_json_types": capped(j_types) if JSON_NL.is_file() else None,
+    }
+
+    def diff(a: set, b: set):
+        return sorted(a - b)[:NAME_CAP] if a and b else ([] if a == b else None)
+
+    cell["resolution_diffs"] = {
+        "def_not_in_lef": diff(def_types, lef_macros) if def_types else [],
+        "def_not_in_liberty": diff(def_types, liberty_cells) if def_types else [],
+        "verilog_not_in_lef": diff(v_types, lef_macros),
+        "verilog_not_in_liberty": diff(v_types, liberty_cells),
+        "json_not_in_lef": diff(j_types, lef_macros),
+        "json_not_in_liberty": diff(j_types, liberty_cells),
+        "lef_not_in_liberty": diff(lef_macros, liberty_cells),
+    }
+    cell["note"] = (
+        "unmapped_cells/arc counts live in sta.skipped — they are STA-time "
+        "resolution results; the diffs above are the static name-level view "
+        "across LEF/Liberty/Verilog/DEF/JSON"
+    )
+    return cell
+
+
+# ---------------------------------------------------------------------------
+# reference + comparison
+# ---------------------------------------------------------------------------
+
+
+def build_reference():
+    ref = {
+        "tool": f"openroad (OpenSTA inside {IMAGE})",
+        "ran": False,
+        "exit_code": None,
+        "runtime_s": None,
+        "command": None,
+        "tcl_path": "runs/reader-probe/ref/dump_sta_ref.tcl",
+        "json_path": "runs/reader-probe/ref/sta_reference.json",
+        "log_path": "runs/reader-probe/ref/openroad.log",
+        "error_excerpt": None,
+        "json_valid": False,
+        "zero_wire": None,
+    }
+    skipped = read_text(REF_DIR / "skipped.txt").strip()
+    if skipped:
+        ref["skip_reason"] = skipped
+        return ref
+    exit_s = read_text(REF_DIR / "openroad.exit").strip()
+    rt_s = read_text(REF_DIR / "openroad.runtime_s").strip()
+    if not exit_s:
+        ref["skip_reason"] = "ref phase did not run (no openroad.exit capture)"
+        return ref
+    ref["ran"] = True
+    ref["exit_code"] = int(exit_s) if exit_s.lstrip("-").isdigit() else None
+    try:
+        ref["runtime_s"] = float(rt_s) if rt_s else None
+    except ValueError:
+        ref["runtime_s"] = None
+    ref["command"] = read_text(REF_DIR / "openroad.command").strip() or None
+    ref["openroad_version"] = (
+        read_text(REF_DIR / "openroad.version.txt").splitlines() or [None]
+    )[0]
+
+    data = read_json(REF_DIR / "sta_reference.json")
+    if isinstance(data, dict):
+        zw = data.get("zero_wire")
+        if isinstance(zw, dict):
+            ref["json_valid"] = True
+            eps = zw.get("endpoints")
+            ref["zero_wire"] = {
+                "wns_max_ns": zw.get("wns_max_ns"),
+                "tns_max_ns": zw.get("tns_max_ns"),
+                "wns_min_ns": zw.get("wns_min_ns"),
+                "tns_min_ns": zw.get("tns_min_ns"),
+                "endpoints": len(eps) if isinstance(eps, list) else None,
+            }
+            ref["_zero_wire_full"] = zw
+    if ref["exit_code"] != 0 or not ref["json_valid"]:
+        log = read_text(REF_DIR / "openroad.log")
+        lines = log.splitlines()
+        ref["error_excerpt"] = "\n".join(lines[-20:]) if lines else None
+    return ref
+
+
+def norm_pin(name: str) -> str:
+    n = unescape_name(name)
+    return re.sub(r"\[(\d+)\]", r"_\1", n)
+
+
+def endpoint_map(report_endpoints):
+    out = {}
+    for e in report_endpoints or []:
+        if isinstance(e, dict) and isinstance(e.get("pin"), str):
+            out[e["pin"]] = e
+    return out
+
+
+def field_stats(ours_map, ref_map, common, field):
+    compared = 0
+    missing = 0
+    ours_null = 0
+    ref_null = 0
+    max_abs_ps = None
+    max_rel = None
+    within = 0
+    rows = []
+    for pin in common:
+        o = (ours_map.get(pin) or {}).get(field)
+        r = (ref_map.get(pin) or {}).get(field)
+        if o is None:
+            ours_null += 1
+        if r is None:
+            ref_null += 1
+        if o is None or r is None:
+            missing += 1
+            continue
+        try:
+            o_f, r_f = float(o), float(r)
+        except (TypeError, ValueError):
+            missing += 1
+            continue
+        compared += 1
+        diff_ns = o_f - r_f
+        abs_ps = abs(diff_ns) * 1000.0
+        rel = abs(diff_ns) / abs(r_f) if r_f != 0 else None
+        tol_ps = max(TOL_ABS_PS, abs(r_f) * 1000.0 * TOL_REL)
+        ok = abs_ps <= tol_ps
+        if ok:
+            within += 1
+        if max_abs_ps is None or abs_ps > max_abs_ps:
+            max_abs_ps = abs_ps
+        if rel is not None and (max_rel is None or rel > max_rel):
+            max_rel = rel
+        rows.append((pin, field, o_f, r_f, abs_ps, rel))
+    return {
+        "compared": compared,
+        "missing_or_null": missing,
+        "ours_null": ours_null,
+        "ref_null": ref_null,
+        "max_abs_diff_ps": max_abs_ps,
+        "max_rel_diff": max_rel,
+        "within_tolerance": within,
+    }, rows
+
+
+def report_level_stats(ours_report, ref_zw):
+    out = {}
+    for f in REPORT_FIELDS:
+        o = (ours_report or {}).get(f)
+        r = (ref_zw or {}).get(f)
+        entry = {"ours": o, "ref": r, "missing_or_null": False}
+        if o is None or r is None:
+            entry["missing_or_null"] = True
+            entry.update({"abs_diff_ps": None, "rel_diff": None, "within_tolerance": None})
+        else:
+            try:
+                o_f, r_f = float(o), float(r)
+            except (TypeError, ValueError):
+                entry["missing_or_null"] = True
+                entry.update({"abs_diff_ps": None, "rel_diff": None, "within_tolerance": None})
+            else:
+                diff_ns = o_f - r_f
+                abs_ps = abs(diff_ns) * 1000.0
+                rel = abs(diff_ns) / abs(r_f) if r_f != 0 else None
+                entry["abs_diff_ps"] = abs_ps
+                entry["rel_diff"] = rel
+                entry["within_tolerance"] = abs_ps <= max(
+                    TOL_ABS_PS, abs(r_f) * 1000.0 * TOL_REL
+                )
+        out[f] = entry
+    return out
+
+
+def build_comparison(sta_rec, ref):
+    comp = {"possible": False, "endpoint_set": None, "fields": {}, "report_level": {}, "top_divergences": [], "tolerance": None}
+    ours_report = (sta_rec or {}).get("sta_report")
+    ref_zw = ref.get("_zero_wire_full") if ref else None
+    if not isinstance(ours_report, dict) or not isinstance(ref_zw, dict):
+        comp["note"] = "no comparison possible: ours or reference report absent"
+        return comp
+
+    ours_eps = ours_report.get("endpoints") or []
+    ref_eps = ref_zw.get("endpoints") or []
+    ours_map = endpoint_map(ours_eps)
+    ref_map = endpoint_map(ref_eps)
+    ours_names = set(ours_map)
+    ref_names = set(ref_map)
+    common = sorted(ours_names & ref_names)
+    ours_only = sorted(ours_names - ref_names)
+    ref_only = sorted(ref_names - ours_names)
+
+    norm_ref = {norm_pin(n) for n in ref_names}
+    norm_ours = {norm_pin(n) for n in ours_names}
+    matched_norm = sum(1 for n in ours_only if norm_pin(n) in norm_ref) + sum(
+        1 for n in ref_only if norm_pin(n) in norm_ours
+    )
+
+    comp["possible"] = True
+    comp["endpoint_set"] = {
+        "ours": len(ours_names),
+        "ref": len(ref_names),
+        "common": len(common),
+        "ours_only": ours_only[:NAME_CAP],
+        "ref_only": ref_only[:NAME_CAP],
+        "ours_only_count": len(ours_only),
+        "ref_only_count": len(ref_only),
+        "name_normalization_diagnostic": {
+            "label": "non-authoritative: [i]<->_i + backslash-unescape matching only",
+            "matched_under_normalization": matched_norm,
+        },
+    }
+
+    all_rows = []
+    for f in ENDPOINT_FIELDS:
+        stats, rows = field_stats(ours_map, ref_map, common, f)
+        comp["fields"][f] = stats
+        if f in RANK_FIELDS:
+            all_rows.extend(rows)
+    comp["report_level"] = report_level_stats(ours_report, ref_zw)
+    comp["top_divergences"] = [
+        {
+            "pin": pin,
+            "field": field,
+            "ours": o,
+            "ref": r,
+            "abs_diff_ps": abs_ps,
+            "rel_diff": rel,
+        }
+        for pin, field, o, r, abs_ps, rel in sorted(
+            all_rows, key=lambda x: x[4], reverse=True
+        )[:TOP_DIVERGENCES]
+    ]
+    comp["tolerance"] = "per-field |delta| <= max(5 ps, 1% of |ref|)"
+    return comp
+
+
+# ---------------------------------------------------------------------------
+# blocking classification
+# ---------------------------------------------------------------------------
+
+STAGE_CLASS = {
+    "liberty": "liberty_construct",
+    "lef": "lef_construct",
+    "yosys_json": "netlist_syntax",
+    "verilog": "netlist_syntax",
+    "def": "def_construct",
+}
+TIER1_SUBJECT = {
+    "liberty": "liberty_construct",
+    "lef": "lef_construct",
+    "yosys_json": "netlist_syntax",
+    "verilog": "netlist_syntax",
+    "def": "def_construct",
+}
+
+
+def probe_failed(rec) -> bool:
+    return bool(rec) and rec.get("ran") is True and rec.get("exit_code") != 0
+
+
+def tier1_class(rec, subject_default: str) -> str:
+    st = rec.get("failed_stage")
+    if st in STAGE_CLASS:
+        return STAGE_CLASS[st]
+    if st == "post_parse":
+        return subject_default
+    return subject_default
+
+
+def tier2_lef_def_class(rec) -> str:
+    """`lef_def_nolib` has no stage markers; LEF completion is evidenced by the
+    stderr skip summary, everything past it is DEF-side."""
+    err = "\n".join(
+        x for x in (rec.get("first_error"), rec.get("stderr_excerpt")) if x
+    )
+    log = read_text(PROBES_DIR / "lef_def_nolib.stderr.log")
+    if RE_LEF_SKIP.search(log):
+        return "def_construct"
+    if re.search(r"(?i)\b(lef|macro|site|routing layer|via|track)\b", err):
+        return "lef_construct"
+    return "def_construct"
+
+
+def classify_sta_failure(rec) -> str:
+    err = "\n".join(
+        x for x in (rec.get("first_error"), rec.get("stderr_excerpt")) if x
+    )
+    if re.search(
+        r"(?i)\b(sdc|set_clock|set_input_delay|set_output_delay|set_max_"
+        r"|set_min_|set_false_path|set_multicycle|set_propagated|"
+        r"constraint|clock period|clock uncertainty)\b",
+        err,
+    ):
+        return "sdc_command"
+    return "sta_graph_construction"
+
+
+def classify_reference_failure(ref) -> str:
+    excerpt = ref.get("error_excerpt") or ""
+    log = read_text(REF_DIR / "openroad.log")
+    tail = "\n".join((excerpt + "\n" + log).splitlines()[-60:])
+    classes = {
+        "read_liberty": "liberty_construct",
+        "read_lef": "lef_construct",
+        "read_def": "def_construct",
+        "read_sdc": "sdc_command",
+    }
+    best_pos, best_cls = -1, "sta_graph_construction"
+    for kw, cls in classes.items():
+        pos = tail.rfind(kw)
+        if pos > best_pos:
+            best_pos, best_cls = pos, cls
+    for kw in ("sta::", "find_timing_paths", "worst_slack", "estimate_parasitics"):
+        pos = tail.rfind(kw)
+        if pos > best_pos:
+            best_pos, best_cls = pos, "sta_graph_construction"
+    return best_cls
+
+
+def first_blocking_class(artifacts, probes, ref, comparison):
+    files = (artifacts or {}).get("files") or []
+    missing = [f for f in files if f.get("present") is False]
+    decision = (artifacts or {}).get("decision")
+    recs = probes or {}
+
+    def result(cls, side, stage, basis):
+        return {"class": cls, "side": side, "stage": stage, "basis": basis}
+
+    # 1. environment / artifacts unobtainable
+    if not files or decision is None:
+        return result(
+            "env_unavailable", "ours", "artifacts",
+            "artifacts.json missing — the artifacts phase did not run",
+        )
+    if missing or not VARIANT_DIR.is_dir():
+        names = ", ".join(f["logical_path"] for f in missing) or "PDK variant dir"
+        return result(
+            "env_unavailable", "ours", "artifacts",
+            f"inputs unobtainable after probe.sh env+flow: {names}",
+        )
+    if all(
+        (recs.get(n) or {}).get("ran") is False
+        and "binary not found" in ((recs.get(n) or {}).get("reason") or "")
+        for n in ("liberty", "lef", "yosys_json")
+    ):
+        return result(
+            "env_unavailable", "ours", "probes",
+            "grus-eda release binary not found on host",
+        )
+
+    # 2-6. reader probes in pipeline order
+    for name in ("liberty", "lef", "yosys_json", "verilog", "def"):
+        rec = recs.get(name)
+        if probe_failed(rec):
+            cls = tier1_class(rec, TIER1_SUBJECT[name])
+            basis = rec.get("failed_stage") or (rec.get("first_error") or "")[:160]
+            return result(cls, "ours", name, f"{name} probe failed: {basis}")
+
+    rec = recs.get("lef_def_nolib")
+    if probe_failed(rec):
+        # LEF-stage failure only counts when the tier-1 lef probe did not
+        # already classify it; anything past LEF is DEF-side.
+        cls = tier2_lef_def_class(rec)
+        basis = (rec.get("first_error") or "")[:160] or "congestion probe failed"
+        return result(cls, "ours", "lef_def_nolib", f"lef_def_nolib: {basis}")
+
+    # 7. zero-wire STA
+    sta = recs.get("sta_zero_wire")
+    if probe_failed(sta):
+        cls = classify_sta_failure(sta)
+        basis = (sta.get("first_error") or "")[:200]
+        return result(cls, "ours", "sta_zero_wire", basis or "sta failed")
+
+    # 8. degenerate zero-endpoint report
+    if sta and sta.get("ran") and sta.get("exit_code") == 0:
+        eps = sta.get("endpoints")
+        _, def_cells = def_component_types(DEF)
+        if eps == 0 and def_cells > 0:
+            return result(
+                "sta_graph_construction", "ours", "sta_zero_wire",
+                f"sta reported 0 endpoints while the DEF has {def_cells} components",
+            )
+
+    # 9. reference
+    if not ref or not ref.get("ran") or ref.get("exit_code") != 0 or not ref.get("json_valid"):
+        cls = classify_reference_failure(ref or {})
+        basis = (ref or {}).get("error_excerpt") or (ref or {}).get("skip_reason") or "reference failed"
+        return result(cls, "reference", "reference", str(basis)[:240])
+
+    # 10. both reports exist
+    ours_eps = ((sta or {}).get("endpoints"))
+    ref_eps = ((ref.get("zero_wire") or {}).get("endpoints"))
+    if ours_eps == 0 and ref_eps != 0:
+        return result("numeric_semantics", "ours", "comparison",
+                      "ours reported 0 endpoints, reference nonzero")
+    if ref_eps == 0 and ours_eps != 0:
+        return result("numeric_semantics", "reference", "comparison",
+                      "reference reported 0 endpoints, ours nonzero")
+    comp = comparison or {}
+    fields = comp.get("fields") or {}
+    common = (comp.get("endpoint_set") or {}).get("common", 0)
+    if common and fields:
+        # numeric_semantics: every endpoint field null on one whole side
+        ours_report = (sta or {}).get("sta_report")
+        ref_zw = (ref or {}).get("_zero_wire_full")
+        ours_map = (
+            endpoint_map(ours_report.get("endpoints"))
+            if isinstance(ours_report, dict)
+            else None
+        )
+        ref_map = (
+            endpoint_map(ref_zw.get("endpoints"))
+            if isinstance(ref_zw, dict)
+            else None
+        )
+        if ours_map is not None and ref_map is not None:
+            common_pins = sorted(set(ours_map) & set(ref_map))
+            if common_pins:
+                for side, emap in (("ours", ours_map), ("reference", ref_map)):
+                    all_null = all(
+                        (emap.get(p) or {}).get(f) is None
+                        for p in common_pins
+                        for f in ENDPOINT_FIELDS
+                    )
+                    if all_null:
+                        return result(
+                            "numeric_semantics", side, "comparison",
+                            f"all endpoint fields null on the {side} side",
+                        )
+    return result(
+        "none", "none", "comparison",
+        "both zero-wire reports produced; per-field differences recorded",
+    )
+
+
+# ---------------------------------------------------------------------------
+# environment
+# ---------------------------------------------------------------------------
+
+
+def tool_version(argv, timeout=15):
+    try:
+        cp = subprocess.run(argv, capture_output=True, timeout=timeout)
+        out = (cp.stdout or cp.stderr).decode("utf-8", "replace").strip()
+        return out.splitlines()[0] if out else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def build_environment(ref):
+    u = platform.uname()
+    host = f"{u.system} {u.release} {u.machine}"
+    docker = tool_version(["docker", "--version"]) if shutil.which("docker") else None
+    colima = tool_version(["colima", "version"]) if shutil.which("colima") else None
+    grus_version = None
+    if GRUS.is_file():
+        grus_version = tool_version([str(GRUS), "--version"])
+    git_rev = tool_version(["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"])
+    return {
+        "host": host,
+        "docker": docker,
+        "colima": colima,
+        "grus_eda": {
+            "binary": "target/release/grus-eda",
+            "version": grus_version,
+            "git_rev": git_rev,
+            "build_profile": "release",
+            "binary_present": GRUS.is_file(),
+        },
+        "openroad": (ref or {}).get("openroad_version"),
+        "image": IMAGE,
+    }
+
+
+# ---------------------------------------------------------------------------
+# census
+# ---------------------------------------------------------------------------
+
+
+def cmd_census() -> int:
+    artifacts = read_json(RP / "artifacts.json") or {}
+
+    probes = {}
+    for spec in probe_table():
+        rec = read_json(PROBES_DIR / f"{spec['name']}.json")
+        probes[spec["name"]] = rec if isinstance(rec, dict) else {"ran": False}
+
+    # strip the bulky full report from probe records before embedding;
+    # the originals in `probes` keep it for comparison/classification
+    probes_out = {}
+    for name, rec in probes.items():
+        rec = dict(rec)
+        rec.pop("sta_report", None)
+        probes_out[name] = rec
+
+    ref = build_reference()
+    sta_rec = probes.get("sta_zero_wire") or {}
+    comparison = build_comparison(sta_rec, ref)
+
+    sta_block = {"ran": False}
+    if sta_rec.get("ran"):
+        sta_block = {
+            "ran": True,
+            "exit_code": sta_rec.get("exit_code"),
+            "runtime_ms": sta_rec.get("runtime_ms"),
+            "elapsed_ms_reported": sta_rec.get("elapsed_ms_reported"),
+            "endpoints": sta_rec.get("endpoints"),
+            "wns_max_ns": sta_rec.get("wns_max_ns"),
+            "tns_max_ns": sta_rec.get("tns_max_ns"),
+            "wns_min_ns": sta_rec.get("wns_min_ns"),
+            "tns_min_ns": sta_rec.get("tns_min_ns"),
+            "setup_violations": sta_rec.get("setup_violations"),
+            "hold_violations": sta_rec.get("hold_violations"),
+            "pulse_width_checks": sta_rec.get("pulse_width_checks"),
+            "critical_paths": sta_rec.get("critical_paths"),
+            "domains": sta_rec.get("domains"),
+            "skipped": sta_rec.get("skipped"),
+            "json_path": sta_rec.get("json_path"),
+        }
+    else:
+        sta_block["reason"] = sta_rec.get("reason", "sta probe did not run")
+
+    files = artifacts.get("files") or []
+    pdk_files = [
+        {
+            "logical_path": f["logical_path"],
+            "container_path": f.get("container_path"),
+            "bytes": f.get("bytes"),
+            "sha256": f.get("sha256"),
+            "expected_sha256": f.get("expected_sha256"),
+            "match": f.get("match"),
+        }
+        for f in files
+        if f.get("group") == "pdk"
+    ]
+    artifact_files = [
+        {
+            "logical_path": f["logical_path"],
+            "bytes": f.get("bytes"),
+            "sha256": f.get("sha256"),
+            "expected_sha256": f.get("expected_sha256"),
+            "expected_bytes": f.get("expected_bytes"),
+            "match": f.get("match"),
+        }
+        for f in files
+        if f.get("group") == "artifacts"
+    ]
+
+    census = {
+        "ticket": "pdk-gf180-reader-probe",
+        "generated_at": iso_now(),
+        "environment": build_environment(ref),
+        "inputs": {
+            "pdk": {
+                "repo": "https://github.com/google/open_pdks",
+                "open_pdks_rev": PIN,
+                "scl": SCL,
+                "variant": VARIANT,
+                "pdk_root": str(PDK_HOST_ROOT),
+                "files": pdk_files,
+            },
+            "artifacts": {
+                "source_census": "tests/designs/gf180mcu/census.json",
+                "decision": artifacts.get("decision"),
+                "first_pass_all_match": artifacts.get("first_pass_all_match"),
+                "flow_rerun": artifacts.get("flow_rerun"),
+                "files": artifact_files,
+            },
+        },
+        "probes": probes_out,
+        "sta": sta_block,
+        "cell_names": build_cell_names(),
+        "reference": {k: v for k, v in ref.items() if not k.startswith("_")},
+        "comparison": comparison,
+        "first_blocking_class": first_blocking_class(
+            artifacts, {**probes_out, "sta_zero_wire": sta_rec}, ref, comparison
+        ),
+        "not_run": NOT_RUN,
+    }
+    OUT_CENSUS.write_text(json.dumps(census, indent=2) + "\n")
+    print(f"wrote {OUT_CENSUS} ({OUT_CENSUS.stat().st_size} bytes)")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if not args:
+        print(__doc__)
+        return 2
+    cmd = args[0]
+    if cmd == "artifacts":
+        post_regen = "--post-regen" in args
+        env_exit = flow_exit = None
+        for i, a in enumerate(args):
+            if a == "--env-exit" and i + 1 < len(args):
+                env_exit = int(args[i + 1])
+            if a == "--flow-exit" and i + 1 < len(args):
+                flow_exit = int(args[i + 1])
+        return cmd_artifacts(post_regen, env_exit, flow_exit)
+    if cmd == "probes":
+        return cmd_probes()
+    if cmd == "census":
+        return cmd_census()
+    print(f"unknown subcommand: {cmd}\n{__doc__}")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
