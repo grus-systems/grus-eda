@@ -33,8 +33,9 @@ These surfaces take PDK data as input and carry no sky130 literal:
 - `CtsConfig` fields are injectable (`buf_list`, `root_buf`,
   `max_loads`, `wire_layer`) even though `CtsConfig::default()` is
   sky130 — see blockers below for the missing CLI seam.
-- `--site-name` CLI override for floorplan; `--wire-layer` for STA/CTS
-  RC (default `met2` is itself a parameter row).
+- `--site-name` CLI override for floorplan; `--wire-layer` for STA
+  placement-RC (default `met2` is itself a parameter row). CTS has no
+  wire-layer seam — see `cts-config-wire-layer` below.
 - PDK/design paths are explicit CLI arguments; no `libs.ref`,
   `tt_025C_1v80`, or PDK-root discovery exists in production code
   (`cli-pdk-discovery` audit: no-finding).
@@ -44,7 +45,7 @@ These surfaces take PDK data as input and carry no sky130 literal:
   `site_width_dbu`, `site_height_dbu`) classify as false-positive —
   they are the parameterization seam itself.
 
-## Blocks gf180mcuD (`production-blocker`, 313 hits / 12 rows)
+## Blocks gf180mcuD (`production-blocker`, 313 hits / 14 rows)
 
 | row | where | failure mode on gf180 |
 |---|---|---|
@@ -52,7 +53,7 @@ These surfaces take PDK data as input and carry no sky130 literal:
 | `drc-spacing-layer-tokens` + `drc-spacing-rule-ids` | `drc/spacing.rs:72-213` | Same silent vacuous-DRC mode for spacing. |
 | `drc-enclosure-layer-tokens` + `drc-enclosure-rule-ids` | `drc/enclosure.rs:78-151` | Same for enclosure. |
 | `drc-area-layer-tokens` + `drc-area-rule-ids` | `drc/area.rs:34-79` | Same for area/hole rules (`area.rs:103` skips silently). |
-| `cts-config-sky130-defaults` | `cts/mod.rs:46-58`, called from `main.rs:2698` | `CtsConfig::default()` hardcodes `sky130_fd_sc_hd__clkbuf_*` and `wire_layer: "met2"` with **no CLI seam** — `run_cts` cannot run on gf180mcuD cells at all. |
+| `cts-config-sky130-defaults` + `cts-config-cell-names` + `cts-config-wire-layer` | `cts/mod.rs:46-58`, called from `main.rs:2698` | `CtsConfig::default()` hardcodes `sky130_fd_sc_hd__clkbuf_*` and `wire_layer: "met2"` with **no CLI seam** — `run_cts` cannot run on gf180mcuD cells at all. |
 | `cts-dummy-candidates` + `cts-dummy-candidate-cells` | `cts/tree.rs:767-778` | `DUMMY_CANDIDATES` is a `const` of seven sky130 cell names with no config seam; dummy insertion silently under-fills sink capacitance. |
 | `drt-hull-mask-layer-names` | `drt/graph.rs:416-439` | Hull mask keys on literal `"li1"`/`"met1"` justified by sky130 master internals; on gf180 the mask mis-fires — corridors starve or leak. |
 
@@ -91,10 +92,11 @@ Named seams exist or are implied; the sky130 value is baked in:
 Algorithmically generic, but the constants were fitted or validated on
 sky130 evidence only:
 
-- `sta-rd-scale` — `RD_SCALE` 3.01× in the DMP/Elmore path
+- `sta-rd-scale` — `RD_SCALE` = 3.0 in the DMP/Elmore path
   (`sta/analysis.rs:23,1228`; `cts/delay.rs:264`; `sta/dmp.rs` `rd_scale`
-  parameter). Fitted on sky130/picorv32 arcs; needs a per-PDK fit before
-  reuse on gf180 Liberty.
+  parameter). The shipped constant was fitted as 3.01× `delay_slope` on
+  sky130/picorv32 shielded arcs; needs a per-PDK fit before reuse on
+  gf180 Liberty.
 - `sta-wire-slew-factor` — `WIRE_SLEW_FACTOR` in the OpenSTA-style slew
   model (`sta/analysis.rs:27,405,2312,2349`; `cts/delay.rs:414`).
 - `gcell-layer-index-alpha` — per-index congestion alphas 0.30/0.20/0.0
@@ -130,6 +132,7 @@ broad multi-PDK claim (one ticket ≈ one commit):
 2. **pdk-cts-config-seam** — expose `CtsConfig` (buf_list, root_buf,
    wire_layer) via CLI/spec and derive `DUMMY_CANDIDATES` from the
    library; rows: `cts-config-sky130-defaults`,
+   `cts-config-cell-names`, `cts-config-wire-layer`,
    `cts-dummy-candidates`, `cts-dummy-candidate-cells`.
 3. **pdk-drt-hull-layers** — derive hull-mask/open layers from master
    OBS/pin layer usage; row: `drt-hull-mask-layer-names`.
