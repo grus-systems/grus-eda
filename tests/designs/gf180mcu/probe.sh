@@ -113,6 +113,9 @@ phase_env() {
     local ll_root
     ll_root="$(python3 -c 'import librelane.common.misc as m; print(m.get_librelane_root())' 2>/dev/null || true)"
     if [ -n "${ll_root}" ] && [ -f "${ll_root}/pdk_hashes.yaml" ]; then
+        # LibreLane ships pdk_hashes.yaml mode 444; remove the stale copy
+        # first so a repeat env phase does not fail on the read-only file.
+        rm -f "${CIEL_DIR}/pdk_hashes.yaml"
         cp "${ll_root}/pdk_hashes.yaml" "${CIEL_DIR}/pdk_hashes.yaml"
     fi
     df -k /pdk | tail -1 > "${CIEL_DIR}/df_pdk.txt" 2>/dev/null || true
