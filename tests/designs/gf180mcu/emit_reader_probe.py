@@ -340,19 +340,19 @@ def failed_stage_check_e0(stdout_text: str) -> str | None:
 def extract_counts(stdout_text: str, stderr_text: str, kind: str) -> dict:
     counts: dict = {}
     for rx, keys in (
-        (RE_LIBERTY, ["library", "cells", "pins", "seq_cells", "ff", "latch", "arcs"]),
+        (RE_LIBERTY, ["library", "lib_cells", "lib_pins", "lib_seq_cells", "lib_ff", "lib_latch", "lib_arcs"]),
         (
             RE_LEF,
-            ["dbu_per_um", "site", "site_w_dbu", "site_h_dbu", "routing_layers", "macros", "macro_pins"],
+            ["dbu_per_um", "site", "site_w_dbu", "site_h_dbu", "routing_layers", "lef_macros", "lef_macro_pins"],
         ),
-        (RE_NETLIST, ["netlist_kind", "design", "cells", "nets", "io_pins"]),
+        (RE_NETLIST, ["netlist_kind", "design", "design_cells", "design_nets", "design_io_pins"]),
         (
             RE_DEF,
-            ["design", "cells", "rows", "tracks", "nets", "io_pins", "hpwl_um", "hpwl_dbu"],
+            ["design", "design_cells", "def_rows", "def_tracks", "design_nets", "design_io_pins", "def_hpwl_um", "def_hpwl_dbu"],
         ),
         (
             RE_FLOORPLAN,
-            ["design", "cells", "nets", "io_pins", "die_w_dbu", "die_h_dbu", "rows", "site"],
+            ["design", "design_cells", "design_nets", "design_io_pins", "floorplan_die_w_dbu", "floorplan_die_h_dbu", "floorplan_rows", "site"],
         ),
         (RE_CONGESTION, ["design", "grid_x", "grid_y", "tile_w_dbu", "tile_h_dbu"]),
         (
@@ -1138,7 +1138,19 @@ def first_blocking_class(artifacts, probes, ref, comparison):
         basis = (ref or {}).get("error_excerpt") or (ref or {}).get("skip_reason") or "reference failed"
         return result(cls, "reference", "reference", str(basis)[:240])
 
-    # 10. both reports exist
+    # 10. both machine-readable reports exist and the comparison built
+    comp = comparison or {}
+    if not comp.get("possible"):
+        if not isinstance((sta or {}).get("sta_report"), dict):
+            return result(
+                "sta_graph_construction", "ours", "sta_zero_wire",
+                "sta exited 0 but its --json report is missing or unparseable",
+            )
+        return result(
+            "sta_graph_construction", "reference", "reference",
+            "reference zero-wire JSON validated but is unavailable to the comparison",
+        )
+
     ours_eps = ((sta or {}).get("endpoints"))
     ref_eps = ((ref.get("zero_wire") or {}).get("endpoints"))
     if ours_eps == 0 and ref_eps != 0:
@@ -1147,7 +1159,6 @@ def first_blocking_class(artifacts, probes, ref, comparison):
     if ref_eps == 0 and ours_eps != 0:
         return result("numeric_semantics", "reference", "comparison",
                       "reference reported 0 endpoints, ours nonzero")
-    comp = comparison or {}
     fields = comp.get("fields") or {}
     common = (comp.get("endpoint_set") or {}).get("common", 0)
     if common and fields:

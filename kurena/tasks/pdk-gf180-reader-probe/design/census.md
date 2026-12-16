@@ -180,7 +180,10 @@ probe output, and every block records *what ran* vs *what did not*.
     "argv": ["grus-eda", "check-e0", "--lib", "…"],   // logical paths, not host abs
     "exit_code": 0,
     "runtime_ms": 812,
-    "counts": {"cells": 53, "nets": 57, "…": "…"},     // parsed from stdout; {} when none
+    "counts": {"lib_cells": 229, "design_cells": 474, "…": "…"}, // parsed from stdout; {} when none.
+                                                        // Keys are namespaced (`lib_*` for Liberty,
+                                                        // `design_*` for the design netlist/DEF shape)
+                                                        // so one key never changes meaning by probe.
     "failed_stage": null,                             // liberty|lef|yosys_json|verilog|def|post_parse; null on success or no marker
     "first_error": null,                              // ≤20-line excerpt on failure
     "stderr_excerpt": null,                           // first ~10 stderr lines when non-empty (warnings on success too)
@@ -228,9 +231,14 @@ authoritative:
    report), basis = endpoint/def counts.
 9. Reference fails → `side:"reference"`, class by failing command
    (see `reference.md`), basis = log excerpt.
-10. Both reports exist → `class:"none"`. Exception: ours endpoints=0
-    XOR ref endpoints=0, or all compared fields null on one side →
-    `numeric_semantics`, side `ours`/`reference` by which is empty.
+10. Both machine-readable reports exist and the comparison built →
+    `class:"none"`. If `sta_zero_wire` exits 0 but its `--json` report
+    is missing or unparseable, classify first as
+    `sta_graph_construction`, side `ours`, because the comparison
+    evidence is absent. Exception once both reports exist: ours
+    endpoints=0 XOR ref endpoints=0, or all compared fields null on
+    one side → `numeric_semantics`, side `ours`/`reference` by which
+    is empty.
 
 `netlist_syntax` covers both JSON and Verilog netlist stages — the
 `stage` field (`yosys_json`/`verilog`/`json_nolib`/`verilog_nolib`)

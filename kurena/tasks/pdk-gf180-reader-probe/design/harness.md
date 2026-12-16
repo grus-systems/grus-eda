@@ -194,11 +194,20 @@ never crashes on absent probe output.
 `artifacts` → `probes` → `ref` → `census`, stopping only on script-level
 errors (each phase already tolerates tool failures).
 
-## `probe.sh` fresh-host fix (the only allowed edit)
+## `probe.sh` reproducibility fixes (the only allowed edits)
 
-On a host without `~/.ciel`, `docker run -v "$PDK_HOST_ROOT":/pdk`
-mounts a nonexistent path; Docker creates it root-owned and the
-container's `-u uid:gid` user cannot write the Ciel store. Add
-`mkdir -p "${PDK_HOST_ROOT}"` on the host side before the `docker run`
-in `probe.sh` (and the same guard in `reader_probe.sh`'s ref phase if
-it mounts `/pdk` — it does). No other `probe.sh` behavior changes.
+Two small harness fixes were needed, each committed separately:
+
+1. Fresh-host PDK root: on a host without `~/.ciel`,
+   `docker run -v "$PDK_HOST_ROOT":/pdk` mounts a nonexistent path;
+   Docker creates it root-owned and the container's `-u uid:gid` user
+   cannot write the Ciel store. `probe.sh` now creates
+   `mkdir -p "${PDK_HOST_ROOT}"` on the host side before the
+   `docker run` (and `reader_probe.sh`'s ref phase has the same guard).
+2. Repeat-env idempotency: LibreLane ships `pdk_hashes.yaml` mode 444,
+   so the copy under `runs/census/ciel/` is read-only after the first
+   env run. `probe.sh` removes the stale copy before `cp` so a repeated
+   `probe.sh env` (used by this ticket's regeneration path) does not
+   fail with `EACCES`.
+
+No other `probe.sh` behavior changes.
