@@ -32,6 +32,11 @@ pub enum TimingType {
     /// intra-cell check, never a data-propagation arc. Evaluated as an STA
     /// endpoint family since v0.1.93 — see `TimingGraph::pulse_width_checks`.
     MinPulseWidth,
+    /// Minimum clock period at the related pin (`minimum_period`): an
+    /// intra-cell check on the clock pin, never a data-propagation arc.
+    /// Evaluated as its own STA row family — see
+    /// `TimingGraph::min_period_checks`.
+    MinimumPeriod,
     /// Setup/hold checks on non-sequential pins (`non_seq_*`): like the D-pin
     /// checks but without a `CLK -> Q` launch, deferred from the endpoint model.
     NonSeqSetupRising,
@@ -95,6 +100,12 @@ pub struct NldmTable {
 pub struct LibTimingArc {
     pub related_pin: LibPinId,
     pub target_pin: LibPinId,
+    /// Raw `when` state expression interned verbatim (`"!D"`, `"D"`, …)
+    /// — `None` when the arc has no `when` attribute. Retained as the
+    /// order-preserving group key for `minimum_period` row selection;
+    /// never Boolean-evaluated. Same precedent as
+    /// `LibPinInternalPower.when`.
+    pub when: Option<SymbolId>,
     pub timing_sense: TimingSense,
     pub timing_type: TimingType,
     pub cell_rise: Option<NldmTable>,
@@ -115,6 +126,11 @@ pub struct LibPin {
     pub is_clock: bool,
     pub max_cap: Option<f32>,
     pub max_transition: Option<f32>,
+    /// Pin-level `min_period` check bound in ns (`None` = undeclared),
+    /// `time_unit`-scaled like `max_transition`. Fallback for
+    /// `minimum_period` rows when no usable arc exists (measured
+    /// `sta_edge/min_period`).
+    pub min_period: Option<f32>,
     /// Boolean expression of an output pin (`function : "(A&B)"`), interned. `None` when
     /// the Liberty file does not declare one; clock-gate classification needs it because
     /// timing arcs alone cannot tell AND from OR.

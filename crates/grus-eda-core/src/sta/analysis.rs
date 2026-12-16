@@ -11,7 +11,7 @@ use crate::lib_db::{LibCell, LibDb, LibPin, NldmTable, TimingSense, TimingType};
 use anyhow::{Result, bail};
 use rayon::prelude::*;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub const RISE: usize = 0;
 pub const FALL: usize = 1;
@@ -472,6 +472,8 @@ pub enum EndpointKind {
     OutputPort,
     /// `min_pulse_width` check on a clock pin.
     MinPulseWidth,
+    /// `minimum_period` check on a clock pin.
+    MinPeriod,
 }
 
 /// Which half of the clock period a `min_pulse_width` check bounds. The names
@@ -499,6 +501,25 @@ pub struct PulseWidthCheckReport {
     /// widths (OpenSTA picks the narrower pulse).
     pub actual_ns: f32,
     /// `actual_ns - required_ns` (negative = violated), the report column.
+    pub slack_ns: f32,
+}
+
+/// One evaluated `minimum_period` row — an independent report family
+/// like `pulse_width_checks`: never enters `endpoints`, WNS/TNS,
+/// setup/hold violation counts, or critical paths (measured
+/// `sta_edge/min_period`).
+#[derive(Clone, Debug, Serialize)]
+pub struct MinPeriodCheckReport {
+    pub pin: String,
+    /// The check pin's clock-domain period — the SDC `create_clock`
+    /// period. Uncertainty, propagated clock delay, input slews and
+    /// derates do not enter (measured: `viol_unc` ≡ `viol_nounc` ≡
+    /// `viol_prop` row-for-row).
+    pub actual_ns: f32,
+    /// Selected Liberty bound: scalar `rise_constraint` of the
+    /// winning arc, else the pin-level `min_period` attribute.
+    pub required_ns: f32,
+    /// `actual_ns - required_ns`; negative = violated.
     pub slack_ns: f32,
 }
 
@@ -533,6 +554,10 @@ pub enum SkipReason {
     /// dropping the ordinary clock check entirely (`t2_u1`). `related`
     /// names the capture clock; the launch side reads `<undeclared>`.
     UndeclaredLaunch,
+    /// The pin's clock-domain annotation is absent (`u8::MAX`), so no
+    /// period exists to compare against — never falls back to the
+    /// first SDC clock or `sdc.period_ns()`.
+    NoClockDomain,
 }
 
 /// One endpoint candidate that produced no check, with the pin and the reason.
@@ -606,8 +631,9 @@ pub struct SkipReport {
     /// Arcs of all Liberty-mapped cell instances, the denominator for the arc share. Unmapped
     /// cells have no Liberty arcs to count, so their arcs are outside this total.
     pub total_arcs: usize,
-    /// Endpoint candidates (constrained pins, clock-gate enables, output ports and
-    /// `min_pulse_width` check rows), the denominator for the endpoint share.
+    /// Endpoint candidates (constrained pins, clock-gate enables, output ports,
+    /// `min_pulse_width` check rows and `minimum_period` check rows), the
+    /// denominator for the endpoint share.
     pub total_endpoints: usize,
     /// SDC options accepted but not applied (`-lib_cell`, `-pin`), by flag.
     pub sdc_ignored_options: BTreeMap<String, usize>,
@@ -641,6 +667,14 @@ pub struct SkipReport {
     /// RC model does not represent, so under `NetParasitics` every selected
     /// net counts here instead of being approximated.
     pub unresolved_load_selectors: usize,
+    /// `minimum_period` shapes outside the measured self-related scalar
+    /// model, by shape key (`non_sequential_carrier`, `non_self_related`,
+    /// `non_scalar_constraint`, `unresolved_pin`). Counted loudly —
+    /// never evaluated with invented semantics — and non-empty fails
+    /// `is_clean`, same contract as `unsupported_arcs` (unlike
+    /// `recognized_check_arcs`, which is exempt: an unevaluated
+    /// min-period shape can hide a row OpenSTA reports).
+    pub min_period_unsupported: BTreeMap<String, usize>,
 }
 
 impl SkipReport {
@@ -651,6 +685,7 @@ impl SkipReport {
             ("unsupported_arcs", &self.unsupported_arcs),
             ("recognized_check_arcs", &self.recognized_check_arcs),
             ("latch_arcs_dropped", &self.latch_arcs_dropped),
+            ("min_period_unsupported", &self.min_period_unsupported),
             ("sdc_ignored_options", &self.sdc_ignored_options),
             ("sdc_ignored_commands", &self.sdc_ignored_commands),
         ] {
@@ -701,6 +736,7 @@ impl SkipReport {
             + self.unsupported_arcs.values().sum::<usize>()
             + self.recognized_check_arcs.values().sum::<usize>()
             + self.latch_arcs_dropped.values().sum::<usize>()
+            + self.min_period_unsupported.values().sum::<usize>()
     }
 
     /// Endpoint candidates that produced no check: incomplete pairs, unreached
@@ -743,6 +779,7 @@ impl SkipReport {
             && self.unresolved_load_selectors == 0
             && self.unsupported_arcs.is_empty()
             && self.latch_arcs_dropped.is_empty()
+            && self.min_period_unsupported.is_empty()
             && self.sdc_ignored_options.is_empty()
             && self
                 .sdc_ignored_commands
@@ -910,6 +947,10 @@ pub struct StaReport {
     /// Evaluated `min_pulse_width` checks, one row per (check pin, pulse
     /// direction with a constraint table). Sorted by pin name, `High` first.
     pub pulse_width_checks: Vec<PulseWidthCheckReport>,
+    /// Evaluated `minimum_period` rows, sorted by pin name — separate
+    /// from `pulse_width_checks` and `endpoints` (measured
+    /// `sta_edge/min_period` semantics; see `docs/e3-sta.md`).
+    pub min_period_checks: Vec<MinPeriodCheckReport>,
     /// Worst-`--paths` startpoint -> endpoint traces per corner; absent from
     /// JSON when empty — either `--paths` was not passed or no endpoint
     /// produced a trace. `merge_corner_reports` keeps setup's `max` rows and
@@ -1250,6 +1291,12 @@ struct TimingGraph {
     /// [`eval_pulse_width_checks`]. Non-sequential carriers (clock-gating
     /// cells) are deferred to `recognized_check_arcs` at construction.
     pulse_width_checks: Vec<PulseWidthCheck>,
+    /// `minimum_period` candidates on sequential/latch clock pins —
+    /// self-related arcs plus the pin-attribute fallback, with the
+    /// Liberty bound already selected. Evaluated in
+    /// [`eval_min_period_checks`]; shapes outside the measured model are
+    /// counted in `SkipReport::min_period_unsupported`.
+    min_period_checks: Vec<MinPeriodCheck>,
 }
 
 /// `min_pulse_width` arc on a clock pin: one Liberty arc whose
@@ -1260,6 +1307,16 @@ struct TimingGraph {
 struct PulseWidthCheck {
     pin: PinId,
     lib_arc: u32,
+}
+
+/// One `minimum_period` candidate resolved at graph-build time:
+/// the check pin plus the Liberty bound selection already applied
+/// (scalar winning-arc `rise_constraint`, else the pin attribute).
+/// Rows are evaluated later against the pin's clock-domain period.
+#[derive(Clone, Copy, Debug)]
+struct MinPeriodCheck {
+    pin: PinId,
+    required_ns: f32,
 }
 
 impl TimingGraph {
@@ -1569,9 +1626,68 @@ fn gating_enables(cx: &Context, graph: &TimingGraph) -> Vec<GatingEnable> {
     enables
 }
 
+/// A `minimum_period` arc supplies a usable bound only through a
+/// **scalar** `rise_constraint` table (`values.len() == 1`); anything
+/// else was already counted under `non_scalar_constraint` and never
+/// reaches selection.
+fn min_period_usable_rise(arc: &crate::lib_db::LibTimingArc) -> bool {
+    arc.rise_constraint
+        .as_ref()
+        .is_some_and(|t| t.values.len() == 1)
+}
+
+/// Any non-scalar `rise_constraint`/`fall_constraint` table on the arc —
+/// counted once per arc under `non_scalar_constraint`.
+fn min_period_arc_has_non_scalar(arc: &crate::lib_db::LibTimingArc) -> bool {
+    [&arc.rise_constraint, &arc.fall_constraint]
+        .into_iter()
+        .flatten()
+        .any(|t| t.values.len() != 1)
+}
+
+/// Measured row selection (`sta_edge/min_period`): among usable-rise
+/// arcs, group by exact `when` text — arcs with `when: None` form one
+/// group, distinct interned strings are distinct groups (a literal
+/// `when : ""` is its own group; degenerate and unmeasured) — keep the
+/// first arc per group in library order, and the **first arc of the
+/// last distinct group** supplies the required value. No usable rise
+/// arc → the pin attribute. Neither → `None`.
+///
+/// This is string grouping, never Boolean evaluation; the
+/// unconditional-duplicate corner is mechanics, not committed-fixture
+/// evidence.
+fn select_min_period_required(
+    lib: &LibDb,
+    attr_ns: Option<f32>,
+    arc_indices: &[u32],
+) -> Option<f32> {
+    let mut groups: Vec<(Option<crate::interner::SymbolId>, u32)> = Vec::new();
+    for &ai in arc_indices {
+        let arc = &lib.arcs[ai as usize];
+        if !min_period_usable_rise(arc) {
+            continue;
+        }
+        if !groups.iter().any(|(w, _)| *w == arc.when) {
+            groups.push((arc.when, ai));
+        }
+    }
+    if let Some(&(_, ai)) = groups.last() {
+        return lib.arcs[ai as usize]
+            .rise_constraint
+            .as_ref()
+            .map(|t| t.values[0]);
+    }
+    attr_ns
+}
+
 fn build_graph(cx: &Context, skipped: &mut SkipReport) -> TimingGraph {
     let design = cx.design;
     let mut checks: BTreeMap<u32, RegisterCheck> = BTreeMap::new();
+    // `minimum_period` candidate collection: self-related arc indices per
+    // design pin (in library order) and pin-level `min_period` attributes.
+    // Both resolve into `graph.min_period_checks` after the cell loop.
+    let mut mp_arcs: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let mut mp_attrs: BTreeMap<u32, f32> = BTreeMap::new();
     let mut graph = TimingGraph {
         edges: Vec::new(),
         edges_from: Vec::new(),
@@ -1584,6 +1700,7 @@ fn build_graph(cx: &Context, skipped: &mut SkipReport) -> TimingGraph {
         clock_net: Vec::new(),
         checks: Vec::new(),
         pulse_width_checks: Vec::new(),
+        min_period_checks: Vec::new(),
     };
     for c in 0..design.num_cells() {
         let cell = CellId(c as u32);
@@ -1673,6 +1790,41 @@ fn build_graph(cx: &Context, skipped: &mut SkipReport) -> TimingGraph {
                             .recognized_check_arcs
                             .entry("MinPulseWidth".to_string())
                             .or_default() += 1;
+                    }
+                }
+                // `minimum_period` is an intra-cell check on the clock pin,
+                // measured only as a self-related arc on sequential/latch
+                // cells (`sta_edge/min_period`). The arc is consumed here —
+                // never an edge, never arrival propagation — so ordinary
+                // endpoints cannot move. Shapes outside the measured model
+                // (non-sequential carrier, target/related mismatch,
+                // non-scalar constraint table) are counted loudly, never
+                // evaluated with invented semantics. The arm sits before the
+                // latch arm so a latch's `minimum_period` arc is consumed
+                // here instead of landing in `latch_arcs_dropped`.
+                TimingType::MinimumPeriod => {
+                    if !(lib_cell.is_sequential || lib_cell.is_latch) {
+                        *skipped
+                            .min_period_unsupported
+                            .entry("non_sequential_carrier".into())
+                            .or_default() += 1;
+                    } else if src != dst {
+                        // `src == dst` iff `arc.related_pin == arc.target_pin`
+                        // (lib→design pin mapping is injective); library order
+                        // is preserved because arcs drain per pin in
+                        // declaration order.
+                        *skipped
+                            .min_period_unsupported
+                            .entry("non_self_related".into())
+                            .or_default() += 1;
+                    } else {
+                        mp_arcs.entry(dst.0).or_default().push(lib_arc);
+                        if min_period_arc_has_non_scalar(arc) {
+                            *skipped
+                                .min_period_unsupported
+                                .entry("non_scalar_constraint".into())
+                                .or_default() += 1;
+                        }
                     }
                 }
                 // Recognised check arcs (`non_seq_*`, `preserve`, `clear`,
@@ -1772,6 +1924,56 @@ fn build_graph(cx: &Context, skipped: &mut SkipReport) -> TimingGraph {
         cursor[s] += 1;
     }
     graph.checks = checks.into_iter().collect();
+
+    // Pin-level `min_period` attributes on sequential/latch cells.
+    // Non-sequential carriers are counted loudly, never evaluated.
+    for (c, lcid) in design.cell_lib_ids.iter().enumerate() {
+        let cell = CellId(c as u32);
+        let Some(lcid) = lcid else {
+            continue;
+        };
+        let lib_cell = &cx.lib.cells[lcid.0 as usize];
+        let carrier_ok = lib_cell.is_sequential || lib_cell.is_latch;
+        for lp in lib_cell.pin_offset..lib_cell.pin_offset + u32::from(lib_cell.pin_count) {
+            let lib_pin = &cx.lib.pins[lp as usize];
+            let Some(min_period) = lib_pin.min_period else {
+                continue;
+            };
+            if !carrier_ok {
+                *skipped
+                    .min_period_unsupported
+                    .entry("non_sequential_carrier".into())
+                    .or_default() += 1;
+                continue;
+            }
+            match cx.cell_pin_for_lib_pin(cell, LibPinId(lp as u16)) {
+                Some(pin) => {
+                    mp_attrs.entry(pin.0).or_insert(min_period);
+                }
+                None => {
+                    *skipped
+                        .min_period_unsupported
+                        .entry("unresolved_pin".into())
+                        .or_default() += 1;
+                }
+            }
+        }
+    }
+    // Resolve each candidate pin: the winning Liberty bound is selected
+    // here so evaluation only needs the clock-domain period. Pins with
+    // neither a usable arc nor an attribute (fall-only, no attr) are
+    // inert — OpenSTA emits no row either, so nothing is counted.
+    let mp_pins: BTreeSet<u32> = mp_arcs.keys().chain(mp_attrs.keys()).copied().collect();
+    for pin_idx in mp_pins {
+        let attr = mp_attrs.get(&pin_idx).copied();
+        let arc_ids = mp_arcs.get(&pin_idx).map_or(&[][..], Vec::as_slice);
+        if let Some(required_ns) = select_min_period_required(cx.lib, attr, arc_ids) {
+            graph.min_period_checks.push(MinPeriodCheck {
+                pin: PinId(pin_idx),
+                required_ns,
+            });
+        }
+    }
 
     // Clock nets: seeds are the clock source port's net and every net a register or latch
     // clock pin sits on (a latch or unmapped cell can feed a clock net without a
@@ -2849,8 +3051,13 @@ fn run_sta_detail_cap(
         event_cap,
     )?;
     let t_asm = crate::timing::phase("sta.assemble");
-    let (mut report, polarities) =
-        assemble_sta_report(outcome.entries, outcome.pulse_rows, outcome.skipped, sdc);
+    let (mut report, polarities) = assemble_sta_report(
+        outcome.entries,
+        outcome.pulse_rows,
+        outcome.min_period_rows,
+        outcome.skipped,
+        sdc,
+    );
     drop(t_asm);
     if path_count > 0 {
         report.critical_paths = trace_critical_paths(
@@ -2967,6 +3174,8 @@ struct EvalOutcome {
     entries: EndpointEntries,
     /// Evaluated `min_pulse_width` rows; `assemble_sta_report` sorts them.
     pulse_rows: Vec<PulseWidthCheckReport>,
+    /// Evaluated `minimum_period` rows; `assemble_sta_report` sorts them.
+    min_period_rows: Vec<MinPeriodCheckReport>,
     state: Vec<PinTimingState>,
     /// Per-pin per-launch events on `borrow_cone` members only (empty
     /// elsewhere). Internal to `eval_sta`'s consumers — never serialized.
@@ -4170,7 +4379,7 @@ fn eval_sta(
     drop(t_walk);
 
     let t_ep = crate::timing::phase("sta.eval.endpoints");
-    let (entries, pulse_rows, skipped) = collect_endpoints(
+    let (entries, pulse_rows, min_period_rows, skipped) = collect_endpoints(
         cx,
         graph,
         levelized,
@@ -4186,6 +4395,7 @@ fn eval_sta(
     Ok(EvalOutcome {
         entries,
         pulse_rows,
+        min_period_rows,
         state,
         events,
         skipped,
@@ -4456,11 +4666,13 @@ fn summarize_domains(
 fn assemble_sta_report(
     mut entries: EndpointEntries,
     mut pulse_rows: Vec<PulseWidthCheckReport>,
+    mut min_period_rows: Vec<MinPeriodCheckReport>,
     skipped: SkipReport,
     sdc: &Sdc,
 ) -> (StaReport, Vec<(PinId, EndpointPolarities)>) {
     entries.sort_by(|a, b| a.1.pin.cmp(&b.1.pin));
     pulse_rows.sort_by(|a, b| a.pin.cmp(&b.pin).then(a.edge.cmp(&b.edge)));
+    min_period_rows.sort_by(|a, b| a.pin.cmp(&b.pin));
     let (endpoints, polarities): (Vec<_>, Vec<_>) =
         entries.into_iter().map(|(pin, r, p)| (r, (pin, p))).unzip();
     let wns = |f: fn(&EndpointReport) -> Option<f32>| {
@@ -4491,6 +4703,7 @@ fn assemble_sta_report(
                 .count() as u32,
             endpoints,
             pulse_width_checks: pulse_rows,
+            min_period_checks: min_period_rows,
             critical_paths: Vec::new(),
             domains,
             slack_histogram,
@@ -6342,7 +6555,8 @@ fn run_sta_partitioned(
         Vec::new()
     };
     let mut skipped = prepared.skipped.clone();
-    skipped.total_endpoints = ctx.endpoint_pins.len() + pulse_row_count(graph, lib);
+    skipped.total_endpoints =
+        ctx.endpoint_pins.len() + pulse_row_count(graph, lib) + graph.min_period_checks.len();
     skipped.sdc_ignored_options = sdc.ignored_options.clone();
     skipped.sdc_ignored_commands = sdc.ignored_commands.clone();
     skipped.sdc_commands = sdc.commands;
@@ -6608,7 +6822,9 @@ fn run_sta_partitioned(
     drop(t_comp);
 
     // Pulse checks have no launch-source side, so exceptions cannot
-    // partition them: evaluate once on the merged state.
+    // partition them: evaluate once on the merged state. Min-period
+    // rows are the same shape — pure Liberty bound vs the pin's
+    // clock-domain period — so they evaluate once here too.
     let mut pulse_rows = Vec::new();
     {
         let _pulse = crate::timing::phase("sta.eval.endpoints.pulse");
@@ -6622,9 +6838,21 @@ fn run_sta_partitioned(
             &mut pulse_rows,
         );
     }
+    let mut min_period_rows = Vec::new();
+    {
+        let _min_period = crate::timing::phase("sta.eval.endpoints.min_period");
+        eval_min_period_checks(
+            cx,
+            graph,
+            &prepared.clock_domain,
+            &mut skipped,
+            &mut min_period_rows,
+        );
+    }
 
     let t_asm = crate::timing::phase("sta.assemble");
-    let (mut report, polarities) = assemble_sta_report(entries, pulse_rows, skipped, sdc);
+    let (mut report, polarities) =
+        assemble_sta_report(entries, pulse_rows, min_period_rows, skipped, sdc);
     drop(t_asm);
     if path_count > 0 {
         report.critical_paths = trace_critical_paths(
@@ -7943,6 +8171,44 @@ fn edge_label(edge: PulseEdge) -> &'static str {
     }
 }
 
+/// Evaluate `minimum_period` candidates. `actual` is the check pin's
+/// clock-domain period (`clock_domain` → `cx.sdc.clocks[d].period_ns`);
+/// pins with no domain annotation produce no row and a named
+/// `NoClockDomain` skip — never the first SDC clock, and never the
+/// `sdc.period_ns()` fallback `eval_pulse_width_checks` uses
+/// (measured `sta_edge/min_period`). Needs no arrival state, clock
+/// state, events, or slew: only `cx`, `graph`, `clock_domain`.
+fn eval_min_period_checks(
+    cx: &Context,
+    graph: &TimingGraph,
+    clock_domain: &[u8],
+    skipped: &mut SkipReport,
+    out: &mut Vec<MinPeriodCheckReport>,
+) {
+    let sdc = cx.sdc;
+    for chk in &graph.min_period_checks {
+        let pin = chk.pin;
+        let d = clock_domain.get(pin.0 as usize).copied().unwrap_or(u8::MAX);
+        if d == u8::MAX {
+            skipped.unreached_endpoints += 1;
+            skipped.skipped_endpoints.push(SkippedEndpoint {
+                pin: cx.pin_name(pin),
+                kind: EndpointKind::MinPeriod,
+                reason: SkipReason::NoClockDomain,
+                related: None,
+            });
+            continue;
+        }
+        let actual = sdc.clocks[d as usize].period_ns;
+        out.push(MinPeriodCheckReport {
+            pin: cx.pin_name(pin),
+            actual_ns: actual,
+            required_ns: chk.required_ns,
+            slack_ns: actual - chk.required_ns,
+        });
+    }
+}
+
 /// Comma-joined names of the clock rows set in a domain mask — the launch
 /// side of a `CrossDomain` skip's `related` text.
 fn clock_names(sdc: &Sdc, mask: u8) -> String {
@@ -8335,7 +8601,12 @@ fn collect_endpoints(
     clock_domain: &[u8],
     crpr_tags: &[(NetId, usize)],
     mut skipped: SkipReport,
-) -> Result<(EndpointEntries, Vec<PulseWidthCheckReport>, SkipReport)> {
+) -> Result<(
+    EndpointEntries,
+    Vec<PulseWidthCheckReport>,
+    Vec<MinPeriodCheckReport>,
+    SkipReport,
+)> {
     let (design, lib, sdc) = (cx.design, cx.lib, cx.sdc);
     skipped.total_endpoints = graph.checks.len()
         + graph.gating_enables.len()
@@ -8344,7 +8615,8 @@ fn collect_endpoints(
             .iter()
             .filter(|&&p| design.pin_dirs[p.0 as usize] == PinDir::Output)
             .count()
-        + pulse_row_count(graph, lib);
+        + pulse_row_count(graph, lib)
+        + graph.min_period_checks.len();
     skipped.sdc_ignored_options = sdc.ignored_options.clone();
     skipped.sdc_ignored_commands = sdc.ignored_commands.clone();
     skipped.sdc_commands = sdc.commands;
@@ -9311,8 +9583,13 @@ fn collect_endpoints(
             &mut pulse_rows,
         );
     }
+    let mut min_period_rows = Vec::new();
+    {
+        let _min_period = crate::timing::phase("sta.eval.endpoints.min_period");
+        eval_min_period_checks(cx, graph, clock_domain, &mut skipped, &mut min_period_rows);
+    }
 
-    Ok((entries, pulse_rows, skipped))
+    Ok((entries, pulse_rows, min_period_rows, skipped))
 }
 
 /// `max`/`min` are the *reported* corner candidates (the row OpenSTA's
@@ -9439,6 +9716,10 @@ pub fn merge_corner_reports(setup: StaReport, hold: StaReport) -> Result<StaRepo
             setup.pulse_width_checks,
             hold.pulse_width_checks,
         )?,
+        min_period_checks: merge_min_period_rows(
+            setup.min_period_checks,
+            hold.min_period_checks,
+        )?,
         domains,
         slack_histogram,
         // Each corner run traces both sides of its own state; the merged
@@ -9485,6 +9766,33 @@ fn merge_pulse_rows(
         .collect())
 }
 
+/// Merge the two corners' `minimum_period` rows on `pin` alone (no edge or
+/// transition dimension): the merged row keeps the corner with the smaller
+/// slack. Row sets must match like the endpoint sets do.
+fn merge_min_period_rows(
+    a: Vec<MinPeriodCheckReport>,
+    b: Vec<MinPeriodCheckReport>,
+) -> Result<Vec<MinPeriodCheckReport>> {
+    let a_keys: HashSet<&str> = a.iter().map(|r| r.pin.as_str()).collect();
+    let b_keys: HashSet<&str> = b.iter().map(|r| r.pin.as_str()).collect();
+    if a_keys != b_keys {
+        bail!(
+            "corner libraries produced different min-period check sets: {} vs {} rows",
+            a.len(),
+            b.len()
+        );
+    }
+    let b_by_pin: HashMap<&str, &MinPeriodCheckReport> =
+        b.iter().map(|r| (r.pin.as_str(), r)).collect();
+    Ok(a
+        .into_iter()
+        .map(|r| {
+            let h = b_by_pin[r.pin.as_str()];
+            if h.slack_ns < r.slack_ns { h.clone() } else { r }
+        })
+        .collect())
+}
+
 /// Element-wise max of two [`SkipReport`]s: either corner may skip an input
 /// the other models, so the merged report keeps the larger count per category.
 fn merge_skip_reports(a: SkipReport, b: SkipReport) -> SkipReport {
@@ -9512,6 +9820,7 @@ fn merge_skip_reports(a: SkipReport, b: SkipReport) -> SkipReport {
         unsupported_arcs: merge_map(a.unsupported_arcs, b.unsupported_arcs),
         recognized_check_arcs: merge_map(a.recognized_check_arcs, b.recognized_check_arcs),
         latch_arcs_dropped: merge_map(a.latch_arcs_dropped, b.latch_arcs_dropped),
+        min_period_unsupported: merge_map(a.min_period_unsupported, b.min_period_unsupported),
         unresolved_arcs: a.unresolved_arcs.max(b.unresolved_arcs),
         incomplete_checks: a.incomplete_checks.max(b.incomplete_checks),
         unreached_endpoints: a.unreached_endpoints.max(b.unreached_endpoints),
