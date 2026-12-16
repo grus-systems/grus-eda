@@ -9,19 +9,77 @@ This file lists what is missing before the tool can be trusted on designs beyond
 flip-flop logic. It is a plan, not a promise: items can change order or be dropped when a
 measurement says so.
 
+**Current-state note (2026-12-15):** [`status.md`](status.md) is authoritative. Older
+entries below use phrases such as "closed with named residual"; under the current rules a
+named residual is not completion. In particular E4.4 remains unmet, E5 is partial, N7 is
+partial, and native E6 detailed routing is frozen in favor of guide delegation into OpenROAD
+`detailed_route`.
+
 ## Principles
 
 - **The reference tool decides.** An item is done when grus-eda matches OpenSTA (or OpenROAD)
   on the same inputs within a stated tolerance, recorded in [`results.md`](results.md).
   Passing our own unit tests is not enough (`AGENTS.md` Section 2).
 - **Public designs only.** Every test input is a public design (the OpenROAD-flow-scripts
-  `sky130hd` designs, `picorv32`, `ibex`, or a small hand-written fixture that uses only
-  `sky130_fd_sc_hd` cells). Designs or numbers from private work never enter this repository.
+  `sky130hd` designs, `picorv32`, `ibex`, or a small hand-written fixture using only public
+  PDK data). Today the supported implementation PDK is `sky130_fd_sc_hd`; the gf180mcuD track
+  below is a portability proposal, not existing multi-PDK support. Designs or numbers from
+  private work never enter this repository.
 - **Fail loudly, but say how much is unsupported.** A feature we do not model must not
   silently shrink the answer. Either the run stops, or the report states what was skipped
   and how much of the design it covers.
 - **OpenSTA source is not read or copied.** OpenROAD is BSD-licensed and may be read;
   OpenSTA is GPL and is used only through its published papers and its output.
+
+## Portability track — second public PDK (proposed 2026-12-15)
+
+sky130-only support is now a portability risk: fitted constants such as `RD_SCALE` and
+several test/tooling paths are only exercised against `sky130_fd_sc_hd`. The first second-PDK
+target should be **gf180mcuD**, not because it is closest to sky130 but because it is the
+lowest-friction portability probe: the PDK is Apache-2.0, public, and supported by the main
+LibreLane/Ciel distribution path. IHP `sg13g2` is the follow-up candidate once the first port
+has named the PDK-specific seams.
+
+Initial scope is measurement-first, not a claim of full support:
+
+1. **P0 scoping**: first prove the tooling path — obtain gf180mcuD through the documented
+   public Ciel/LibreLane path without committing PDK data and synthesize/floorplan the
+   already-public `gcd` RTL. Follow-up scoping tickets then test which grus-eda readers and
+   zero-wire STA paths already work and inventory sky130-specific assumptions that block
+   the port.
+2. **P1 small-design STA**: reproduce OpenSTA zero-wire timing on gf180mcuD `gcd` within the
+   documented tolerance or name the exact parser/model gaps.
+3. **P2 physical stages**: placement/congestion on `gcd`, then `picorv32` only after P1 is
+   green. E4+ follows the reference-tool boundary; native E6 remains frozen either way.
+4. **P3 power/IR drop**: extend N7/E8 only after the STA and extraction inputs are stable.
+
+The port must remain public-evidence-only: no PDK data in the repository, committed scripts
+and small goldens only, and every deviation recorded in the monthly verification log.
+
+## Code-structure cleanup track (proposed 2026-12-15)
+
+Four files carry about 45% of the repository's Rust bytes: `sta/analysis.rs`,
+`drt/maze.rs`, `tests/drt.rs`, and `main.rs`. Native E6 is frozen, so do not start
+with a risky semantic split of the maze router. The safe order is mechanical first,
+architectural later:
+
+1. **Test-module extraction** (`code-test-module-extract` spec): pilot the move of
+   the embedded `#[cfg(test)]` body out of `main.rs` without changing test names or
+   assertions, then apply the validated pattern to `analysis.rs` and `maze.rs` in
+   separate reviewable tickets.
+2. **Observability surface**: centralize the remaining DRT environment knobs in
+   one documented module. `GRUS_DRT_TIMING`/`GRUS_DRT_MEM` are observational;
+   `GRUS_DRT_HARD_PROBE` changes output and must either become an explicit config
+   input with a measurement-artifact warning or be removed. `DRT_DEBUG_NET`
+   should use the same `GRUS_` naming policy if it survives.
+3. **Integration-test split**: split `tests/drt.rs` only after shared fixture and
+   helper ownership is designed; do not duplicate expensive route executions.
+4. **STA/CLI module boundaries**: split `sta/analysis.rs` and the CLI only along
+   measured domain seams (prepare/evaluate/report, command parsing/execution),
+   with behavior-preserving commits and test-count invariants.
+
+No big-bang rewrites. Each step keeps production behavior unchanged unless the
+step explicitly names a behavior-changing observability knob.
 
 ## What failed before the R-items (2026-11 snapshot — all four closed)
 
@@ -218,7 +276,7 @@ The items below close these gaps, in the order proposed at the end.
   committed golden that no longer reproduces from its committed script fails CI before
   the test job runs. The sta_edge goldens are committed files, so there is no artifact
   to upload; the large design inputs keep the existing artifact path. All sta_edge
-  fixtures' non-ignored tests run under `cargo test --release` in the `test` job, and
+  fixtures' non-ignored tests run under `cargo test --workspace --profile verify` in the `test` job, and
   every `#[ignore]` carries its measured reason in the attribute and `docs/results.md`.
 - Verified locally 2026-11-17: all 11 `generate_ref.sh` scripts rerun clean and leave
   `git status` empty on `tests/designs/sta_edge/` (byte-identical goldens).
@@ -674,12 +732,13 @@ surface, from the first large-design run's feedback
   `e4-topology`.
 - Probe note: guide parasitics halve the placement-estimate gap to routed
   truth on gcd (median per-net C diff vs RCX: 27.6% vs 44.2%).
-- **Closed 2026-11-22**: criteria 1–3 pass; criterion 4 closed as named
-  residual — the remaining e2e error is route-path topology divergence vs
-  OpenROAD's GRT (gcd total max 232.75 ps; picorv32 named high-fanout
-  dead-detour class), not emission, parasitics (~0 median), or engine
-  (≤74 ps). The delegation path (our guides → `read_guides` →
-  `detailed_route`) is the recorded use case. See `docs/status.md` E4.
+- **Reclassified 2026-12-15**: criteria 1–3 pass; criterion 4 remains
+  **FAIL(named)**, so E4 is PARTIAL rather than closed — the remaining e2e
+  error is route-path topology divergence vs OpenROAD's GRT (gcd total max
+  232.75 ps; picorv32 named high-fanout dead-detour class), not emission,
+  parasitics (~0 median), or engine (≤74 ps). The delegation path (our
+  guides → `read_guides` → `detailed_route`) is the recorded use case. See
+  `docs/status.md` E4.
 - Sizing: ~6–8 tickets (M). Ticket sketch in `design/order.md`.
 
 ### E5. Clock tree synthesis
@@ -768,8 +827,8 @@ surface, from the first large-design run's feedback
   (picorv32 VGND does not meet it). The residual gap is the
   N7↔OpenSTA estimator feed (-72.5 % total on gcd, -43.5 % on
   picorv32), quantified in `docs/results.md` 2026-11-23.
-- Progress 2026-11-23 (ticket `e8-e2e`): **done with named residual** —
-  `crates/grus-core/tests/irdrop.rs` gates our maps against the
+- Progress 2026-11-23 (ticket `e8-e2e`): **mesh/solver gate passed; N7 feed residual named** —
+  `crates/grus-eda-core/tests/irdrop.rs` gates our maps against the
   `embedded` goldens on both designs and rails. gcd passes both
   done-when bounds (per-pin max |dV| 5.4e-4 / 5.0e-4 V, worst-drop
   deltas −4.1e-4 / −3.3e-4 V). picorv32 meets the `max(5%, 5 mV)`
@@ -853,7 +912,13 @@ surface, from the first large-design run's feedback
 - Sizing: ~3 small tickets (`ux-sta-paths`, `ux-sta-summary`,
   `ux-top-sdc`).
 
-### E6/E7 — authorized 2026-11-23
+### E6/E7 — authorized 2026-11-23; native E6 frozen 2026-12-15
+
+**2026-12-15 update:** the delegated path (`read_guides` on grus-eda guides →
+OpenROAD `detailed_route`) is the supported routed-DEF path. The native maze
+router documented below is a frozen research implementation. The progress
+entries remain as history; statements that native E6 "replaces" delegation are
+superseded.
 
 - **E6 detailed routing** is a TritonRoute-class build (LEF `VIA`/`SPACING`
   and DEF `VIAS`/`NONDEFAULTRULES` parse, signal-net wire storage, DRC-aware
@@ -862,7 +927,7 @@ surface, from the first large-design run's feedback
   delegation path is measured, not hypothetical: P-GR showed `read_guides`
   + `detailed_route` on a foreign guide file produces a clean routed DEF
   (0 DRC) on gcd, so our guides already drive OpenROAD's own DRT — native
-  E6 is the replacement, not the enabler. Suggested first ticket:
+  E6 is the replacement, not the enabler (superseded 2026-12-15). Suggested first ticket:
   reference generation (`detailed_route` on our guide + Magic/OpenROAD
   DRC goldens on gcd), matching the per-stage pattern.
 - Progress 2026-11-23 (ticket `e6-drt-ref`): delegation reference
@@ -928,9 +993,10 @@ surface, from the first large-design run's feedback
   `db.net_geoms` (square-cap `seg ± w/2` model, `ViaTable`-default
   vias, conns-only unrouted records) and `write_routed_def` splices a
   canonical zero-width `NETS` section into the placed template —
-  write → parse → write byte-stable. `grus-eda drt` replaces the
-  delegation path (placed DEF + guide → routed DEF; `--reference`
-  census deltas, `--self-drc`). Emit-driven maze fixes: PDN metal as
+  write → parse → write byte-stable. `grus-eda drt` replaces the delegation
+  path (historical claim, superseded 2026-12-15; delegation is now the
+  supported path). It takes placed DEF + guide → routed DEF, with `--reference`
+  census deltas and `--self-drc`. Emit-driven maze fixes: PDN metal as
   `Obs(u32::MAX)`, io-port rects as `Pin(own_net)`, projected-pin
   access stubs. Verdict: `run_all`'s 50-rule subset on our own
   re-parsed DEF reports **0 findings on gcd** (picorv32 leg detached

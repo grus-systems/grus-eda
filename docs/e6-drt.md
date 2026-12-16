@@ -1,8 +1,46 @@
 # E6 — Detailed Routing Substrate (`docs/e6-drt.md`)
 
+**Current role (2026-12-15): research implementation, frozen.** The supported
+routed-DEF path is delegation: grus-eda emits route guides, OpenROAD reads them
+with `read_guides`, and OpenROAD `detailed_route` emits the routed DEF
+(`tests/designs/generate_drt_ref.sh`). Do not use the built-in router when
+routed-DEF completeness matters. Incremental heuristic work on the maze router
+is frozen; any future native-routing work must start as a separately approved,
+deadline-bounded rebuild with a known detailed-routing architecture.
+
+## Delegated routed-DEF workflow
+
+The verified reference implementation of the delegation boundary is
+`tests/designs/generate_drt_ref.sh` for `gcd` and `picorv32`. It is a
+verification harness, not a turnkey user command: grus-eda owns guide generation
+and OpenROAD owns detailed routing. The shape of the flow is:
+
+```
+grus-eda route --tlef <tech.lef> --lef <cells.lef> \
+    --def <placed.def> --guide-out <ours.guide>
+```
+
+Then, inside the pinned OpenROAD environment, load the same library/LEF/DEF/SDC
+inputs and run the delegation leg:
+
+```
+set_routing_layers -signal met1-met5 -clock met3-met5
+read_guides <ours.guide>
+detailed_route -output_drc <drc.rpt> -verbose 0
+write_def <routed.def>
+```
+
+The layer window above is the sky130 verification spelling from
+`generate_drt_ref.sh`, not a PDK-independent default. The script additionally
+runs the baseline (`global_route` + `detailed_route`), antenna checks, and
+metrics extraction so the delegated output can be compared against the reference
+path. A nonzero delegated DRC or antenna count is measurement data, not something
+to hide; completeness claims come from the emitted reference JSON and the monthly
+verification log.
+
 The on-grid model the maze router needs: which tracks exist per layer,
 and where each routed pin can legally attach to them. The delegation
-reference this substrate replaces is `e6-drt-ref`
+reference this substrate was measured against is `e6-drt-ref`
 (`tests/designs/generate_drt_ref.sh`, `<d>.drt.reference.json`).
 
 Non-goals for this stage: maze routing, via insertion, DEF route
@@ -1611,7 +1649,7 @@ inside the island (the r5 `met1.2` class, closed at emit — see §9).
 The claim boundary of §4 stands: this is our subset on our DEF; the
 full Magic deck check on our routed DEF is `e6-drt-e2e`.
 
-**CLI** — the delegation path's native replacement:
+**CLI** — the research router command (not the supported routed-DEF path):
 
 ```
 grus-eda drt --tlef <t> --lef <l> --def <placed.def> \
@@ -1733,10 +1771,24 @@ the serial/parallel identity tests and gcd's byte-compare test —
 the last clean `--verify` double-emit is the `v0.12.9` record
 (`OURS-DETERMINISTIC` sha256 `505baea2f937702f`, `docs/results.md`).
 
+Refresh (`e7-antenna-refresh`, 2026-12-09): the golden was
+regenerated at `v0.18.20` on the HEAD default-posture emit
+(DEF sha256_16 `cc96fe38a035446d`, ~12 min `route_ms`=713,898 —
+the `v0.16.2` emit's ~46 min). Census `routed=4930
+unrouted=1814 unguided=67`; `lef_expressible` nonzero rows
+`li.3`=19, `met1.2`=198, `met3.6`=5 — the last is the emit's
+named `area_residual _02807_` (self-DRC exits VIOLATIONS
+findings=4 over the tolerance-3 budget: the same 3 `met1.2`
+sites plus this area residual, recorded not fixed);
+`PINNED_LEF_RESIDUALS` re-pinned to match. OpenROAD
+`check_antennas` reports 119 net / 236 pin and our
+`drc::antenna` joins it exactly (119/119 per-net, also
+119/236). Numbers in `docs/results.md` 2026-12-09.
+
 **Test gate** (`tests/drt.rs`): `test_e2e_ours_reference_gcd` joins
 the golden to the `drc.reference.json` taxonomy — strict
 `ours == placed` per unpinned `lef_expressible` rule, the
-`PINNED_LEF_RESIDUALS` mechanism (picorv32 `li.3`/`met1.2`) for
+`PINNED_LEF_RESIDUALS` mechanism (picorv32 `li.3`/`met1.2`/`met3.6`) for
 named residuals, `magic_only` all-inherited, the two-name
 `unclassified` allowlist, the sanity-control liveness asserts, the
 `cli_lines`-evidence census joins, and the viability floor
@@ -1746,3 +1798,132 @@ nets outside the guide, picorv32's 67 `irq`/`pcpi` ports).
 `test_e2e_ours_def_deterministic_gcd` byte-compares a fresh emit to
 the committed DEF; `test_e2e_ours_reference_picorv32` applies the
 same gate to the committed picorv32 golden.
+
+**Quality-gap scoping** (`drt-router-quality-scoping`, 2026-12-09):
+the ours-vs-OpenROAD picorv32 routing gap (159,384 µm / 4,930
+routed vs 320,162 µm / 6,744; 1,814 unrouted guided nets /
+3,188 failed pins) was decomposed per mechanism class against a
+pre-registered decision gate (`kurena/tasks/
+drt-router-quality-scoping/design/`). Verdict
+**`mechanism-named:layer-allocation`**: on the 4,930-net common
+routed set ours puts 89.06% of wirelength on met2+ vs OpenROAD's
+56.99% (Δ +32.07pp ≥ the +8.0pp gate); detour-quality (median
+wl/HPWL ratio 1.051 < 1.15), ripup-churn (late_share 98.0% but
+Δmet2 +3.7pp < +8pp), and floor-is-real (eff_floor 2.29% < 50%;
+all 40 spot-check samples across both frames classify
+`oroute_through`/`inconclusive` — OpenROAD wires pass through
+every sampled pocket window) all FAIL. Phase B was eligible and
+evaluated: two bounded `edge_cost` wire-layer-bias arms
+(pitch-proportional surcharge, full and half strength) each
+moved the met2+ share −4.9pp in the predicted direction but
+breached the `unrouted ≤ 1814` invariant (+12/+11 nets) — the
+committed route sits at a knife-edge local optimum, so the
+ticket landed **measurement-only** (`maze.rs` reverted, no
+version bump). Named residual for follow-up: the unrouted gate
+has zero headroom — a shipping fix needs a cost change provably
+inert on the failing set or a paired routability repair.
+Full numbers: `docs/results.md` 2026-12-09 entry and
+`design/run-record.md`.
+
+**Met1 underuse attribution** (`drt-met1-underuse`, 2026-12-10):
+the flip side of the layer-allocation verdict above — ours puts
+only 17,418 µm on met1 vs OpenROAD's 133,462 µm on the same
+4,930-net common set (met1 share 0.097 vs ~0.52 of routed WL).
+A pre-registered five-class gate (`access-stack` /
+`track-supply` / `cost-term` / `structural` / `diffuse`,
+`kurena/tasks/drt-met1-underuse/design/decision.md`) measured:
+entry census shows ours enters *more* nets on met1 than
+OpenROAD (−20.3pp deficit, access-stack FAIL); met1 channel
+track-supply outside cell hulls is 6.3× oroute demand with only
+2/518 tiles ≥50% utilized (track-supply FAIL); a temporary
+halved `edge_cost` met1 arm moved share +14pp pooled but broke
+the +10% unrouted conjunct on gcd (cost-term FAIL); and 64% of
+oroute's met1 wire-µm falls outside our graph's met1 offer —
+82% of that inside placed-cell hulls masked by
+`hull_masked_layer` (structural PASS, e=2.13; the `GN|` dump
+shows 5.24M/9.17M met1 region nodes hull-masked, the largest
+suppression of any layer). Phase B removed met1 from the mask:
+met1 share rose as predicted (gcd 0.146→0.246, picorv32
+0.097→0.175) but picorv32 unrouted breached 1,814→2,111 —
+reverted per the pre-registered invariant, **measurement-only**,
+no version bump. Named follow-up: hull-interior met1 penalty or
+per-master paint refinement; the zero-headroom unrouted gate now
+blocks both the cost-term and structural directions.
+
+Supply/demand summary (picorv32, `met1_underuse_census.py`):
+met1 effective channel supply outside cell hulls is the largest
+of any layer (~843k µm track-line both axes, ~593k µm
+guide-bounded) vs oroute met1 demand 133,462 µm — ratio 6.3,
+not scarce. Ours' met1 is stub-dominated (8.1k stub / 9.4k
+through µm, 70.5% of nets stub-only) vs oroute through-dominated
+(14.4k / 119.1k, 34.3% stub-only). oroute saturates only 2/518
+met1 tiles (max util 0.538); ours ≤ ~6% everywhere.
+
+Access-stack census (14,440 common endpoints, R=3 µm): ours
+enters met1 on 20.33% vs oroute 0.014% — ours is *not*
+access-starved (entry_deficit −20.3pp, hypothesis FAIL).
+Router-side `MA|`: only 549/26,834 pins have any met1 attach
+candidate — single-layer li1 access dominates; the underuse is
+trunk-side. `GN|`: 5.24M/9.17M met1 region nodes hull-masked
+(largest suppression of any layer); `GV|` strict met1–met2 via
+edges 12,415 (spare_above=1 operative graph; 11,148 under the
+spare_above=0 pinned graph) vs li1–met1 180,427.
+
+Cost-term audit (`maze.rs::edge_cost`): wire `base` is
+pitch-blind per track-step — met1 (340 DBU pitch) is the most
+expensive layer per µm (~1.35× met2, ~2× met3, ~10× met5), and
+vertical met1 pays OFF_AXIS=2 (~2.7× met2 vertical per µm).
+Via cost is flat per transition. Oroute prices per-µm with
+per-layer weights — our per-step pricing inverts that on the
+finest-pitch layer. Real asymmetry (C-cost arm +14pp pooled)
+but fails the routability conjunct.
+
+Counterfactual outcomes: G-strip catastrophic on all three
+designs (+129 gcd / +3,943 aes / +3,164 picorv32 unrouted —
+met1 guide coverage is load-bearing); G-boost +0.4–1.8pp met1
+share at +6/+125/+264 unrouted (box XY widening does not unlock
+through-routing); C-cost +12.1–16.4pp share at +14/+151
+unrouted (gcd +20.0% breaches per-design conjunct); hull-unmask
++9.9pp/+7.8pp share at picorv32 +297 unrouted (reverted).
+Full tables: `docs/results.md` 2026-12-10 entry and
+`kurena/tasks/drt-met1-underuse/design/run-record.md`.
+
+**Hull-interior met1 penalty** (`drt-met1-hull-penalty`,
+2026-12-10): the named follow-up above, measured. Phase-A patch
+(uncommitted, reverted after measurement) added
+`HullMask::seg_priced` + `MazeConfig.hull_met1_penalty`
+(`Option<u32>`: absent = masked, 0 = open, K = flat `edge_cost`
+surcharge on plane edges transiting a foreign cell hull) plus
+`--hull-met1-penalty`. Pre-registered sweep masked/open/p8/p32/
+p128 ×2 on gcd+aes+picorv32 (+p512 fired by the upward rule,
+p4 not fired) — every priced leg `cmp`-deterministic, masked
+controls bit-identical to committed artifacts, open arm
+reproduces the predecessor's unmask numbers exactly
+(picorv32 unrouted 2,111 / met1 share 0.1754). Verdict
+**penalty-insufficient**: priced arms move picorv32 met2+
+share −6.0 to −6.1 pp (G=6.124 pp ≥ 2.0) but saturate far short
+of the mask — unrouted stays 2,048–2,094 vs the 1,814 ceiling
+at every priced K through 512 (only ~17–63 of open's
++297-net breach recovered; p8 is the worst at 2,094, K≥32
+sits at 2,048–2,051), picorv32/aes priced arms also introduce
+a new `li.6` finding class (9–20) outside the pinned baseline
+composition, and the gcd control breaches `unrouted ≤ 70` on
+every unmasked arm (73–75, findings stay 0). No `crates/`
+diff, no version bump, committed DEFs untouched.
+
+Condensed arm table (unrouted / met1 share / met2+ share;
+full metrics in `docs/results.md` 2026-12-10):
+
+| design | masked | open | p8 | p32 | p128 | p512 |
+|---|---|---|---|---|---|---|
+| gcd | 70 / .146 / .854 | 73 / .246 / .753 | 75 / .223 / .772 | 75 / .218 / .777 | 74 / .218 / .776 | 74 / .218 / .776 |
+| aes | 3,122 / .106 / .894 | 3,126 / .249 / .749 | 2,951 / .220 / .772 | 2,923 / .220 / .771 | 2,938 / .221 / .770 | 2,938 / .221 / .770 |
+| picorv32 | 1,814 / .109 / .891 | 2,111 / .175 / .824 | 2,094 / .165 / .830 | 2,048 / .164 / .830 | 2,050 / .164 / .829 | 2,051 / .164 / .830 |
+
+Full arm table + verdict: `docs/results.md` 2026-12-10 entry
+and `kurena/tasks/drt-met1-hull-penalty/design/run-record.md`.
+Named residuals: via/relax/access geometry inside foreign hulls
+stays legal-unpenalized (legs.md L1.3 approximation — the
+`li.6` findings suggest stub/via leakage may matter); the
+unrouted ceiling has zero headroom, so any future hull-interior
+relaxation needs a routability mechanism alongside the penalty.

@@ -172,6 +172,7 @@ mod tests {
             is_clock: false,
             max_cap: None,
             max_transition: Some(1.5),
+            min_period: None,
             function: None,
             is_tristate: false,
             internal_power: Vec::new(),
@@ -185,6 +186,7 @@ mod tests {
             is_clock: false,
             max_cap: Some(0.2),
             max_transition: Some(1.5),
+            min_period: None,
             function: None,
             is_tristate: false,
             internal_power: Vec::new(),
@@ -201,6 +203,7 @@ mod tests {
         lib.arcs.push(LibTimingArc {
             related_pin: LibPinId(0),
             target_pin: LibPinId(1),
+            when: None,
             timing_sense: TimingSense::NegativeUnate,
             timing_type: TimingType::Combinational,
             cell_rise: Some(table.clone()),

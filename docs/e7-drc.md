@@ -724,10 +724,34 @@ order is our component order (observable only through the
 first-node `gate_info` quirk — censused below, did not diverge);
 rect-union perimeter/area replaces gtl polygon semantics
 (hole/point-touch surfaces censused below — both empty on the
-committed DEFs); `picorv32.drt.ours`
-antenna surface untested — its routed DEF is gitignored and was
-not regenerated (the committed reference JSON records OpenROAD
-115/184; spec text quoting 106/152 is stale). `grus-eda drc` prints
+committed DEFs); `picorv32.drt.ours` measured at the `v0.18.20`
+emit (DEF sha256_16 `cc96fe38a035446d`, 2026-12-09,
+`docs/results.md`): our `drc::antenna` reports **119 net / 236
+pin** violations and joins OpenROAD `check_antennas` on the same
+DEF **exactly** — 119/119 nets on (name, pin labels, violated
+layers); OpenROAD reports the same 119/236. Vs the committed
+`picorv32.drt.reference.json` variants the delta is +325 total
+vs delegated (14/16) and +317 vs baseline (19/19) — worse than
+the `v0.16.2` emit's +269/+261, and all 119 violating nets are
+routed nets (unrouted nets emit conns-only geometry), so the
+surplus is routed-wire exposure. `drt-antenna-attrib`
+(2026-12-09, `docs/results.md`,
+`kurena/tasks/drt-antenna-attrib/design/run-record.md`)
+decomposed the gap per net against OpenROAD's own routed DEF
+(19/19): all 237 violated cells are partial-family side-area
+(`psr`, required 400) concentrated on met2–met5
+(85 low-route + 152 upper-route cells; zero pin_access),
+23.6% of violated cells sit off-guide,
+and neither DEF contains a single antenna diode — the
+pre-registered ordered classifier splits the 119 nets
+`layer_choice` 42 / `antenna_unaware_long_wire` 39 /
+`unclassified_residual` 38 with no class at the ≥60-net
+dominant gate → verdict **diffuse**, measurement-only; the
+residual's sharpest form is a thin-margin tail (median
+severity 1.53, mostly 1–3 met2/met3 cells per net) plus
+upper-layer exposure per unit wire (98.7% of violating-net
+wire on met2+ vs OpenROAD's 62.4%).
+`gcd.drt.ours` stays 0/0 on both checkers. `grus-eda drc` prints
 an `antenna` section and an additive `"antenna"` JSON object;
 `IMPLEMENTED_RULES`/`magic_per_rule`/claim boundary are unchanged.
 Posture-attributed residuals: the opt-in s4+displacer route

@@ -185,8 +185,8 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
 
-      - name: Test (release)
-        run: cargo test --release
+      - name: Test (verify profile)
+        run: cargo test --workspace --profile verify
 
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings

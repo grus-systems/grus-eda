@@ -15,11 +15,11 @@ Instructions for AI coding agents working in this repository.
 
 ## 2. Verification Discipline (Most Important Rule)
 
-- Every stage in `README.md` has a **reference tool**. **Passing your own unit tests does not mean a stage is done.** A stage is done only when run on the exact same inputs as the reference tool and its numbers meet the "done when" criteria in `README.md` and `docs/status.md`, or when the residual is explicitly named there.
+- Every stage in `README.md` has a **reference tool**. **Passing your own unit tests does not mean a stage is done.** A stage is done only when run on the exact same inputs as the reference tool and its numbers meet the "done when" criteria in `README.md` and `docs/status.md`; an explicitly named residual explains a miss but does not by itself make the stage done.
 - **Never hand-write or round reference numbers**: Golden reference files (`*.reference.json`) must be emitted directly by Tcl/scripts running inside OpenROAD or OpenSTA, and integration tests must deserialize and assert against those files directly.
 - **No silent test skips**: Integration tests that require PDK or design files must fail loudly if the files are missing (do not `eprintln!("Skipping...")` and `return` green).
-- **Honest runtime measurement**: When reporting cold parse vs. warm cache runtimes in `docs/results.md`, explicitly remove the cache file before timing the cold path.
-- Record every comparison in `docs/results.md`: date, design, reference tool value, our value, difference, and our runtime.
+- **Honest runtime measurement**: When reporting cold parse vs. warm cache runtimes in `docs/results.md` (the monthly shard under `docs/results/`), explicitly remove the cache file before timing the cold path.
+- Record every comparison in the monthly shard indexed by `docs/results.md`: date, design, reference tool value, our value, difference, and our runtime.
   Keep failed or divergent runs in the log as well, along with the root cause identified.
 - Commit reference tool output files (golden files) only when they are small (< 1 MB). For larger outputs, commit the exact reproduction script/command instead.
 - Reference tools come from the cached LibreLane container image (`ghcr.io/librelane/librelane:3.0.16`).
@@ -32,7 +32,7 @@ Instructions for AI coding agents working in this repository.
 ## 3. Picking Up Work
 
 - Cross-stage status, tolerances and known gaps are in `docs/status.md`; stage-specific detail is in the `docs/e*-*.md`
-  documents. `docs/results.md` is the log of every comparison, including failures.
+  documents. `docs/results.md` indexes the monthly logs of every comparison, including failures.
 - Before running tests that use `picorv32`, generate its inputs (`docs/e3-sta.md` Section 6).
 - Licensing: OpenROAD is BSD 3-Clause; since the user's decision of 2026-11-15 its source may be read (the
   pinned revision is the reference), but its code must not be copied into this repository — implementations
@@ -63,8 +63,9 @@ Instructions for AI coding agents working in this repository.
 
 - Implementation tasks may be driven through kurena (`kurena` on PATH): write `kurena/tasks/<slug>/spec/{goal.md,acceptance.md}` — goal lists intent plus a `## Files` section of expected paths (exact paths, `dir/` prefixes, or gitignore-style globs like `*.sdc`), acceptance is a checklist — then `kurena push <slug> --detach` starts the run detached. Keep tickets small: one ticket ≈ one commit (~50–150 lines, named files); bigger work is a sequence of gated tickets, not one mega-diff.
 - Watch the run with `kurena wait <slug> --stall-after 900`: it prints stage transitions and exits 0 on a pending card or final outcome, 2 on stall (recover with `kurena resume <slug>`). `kurena status --json` / `kurena show <slug>` give machine-readable state.
-- `workflow.toml` configures the drivers (devin ACP) and verify commands (`cargo test --workspace`, clippy `-D warnings`). Do not hand-edit `.kurena/`; spec and design docs under `kurena/tasks/` are pipeline artifacts and stay committed.
-- Cards are human-gated: present `kurena show <slug>` output and let the user run `approve` / `reject <memo>` / `edit` / `abort`. Never run these yourself.
+- A spec's `## Verify` section selects configured verify lanes by name (for example `test-workspace` and `clippy`), not by command text. Omitting the section selects all configured lanes; writing raw commands as lane names selects no configured lane and can vacuously skip verification.
+- `workflow.toml` configures the drivers (devin ACP) and verify commands (`cargo test --workspace --profile verify`, clippy `-D warnings`). Do not hand-edit `.kurena/`; spec and design docs under `kurena/tasks/` are pipeline artifacts and stay committed.
+- Cards use guarded auto-approval: a first decision card may self-decide only when review passes, all verify lanes pass, there are no human-required questions, and the diff stays within the guards in `workflow.toml`. Production Rust, workspace manifests, CI configuration, large diffs, non-pass review verdicts, repeat cards, and any diff touching `workflow.toml` remain for the user. Present `kurena show <slug>` output and let the user run `approve` / `reject <memo>` / `edit` / `abort`. Never run these yourself.
 - Releases (dev→main + tag): the user has standing permission to cut a release at coherent milestones without asking each time. `main` is a protected branch — direct pushes are rejected, so release through a PR (`gh pr create --base main --head dev`, merge via `gh api .../pulls/N/merge` with a custom `commit_title`/`commit_message`), then tag the merge commit and push the tag. The first release (v0.12.10, PR #5) is the template: release notes plus any required `feat:` bodies go in the merge message.
 
 ## 7. Lessons from the E0 Review (2026-11-09)
@@ -88,7 +89,7 @@ reproduced. Each item below is a rule that came out of that review.
 5. **For integer quantities, a small difference is a bug, not a tolerance.** The HPWL gap of 5 DBU
    (0.0001%) hid a systematic 1-DBU error on 208 of 877 pins: a rounding-order mismatch with
    OpenROAD's `getAvgXY`. Compare per element (per pin, per net), not only the total. Loosen a
-   tolerance only after the root cause is named in `docs/results.md`.
+   tolerance only after the root cause is named in the verification log indexed by `docs/results.md`.
 6. **Reproduce the reference tool's arithmetic, not just its formula.** That means the order of
    operations, the rounding direction (`int(double)` rounds toward zero), and when a transform is
    applied. Write the rule in `docs/` first, then the code.
@@ -97,6 +98,6 @@ reproduced. Each item below is a rule that came out of that review.
 8. **Keep `docs/` in step with the code.** `e0-readers.md` described a bbox-union pin center
    that the code never implemented. If the code is right, fix the spec in the same change.
 9. **Say what you ran.** If you rerun only part of a script (for example, steps 6–8 of
-   `generate_ref.sh`), name the steps in the commit and in `docs/results.md`.
+   `generate_ref.sh`), name the steps in the commit and in the verification log indexed by `docs/results.md`.
 10. **Time a cold path only after deleting the cache.** A "cold parse 5 ms" figure was really a
     cache hit (the real cold parse is about 50 ms).

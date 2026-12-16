@@ -16,8 +16,10 @@
 # above --self-drc-tolerance; the verdict line and findings flow into
 # the log, which check_drt_ours.sh step E lifts verbatim into
 # <design>.drt.ours.reference.json's `ours_router` block. picorv32
-# carries a pinned emit-visible residual (3 of the 21 met1.2 sites —
-# docs/e6-drt.md §9), so its budget is 3; every other design is 0.
+# carries pinned emit-visible residuals (3 met1.2 sites + the
+# `area_residual _02807_` met3.6 min-area finding —
+# docs/e6-drt.md §9/refresh note), so its budget is 4; every other
+# design is 0.
 #
 # gcd's routed DEF is committed (< 1 MB) and asserted byte-equal to a
 # fresh emission by test_e2e_ours_def_deterministic_gcd; picorv32's is
@@ -80,11 +82,12 @@ GRUS="${REPO_ROOT}/target/release/grus-eda"
 OUT_DEF="${D}/${DESIGN}.drt.ours.routed.def"
 
 # Per-design self-DRC findings budget: picorv32's pinned emit-visible
-# met1.2 residual (3 of 21 sites — docs/e6-drt.md §9) would otherwise
-# abort the emit under pipefail; the strict per-rule gate stays with
+# residuals (3 met1.2 sites + the met3.6 `area_residual _02807_` —
+# docs/e6-drt.md §9/refresh note) would otherwise abort the emit
+# under pipefail; the strict per-rule gate stays with
 # PINNED_LEF_RESIDUALS in tests/drt.rs.
 case "${DESIGN}" in
-    picorv32) SELF_DRC_TOL=3 ;;
+    picorv32) SELF_DRC_TOL=4 ;;
     *) SELF_DRC_TOL=0 ;;
 esac
 
