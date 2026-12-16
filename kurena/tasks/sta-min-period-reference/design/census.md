@@ -1,47 +1,117 @@
 # sta-min-period-reference — census: hypothesis verdicts
 
-Filled in **after** the committed `generate_ref.sh` run. Every verdict
-cites the committed `min_period.reference.json` — scenario name
-(`<variant>/<sdc>`), patch variant, pin, and the measured
-`min_period_ns`/`period_ns`/`slack_ns` values. Exploratory scratch
-results (`probe.md`) are expectations only; where the committed run
-disagrees, the committed numbers win and the divergence is stated
-plainly.
+Filled in **after** the committed `generate_ref.sh` run (2026-12-16).
+Every verdict cites the committed `min_period.reference.json` —
+scenario name (`<variant>/<sdc-stem>`), patch variant, pin, and the
+measured `min_period_ns`/`period_ns`/`slack_ns` values. Exploratory
+scratch results (`probe.md`) were expectations only; the committed
+run agrees with them on every row, and where the goal text and the
+probe disagreed the measured behavior is stated plainly.
 
-## Verdict table (required shape)
+## Verdict table
 
 | # | hypothesis (from spec) | verdict | evidence |
 |---|---|---|---|
-| 1 | Scalar `rise_constraint` on a `minimum_period` arc produces a check row and takes precedence over a contradictory pin-level `min_period` | confirmed / refuted / not measured | e.g. `main/viol_unc` `u_ff/CLK` `min_period_ns` = … vs attr 0.700; `arcs/*` rows prove arcs alone produce rows |
-| 2 | Duplicate conditional (`when`) rise arcs on the same clock pin collapse to the later arc in library order | confirmed / refuted / not measured | `main/viol_unc` `u_lt/GATE_N` (3-arc: 2.950/2.900/2.850) and `u_ff/CLK` (2-arc: 0.950/0.900); state the measured winner and the rule it supports |
-| 3 | Pin-level `min_period` produces a check row when no usable rise timing arc is present (negative-edge gf180 form) | confirmed / refuted / not measured | `main/viol_unc` `u_dfr/CLK_N` = attr 1.100 despite fall arcs; `noattr`/`arcs` `u_dfr` row absence |
-| 4 | Scalar `fall_constraint`-only `minimum_period` arcs do not produce a row when the pin-level attribute is absent | confirmed / refuted / not measured | `noattr/viol_*` and `arcs/viol_*` `u_dfr/CLK_N` rows absent (full row set via `-violators`) |
-| 5 | If one arc carries both rise and fall scalar tables, the rise table is reflected | confirmed / refuted / not measured | `both/viol_unc` `u_ff/CLK` = 0.900 (rise) vs 1.300 (fall) vs 0.700 (attr) |
-| 6a | Reported actual is the clock period; clock uncertainty does not change it | confirmed / refuted / not measured | `viol_unc` vs `viol_nounc` `period_ns`/`min_period_ns`/`slack_ns` row equality |
-| 6b | Propagated clock-network delay does not change the reported actual | confirmed / refuted / not measured | `viol_prop` `period_ns` vs `viol_unc` (real `clkbuf_2` delay in path) |
-| 6c | Slack = `actual − required` | confirmed / refuted / not measured | per-row `slack_ns` == `period_ns − min_period_ns` at `-digits 6` precision, all 16 runs |
+| 1 | Scalar `rise_constraint` on a `minimum_period` arc produces a check row and takes precedence over a contradictory pin-level `min_period` | confirmed | `main/viol_unc` `u_ff/CLK` `min_period_ns` = 0.900000 (rise arc `0.900@D`) vs attr 0.700 and sibling arc 0.950; `arcs/viol_unc` `u_ff/CLK` = 0.900000 and `u_lt/GATE_N` = 2.900000 with **no** attributes anywhere — arcs alone produce rows |
+| 2 | Duplicate conditional (`when`) rise arcs on the same clock pin collapse to the later arc in library order | **refuted as stated** | `main/viol_unc` `u_lt/GATE_N` = 2.900000 — arcs in library order are 2.950`@!D`, 2.900`@D`, 2.850`@!D`; the later arc (2.850) lost. `u_ff/CLK` = 0.900000 (0.950`@!D` then 0.900`@D`) is consistent with both "later arc" and the measured rule. Measured rule below. |
+| 3 | Pin-level `min_period` produces a check row when no usable rise timing arc is present (negative-edge gf180 form) | confirmed | `main/viol_unc` and `both/viol_unc` `u_dfr/CLK_N` `min_period_ns` = 1.100000 = the attr value, despite two fall-only arcs (1.300/1.500); `noattr`/`arcs` `u_dfr` row absence shows the attr is what creates the row here |
+| 4 | Scalar `fall_constraint`-only `minimum_period` arcs do not produce a row when the pin-level attribute is absent | confirmed | `noattr/viol_unc`, `noattr/viol_nounc`, `noattr/viol_prop`, `arcs/viol_*` — the full `-violators` row set contains only `u_ff/CLK` and `u_lt/GATE_N`; `u_dfr/CLK_N` is absent in all six runs |
+| 5 | If one arc carries both rise and fall scalar tables, the rise table is reflected | confirmed | `both/viol_unc` `u_ff/CLK` `min_period_ns` = 0.900000 = rise table, vs fall table 1.300 and attr 0.700 — three-way discrimination, rise wins |
+| 6a | Reported actual is the clock period; clock uncertainty does not change it | confirmed | `main/viol_unc` ≡ `main/viol_nounc` row-for-row (all fields identical, `period_ns` = 0.600000 both); same for `noattr`/`both`/`arcs` |
+| 6b | Propagated clock-network delay does not change the reported actual | confirmed | `*/viol_prop` rows identical to `*/viol_unc` (`period_ns` = 0.600000) although `viol_prop.sdc` sets `set_propagated_clock` and the clock path goes through real `clkbuf_2` cell delay |
+| 6c | Slack = `actual − required` | confirmed | every row in all 16 runs: `slack_ns` == `period_ns − min_period_ns` at `-digits 6` precision (e.g. `main/viol_unc` `u_ff/CLK`: −0.300000 = 0.600000 − 0.900000; `main/ideal` worst_row: +2.100000 = 5.000000 − 2.900000) |
 
-## Required content beyond the table
+## Measured duplicate-arc rule
 
-- **Measured duplicate-arc rule.** Whatever ordering rule the
-  committed rows support, state it as measured (the exploratory
-  group-by-`when`/last-group rule in `probe.md` is a hypothesis, not
-  the answer). If OpenSTA behavior differs from the exploratory
-  hypotheses, say so plainly.
-- **Visibility limitation record.** Quote the JSON `visibility`
-  field consequence: `-violators` enumerates only VIOLATED rows, the
-  no-flag form shows only the worst row; MET rows are not enumerable.
-  Cite the `ideal/*` runs' `worst_row` fields.
-- **Reproduction check.** Record the byte-for-byte reproduction
-  evidence: rerun of the exact committed `generate_ref.sh` inside the
-  pinned image, `git diff --exit-code -- tests/designs/sta_edge/min_period/`
-  clean and `git status --porcelain` empty for the fixture dir (the
-  same check CI performs). Name the steps actually run (AGENTS §7.9).
-- **Row counts.** Per run: number of `rows` entries + `worst_row`
-  presence; total across the 16 runs.
-- **What was not run.** Patched-lib content is never committed; no
-  grus-eda STA evaluation of `minimum_period`; no gf180mcuD recheck;
-  no multi-PDK; no `when` logic-state / `sdf_cond` / non-scalar-table /
-  generated-clock / multi-clock coverage; no production Rust.
-- **Fixture values.** Reference the fixture README's synthetic-value
-  table (single source of truth for the numbers).
+The committed rows support the probe's refined rule, **not** the
+goal text's "later arc in library order":
+
+- Partition the `minimum_period` arcs on a pin by their `when`
+  expression text, preserving library order; take the **first** arc
+  of each group.
+- The value comes from the **last `when`-group in library order**
+  (group order = order of first appearance).
+
+Evidence: `u_lt/GATE_N` arcs 2.950`@!D`, 2.900`@D`, 2.850`@!D` →
+groups `!D` = {2.950, 2.850}, `D` = {2.900}; last group `D` →
+2.900000 reported — the middle arc in file order wins, breaking
+first/last/min/max rules. `u_ff/CLK` 0.950`@!D`, 0.900`@D` → last
+group `D` → 0.900000. Unconditional duplicates were measured in the
+scratch probe only (variant M: first arc wins); the committed
+fixture has no unconditional-duplicate lane — recorded as a probe
+observation, not committed evidence.
+
+## Visibility limitation record
+
+The JSON `visibility` field states it verbatim:
+`report_check_types -min_period -violators` prints only VIOLATED
+rows; the no-flag form prints only the worst-slack row. MET rows
+are not enumerable; nonviolating runs record `worst_row` only.
+
+Consequence in the golden: all four `ideal` runs have `"rows": []`
+and a `worst_row` of `u_lt/GATE_N` (slack +2.100000, status MET) —
+the only MET row visible. The `viol_*` runs carry the full row set
+because every synthetic required (min 0.900) exceeds the 0.6
+period, so every produced row is VIOLATED.
+
+## Reproduction check
+
+Rerun of the exact committed `generate_ref.sh` inside the pinned
+image on 2026-12-16:
+
+- `bash tests/designs/sta_edge/min_period/generate_ref.sh` —
+  exit 0, ~4.6–5.2 s wall for 4 library patches + 16 `openroad`
+  runs; `min_period.reference.json` (10,562 B) byte-for-byte
+  identical across runs (MD5 `285d64533552757fb02aa4987994f182`
+  both times).
+- `git diff --exit-code -- tests/designs/sta_edge/min_period/`
+  clean and `git status --porcelain --
+  tests/designs/sta_edge/min_period/` empty after regeneration —
+  the same check CI's `sta_edge/*/generate_ref.sh` loop performs.
+- Patcher negative check: a stub lib without the target cells exits
+  1 with `patch_min_period: cell ("sky130_fd_sc_hd__dfrtn_1") not
+  found`.
+
+## Row counts
+
+Per run (`rows` entries; `worst_row` present in all 16):
+
+| run group | viol_unc | viol_nounc | viol_prop | ideal |
+|---|---|---|---|---|
+| `main` | 3 | 3 | 3 | 0 |
+| `noattr` | 2 | 2 | 2 | 0 |
+| `both` | 3 | 3 | 3 | 0 |
+| `arcs` | 2 | 2 | 2 | 0 |
+
+Total: 30 `rows` entries + 16 `worst_row` objects across the 16
+runs. Row pins are always a subset of `u_ff/CLK`, `u_dfr/CLK_N`,
+`u_lt/GATE_N`; `u_dfr/CLK_N` appears only in `main`/`both` (attr
+present).
+
+## Fixture values
+
+Synthetic values are documented in the fixture README
+(`tests/designs/sta_edge/min_period/README.md`), the single source
+of truth: `main` attrs 0.700/1.100/2.000 with rise arcs
+0.950(!D)/0.900(D), fall arcs 1.300(D)/1.500(!D), and the 3-arc
+2.950/2.900/2.850(!D,!D) discriminator on `dlxtn_1`; `noattr`
+removes only the `dfrtn_1` attr; `both` replaces `dfxtp_1`'s arcs
+with one rise-0.900/fall-1.300 arc; `arcs` removes all attrs.
+
+## What was not run
+
+- No grus-eda STA evaluation of `minimum_period` (production ticket
+  owns that).
+- No gf180mcuD recheck against any implementation; no multi-PDK.
+- No `when` logic-state evaluation, `sdf_cond`, non-scalar
+  constraint tables, generated clocks, or multi-clock min-period —
+  all spec-deferred.
+- No production Rust changes; `crates/`, `Cargo.toml`,
+  `Cargo.lock` untouched.
+- Patched-lib content is never committed; scratch libs/reports live
+  in `mktemp` dirs removed by the script's `trap`.
+- No README/`docs/status.md`/`docs/e3-sta.md` support claim —
+  reference evidence only.
+- Verify lanes run: `test-workspace` (768 passed, 22 ignored, 0
+  failed — baseline before fixture files; no Rust changed since)
+  and `clippy` (`-D warnings`, clean).
