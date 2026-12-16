@@ -48,7 +48,7 @@ mapping". Sections:
   spec rather than duplicating it.
 - **Measured results.** File counts, hit counts by
   family/region/class (copy the census aggregates), row counts by
-  class, uncovered = 0, runtime, `input_revision`.
+  class, uncovered = 0, runtime, `input_sha256`.
 - **Q1–Q6 mapping.** Each pre-registered question → the row ids /
   census counters / audit areas that answer it. Answers must cite
   rows/evidence, not narrative.

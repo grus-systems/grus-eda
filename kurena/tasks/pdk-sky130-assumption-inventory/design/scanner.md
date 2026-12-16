@@ -219,7 +219,7 @@ Compact aggregates only — **no per-hit dump**. Shape:
 {
   "schema": "pdk-assumption-census/1",
   "ticket": "pdk-sky130-assumption-inventory",
-  "input_revision": "<git rev-parse HEAD at scan time, or null>",
+  "input_sha256": "<sha256 of the exact scanned input set>",
   "scanner": {
     "path": "tests/designs/pdk_assumption_scan.py",
     "families": {"<id>": {"kind": "regex|literal-set", "source": "<pattern or extraction note>"}},
@@ -257,8 +257,12 @@ Compact aggregates only — **no per-hit dump**. Shape:
   `production_rows` = rows whose class starts `production-`, sorted
   by id, compact fields only; `audit_only_rows` = row ids covering
   zero hits, sorted.
-- `input_revision` is provenance only — the freshness check below
-  **exempts** it (HEAD moves every commit).
+- `input_sha256` is provenance and freshness input: a SHA-256 over the
+  sorted scanned relative paths and file bytes. Each path/byte string
+  is encoded as decimal-byte-length ASCII, NUL, then the bytes before
+  hashing. Unlike `git rev-parse HEAD`, it does not change when a
+  commit only adds the census itself, so `--write` is byte-identical
+  on an unchanged input set.
 - Must stay well under 1 MB; if it ever approaches that, the design
   is wrong (aggregates only).
 
@@ -277,9 +281,9 @@ Default check mode, in order:
 3. Any uncovered production/unknown code hit → print each
    `file:line: family: match_text` to stderr, exit 1.
 4. `pdk_assumption_census.json` missing, unparseable, or any field
-   other than `input_revision` differs from a fresh in-memory
-   census → print a one-line diff summary, exit 1 (stale census is
-   a failure — the census must describe the current tree).
+   differs from a fresh in-memory census → print a one-line diff
+   summary, exit 1 (stale census is a failure — the census must
+   describe the current tree).
 5. Exit 0.
 
 `--dump-hits` prints every hit sorted by (file, line, family) — a

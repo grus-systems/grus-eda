@@ -19,17 +19,21 @@ The scan covers `crates/grus-eda/src/**/*.rs`,
 `crates/grus-eda-core/tests/**/*.rs` (4 files, summarized as test-side
 coupling only). It found 3,461 raw hits across eight token families;
 566 are production code, 357 production comments, and the rest are
-test regions. Every production hit is covered by a row; `uncovered_hits`
+test regions. Every production code hit is covered by a row; production
+comment hits are auto-classified documentation-only, and `uncovered_hits`
 is 0.
 
 ## Already input-driven
 
-These surfaces take PDK data as input and carry no sky130 literal:
+These surfaces take PDK data as input. They mostly carry no direct sky130
+literal; the exceptions are inventoried as rows below:
 
 - LEF/DEF/Liberty/SDC/SPEF/SAIF/VCD readers — layer names, sites, via
   defs, antenna rules, and RC values come from the parsed files
   (`TechDb` fields `dbu_per_micron`, `site_*`, `routing_layers`,
-  `cut_layers`, `via_defs` are populated, not hardcoded).
+  `cut_layers`, `via_defs` are populated, not hardcoded). The LEF
+  reader still has the `unithd` site preference and missing-`UNITS`
+  fallback inventoried below.
 - `CtsConfig` fields are injectable (`buf_list`, `root_buf`,
   `max_loads`, `wire_layer`) even though `CtsConfig::default()` is
   sky130 — see blockers below for the missing CLI seam.
@@ -87,7 +91,7 @@ Named seams exist or are implied; the sky130 value is baked in:
   `(l, l+1)` pairs; multi-cut/stacking vias become named `unmatched`/
   `gaps` findings (`drt/via.rs:102-123`).
 
-## Needs recalibration (`production-calibration`, 12 hits / 4 rows)
+## Needs recalibration (`production-calibration`, 12 hits / 5 rows)
 
 Algorithmically generic, but the constants were fitted or validated on
 sky130 evidence only:
@@ -99,6 +103,10 @@ sky130 evidence only:
   gf180 Liberty.
 - `sta-wire-slew-factor` — `WIRE_SLEW_FACTOR` in the OpenSTA-style slew
   model (`sta/analysis.rs:27,405,2312,2349`; `cts/delay.rs:414`).
+- `cts-max-loads-default` — `CtsConfig::default().max_loads = 8` sits in
+  TritonCTS's ~7–9 loads/buffer range on the committed sky130 designs;
+  the cap is generic, but its calibration depends on sky130 buffer drive
+  strength and design evidence, and no CLI seam exposes it.
 - `gcell-layer-index-alpha` — per-index congestion alphas 0.30/0.20/0.0
   calibrated on the sky130 six-layer stack (`gcell.rs:169-184`).
 - `power-activity-function-shape` — sequential activity assumes the
@@ -130,10 +138,11 @@ broad multi-PDK claim (one ticket ≈ one commit):
    (width/spacing/enclosure/area) from per-PDK data or gate `drc` per
    PDK; rows: all eight `drc-*-layer-tokens`/`drc-*-rule-ids`.
 2. **pdk-cts-config-seam** — expose `CtsConfig` (buf_list, root_buf,
-   wire_layer) via CLI/spec and derive `DUMMY_CANDIDATES` from the
-   library; rows: `cts-config-sky130-defaults`,
-   `cts-config-cell-names`, `cts-config-wire-layer`,
-   `cts-dummy-candidates`, `cts-dummy-candidate-cells`.
+   max_loads, wire_layer) via CLI/spec, derive `DUMMY_CANDIDATES` from
+   the library, and recalibrate the loads-per-buffer cap per PDK; rows:
+   `cts-config-sky130-defaults`, `cts-config-cell-names`,
+   `cts-config-wire-layer`, `cts-dummy-candidates`,
+   `cts-dummy-candidate-cells`, `cts-max-loads-default`.
 3. **pdk-drt-hull-layers** — derive hull-mask/open layers from master
    OBS/pin layer usage; row: `drt-hull-mask-layer-names`.
 4. **pdk-site-selection** — site table in `TechDb` + explicit selection

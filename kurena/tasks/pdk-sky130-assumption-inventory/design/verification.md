@@ -4,8 +4,8 @@
 
 1. `python3 tests/designs/pdk_assumption_scan.py` → exit 0.
    - rows.json schema valid; `uncovered_hits: 0`;
-     `pdk_assumption_census.json` fresh (all fields except
-     `input_revision` match a rescan).
+     `pdk_assumption_census.json` fresh (all fields match a rescan;
+     `input_sha256` covers scanned file bytes, not the git HEAD).
 2. `python3 tests/designs/pdk_assumption_scan.py --write && git
    diff --exit-code tests/designs/pdk_assumption_census.json` →
    clean (deterministic regeneration).
@@ -60,5 +60,5 @@ Each is temporary; restore afterward and re-run the positive check.
   dirs staged.
 - Python is stdlib-only: `rg -n "^import |^from "
   tests/designs/pdk_assumption_scan.py` shows only stdlib modules
-  (`json`, `re`, `sys`, `pathlib`, `subprocess`, `fnmatch`-free
+  (`json`, `re`, `sys`, `pathlib`, `hashlib`, `fnmatch`-free
   custom matcher, etc.).

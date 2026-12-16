@@ -163,6 +163,16 @@
       "follow_up": "Same as cts-config-sky130-defaults."
     },
     {
+      "id": "cts-max-loads-default",
+      "class": "production-calibration",
+      "paths": ["crates/grus-eda-core/src/cts/mod.rs"],
+      "regions": ["production", "unknown"],
+      "effect": "CtsConfig::default sets max_loads = 8 because it sits inside TritonCTS's ~7-9 loads/buffer range on the committed sky130 designs. The cap is algorithmically generic but its calibration depends on sky130 buffer drive strength and design evidence; no CLI seam exposes it.",
+      "gf180_impact": "A gf180 clock-buffer family with different drive strength may need a different loads-per-buffer cap; using 8 unmeasured can over- or under-buffer the tree.",
+      "evidence": ["crates/grus-eda-core/src/cts/mod.rs:38-55"],
+      "follow_up": "Expose max_loads with the rest of CtsConfig and recalibrate the default per PDK against the reference CTS or measured buffer drive strength."
+    },
+    {
       "id": "cts-dummy-candidates",
       "class": "production-blocker",
       "paths": ["crates/grus-eda-core/src/cts/tree.rs"],

@@ -1,8 +1,8 @@
 # Census — pdk-sky130-assumption-inventory (implement stage)
 
 Machine-readable record: `tests/designs/pdk_assumption_census.json`
-(committed, 25 KB, `input_revision` = scan HEAD). Human summary:
-`docs/pdk-portability.md`.
+(committed, 25 KB, `input_sha256` = hash of the scanned file set).
+Human summary: `docs/pdk-portability.md`.
 
 ## Method
 
@@ -40,7 +40,7 @@ Full spec: `scanner.md`; this section records what was actually built.
   unioned with the 13 pre-registered ids, lowercased, deduped →
   **55 ids**; verified the 13 pre-registered ids are a subset.
 - **Rows.** `tests/designs/pdk_assumption_rows.json`, schema
-  `pdk-assumption-rows/1`, 38 rows, stable unique ids, first-match-wins
+  `pdk-assumption-rows/1`, 39 rows, stable unique ids, first-match-wins
   in file order, `regions` default all. `match` is `family` + exactly
   one of `token` (case-insensitive equality) / `pattern` (case-insensitive
   search; `(?-i:…)` groups used where case must discriminate). Match-less
@@ -62,7 +62,8 @@ Full spec: `scanner.md`; this section records what was actually built.
 
 Scanner wall time ~1.2 s per run (lexical scan, not a reference-tool
 comparison). Repeated `--write` runs produce byte-identical census
-output.
+output; a whitespace-only append to a copied scanned input makes the
+committed census stale through `input_sha256`.
 
 - Files: 66 `src` + 4 `integration-tests`.
 - Hits: **3,461** total.
@@ -74,12 +75,12 @@ output.
   - by class: production-blocker 313, production-parameter 35,
     production-calibration 12, false-positive 205,
     documentation-only 985, test-only 1,911, **uncovered 0**.
-- Rows: 38 total — production-blocker 14, production-parameter 14,
-  production-calibration 4, false-positive 3, documentation-only 1,
-  test-only 2. `audit_only_rows` (11): `congestion-layer-band`,
-  `cts-cell-shape`, `drt-layer-stack`, `floorplan-site-rows`,
-  `gcell-layer-index-alpha`, `lef-layer-ordering`, `lef-site-selection`,
-  `pdn-first-layer`, `placement-site-policy`,
+- Rows: 39 total — production-blocker 14, production-parameter 14,
+  production-calibration 5, false-positive 3, documentation-only 1,
+  test-only 2. `audit_only_rows` (12): `congestion-layer-band`,
+  `cts-cell-shape`, `cts-max-loads-default`, `drt-layer-stack`,
+  `floorplan-site-rows`, `gcell-layer-index-alpha`, `lef-layer-ordering`,
+  `lef-site-selection`, `pdn-first-layer`, `placement-site-policy`,
   `power-activity-function-shape`, `techdb-single-site-model`.
 
 ## Q1–Q6 mapping
@@ -111,9 +112,11 @@ output.
    `production-parameter` rows; each names its seam in `follow_up`
    (site table + selection, layer roles vs names, per-PDK rule-table
    source, UNITS strictness).
-4. **Generic algorithms with sky130-only calibration** → the four
+4. **Generic algorithms with sky130-only calibration** → the five
    `production-calibration` rows: `RD_SCALE`/`WIRE_SLEW_FACTOR`
-   (fitted constants), `gcell-layer-index-alpha` (per-index alphas),
+   (fitted constants), `cts-max-loads-default` (loads-per-buffer cap
+   fitted inside the TritonCTS/sky130 evidence range),
+   `gcell-layer-index-alpha` (per-index alphas),
    `power-activity-function-shape` (Liberty `function` = state-var
    naming). Each `follow_up` names a measurement plan, not blind
    reuse.
@@ -170,6 +173,9 @@ legalize-inserted-only), `cts/delay.rs` (buffer-shape walk, RC use).
 - `CtsConfig::default` sky130 cells + `met2` → findings
   `cts-config-sky130-defaults`, `cts-config-cell-names`,
   `cts-config-wire-layer` (no CLI seam — `main.rs:2698`).
+- `CtsConfig::default().max_loads = 8` is justified by TritonCTS's
+  ~7–9 loads/buffer range on the committed sky130 designs → finding
+  `cts-max-loads-default` (audit row; no lexical sky130 token).
 - `DUMMY_CANDIDATES` const → findings `cts-dummy-candidates`,
   `cts-dummy-candidate-cells`.
 - `clkbuf_{ctr}`/`clknet_` naming → `cts-instance-naming`

@@ -1,9 +1,10 @@
 {
-  "input_revision": "54f8e9b933231efce11db427714978dab2e35de1",
+  "input_sha256": "c59221298966e6ef9678f21b588ae6678bc4fbf064490cecae259bbb6aef294f",
   "rows": {
     "audit_only_rows": [
       "congestion-layer-band",
       "cts-cell-shape",
+      "cts-max-loads-default",
       "drt-layer-stack",
       "floorplan-site-rows",
       "gcell-layer-index-alpha",
@@ -18,7 +19,7 @@
       "documentation-only": 1,
       "false-positive": 3,
       "production-blocker": 14,
-      "production-calibration": 4,
+      "production-calibration": 5,
       "production-parameter": 14,
       "test-only": 2
     },
@@ -90,6 +91,14 @@
         "id": "cts-dummy-candidates",
         "paths": [
           "crates/grus-eda-core/src/cts/tree.rs"
+        ]
+      },
+      {
+        "class": "production-calibration",
+        "effect": "CtsConfig::default sets max_loads = 8 because it sits inside TritonCTS's ~7-9 loads/buffer range on the committed sky130 designs. The cap is algorithmically generic but its calibration depends on sky130 buffer drive strength and design evidence; no CLI seam exposes it.",
+        "id": "cts-max-loads-default",
+        "paths": [
+          "crates/grus-eda-core/src/cts/mod.rs"
         ]
       },
       {
@@ -298,7 +307,7 @@
         ]
       }
     ],
-    "total": 38
+    "total": 39
   },
   "scan": {
     "file_counts": {

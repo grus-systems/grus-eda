@@ -20,9 +20,9 @@ timestamps in the committed census output.
 
 import argparse
 import bisect
+import hashlib
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
@@ -737,6 +737,24 @@ def scan(root):
     return rows_raw, rows, rule_ids, collected, lexed, regions, test_files, unknown_spans, hits
 
 
+def scanned_input_sha256(root, collected):
+    """Hash the exact scanned input set, independent of git revision.
+
+    Paths and file bytes are length-prefixed before hashing so concatenation
+    cannot make two different file sets collide structurally. `collected` is
+    sorted again here because this digest is part of the committed contract.
+    """
+    h = hashlib.sha256()
+    for rel, _group in sorted(collected, key=lambda item: item[0]):
+        rel_bytes = rel.encode("utf-8")
+        data = (root / rel).read_bytes()
+        for part in (rel_bytes, data):
+            h.update(str(len(part)).encode("ascii"))
+            h.update(b"\0")
+            h.update(part)
+    return h.hexdigest()
+
+
 # ---------------------------------------------------------------------------
 # Census
 # ---------------------------------------------------------------------------
@@ -797,21 +815,10 @@ def build_census(root, rows_raw, rows, rule_ids, collected, regions, unknown_spa
     for r in rows_raw:
         rows_by_class[r["class"]] = rows_by_class.get(r["class"], 0) + 1
 
-    try:
-        rev = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        rev = None
-
     return {
         "schema": "pdk-assumption-census/1",
         "ticket": "pdk-sky130-assumption-inventory",
-        "input_revision": rev,
+        "input_sha256": scanned_input_sha256(root, collected),
         "scanner": {
             "path": "tests/designs/pdk_assumption_scan.py",
             "families": {
@@ -926,11 +933,7 @@ def census_public(census):
 
 
 def census_fresh(census, committed):
-    a = census_public(census)
-    b = dict(committed)
-    a.pop("input_revision", None)
-    b.pop("input_revision", None)
-    return a == b
+    return census_public(census) == committed
 
 
 def main(argv=None):
