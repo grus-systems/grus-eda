@@ -274,7 +274,7 @@ endpoint path.
 `runs/probe/final/sdc/gcd.sdc` (source sha256 `c01130eb…`,
 transformed sha256 `21bd4f37…`; the `5.0000` token occurs only on
 that line, so the transform is unambiguous by construction).
-`enumerating_run` (`sta_min_period_1ns`, `--paths 100`, exit 0,
+`enumerating_run` (`sta_min_period_1ns`, no `--paths`, exit 0,
 12 ms): 35 min-period rows, **all 35 violating** (actual 1.0 ns;
 slack = 1.0 − required → −0.058 / −0.118). Its ordinary endpoint
 slacks are recorded but are not a regression baseline (different
