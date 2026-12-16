@@ -42,9 +42,11 @@ For each sequential-cell or latch clock pin:
    not enter ordinary endpoints, WNS/TNS, setup/hold violation counts, or
    critical paths.
 
-The measured inputs use self-related arcs on the clock pin. Treat other
-carrier shapes as outside the measured model rather than silently inventing
-semantics for them.
+The measured inputs use self-related arcs on the clock pin: the timing
+arc's target pin is the scanned clock pin and its `related_pin` resolves to
+that same pin. Only that shape is usable for row selection. Target/related
+mismatches and other carrier shapes are outside the measured model; count
+them loudly rather than silently inventing semantics for them.
 
 ## Implementation scope
 

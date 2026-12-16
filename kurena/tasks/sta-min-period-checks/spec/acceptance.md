@@ -16,6 +16,10 @@
       its rise table.
 - [ ] Non-scalar `minimum_period` constraints are counted loudly as an
       unsupported shape rather than silently evaluated.
+- [ ] Only self-related clock-pin arcs (target pin and resolved
+      `related_pin` are the same scanned clock pin) participate in row
+      selection; target/related mismatches and other carrier shapes are
+      counted loudly rather than evaluated with invented semantics.
 - [ ] Supported `minimum_period` arcs no longer appear in
       `unsupported_arcs` merely because their type is unrecognized;
       unsupported non-scalar or carrier shapes remain separate named counts,
