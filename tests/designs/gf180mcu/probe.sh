@@ -38,6 +38,11 @@ if [ ! -f /.dockerenv ] && [ ! -f /nix/var/nix/profiles/default/bin/openroad ]; 
 
     machine="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m)"
 
+    # A missing host PDK root would be created root-owned by the Docker
+    # daemon on bind-mount, leaving the -u user unable to write the Ciel
+    # store; create it as the invoking user first.
+    mkdir -p "${PDK_HOST_ROOT}"
+
     # Run as the invoking user so generated files are owned by them, not root.
     ${docker_cmd} run --rm \
         -u "$(id -u):$(id -g)" \
