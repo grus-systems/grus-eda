@@ -62,6 +62,11 @@ semantics for them.
 - For the first implementation, only scalar constraint tables are in scope.
   A non-scalar `minimum_period` constraint must be counted loudly as an
   unsupported shape rather than silently evaluated with unmeasured semantics.
+- Select the actual period from the existing per-pin clock-domain
+  annotation. If a check pin has no unique clock domain, emit no row and
+  count a named skipped candidate rather than silently choosing the first
+  SDC clock. Single-clock behavior is the measured scope; multi-clock
+  correctness is not claimed.
 - Evaluate one row per selected clock pin and expose it in `StaReport` as an
   independent sorted family (pin, actual, required, slack), following the
   `pulse_width_checks` integration pattern for construction, skipped-endpoint
