@@ -90,7 +90,7 @@ uncertainty, and propagated flag differ.
   requireds < 5.0 → every row MET → exercises the visibility
   limitation).
 
-Period 0.6 is below every synthetic required value (min 0.7), so under
+Period 0.6 is below every synthetic constraint value (min 0.8), so under
 the `viol_*` SDCs every produced row violates and `-violators` yields
 the full row set — the spec's "required values meant to be visible
 must exceed the clock period" rule.
@@ -123,16 +123,16 @@ parameters and is out of scope).
 
 | variant | cell/pin | attr `min_period` | arcs in library order |
 |---|---|---|---|
-| `main` | `dfxtp_1`/`CLK` | 0.700 | rise 0.950 `when:"!D"`; rise 0.900 `when:"D"` |
+| `main` | `dfxtp_1`/`CLK` | 1.000 | rise 0.950 `when:"!D"`; rise 0.900 `when:"D"` |
 | | `dfrtn_1`/`CLK_N` | 1.100 | fall 1.300 `when:"D"`; fall 1.500 `when:"!D"` |
 | | `dlxtn_1`/`GATE_N` | 2.000 | rise 2.950 `when:"!D"`; rise 2.900 `when:"D"`; rise 2.850 `when:"!D"` |
 | `noattr` | same as `main` except `dfrtn_1` attr **absent** (fall arcs remain) | — | — |
-| `both` | `dfxtp_1`/`CLK`: attr 0.700 kept, two rise arcs **replaced** by one arc carrying `rise_constraint(scalar) 0.900` + `fall_constraint(scalar) 1.300`, `when:"D"`; `dfrtn_1`/`dlxtn_1` same as `main` | | |
+| `both` | `dfxtp_1`/`CLK`: attr 1.000 kept, two rise arcs **replaced** by one arc carrying `rise_constraint(scalar) 0.900` + `fall_constraint(scalar) 0.800`, `when:"D"`; `dfrtn_1`/`dlxtn_1` same as `main` | | |
 | `arcs` | all three attrs **absent**; arcs identical to `main` | — | — |
 
 Rationale per acceptance item:
 
-- `dfxtp_1` (main/noattr/arcs): contradictory pin-attr bait (0.700)
+- `dfxtp_1` (main/noattr/arcs): contradictory larger pin-attr bait (1.000)
   distinct from both arc values; two conditional rise arcs whose
   first/last differ (0.950 vs 0.900) — ordering discriminator.
 - `dfrtn_1` (main/both/arcs): attr 1.100 vs fall-arc values 1.300/
@@ -141,8 +141,8 @@ Rationale per acceptance item:
 - `dlxtn_1`: three-arc ordering discriminator — values 2.950/2.900/
   2.850 make first, last, min, max, and middle all distinct so a wrong
   ordering rule cannot hide.
-- `both`: single arc, rise 0.900 vs fall 1.300 vs attr 0.700 —
-  three-way discrimination of which table/attribute is reflected.
+- `both`: single arc, rise 0.900 vs fall 0.800 vs attr 1.000 —
+  four-way discrimination of rise/fall/attr and min/max composition rules.
 - `arcs`: zero `min_period` attributes in the whole patched lib —
   isolates "arcs alone produce rows" from "attr creates the check".
 
@@ -219,11 +219,11 @@ text, never in Tcl.
   "visibility": "report_check_types -min_period -violators prints only VIOLATED rows; the no-flag form prints only the worst-slack row. MET rows are not enumerable; nonviolating runs record worst_row only.",
   "patched_liberty": "sky130_fd_sc_hd__tt_025C_1v80.lib + synthetic minimum_period content via patch_min_period.py (scratch output, uncommitted)",
   "variants": {
-    "main":   {"dfxtp_1/CLK": "attr 0.700 + rise arcs 0.950(!D),0.900(D)",
+    "main":   {"dfxtp_1/CLK": "attr 1.000 + rise arcs 0.950(!D),0.900(D)",
                "dfrtn_1/CLK_N": "attr 1.100 + fall arcs 1.300(D),1.500(!D)",
                "dlxtn_1/GATE_N": "attr 2.000 + rise arcs 2.950(!D),2.900(D),2.850(!D)"},
     "noattr": {"…": "main minus dfrtn_1 min_period attribute"},
-    "both":   {"…": "dfxtp_1 arcs replaced by single both-table arc rise 0.900/fall 1.300"},
+    "both":   {"…": "dfxtp_1 arcs replaced by single both-table arc rise 0.900/fall 0.800"},
     "arcs":   {"…": "all min_period attributes absent; arcs as main"}
   },
   "runs": [

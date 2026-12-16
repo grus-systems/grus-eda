@@ -33,7 +33,7 @@ Expected `min_period` row pins (clock pin only, one per patched cell):
 
 ## Synthetic values (single source of truth)
 
-All values are synthetic, chosen far enough apart (>0.15 ns) that
+All values are synthetic, chosen at least 0.05 ns apart so that
 `-digits 6` rounding cannot hide a precedence rule, and all above the
 0.6 ns violating period so every produced row is VIOLATED under the
 `viol_*` SDCs.
@@ -45,11 +45,11 @@ three cells; the gf180 `sdf_cond` mechanism is out of scope).
 
 | variant | cell/pin | attr | arcs in library order |
 |---|---|---|---|
-| `main` | `dfxtp_1`/`CLK` | 0.700 | rise 0.950 `when:"!D"`; rise 0.900 `when:"D"` |
+| `main` | `dfxtp_1`/`CLK` | 1.000 | rise 0.950 `when:"!D"`; rise 0.900 `when:"D"` |
 | | `dfrtn_1`/`CLK_N` | 1.100 | fall 1.300 `when:"D"`; fall 1.500 `when:"!D"` |
 | | `dlxtn_1`/`GATE_N` | 2.000 | rise 2.950 `when:"!D"`; rise 2.900 `when:"D"`; rise 2.850 `when:"!D"` |
 | `noattr` | same as `main` except `dfrtn_1` attr **absent** (fall arcs remain) | — | — |
-| `both` | `dfxtp_1`/`CLK`: attr 0.700 kept, two rise arcs **replaced** by one arc carrying `rise_constraint(scalar) 0.900` + `fall_constraint(scalar) 1.300`, `when:"D"`; `dfrtn_1`/`dlxtn_1` same as `main` | | |
+| `both` | `dfxtp_1`/`CLK`: attr 1.000 kept, two rise arcs **replaced** by one arc carrying `rise_constraint(scalar) 0.900` + `fall_constraint(scalar) 0.800`, `when:"D"`; `dfrtn_1`/`dlxtn_1` same as `main` | | |
 | `arcs` | all three attrs **absent**; arcs identical to `main` | — | — |
 
 Each arc text shape (sky130 quoting style):

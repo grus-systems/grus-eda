@@ -12,11 +12,11 @@ probe disagreed the measured behavior is stated plainly.
 
 | # | hypothesis (from spec) | verdict | evidence |
 |---|---|---|---|
-| 1 | Scalar `rise_constraint` on a `minimum_period` arc produces a check row and takes precedence over a contradictory pin-level `min_period` | confirmed | `main/viol_unc` `u_ff/CLK` `min_period_ns` = 0.900000 (rise arc `0.900@D`) vs attr 0.700 and sibling arc 0.950; `arcs/viol_unc` `u_ff/CLK` = 0.900000 and `u_lt/GATE_N` = 2.900000 with **no** attributes anywhere — arcs alone produce rows |
+| 1 | Scalar `rise_constraint` on a `minimum_period` arc produces a check row and takes precedence over a contradictory pin-level `min_period` | confirmed | `main/viol_unc` `u_ff/CLK` `min_period_ns` = 0.900000 (rise arc `0.900@D`) vs the larger attr 1.000 and sibling arc 0.950; arc precedence therefore excludes a max(attr, arc) composition rule; `arcs/viol_unc` `u_ff/CLK` = 0.900000 and `u_lt/GATE_N` = 2.900000 with **no** attributes anywhere — arcs alone produce rows |
 | 2 | Duplicate conditional (`when`) rise arcs on the same clock pin collapse to the later arc in library order | **refuted as stated** | `main/viol_unc` `u_lt/GATE_N` = 2.900000 — arcs in library order are 2.950`@!D`, 2.900`@D`, 2.850`@!D`; the later arc (2.850) lost. `u_ff/CLK` = 0.900000 (0.950`@!D` then 0.900`@D`) is consistent with both "later arc" and the measured rule. Measured rule below. |
 | 3 | Pin-level `min_period` produces a check row when no usable rise timing arc is present (negative-edge gf180 form) | confirmed | `main/viol_unc` and `both/viol_unc` `u_dfr/CLK_N` `min_period_ns` = 1.100000 = the attr value, despite two fall-only arcs (1.300/1.500); `noattr`/`arcs` `u_dfr` row absence shows the attr is what creates the row here |
 | 4 | Scalar `fall_constraint`-only `minimum_period` arcs do not produce a row when the pin-level attribute is absent | confirmed | `noattr/viol_unc`, `noattr/viol_nounc`, `noattr/viol_prop`, `arcs/viol_*` — the full `-violators` row set contains only `u_ff/CLK` and `u_lt/GATE_N`; `u_dfr/CLK_N` is absent in all six runs |
-| 5 | If one arc carries both rise and fall scalar tables, the rise table is reflected | confirmed | `both/viol_unc` `u_ff/CLK` `min_period_ns` = 0.900000 = rise table, vs fall table 1.300 and attr 0.700 — three-way discrimination, rise wins |
+| 5 | If one arc carries both rise and fall scalar tables, the rise table is reflected | confirmed | `both/viol_unc` `u_ff/CLK` `min_period_ns` = 0.900000 = rise table, vs the smaller fall table 0.800 and larger attr 1.000 — rise wins, and fall-first, attr-first, min-table, and max-composition rules all produce different values |
 | 6a | Reported actual is the clock period; clock uncertainty does not change it | confirmed | `main/viol_unc` ≡ `main/viol_nounc` row-for-row (all fields identical, `period_ns` = 0.600000 both); same for `noattr`/`both`/`arcs` |
 | 6b | Propagated clock-network delay does not change the reported actual | confirmed | `*/viol_prop` rows identical to `*/viol_unc` (`period_ns` = 0.600000) although `viol_prop.sdc` sets `set_propagated_clock` and the clock path goes through real `clkbuf_2` cell delay |
 | 6c | Slack = `actual − required` | confirmed | every row in all 16 runs: `slack_ns` == `period_ns − min_period_ns` at `-digits 6` precision (e.g. `main/viol_unc` `u_ff/CLK`: −0.300000 = 0.600000 − 0.900000; `main/ideal` worst_row: +2.100000 = 5.000000 − 2.900000) |
@@ -60,9 +60,9 @@ Rerun of the exact committed `generate_ref.sh` inside the pinned
 image on 2026-12-16:
 
 - `bash tests/designs/sta_edge/min_period/generate_ref.sh` —
-  exit 0, ~4.6–5.2 s wall for 4 library patches + 16 `openroad`
+  exit 0, ~5 s wall for 4 library patches + 16 `openroad`
   runs; `min_period.reference.json` (10,562 B) byte-for-byte
-  identical across runs (MD5 `285d64533552757fb02aa4987994f182`
+  identical across runs (MD5 `eb9f079731fea235bc1e77698974c88e`
   both times).
 - `git diff --exit-code -- tests/designs/sta_edge/min_period/`
   clean and `git status --porcelain --
@@ -92,11 +92,11 @@ present).
 
 Synthetic values are documented in the fixture README
 (`tests/designs/sta_edge/min_period/README.md`), the single source
-of truth: `main` attrs 0.700/1.100/2.000 with rise arcs
+of truth: `main` attrs 1.000/1.100/2.000 with rise arcs
 0.950(!D)/0.900(D), fall arcs 1.300(D)/1.500(!D), and the 3-arc
 2.950/2.900/2.850(!D,!D) discriminator on `dlxtn_1`; `noattr`
 removes only the `dfrtn_1` attr; `both` replaces `dfxtp_1`'s arcs
-with one rise-0.900/fall-1.300 arc; `arcs` removes all attrs.
+with one rise-0.900/fall-0.800 arc; `arcs` removes all attrs.
 
 ## What was not run
 

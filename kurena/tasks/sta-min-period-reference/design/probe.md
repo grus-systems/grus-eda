@@ -127,8 +127,8 @@ For each hypothesis the committed goldens must show (values from
    fall arcs) and `arcs`/`noattr` row absence.
 4. fall-only arc behavior — cite `noattr`/`arcs` `u_dfr` row absence
    under `viol_*`.
-5. both-table selection — cite `both` `u_ff/CLK` (0.900 vs 1.300 vs
-   attr 0.700).
+5. both-table selection — cite `both` `u_ff/CLK` (0.900 vs 0.800 vs
+   attr 1.000).
 6. uncertainty behavior — `viol_unc` vs `viol_nounc` row equality.
 7. propagated clock behavior — `viol_prop` `period_ns` column vs
    `viol_unc`.

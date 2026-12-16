@@ -28,7 +28,7 @@ CELL_PREFIX = "sky130_fd_sc_hd__"
 MAIN = {
     "dfxtp_1": {
         "pin": "CLK",
-        "attr": 0.700,
+        "attr": 1.000,
         "arcs": [
             {"rise": 0.950, "when": "!D"},
             {"rise": 0.900, "when": "D"},
@@ -67,7 +67,7 @@ VARIANTS = {
         **MAIN,
         "dfxtp_1": {
             **MAIN["dfxtp_1"],
-            "arcs": [{"rise": 0.900, "fall": 1.300, "when": "D"}],
+            "arcs": [{"rise": 0.900, "fall": 0.800, "when": "D"}],
         },
     },
     # No min_period attributes anywhere: isolates "arcs alone produce
