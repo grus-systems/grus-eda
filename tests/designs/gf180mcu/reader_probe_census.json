@@ -1,14 +1,14 @@
 {
-  "ticket": "pdk-gf180-reader-probe",
-  "generated_at": "2026-12-16T06:26:25Z",
+  "ticket": "pdk-gf180-min-period-recheck",
+  "generated_at": "2026-12-16T12:53:24Z",
   "environment": {
     "host": "Darwin 27.2.0 arm64",
-    "docker": "Docker version 29.9.3, build 5457199",
+    "docker": "Docker version 29.10.2, build 57d3ebd",
     "colima": "colima version v0.10.3",
     "grus_eda": {
       "binary": "target/release/grus-eda",
-      "version": "grus-eda 0.18.20",
-      "git_rev": "982dbd0293ef90a21551447205d7315ff365871f",
+      "version": "grus-eda 0.18.21",
+      "git_rev": "942f4d85c2865031961c80f562f0e7f4d6a5e05d",
       "build_profile": "release",
       "binary_present": true,
       "build_exit": 0,
@@ -53,17 +53,9 @@
     },
     "artifacts": {
       "source_census": "tests/designs/gf180mcu/census.json",
-      "decision": "regenerated",
-      "first_pass_all_match": false,
-      "flow_rerun": {
-        "phases_run": [
-          "env",
-          "flow"
-        ],
-        "post_regen_all_match": true,
-        "env_exit": 0,
-        "flow_exit": 0
-      },
+      "decision": "reused",
+      "first_pass_all_match": true,
+      "flow_rerun": null,
       "files": [
         {
           "logical_path": "runs/probe/final/def/gcd.def",
@@ -110,7 +102,7 @@
         "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib"
       ],
       "exit_code": 0,
-      "runtime_ms": 346,
+      "runtime_ms": 311,
       "counts": {
         "library": "gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00",
         "lib_cells": "229",
@@ -139,7 +131,7 @@
         "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef"
       ],
       "exit_code": 0,
-      "runtime_ms": 17,
+      "runtime_ms": 18,
       "counts": {
         "library": "gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00",
         "lib_cells": "229",
@@ -222,7 +214,7 @@
         "tests/designs/gf180mcu/runs/probe/final/nl/gcd.nl.v"
       ],
       "exit_code": 0,
-      "runtime_ms": 11,
+      "runtime_ms": 13,
       "counts": {
         "library": "gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00",
         "lib_cells": "229",
@@ -266,7 +258,7 @@
         "tests/designs/gf180mcu/runs/probe/final/def/gcd.def"
       ],
       "exit_code": 0,
-      "runtime_ms": 11,
+      "runtime_ms": 12,
       "counts": {
         "library": "gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00",
         "lib_cells": "229",
@@ -311,7 +303,7 @@
         "tests/designs/gf180mcu/runs/probe/final/def/gcd.def"
       ],
       "exit_code": 0,
-      "runtime_ms": 4,
+      "runtime_ms": 5,
       "counts": {
         "design": "gcd",
         "grid_x": "16",
@@ -374,7 +366,7 @@
         "tests/designs/gf180mcu/runs/reader-probe/probes/floorplan_verilog.def"
       ],
       "exit_code": 0,
-      "runtime_ms": 4,
+      "runtime_ms": 5,
       "counts": {
         "design": "gcd",
         "design_cells": "474",
@@ -409,11 +401,13 @@
         "tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
         "--parasitics",
         "none",
+        "--paths",
+        "100",
         "--json",
         "tests/designs/gf180mcu/runs/reader-probe/probes/sta_zero_wire.sta.json"
       ],
       "exit_code": 0,
-      "runtime_ms": 11,
+      "runtime_ms": 13,
       "counts": {
         "parasitic_mode": "zero wire",
         "endpoints": "53",
@@ -423,17 +417,19 @@
         "hold_wns": "0.838816",
         "hold_tns": "0.000000",
         "hold_viol": "0",
-        "elapsed_ms": "1.58",
+        "elapsed_ms": "1.88",
         "pulse_width_checks": "140",
         "pulse_width_violating": "0",
+        "min_period_checks": "35",
+        "min_period_violating": "0",
         "lef_skipped_statements": "27"
       },
       "failed_stage": null,
       "first_error": null,
-      "stderr_excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)\nwarning: STA skipped unsupported_arcs[Other=70]; the report does not model these",
+      "stderr_excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)",
       "stdout_log": "runs/reader-probe/probes/sta_zero_wire.stdout.log",
       "stderr_log": "runs/reader-probe/probes/sta_zero_wire.stderr.log",
-      "elapsed_ms_reported": 1.58,
+      "elapsed_ms_reported": 1.88,
       "json_path": "runs/reader-probe/probes/sta_zero_wire.sta.json",
       "endpoints": 53,
       "wns_max_ns": -1.5699134,
@@ -443,14 +439,13 @@
       "setup_violations": 45,
       "hold_violations": 0,
       "pulse_width_checks": 140,
-      "critical_paths": null,
+      "min_period_checks": 35,
+      "critical_paths": 106,
       "domains": 1,
       "skipped": {
         "unmapped_cells": 0,
         "unmodelled_latch_cells": 0,
-        "unsupported_arcs": {
-          "Other": 70
-        },
+        "unsupported_arcs": {},
         "recognized_check_arcs": {},
         "latch_arcs_dropped": {},
         "unresolved_arcs": 0,
@@ -462,7 +457,7 @@
         "cell_driven_clock_nets": 0,
         "unresolved_driving_cells": 0,
         "total_arcs": 2060,
-        "total_endpoints": 193,
+        "total_endpoints": 228,
         "sdc_ignored_options": {},
         "sdc_ignored_commands": {},
         "sdc_commands": 110,
@@ -470,7 +465,8 @@
         "unsupported_multicycle_endpoints": 0,
         "unsupported_path_delay_endpoints": 0,
         "unresolved_exception_selectors": 0,
-        "unresolved_load_selectors": 0
+        "unresolved_load_selectors": 0,
+        "min_period_unsupported": {}
       }
     },
     "sta_zero_wire_strict": {
@@ -490,12 +486,14 @@
         "tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
         "--parasitics",
         "none",
+        "--paths",
+        "100",
         "--strict",
         "--json",
         "tests/designs/gf180mcu/runs/reader-probe/probes/sta_zero_wire_strict.sta.json"
       ],
-      "exit_code": 1,
-      "runtime_ms": 11,
+      "exit_code": 0,
+      "runtime_ms": 13,
       "counts": {
         "parasitic_mode": "zero wire",
         "endpoints": "53",
@@ -505,17 +503,19 @@
         "hold_wns": "0.838816",
         "hold_tns": "0.000000",
         "hold_viol": "0",
-        "elapsed_ms": "1.38",
+        "elapsed_ms": "1.43",
         "pulse_width_checks": "140",
         "pulse_width_violating": "0",
+        "min_period_checks": "35",
+        "min_period_violating": "0",
         "lef_skipped_statements": "27"
       },
       "failed_stage": null,
-      "first_error": "Error: strict: the run skipped inputs; see the summary above",
-      "stderr_excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)\nwarning: STA skipped unsupported_arcs[Other=70]; the report does not model these\nError: strict: the run skipped inputs; see the summary above",
+      "first_error": null,
+      "stderr_excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)",
       "stdout_log": "runs/reader-probe/probes/sta_zero_wire_strict.stdout.log",
       "stderr_log": "runs/reader-probe/probes/sta_zero_wire_strict.stderr.log",
-      "elapsed_ms_reported": 1.38,
+      "elapsed_ms_reported": 1.43,
       "json_path": "runs/reader-probe/probes/sta_zero_wire_strict.sta.json",
       "endpoints": 53,
       "wns_max_ns": -1.5699134,
@@ -525,14 +525,13 @@
       "setup_violations": 45,
       "hold_violations": 0,
       "pulse_width_checks": 140,
-      "critical_paths": null,
+      "min_period_checks": 35,
+      "critical_paths": 106,
       "domains": 1,
       "skipped": {
         "unmapped_cells": 0,
         "unmodelled_latch_cells": 0,
-        "unsupported_arcs": {
-          "Other": 70
-        },
+        "unsupported_arcs": {},
         "recognized_check_arcs": {},
         "latch_arcs_dropped": {},
         "unresolved_arcs": 0,
@@ -544,7 +543,7 @@
         "cell_driven_clock_nets": 0,
         "unresolved_driving_cells": 0,
         "total_arcs": 2060,
-        "total_endpoints": 193,
+        "total_endpoints": 228,
         "sdc_ignored_options": {},
         "sdc_ignored_commands": {},
         "sdc_commands": 110,
@@ -552,15 +551,99 @@
         "unsupported_multicycle_endpoints": 0,
         "unsupported_path_delay_endpoints": 0,
         "unresolved_exception_selectors": 0,
-        "unresolved_load_selectors": 0
+        "unresolved_load_selectors": 0,
+        "min_period_unsupported": {}
+      }
+    },
+    "sta_min_period_1ns": {
+      "ran": true,
+      "argv": [
+        "grus-eda",
+        "sta",
+        "--lib",
+        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+        "--tlef",
+        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+        "--lef",
+        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+        "--def",
+        "tests/designs/gf180mcu/runs/probe/final/def/gcd.def",
+        "--sdc",
+        "tests/designs/gf180mcu/runs/reader-probe/sdc/gcd.1ns.sdc",
+        "--parasitics",
+        "none",
+        "--json",
+        "tests/designs/gf180mcu/runs/reader-probe/probes/sta_min_period_1ns.sta.json"
+      ],
+      "exit_code": 0,
+      "runtime_ms": 12,
+      "counts": {
+        "parasitic_mode": "zero wire",
+        "endpoints": "53",
+        "setup_wns": "-5.569913",
+        "setup_tns": "-249.962036",
+        "setup_viol": "53",
+        "hold_wns": "0.838816",
+        "hold_tns": "0.000000",
+        "hold_viol": "0",
+        "elapsed_ms": "1.40",
+        "pulse_width_checks": "140",
+        "pulse_width_violating": "36",
+        "min_period_checks": "35",
+        "min_period_violating": "35",
+        "lef_skipped_statements": "27"
+      },
+      "failed_stage": null,
+      "first_error": null,
+      "stderr_excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)",
+      "stdout_log": "runs/reader-probe/probes/sta_min_period_1ns.stdout.log",
+      "stderr_log": "runs/reader-probe/probes/sta_min_period_1ns.stderr.log",
+      "elapsed_ms_reported": 1.4,
+      "json_path": "runs/reader-probe/probes/sta_min_period_1ns.sta.json",
+      "endpoints": 53,
+      "wns_max_ns": -5.5699134,
+      "tns_max_ns": -249.96204,
+      "wns_min_ns": 0.8388158,
+      "tns_min_ns": 0.0,
+      "setup_violations": 53,
+      "hold_violations": 0,
+      "pulse_width_checks": 140,
+      "min_period_checks": 35,
+      "critical_paths": null,
+      "domains": 1,
+      "skipped": {
+        "unmapped_cells": 0,
+        "unmodelled_latch_cells": 0,
+        "unsupported_arcs": {},
+        "recognized_check_arcs": {},
+        "latch_arcs_dropped": {},
+        "unresolved_arcs": 0,
+        "incomplete_checks": 0,
+        "unreached_endpoints": 0,
+        "cross_domain_endpoints": 0,
+        "undeclared_endpoints": 0,
+        "skipped_endpoints": [],
+        "cell_driven_clock_nets": 0,
+        "unresolved_driving_cells": 0,
+        "total_arcs": 2060,
+        "total_endpoints": 228,
+        "sdc_ignored_options": {},
+        "sdc_ignored_commands": {},
+        "sdc_commands": 110,
+        "false_path_endpoints": 0,
+        "unsupported_multicycle_endpoints": 0,
+        "unsupported_path_delay_endpoints": 0,
+        "unresolved_exception_selectors": 0,
+        "unresolved_load_selectors": 0,
+        "min_period_unsupported": {}
       }
     }
   },
   "sta": {
     "ran": true,
     "exit_code": 0,
-    "runtime_ms": 11,
-    "elapsed_ms_reported": 1.58,
+    "runtime_ms": 13,
+    "elapsed_ms_reported": 1.88,
     "endpoints": 53,
     "wns_max_ns": -1.5699134,
     "tns_max_ns": -47.394142,
@@ -569,14 +652,13 @@
     "setup_violations": 45,
     "hold_violations": 0,
     "pulse_width_checks": 140,
-    "critical_paths": null,
+    "min_period_checks": 35,
+    "critical_paths": 106,
     "domains": 1,
     "skipped": {
       "unmapped_cells": 0,
       "unmodelled_latch_cells": 0,
-      "unsupported_arcs": {
-        "Other": 70
-      },
+      "unsupported_arcs": {},
       "recognized_check_arcs": {},
       "latch_arcs_dropped": {},
       "unresolved_arcs": 0,
@@ -588,7 +670,7 @@
       "cell_driven_clock_nets": 0,
       "unresolved_driving_cells": 0,
       "total_arcs": 2060,
-      "total_endpoints": 193,
+      "total_endpoints": 228,
       "sdc_ignored_options": {},
       "sdc_ignored_commands": {},
       "sdc_commands": 110,
@@ -596,7 +678,8 @@
       "unsupported_multicycle_endpoints": 0,
       "unsupported_path_delay_endpoints": 0,
       "unresolved_exception_selectors": 0,
-      "unresolved_load_selectors": 0
+      "unresolved_load_selectors": 0,
+      "min_period_unsupported": {}
     },
     "json_path": "runs/reader-probe/probes/sta_zero_wire.sta.json"
   },
@@ -829,7 +912,7 @@
     "tool": "openroad (OpenSTA inside ghcr.io/librelane/librelane:3.0.16)",
     "ran": true,
     "exit_code": 0,
-    "runtime_s": 0.35,
+    "runtime_s": 0.413,
     "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/reader-probe/ref/dump_sta_ref.tcl",
     "tcl_path": "runs/reader-probe/ref/dump_sta_ref.tcl",
     "json_path": "runs/reader-probe/ref/sta_reference.json",
@@ -1131,6 +1214,462 @@
       }
     ],
     "tolerance": "per-field |delta| <= max(5 ps, 1% of |ref|)"
+  },
+  "min_period": {
+    "scope_note": "measurement only \u2014 no production change, no gf180mcu/multi-PDK claim; the 5 ns run is a count/independence measurement (OpenSTA cannot enumerate MET rows)",
+    "normal_run": {
+      "ran": true,
+      "rows": 35,
+      "violating": 0,
+      "met": 35,
+      "distributions": {
+        "actual_ns": {
+          "count": 35,
+          "min": 5.0,
+          "max": 5.0,
+          "distinct_count": 1,
+          "distinct_values": [
+            5.0
+          ],
+          "distinct_truncated": false
+        },
+        "required_ns": {
+          "count": 35,
+          "min": 1.058,
+          "max": 1.118,
+          "distinct_count": 2,
+          "distinct_values": [
+            1.058,
+            1.118
+          ],
+          "distinct_truncated": false
+        },
+        "slack_ns": {
+          "count": 35,
+          "min": 3.882,
+          "max": 3.942,
+          "distinct_count": 2,
+          "distinct_values": [
+            3.882,
+            3.942
+          ],
+          "distinct_truncated": false
+        }
+      },
+      "representative_rows": [
+        {
+          "pin": "_455_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.118,
+          "slack_ns": 3.882
+        },
+        {
+          "pin": "_423_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_424_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_425_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_426_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_427_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_428_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_429_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_430_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_431_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_432_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_433_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_434_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_435_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_436_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_437_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_438_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_439_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_440_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        },
+        {
+          "pin": "_441_/CLK",
+          "actual_ns": 5.0,
+          "required_ns": 1.058,
+          "slack_ns": 3.942
+        }
+      ],
+      "sort": "slack_ns,pin"
+    },
+    "skip_accounting": {
+      "unsupported_arcs": {},
+      "recognized_check_arcs": {},
+      "min_period_unsupported": {},
+      "latch_arcs_dropped": {},
+      "unresolved_arcs": 0,
+      "incomplete_checks": 0,
+      "unreached_endpoints": 0,
+      "cross_domain_endpoints": 0,
+      "undeclared_endpoints": 0,
+      "unmapped_cells": 0,
+      "unmodelled_latch_cells": 0,
+      "cell_driven_clock_nets": 0,
+      "unresolved_driving_cells": 0,
+      "unsupported_multicycle_endpoints": 0,
+      "unsupported_path_delay_endpoints": 0,
+      "unresolved_exception_selectors": 0,
+      "unresolved_load_selectors": 0,
+      "false_path_endpoints": 0,
+      "sdc_ignored_options": {},
+      "sdc_ignored_commands": {},
+      "skipped_endpoints_count": 0,
+      "skipped_endpoints_by_kind": {},
+      "total_arcs": 2060,
+      "note": "exactly the SkipReport::is_clean inputs plus arc-family maps \u2014 what --strict judges"
+    },
+    "endpoint_accounting": {
+      "total_endpoints": 228,
+      "ordinary_endpoints": 53,
+      "pulse_width_rows": 140,
+      "min_period_rows": 35,
+      "residual": 0,
+      "residual_components": {
+        "skipped_endpoints_count": 0,
+        "false_path_endpoints": 0,
+        "unsupported_multicycle_endpoints": 0,
+        "unsupported_path_delay_endpoints": 0,
+        "undeclared_endpoints": 0
+      },
+      "note": "total_endpoints = endpoint_pins + pulse_row_count + min_period_candidates (analysis.rs); residual = candidates that produced no reported row \u2014 compare against residual_components, do not infer"
+    },
+    "strict": {
+      "ran": true,
+      "exit_code": 0,
+      "runtime_ms": 13,
+      "elapsed_ms_reported": 1.43,
+      "first_error": null,
+      "json_written": true
+    },
+    "sdc_transform": {
+      "status": "ok",
+      "source_path": "runs/probe/final/sdc/gcd.sdc",
+      "source_sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
+      "transformed_path": "runs/reader-probe/sdc/gcd.1ns.sdc",
+      "transformed_sha256": "21bd4f377c72b3c766cd44bccdc4722fce01ff1c26784fd5ee5da99407a2cb7d",
+      "replacements": 1,
+      "period_from": "5.0000",
+      "period_to": "1.0000",
+      "error": null
+    },
+    "enumerating_run": {
+      "ran": true,
+      "exit_code": 0,
+      "runtime_ms": 12,
+      "min_period_rows": 35,
+      "min_period_violating": 35,
+      "json_path": "runs/reader-probe/probes/sta_min_period_1ns.sta.json",
+      "note": "ordinary endpoint slacks on this run are NOT a regression baseline \u2014 different constraints"
+    },
+    "independence": {
+      "endpoint_minperiod_pin_overlap": 0,
+      "slack_histogram_total": 53,
+      "endpoints_reported": 53,
+      "critical_paths_requested": 100,
+      "critical_paths_emitted": 106,
+      "critical_path_endpoint_minperiod_overlap": 0,
+      "critical_path_stage_note": "launch-anchor clock pins legitimately appear in stages[]; the check is on the endpoint field only",
+      "report_counts": {
+        "wns_max_ns": -1.5699134,
+        "tns_max_ns": -47.394142,
+        "setup_violations": 45,
+        "hold_violations": 0,
+        "domains_endpoints_sum": 53
+      }
+    },
+    "reference": {
+      "ran": true,
+      "exit_code": 0,
+      "runtime_s": 0.371,
+      "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/reader-probe/ref/dump_min_period_ref.tcl",
+      "tcl_path": "runs/reader-probe/ref/dump_min_period_ref.tcl",
+      "report_txt_path": "runs/reader-probe/ref/min_period_violators.txt",
+      "json_path": "runs/reader-probe/ref/min_period_reference.json",
+      "log_path": "runs/reader-probe/ref/openroad_minperiod.log",
+      "skip_reason": null,
+      "parse_status": {
+        "rows_parsed": 35,
+        "unmatched_lines": 0,
+        "status": "ok"
+      }
+    },
+    "comparison": {
+      "possible": true,
+      "blocker": null,
+      "tolerance_ns": 1e-06,
+      "row_set": {
+        "ours": 35,
+        "ref": 35,
+        "common": 35,
+        "ours_only_count": 0,
+        "ref_only_count": 0,
+        "ours_only": [],
+        "ref_only": []
+      },
+      "fields": {
+        "actual_ns": {
+          "compared": 35,
+          "within_tolerance": 35,
+          "max_abs_diff_ns": 0.0,
+          "max_rel_diff": 0.0
+        },
+        "required_ns": {
+          "compared": 35,
+          "within_tolerance": 35,
+          "max_abs_diff_ns": 0.0,
+          "max_rel_diff": 0.0
+        },
+        "slack_ns": {
+          "compared": 35,
+          "within_tolerance": 35,
+          "max_abs_diff_ns": 3.00000000119649e-08,
+          "max_rel_diff": 5.172413793970001e-07
+        }
+      },
+      "sign_mismatches": {
+        "count": 0,
+        "rows": []
+      },
+      "met_findings": {
+        "ref_rows_status_met": 0,
+        "ref_met_pins": [],
+        "ours_only_met_rows": {
+          "count": 0,
+          "pins": []
+        },
+        "note": "MET rows are not enumerable by the reference (-violators prints VIOLATED only); ours-only MET rows are consistent with that invisibility, not silently dropped \u2014 ours-MET rows matched to a ref row surface in sign_mismatches instead"
+      },
+      "top_divergences": [
+        {
+          "pin": "_455_/CLK",
+          "field": "slack_ns",
+          "ours": -0.11800003,
+          "ref": -0.118,
+          "abs_diff_ns": 3.00000000119649e-08
+        },
+        {
+          "pin": "_423_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_424_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_425_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_426_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_427_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_428_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_429_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_430_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_431_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_432_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_433_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_434_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_435_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_436_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_437_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_438_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_439_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_440_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        },
+        {
+          "pin": "_441_/CLK",
+          "field": "slack_ns",
+          "ours": -0.05799997,
+          "ref": -0.058,
+          "abs_diff_ns": 3.0000000005026006e-08
+        }
+      ]
+    }
   },
   "first_blocking_class": {
     "class": "none",

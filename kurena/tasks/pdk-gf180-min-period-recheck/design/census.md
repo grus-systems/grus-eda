@@ -172,11 +172,140 @@ crashes on absent probe or reference output.
 
 ---
 
-# Measured results — (filled at implement)
+# Measured results — 2026-12-16
 
-Append the dated narrative here after a real `reader_probe.sh all`
-run, mirroring `pdk-gf180-reader-probe/design/census.md`: what ran,
-headline numbers per pre-registered question, the 1 ns row-set
-comparison outcome, any MET findings, strict outcome, endpoint
-regression statement, runtimes, and the explicit not-run list.
-Numbers come from the emitted census — never hand-written.
+Machine: Apple M4 (macOS 27.2.0 arm64), docker route `native`
+(Colima context), image `ghcr.io/librelane/librelane:3.0.16`
+(unchanged). Harness: `bash
+tests/designs/gf180mcu/reader_probe.sh all` — `artifacts` reported
+`reused` (`first_pass_all_match: true`, all 7 pinned inputs
+byte-identical to `census.json`; no regen needed), `probes` (host
+`cargo build --release -p grus-eda`, grus-eda 0.18.21; all 11
+probes exit 0 — the three STA probes at 12–13 ms wall, readers at
+5–18 ms), `ref` (openroad exit 0 in 0.413 s; the min-period leg a
+second openroad process, exit 0 in 0.371 s), `census`. Full data:
+`tests/designs/gf180mcu/reader_probe_census.json`; per-probe logs,
+STA JSON reports, the transformed 1 ns SDC, the OpenROAD
+min-period reference captures, and build logs stay under
+gitignored `tests/designs/gf180mcu/runs/reader-probe/`.
+
+## Q1 — skip accounting is clean on gf180mcuD
+
+`min_period.skip_accounting` on the 5 ns run: `unsupported_arcs
+{}`, `recognized_check_arcs {}`, `min_period_unsupported {}`,
+`latch_arcs_dropped {}`, `sdc_ignored_options {}`,
+`sdc_ignored_commands {}`, `skipped_endpoints_count 0` (so
+`skipped_endpoints_by_kind {}`), and every scalar skip counter
+(`unresolved_arcs`, `incomplete_checks`, `unreached_endpoints`,
+`cross_domain_endpoints`, `undeclared_endpoints`, `unmapped_cells`,
+`unmodelled_latch_cells`, `cell_driven_clock_nets`,
+`unresolved_driving_cells`, `unsupported_multicycle_endpoints`,
+`unsupported_path_delay_endpoints`,
+`unresolved_exception_selectors`, `unresolved_load_selectors`,
+`false_path_endpoints`) = 0 over `total_arcs` 2060.
+
+The pre-change census (`pdk-gf180-reader-probe`, 2026-12-16) had
+`unsupported_arcs {"Other": 70}` — the 2 self-related
+`minimum_period` arcs on each of the 35 flip-flop clock pins
+(`dffq_1` ×34 + `dffq_2` ×1). Those arcs are now consumed by the
+min-period family; nothing remains unclassified.
+
+## Q2 — 35 rows at 5 ns, all MET, and fully independent
+
+`min_period.normal_run` (5 ns SDC, `sta_zero_wire` report):
+`rows 35`, `violating 0`, `met 35`. Distributions: `actual_ns` is
+a single value 5.0 on all rows; `required_ns` takes exactly two
+values — **1.058 ns ×34** (`dffq_1` clock pins) and **1.118 ns
+×1** (`_455_/CLK`, the `dffq_2`) — matching the planning
+derivation from the committed selection rule (arc beats pin
+attr; last `when`-group wins) pin-for-pin. `slack_ns` mirrors
+that: 3.942 ×34 and 3.882 ×1 (`_455_/CLK`, worst-first
+representative rows recorded, ≤20).
+
+`min_period.independence` (measured JSON set arithmetic, 5 ns):
+`endpoints[].pin ∩ min_period_checks[].pin` = **0**;
+`slack_histogram` sum 53 = `endpoints` 53; `--paths 100` emitted
+106 critical paths (53 endpoints × max/min corners) with **0**
+overlap between `critical_paths[].endpoint` and the min-period
+pin set (launch-anchor clock pins appear in `stages[]` — the
+check is on the endpoint field only, per the recorded note).
+Report-level counts echoed unchanged vs the pre-change baseline:
+WNS_max −1.5699134 ns, TNS_max −47.394142 ns, setup violations
+45, hold violations 0, `domains_endpoints_sum` 53. The min-period
+family does not leak into endpoints, WNS/TNS, violation counts,
+or critical paths.
+
+## Q3 — endpoint accounting closes exactly
+
+`min_period.endpoint_accounting`: `total_endpoints 228` =
+`ordinary_endpoints 53` + `pulse_width_rows 140` +
+`min_period_rows 35`; `residual 0`. All `residual_components`
+(`skipped_endpoints_count`, `false_path_endpoints`,
+`unsupported_multicycle_endpoints`,
+`unsupported_path_delay_endpoints`, `undeclared_endpoints`) = 0 —
+every min-period candidate produced a reported row; the
+`total_endpoints = endpoint_pins + pulse_row_count +
+min_period_candidates` arithmetic (`analysis.rs`) holds verbatim.
+
+## Q4 — `sta --strict` now exits 0
+
+`min_period.strict` (= `probes.sta_zero_wire_strict`): exit
+**0**, 13 ms wall / 1.43 ms tool-reported, `first_error null`,
+`json_written true`, `skipped: none` in stdout. Pre-change this
+probe exited 1 on the 70 `Other` unsupported arcs; with the
+min-period family consuming them, `skipped.is_clean()` passes.
+
+## Q5 — ordinary endpoint comparison: no regression
+
+The unchanged `comparison` block regenerated verbatim: endpoint
+set identical to the OpenSTA reference (53 common, 0 ours-only,
+0 ref-only); all 8 endpoint fields × 53 compared, zero nulls —
+max abs diffs 0.0011 ps (slack/arrival), 0.2014 ps
+(`max_slew_ns`), 0.1562 ps (`min_slew_ns`), every cell within
+`max(5 ps, 1%·|ref|)`; report-level diffs ≤0.006 ps
+(TNS −47.394142 vs −47.394136). Identical to the 2026-12-16
+baseline — the min-period work did not perturb the ordinary
+endpoint path.
+
+## Q6 — 1 ns enumerating run: row sets identical to OpenSTA
+
+`sdc_transform`: status `ok`, exactly **1** replacement —
+`create_clock -period 5.0000` → `1.0000` in
+`runs/probe/final/sdc/gcd.sdc` (source sha256 `c01130eb…`,
+transformed sha256 `21bd4f37…`; the `5.0000` token occurs only on
+that line, so the transform is unambiguous by construction).
+`enumerating_run` (`sta_min_period_1ns`, `--paths 100`, exit 0,
+12 ms): 35 min-period rows, **all 35 violating** (actual 1.0 ns;
+slack = 1.0 − required → −0.058 / −0.118). Its ordinary endpoint
+slacks are recorded but are not a regression baseline (different
+constraints).
+
+`reference`: second openroad process reading the same
+lib/lef/def + transformed SDC, running `report_check_types
+-min-period -violators -digits 6` →
+`runs/reader-probe/ref/min_period_violators.txt`; exit 0, 0.371 s;
+35 rows parsed, 0 unmatched lines →
+`min_period_reference.json`.
+
+`comparison`: `possible true`, `blocker null`. Row sets
+identical — ours 35 / ref 35 / common 35, 0 ours-only, 0
+ref-only. Per-field over the 35 common pins: `actual_ns` and
+`required_ns` max abs diff **0.0**; `slack_ns` max abs diff
+**3.0e-8 ns** (f32-vs-`%.6f` rounding, e.g. ours −0.11800003 vs
+ref −0.118); all 35 cells within the 1e-6 ns tolerance.
+`sign_mismatches` 0. `met_findings`: `ref_rows_status_met 0`,
+`ours_only_met_rows 0` — consistent with the documented
+`-violators` visibility limitation (MET rows are not enumerable;
+that is why the 1 ns transform exists). The gf180mcuD arcs'
+`sdf_cond` conditions are invisible to our reader and produced no
+divergence here.
+
+## Not run (spec boundary, unchanged)
+
+placement/guide RC parasitics, SPEF, routing/DRT, DRC,
+power/CTS/IR-drop, multi-corner STA, production Rust changes,
+multi-PDK abstraction, sky130-assumption inventory, PDK data or
+large artifacts committed, gf180mcu/sg13g2/multi-PDK support
+claims, OpenSTA source reading (GPL — command output only). The
+5 ns run is a count/independence measurement only — MET-row
+equality cannot be enumerated by the reference tool.
