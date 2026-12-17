@@ -337,9 +337,134 @@ First blocker in this order wins; `class` names *what* blocked,
 
 ---
 
-# Measured results — <filled at implement>
+# Measured results — 2026-12-17
 
-The implement stage appends the measured narrative here (what ran,
-runtimes, headline numbers per question, divergences, first blocking
-class, explicit not-run list), copied from the emitted census — never
-hand-written (AGENTS.md rules 1–2).
+Machine: Apple M4 (macOS 27.2.0 arm64), docker route `native`
+(Colima context), image `ghcr.io/librelane/librelane:3.0.16`
+(unchanged from scoping/reader-probe). openroad
+`dcf36133a369abc8f3c5e5738cd4d82e4903c0e0`, grus-eda 0.18.21 at
+`8d845f1`. Harness: `bash
+tests/designs/gf180mcu/placement_probe.sh all`. Full data:
+`tests/designs/gf180mcu/placement_probe_census.json`; Tcl scripts,
+canonical/reference/ours DEFs, OpenROAD logs, HPWL JSONs, and
+`place.json` stay under gitignored
+`tests/designs/gf180mcu/runs/placement-probe/`.
+
+## Inputs — reused, all five matched
+
+`artifacts.decision = reused`, `first_pass_all_match = true`: the
+tt Liberty (20,122,761 B), cell LEF (671,072 B), nom TLEF
+(33,043 B), `runs/probe/21-openroad-ioplacement/gcd.def`
+(81,496 B, `4b8f4cbd…`), and `runs/probe/final/sdc/gcd.sdc`
+(8,503 B, `c01130eb…`) all hash-match the committed scoping
+census; no `probe.sh env`/`flow` rerun was needed.
+
+## Q1 — canonicalization succeeded (sky130 step-3 method)
+
+One container re-exec (0.884 s wall) ran three OpenROAD legs.
+Canonicalization (`openroad_canonical`, exit 0, 0.105 s): read
+TLEF+LEF+ioplacement DEF, marked every instance whose master
+`getType eq "CORE"` `UNPLACED` — **255 of 416** — wrote
+`canonical/gcd.floorplan.def` (77,071 B, sha256 `605e875f…`)
+plus `canonical_counts.json`. Pre→post counts by
+`<type>|<status>`: `CORE|PLACED` 255 → `CORE|UNPLACED` 255;
+`CORE_WELLTAP|FIRM` 99 and `ENDCAP_PRE|FIRM` 62 unchanged — only
+movable logic was unplaced, matching the sky130 transformation.
+DEF census of the canonical file: `UNITS DISTANCE MICRONS 2000`,
+`DIEAREA (0 0 273430 309270)` (136.7 × 154.6 µm), 31 ROW
+statements all site `GF018hv5v_mcu_sc7` step 1120 dbu, 10 TRACKS
+statements, 56 pins, 416 COMPONENTS, 291 signal nets + 2 special
+nets (293 total). grus-eda later independently reports the same
+shape: 416 cells / 255 movable / 291 nets / 31 rows.
+
+## Q2 — grus-eda place completed end-to-end
+
+`cargo build --release -p grus-eda` exit 0; one
+`grus-eda place --tlef … --lef … --def canonical/gcd.floorplan.def
+--out-def probe/gcd.ours.def --target-density 0.55` subprocess,
+exit 0, **353 ms wall** (11.88 ms tool-reported total). stdout:
+
+- load: `gcd`, 416 cells (255 movable), 291 nets, 31 rows — 10.17 ms
+- global placement: **converged in 91 iters**, final_overflow
+  0.0976, final_hpwl 6189.9 µm — 9.87 ms (108.4 µs/iter);
+  no initial-overflow figure exists in the output (recorded null)
+- legalization: pre_legal 12,379,733 → post_abacus 13,572,650 →
+  final **13,337,635 dbu (6,668.8 µm)**, avg_disp 2.57 µm,
+  max_disp 9.18 µm — 2.01 ms
+- write: `probe/gcd.ours.def` 79,351 B, sha256 `9c289bd8…` —
+  0.53 ms
+
+stderr carries only `lef: skipped 27 statements` (VIARULE ×16,
+BUSBITCHARS/DIVIDERCHAR/VERSION ×2 each, +5 singles) — the same
+unmodeled tech-LEF constructs the reader probe recorded; `warnings`
+holds the single excerpt, `first_error` null. `completed=true`
+requires parsed legalization+write metrics, not just exit 0.
+
+## Q3 — OpenROAD accepts the output: 0 violations, DPL no-op
+
+Validate re-exec (0.457 s wall) ran two legs on
+`probe/gcd.ours.def`:
+
+- `check_hpwl.tcl` (exit 0, 0.111 s): `check_placement -verbose`
+  inside CHECK_BEGIN/CHECK_END printed **nothing** →
+  `violations=0`, `violations_parsed=true`. Negative control run
+  during implementation: the same command on the still-unplaced
+  canonical DEF reports `[WARNING DPL-0006] Site aligned check
+  failed (255)` plus the per-cell list — empty output is a real
+  zero, not a silent skip.
+- `dpl_validate.tcl` (exit 0, 0.107 s): separate process,
+  `detailed_placement` then `DPL_END`, **no write_def** (the
+  mutated placement is not the grus-eda output). Placement
+  Analysis: total/average/max displacement **0.0 µm**, HPWL
+  6668.8 → 6668.8 µm, delta 0.0 % — OpenROAD detailed placement
+  accepts the grus-eda legalized placement without moving a single
+  cell (`moved=false`, `dpl_accepted=true`).
+
+## Q4 — HPWL within the 5% measuring stick; ours is lower
+
+Both sides recomputed with the identical `getTermBBox` loop
+(skip special nets; Σ(xMax−xMin)+(yMax−yMin) in integer DBU;
+`generate_ref.sh` step-9 arithmetic):
+
+| side | hpwl_dbu | µm | nets/pins |
+|---|---|---|---|
+| grus-eda ours | 13,337,635 | 6,668.82 | 291/2/970 |
+| OpenROAD ref | 13,616,047 | 6,808.02 | 291/2/970 |
+
+`hpwl_comparison`: diff **−278,412 dbu = −2.0447 %** (ours lower),
+abs 2.0447 % ≤ 5 % → `within_5pct=true`, `net_counts_match=true`.
+Cross-checks: OpenROAD's own DPL report says ref legalized HPWL
+6808.0 µm and ours-original 6668.8 µm — both match the
+independent recomputes to printed precision. `stdout_hpwl`:
+grus-eda's stdout `final_hpwl_dbu` 13,337,635 equals the
+OpenROAD recompute on its DEF **exactly** (`diff_dbu=0`,
+`match=true`) — the printed HPWL is the legalized DEF's true
+getTermBBox HPWL, not an internal estimate.
+
+Reference leg (`openroad_ref`, exit 0, 0.358 s): read_liberty +
+TLEF+LEF+canonical DEF+final SDC, `global_placement -density
+0.55` (log confirms `Placement target density: 0.5500`) finished
+at **iteration 363**, then `detailed_placement`: total
+displacement 676.2 µm, avg 1.6 µm, max 7.0 µm, HPWL 6222.0 →
+6808.0 µm (+9.0 %). `ref/gcd.ref.def` 81,621 B, sha256
+`04772711…`. Note the comparison is ours-final-DEF vs
+ref-final-DEF after each tool's own legalization — the same
+quantity the E2 criterion measures.
+
+`first_blocking_class: none` — every stage produced parseable
+evidence. Quality outcomes recorded as findings, not blockers:
+ours GP converged in 91 iters vs ref 363, final_overflow 0.0976,
+HPWL −2.04 % vs ref, zero check_placement violations, zero DPL
+movement. None of this is a gf180mcu support claim — single
+design, single corner, measurement only.
+
+## Not run
+
+Per spec boundary and census `not_run`: congestion/global routing,
+placement-RC STA, SPEF, routing/DRT, DRC, CTS, power, IR-drop,
+multi-corner measurements, picorv32 scaling, production Rust /
+Cargo.toml / Cargo.lock changes, multi-PDK abstraction, PDK data
+or large artifacts committed, gf180mcu/sg13g2/multi-PDK support
+claims, OpenSTA (GPL — not needed, source never read), and the
+LibreLane final placed DEF as primary reference (the clean
+OpenROAD rerun on the canonical DEF is the reference).

@@ -1,0 +1,358 @@
+{
+  "ticket": "pdk-gf180-placement-probe",
+  "generated_at": "2026-12-17T02:40:41Z",
+  "environment": {
+    "host": "Darwin 27.2.0 arm64",
+    "docker": "Docker version 29.10.2, build 57d3ebd",
+    "colima": "colima version v0.10.3",
+    "image": "ghcr.io/librelane/librelane:3.0.16",
+    "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+    "grus_eda": {
+      "binary": "target/release/grus-eda",
+      "version": "grus-eda 0.18.21",
+      "git_rev": "8d845f1e75e758d1e32b7504d86460dfef7f5ee5",
+      "build_profile": "release",
+      "binary_present": true,
+      "build_exit": 0,
+      "build_log": "runs/placement-probe/probe/cargo-build.log"
+    }
+  },
+  "inputs": {
+    "pdk": {
+      "repo": "https://github.com/google/open_pdks",
+      "open_pdks_rev": "54435919abffb937387ec956209f9cf5fd2dfbee",
+      "scl": "gf180mcu_fd_sc_mcu7t5v0",
+      "variant": "gf180mcuD",
+      "pdk_root": "/Users/q0tzly/.ciel",
+      "files": [
+        {
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "present": true,
+          "bytes": 20122761,
+          "sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+          "expected_sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+          "expected_bytes": 20122761,
+          "match": true
+        },
+        {
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "present": true,
+          "bytes": 671072,
+          "sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+          "expected_sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+          "expected_bytes": 671072,
+          "match": true
+        },
+        {
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "present": true,
+          "bytes": 33043,
+          "sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+          "expected_sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+          "expected_bytes": 33043,
+          "match": true
+        }
+      ]
+    },
+    "artifacts": {
+      "source_census": "tests/designs/gf180mcu/census.json",
+      "decision": "reused",
+      "first_pass_all_match": true,
+      "flow_rerun": null,
+      "files": [
+        {
+          "logical_path": "runs/probe/21-openroad-ioplacement/gcd.def",
+          "container_path": "/work/tests/designs/gf180mcu/runs/probe/21-openroad-ioplacement/gcd.def",
+          "present": true,
+          "bytes": 81496,
+          "sha256": "4b8f4cbd5e05e195032ef2b031bc8f8118dd79dc835e2a262d85a06554755c52",
+          "expected_sha256": "4b8f4cbd5e05e195032ef2b031bc8f8118dd79dc835e2a262d85a06554755c52",
+          "expected_bytes": 81496,
+          "match": true
+        },
+        {
+          "logical_path": "runs/probe/final/sdc/gcd.sdc",
+          "container_path": "/work/tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
+          "present": true,
+          "bytes": 8503,
+          "sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
+          "expected_sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
+          "expected_bytes": 8503,
+          "match": true
+        }
+      ]
+    }
+  },
+  "canonicalization": {
+    "ran": true,
+    "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/placement-probe/canonical/make_canonical.tcl",
+    "tcl_path": "runs/placement-probe/canonical/make_canonical.tcl",
+    "exit_code": 0,
+    "runtime_s": 0.105,
+    "log_path": "runs/placement-probe/canonical/openroad_canonical.log",
+    "output_path": "runs/placement-probe/canonical/gcd.floorplan.def",
+    "output_bytes": 77071,
+    "output_sha256": "605e875f9184e490432d05b2beaf9b4a4d4d827c14b3ba39a6811566d15fee82",
+    "counts_json_path": "runs/placement-probe/canonical/canonical_counts.json",
+    "counts_parse_status": "ok",
+    "marked_core": 255,
+    "pre_counts": {
+      "CORE_WELLTAP|FIRM": 99,
+      "CORE|PLACED": 255,
+      "ENDCAP_PRE|FIRM": 62
+    },
+    "post_counts": {
+      "CORE_WELLTAP|FIRM": 99,
+      "CORE|UNPLACED": 255,
+      "ENDCAP_PRE|FIRM": 62
+    },
+    "def_counts": {
+      "units_dbu_per_micron": 2000,
+      "die_area_dbu": [
+        0,
+        0,
+        273430,
+        309270
+      ],
+      "rows": 31,
+      "row_sites": [
+        "GF018hv5v_mcu_sc7"
+      ],
+      "row_step_dbu": 1120,
+      "tracks_statements": 10,
+      "pins": 56,
+      "components": 416,
+      "nets": 291,
+      "special_nets": 2
+    },
+    "container_reexec": {
+      "ran": true,
+      "exit_code": 0,
+      "runtime_s": 0.884,
+      "log_path": "runs/placement-probe/ref/container_reexec.log"
+    },
+    "instances": 416,
+    "rows": 31,
+    "nets": 293,
+    "signal_nets": 291,
+    "special_nets": 2
+  },
+  "reference": {
+    "ran": true,
+    "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/placement-probe/ref/make_ref.tcl",
+    "tcl_path": "runs/placement-probe/ref/make_ref.tcl",
+    "exit_code": 0,
+    "runtime_s": 0.358,
+    "log_path": "runs/placement-probe/ref/openroad_ref.log",
+    "version_path": "runs/placement-probe/ref/openroad.version.txt",
+    "def_path": "runs/placement-probe/ref/gcd.ref.def",
+    "def_bytes": 81621,
+    "def_sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+    "gp_iterations": 363,
+    "target_density": 0.55,
+    "dpl": {
+      "total_displacement_um": 676.2,
+      "average_displacement_um": 1.6,
+      "max_displacement_um": 7.0,
+      "original_hpwl_um": 6222.0,
+      "legalized_hpwl_um": 6808.0,
+      "delta_hpwl_percent": 9.0,
+      "parse_status": "ok"
+    },
+    "hpwl_ref": {
+      "json_path": "runs/placement-probe/ref/hpwl_ref.json",
+      "hpwl_dbu": 13616047,
+      "signal_nets": 291,
+      "special_nets": 2,
+      "connected_net_pins": 970,
+      "parse_status": "ok"
+    },
+    "container_reexec": {
+      "ran": true,
+      "exit_code": 0,
+      "runtime_s": 0.884,
+      "log_path": "runs/placement-probe/ref/container_reexec.log"
+    },
+    "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+  },
+  "grus_eda": {
+    "build": {
+      "exit_code": 0,
+      "log_path": "runs/placement-probe/probe/cargo-build.log"
+    },
+    "probe": {
+      "ran": true,
+      "argv": [
+        "grus-eda",
+        "place",
+        "--tlef",
+        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+        "--lef",
+        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+        "--def",
+        "tests/designs/gf180mcu/runs/placement-probe/canonical/gcd.floorplan.def",
+        "--out-def",
+        "tests/designs/gf180mcu/runs/placement-probe/probe/gcd.ours.def",
+        "--target-density",
+        "0.55"
+      ],
+      "exit_code": 0,
+      "runtime_ms": 353,
+      "timed_out": false,
+      "stdout_log": "runs/placement-probe/probe/place.stdout.log",
+      "stderr_log": "runs/placement-probe/probe/place.stderr.log",
+      "record_path": "runs/placement-probe/probe/place.json",
+      "completed": true,
+      "metrics": {
+        "load": {
+          "design": "gcd",
+          "cells": 416,
+          "movable": 255,
+          "nets": 291,
+          "rows": 31,
+          "elapsed_ms": 10.17,
+          "parse_status": "ok"
+        },
+        "global_placement": {
+          "converged": true,
+          "iterations": 91,
+          "initial_overflow": null,
+          "final_overflow": 0.0976,
+          "final_hpwl_um": 6189.9,
+          "elapsed_ms": 9.87,
+          "us_per_iter": 108.4,
+          "parse_status": "ok"
+        },
+        "legalization": {
+          "pre_legal_hpwl_dbu": 12379733,
+          "post_abacus_hpwl_dbu": 13572650,
+          "final_hpwl_dbu": 13337635,
+          "final_hpwl_um": 6668.8,
+          "avg_disp_um": 2.57,
+          "max_disp_um": 9.18,
+          "elapsed_ms": 2.01,
+          "parse_status": "ok"
+        },
+        "write": {
+          "elapsed_ms": 0.53,
+          "total_runtime_ms": 11.88,
+          "parse_status": "ok"
+        },
+        "lef_skipped_statements": 27
+      },
+      "warnings": [
+        "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+      ],
+      "first_error": null,
+      "first_error_stream": null,
+      "out_def": {
+        "present": true,
+        "path": "runs/placement-probe/probe/gcd.ours.def",
+        "bytes": 79351,
+        "sha256": "9c289bd81a685a1c6bae21afac6cf2e8424fc4026a56e47a338554529d8caa1d"
+      }
+    }
+  },
+  "validation": {
+    "check_placement": {
+      "ran": true,
+      "skip_reason": null,
+      "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/placement-probe/validate/check_hpwl.tcl",
+      "tcl_path": "runs/placement-probe/validate/check_hpwl.tcl",
+      "exit_code": 0,
+      "runtime_s": 0.111,
+      "log_path": "runs/placement-probe/validate/openroad_check.log",
+      "violations": 0,
+      "violations_parsed": true,
+      "failure_lines": 0,
+      "parse_status": "ok"
+    },
+    "detailed_placement": {
+      "ran": true,
+      "skip_reason": null,
+      "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/placement-probe/validate/dpl_validate.tcl",
+      "tcl_path": "runs/placement-probe/validate/dpl_validate.tcl",
+      "exit_code": 0,
+      "runtime_s": 0.107,
+      "log_path": "runs/placement-probe/validate/openroad_dpl.log",
+      "total_displacement_um": 0.0,
+      "average_displacement_um": 0.0,
+      "max_displacement_um": 0.0,
+      "original_hpwl_um": 6668.8,
+      "legalized_hpwl_um": 6668.8,
+      "delta_hpwl_percent": 0.0,
+      "moved": false,
+      "dpl_accepted": true,
+      "parse_status": "ok",
+      "note": "post-validation mutated placement is not the grus-eda output"
+    },
+    "hpwl_ours": {
+      "json_path": "runs/placement-probe/validate/hpwl_ours.json",
+      "hpwl_dbu": 13337635,
+      "signal_nets": 291,
+      "special_nets": 2,
+      "connected_net_pins": 970,
+      "parse_status": "ok"
+    },
+    "container_reexec": {
+      "ran": true,
+      "exit_code": 0,
+      "runtime_s": 0.457,
+      "log_path": "runs/placement-probe/validate/container_reexec.log"
+    }
+  },
+  "hpwl_comparison": {
+    "possible": true,
+    "blocker": null,
+    "ours_hpwl_dbu": 13337635,
+    "ref_hpwl_dbu": 13616047,
+    "diff_dbu": -278412,
+    "diff_percent": -2.0447,
+    "abs_percent": 2.0447,
+    "within_5pct": true,
+    "measuring_stick": "E2 5% HPWL criterion \u2014 measuring stick only, not a support claim",
+    "net_counts_match": true
+  },
+  "stdout_hpwl": {
+    "parse_status": "ok",
+    "reason": null,
+    "grus_final_hpwl_dbu": 13337635,
+    "openroad_recompute_hpwl_dbu": 13337635,
+    "diff_dbu": 0,
+    "match": true
+  },
+  "first_blocking_class": {
+    "class": "none",
+    "side": "none",
+    "stage": "comparison",
+    "basis": "all evidence present; quality outcomes recorded as findings"
+  },
+  "warnings": [
+    {
+      "stage": "probe",
+      "stream": "stderr",
+      "excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+    }
+  ],
+  "not_run": [
+    "congestion/global routing",
+    "placement-RC STA",
+    "SPEF",
+    "routing/DRT",
+    "DRC",
+    "CTS",
+    "power",
+    "IR-drop",
+    "multi-corner measurements",
+    "picorv32 scaling",
+    "production Rust / Cargo.toml / Cargo.lock changes",
+    "multi-PDK abstraction",
+    "PDK data or large artifacts committed",
+    "gf180mcu/sg13g2/multi-PDK support claims",
+    "OpenSTA (not required; GPL source never read)",
+    "LibreLane final placed DEF as primary reference"
+  ]
+}
