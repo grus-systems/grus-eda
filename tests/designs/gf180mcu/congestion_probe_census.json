@@ -1,0 +1,776 @@
+{
+  "ticket": "pdk-gf180-congestion-probe",
+  "generated_at": "2026-12-17T07:54:33Z",
+  "environment": {
+    "host": "Darwin 27.2.0 arm64",
+    "docker": "Docker version 29.10.2, build 57d3ebd",
+    "colima": "colima version v0.10.3",
+    "image": "ghcr.io/librelane/librelane:3.0.16",
+    "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+    "grus_eda": {
+      "binary": "target/release/grus-eda",
+      "version": "grus-eda 0.18.21",
+      "git_rev": "3147519d2a9fde50d3192ce3c75bac7d024541c0",
+      "build_profile": "release",
+      "binary_present": true,
+      "build_exit": 0,
+      "build_log": "runs/congestion-probe/probe/cargo-build.log"
+    }
+  },
+  "inputs": {
+    "pdk": {
+      "repo": "https://github.com/google/open_pdks",
+      "open_pdks_rev": "54435919abffb937387ec956209f9cf5fd2dfbee",
+      "scl": "gf180mcu_fd_sc_mcu7t5v0",
+      "variant": "gf180mcuD",
+      "pdk_root": "/Users/q0tzly/.ciel",
+      "files": [
+        {
+          "group": "pdk",
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "present": true,
+          "bytes": 20122761,
+          "sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+          "expected_sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+          "expected_bytes": 20122761,
+          "match": true
+        },
+        {
+          "group": "pdk",
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "present": true,
+          "bytes": 671072,
+          "sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+          "expected_sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+          "expected_bytes": 671072,
+          "match": true
+        },
+        {
+          "group": "pdk",
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "present": true,
+          "bytes": 33043,
+          "sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+          "expected_sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+          "expected_bytes": 33043,
+          "match": true
+        }
+      ]
+    },
+    "artifacts": {
+      "source_censuses": [
+        "tests/designs/gf180mcu/census.json",
+        "tests/designs/gf180mcu/placement_probe_census.json"
+      ],
+      "decision": "regenerated",
+      "first_pass_all_match": false,
+      "direct_routing_input": {
+        "logical_path": "runs/placement-probe/ref/gcd.ref.def",
+        "decision": "regenerated",
+        "bytes": 81621,
+        "sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+        "expected_sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+        "expected_bytes": 81621,
+        "match": true
+      },
+      "placement_rerun": {
+        "phases_run": [
+          "artifacts",
+          "ref"
+        ],
+        "artifacts_exit": 0,
+        "ref_exit": 0,
+        "artifacts_runtime_s": 0.051,
+        "ref_runtime_s": 0.968,
+        "log_paths": [
+          "runs/congestion-probe/artifacts/placement_artifacts.log",
+          "runs/congestion-probe/artifacts/placement_ref.log"
+        ],
+        "post_regen_all_match": true
+      },
+      "files": [
+        {
+          "group": "pdk",
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "present": true,
+          "bytes": 20122761,
+          "sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+          "expected_sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+          "expected_bytes": 20122761,
+          "match": true
+        },
+        {
+          "group": "pdk",
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "present": true,
+          "bytes": 671072,
+          "sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+          "expected_sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+          "expected_bytes": 671072,
+          "match": true
+        },
+        {
+          "group": "pdk",
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "present": true,
+          "bytes": 33043,
+          "sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+          "expected_sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+          "expected_bytes": 33043,
+          "match": true
+        },
+        {
+          "group": "artifact",
+          "logical_path": "runs/probe/21-openroad-ioplacement/gcd.def",
+          "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-congestion-probe/tests/designs/gf180mcu/runs/probe/21-openroad-ioplacement/gcd.def",
+          "container_path": "/work/tests/designs/gf180mcu/runs/probe/21-openroad-ioplacement/gcd.def",
+          "present": true,
+          "bytes": 81496,
+          "sha256": "4b8f4cbd5e05e195032ef2b031bc8f8118dd79dc835e2a262d85a06554755c52",
+          "expected_sha256": "4b8f4cbd5e05e195032ef2b031bc8f8118dd79dc835e2a262d85a06554755c52",
+          "expected_bytes": 81496,
+          "match": true
+        },
+        {
+          "group": "artifact",
+          "logical_path": "runs/probe/final/sdc/gcd.sdc",
+          "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-congestion-probe/tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
+          "container_path": "/work/tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
+          "present": true,
+          "bytes": 8503,
+          "sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
+          "expected_sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
+          "expected_bytes": 8503,
+          "match": true
+        },
+        {
+          "group": "direct_input",
+          "logical_path": "runs/placement-probe/ref/gcd.ref.def",
+          "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-congestion-probe/tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+          "container_path": "/work/tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+          "present": true,
+          "bytes": 81621,
+          "sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+          "expected_sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+          "expected_bytes": 81621,
+          "match": true
+        }
+      ]
+    }
+  },
+  "reference": {
+    "ran": true,
+    "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/congestion-probe/ref/make_route.tcl",
+    "tcl_path": "runs/congestion-probe/ref/make_route.tcl",
+    "exit_code": 0,
+    "runtime_s": 0.131,
+    "log_path": "runs/congestion-probe/ref/openroad_route.log",
+    "version_path": "runs/congestion-probe/ref/openroad.version.txt",
+    "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+    "guide": {
+      "path": "runs/congestion-probe/ref/gcd.ref.guide",
+      "bytes": 75279,
+      "sha256": "89079d5f6b83a608e372c6010020d92dc8b2998201fba61280b61ad99f59c94d",
+      "parse_status": "ok"
+    },
+    "usage_dump": {
+      "path": "runs/congestion-probe/ref/gcd.ref.usage.txt",
+      "parse_status": "ok",
+      "bytes": 6902,
+      "sha256": "b6c2710da136cc2acbe8b7f8a5a35aad0b4752dc7782dbbe244a4388325b7eb6",
+      "grid": {
+        "origin_x_dbu": 0,
+        "origin_y_dbu": 0,
+        "tile_dbu": 16800,
+        "nx": 16,
+        "ny": 18,
+        "parse_status": "ok"
+      },
+      "totals": {
+        "capacity": 15016,
+        "usage": 6227,
+        "overflow": 0,
+        "row_count": 542,
+        "h_rows": 270,
+        "v_rows": 272,
+        "parse_status": "ok"
+      },
+      "per_direction": {
+        "H": {
+          "capacity": 6720,
+          "usage": 2812,
+          "overflow": 0,
+          "rows": 270,
+          "parse_status": "ok"
+        },
+        "V": {
+          "capacity": 8296,
+          "usage": 3415,
+          "overflow": 0,
+          "rows": 272,
+          "parse_status": "ok"
+        }
+      }
+    },
+    "log_metrics": {
+      "min_routing_layer": {
+        "value": "Metal2",
+        "parse_status": "ok"
+      },
+      "max_routing_layer": {
+        "value": "Metal5",
+        "parse_status": "ok"
+      },
+      "global_adjustment_pct": {
+        "value": 0.0,
+        "parse_status": "ok"
+      },
+      "layer_adjustment": {
+        "value": null,
+        "parse_status": "unavailable",
+        "note": "per-layer adjustment not echoed by this OpenROAD build; see resource_derating"
+      },
+      "grid_origin": {
+        "value": {
+          "x_dbu": 0,
+          "y_dbu": 0
+        },
+        "parse_status": "ok"
+      },
+      "resource_derating": {
+        "value": {
+          "layers": 5,
+          "original": 14739,
+          "derated": 9845,
+          "reduction_pct": 33.2044
+        },
+        "parse_status": "ok"
+      },
+      "total_wirelength_um": {
+        "value": 14952.0,
+        "parse_status": "ok"
+      },
+      "routed_nets": {
+        "value": 291,
+        "parse_status": "ok"
+      },
+      "final_congestion": {
+        "value": {
+          "resource": 9845,
+          "demand": 1056,
+          "usage_pct": 10.73,
+          "max_h_overflow": 0,
+          "max_v_overflow": 0,
+          "total_overflow": 0
+        },
+        "parse_status": "ok"
+      }
+    },
+    "container_reexec": {
+      "ran": true,
+      "exit_code": 0,
+      "runtime_s": 0.415,
+      "log_path": "runs/congestion-probe/ref/container_reexec.log"
+    }
+  },
+  "grus_eda": {
+    "build": {
+      "exit_code": 0,
+      "log_path": "runs/congestion-probe/probe/cargo-build.log"
+    },
+    "congestion": {
+      "ran": true,
+      "argv": [
+        "grus-eda",
+        "congestion",
+        "--tlef",
+        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+        "--lef",
+        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+        "--def",
+        "tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+        "--layer-adjust",
+        "0.3",
+        "--heatmap"
+      ],
+      "exit_code": 0,
+      "runtime_ms": 5,
+      "timed_out": false,
+      "stdout_log": "runs/congestion-probe/probe/congestion.stdout.log",
+      "stderr_log": "runs/congestion-probe/probe/congestion.stderr.log",
+      "record_path": "runs/congestion-probe/probe/congestion.json",
+      "completed": true,
+      "metrics": {
+        "grid": {
+          "design": "gcd",
+          "nx": 16,
+          "ny": 18,
+          "tile_w_dbu": 16800,
+          "tile_h_dbu": 16800,
+          "origin_x_dbu": null,
+          "origin_y_dbu": null,
+          "parse_status": "ok"
+        },
+        "totals": {
+          "total_capacity": 9933,
+          "total_demand": 1027,
+          "total_overflow": 0.0,
+          "parse_status": "ok"
+        },
+        "congestion_metrics": {
+          "max_edge_overflow": 0.0,
+          "top_05pct_overflow": 0.0,
+          "overflow_gcells": 0,
+          "grid_cells": 288,
+          "parse_status": "ok"
+        },
+        "runtime": {
+          "load_ms": 2.07,
+          "estimation_ms": 0.18,
+          "parse_status": "ok"
+        },
+        "guide": {
+          "nets": null,
+          "boxes": null,
+          "wrote": null,
+          "parse_status": "unavailable"
+        },
+        "lef_skipped_statements": 27
+      },
+      "warnings": [
+        "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+      ],
+      "first_error": null,
+      "first_error_stream": null,
+      "stderr_excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)",
+      "out_guide": {
+        "present": false,
+        "path": null,
+        "bytes": null,
+        "sha256": null
+      }
+    },
+    "route": {
+      "ran": true,
+      "argv": [
+        "grus-eda",
+        "route",
+        "--tlef",
+        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+        "--lef",
+        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+        "--def",
+        "tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+        "--guide-out",
+        "tests/designs/gf180mcu/runs/congestion-probe/probe/gcd.ours.guide",
+        "--layer-adjust",
+        "0.3"
+      ],
+      "exit_code": 0,
+      "runtime_ms": 5,
+      "timed_out": false,
+      "stdout_log": "runs/congestion-probe/probe/route.stdout.log",
+      "stderr_log": "runs/congestion-probe/probe/route.stderr.log",
+      "record_path": "runs/congestion-probe/probe/route.json",
+      "completed": true,
+      "metrics": {
+        "grid": {
+          "design": "gcd",
+          "nx": 16,
+          "ny": 18,
+          "tile_w_dbu": 16800,
+          "tile_h_dbu": 16800,
+          "origin_x_dbu": null,
+          "origin_y_dbu": null,
+          "parse_status": "ok"
+        },
+        "totals": {
+          "total_capacity": 9933,
+          "total_demand": 1027,
+          "total_overflow": 0.0,
+          "parse_status": "ok"
+        },
+        "congestion_metrics": {
+          "max_edge_overflow": 0.0,
+          "top_05pct_overflow": 0.0,
+          "overflow_gcells": 0,
+          "grid_cells": 288,
+          "parse_status": "ok"
+        },
+        "runtime": {
+          "load_ms": 2.02,
+          "estimation_ms": 0.77,
+          "parse_status": "ok"
+        },
+        "guide": {
+          "nets": 291,
+          "boxes": 2145,
+          "wrote": "\"/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-congestion-probe/tests/designs/gf180mcu/runs/congestion-probe/probe/gcd.ours.guide\"",
+          "parse_status": "ok"
+        },
+        "lef_skipped_statements": 27
+      },
+      "warnings": [
+        "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+      ],
+      "first_error": null,
+      "first_error_stream": null,
+      "stderr_excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)",
+      "out_guide": {
+        "present": true,
+        "path": "runs/congestion-probe/probe/gcd.ours.guide",
+        "bytes": 75972,
+        "sha256": "2998747f0bb8c785c35e69418f89ac680ddaa27769aed9bb0bce2481e9eb1b76"
+      }
+    }
+  },
+  "readback": {
+    "ref": {
+      "ran": true,
+      "skip_reason": null,
+      "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/congestion-probe/readback/ref/readback.tcl",
+      "tcl_path": "runs/congestion-probe/readback/ref/readback.tcl",
+      "exit_code": 0,
+      "runtime_s": 0.363,
+      "log_path": "runs/congestion-probe/readback/ref/openroad_readback.log",
+      "spef": {
+        "present": true,
+        "path": "runs/congestion-probe/readback/ref/gcd.ref.guide.spef",
+        "bytes": 212652,
+        "sha256": "16684b878f4c81875f6a2654623ec3d1e99338ccc461914adc6d42e2fb4d3d2f"
+      },
+      "warnings": {
+        "grt_0234": 0,
+        "est_0026": 0,
+        "grt_0008": 1,
+        "error_lines": 0,
+        "other_errors": 0,
+        "warning_lines": 2
+      },
+      "estimate_completed": true,
+      "parse_status": "ok"
+    },
+    "ours": {
+      "ran": true,
+      "skip_reason": null,
+      "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/congestion-probe/readback/ours/readback.tcl",
+      "tcl_path": "runs/congestion-probe/readback/ours/readback.tcl",
+      "exit_code": 0,
+      "runtime_s": 0.353,
+      "log_path": "runs/congestion-probe/readback/ours/openroad_readback.log",
+      "spef": {
+        "present": true,
+        "path": "runs/congestion-probe/readback/ours/gcd.ours.guide.spef",
+        "bytes": 214669,
+        "sha256": "7a9f1555785bd2adb18dd60a6475f0ef66eb32fa3456f1e8ae99e5bf3bede60b"
+      },
+      "warnings": {
+        "grt_0234": 0,
+        "est_0026": 17,
+        "grt_0008": 1,
+        "error_lines": 0,
+        "other_errors": 0,
+        "warning_lines": 19
+      },
+      "estimate_completed": true,
+      "parse_status": "ok"
+    },
+    "container_reexec": {
+      "ran": true,
+      "exit_code": 0,
+      "runtime_s": 0.959,
+      "log_path": "runs/congestion-probe/readback/container_reexec.log"
+    }
+  },
+  "comparison": {
+    "path": "runs/congestion-probe/compare/comparison.json",
+    "parse_status": "ok",
+    "grid_comparison": {
+      "possible": true,
+      "blocker": null,
+      "fields": {
+        "origin_x_dbu": {
+          "reference": 0,
+          "ours": null,
+          "status": "unavailable"
+        },
+        "origin_y_dbu": {
+          "reference": 0,
+          "ours": null,
+          "status": "unavailable"
+        },
+        "tile_width_dbu": {
+          "reference": 16800,
+          "ours": 16800,
+          "status": "equal"
+        },
+        "tile_height_dbu": {
+          "reference": 16800,
+          "ours": 16800,
+          "status": "equal"
+        },
+        "nx": {
+          "reference": 16,
+          "ours": 16,
+          "status": "equal"
+        },
+        "ny": {
+          "reference": 18,
+          "ours": 18,
+          "status": "equal"
+        }
+      },
+      "all_available_fields_equal": true,
+      "grid_geometry_match": false,
+      "meaningfulness": "all grid fields available on both sides are equal; ours grid origin is not printed by the CLI so exact grid equality is not confirmable"
+    },
+    "aggregate_comparison": {
+      "possible": true,
+      "blocker": null,
+      "capacity": {
+        "reference": 15016,
+        "ours": 9933,
+        "diff": -5083,
+        "diff_percent": -33.8506,
+        "abs_percent": 33.8506,
+        "status": "ok"
+      },
+      "demand": {
+        "reference": 6227,
+        "ours": 1027,
+        "diff": -5200,
+        "diff_percent": -83.5073,
+        "abs_percent": 83.5073,
+        "status": "ok"
+      },
+      "overflow": {
+        "reference": 0,
+        "ours": 0.0,
+        "diff": 0.0,
+        "diff_percent": null,
+        "abs_percent": null,
+        "status": "undefined_zero_reference"
+      },
+      "grid_note": {
+        "all_available_fields_equal": true,
+        "grid_geometry_match": false,
+        "meaningfulness": "all grid fields available on both sides are equal; ours grid origin is not printed by the CLI so exact grid equality is not confirmable"
+      }
+    },
+    "guide_comparison": {
+      "possible": true,
+      "blocker": null,
+      "guides": {
+        "reference": {
+          "path": "runs/congestion-probe/ref/gcd.ref.guide",
+          "present": true,
+          "parse_status": "ok",
+          "nets": 291,
+          "boxes": 2118,
+          "bytes": 75279,
+          "sha256": "89079d5f6b83a608e372c6010020d92dc8b2998201fba61280b61ad99f59c94d"
+        },
+        "ours": {
+          "path": "runs/congestion-probe/probe/gcd.ours.guide",
+          "present": true,
+          "parse_status": "ok",
+          "nets": 291,
+          "boxes": 2145,
+          "bytes": 75972,
+          "sha256": "2998747f0bb8c785c35e69418f89ac680ddaa27769aed9bb0bce2481e9eb1b76"
+        }
+      },
+      "ref_boxes": 2118,
+      "ours_boxes": 2145,
+      "box_delta": 27,
+      "box_delta_percent": 1.2748,
+      "box_weighted_overlap": 0.948536,
+      "layer_aware_weighted_overlap": 0.909348,
+      "median_share": 1.0,
+      "min_share": 0.3333333333333333,
+      "nets_below_070": 7,
+      "ref_nets": 291,
+      "nets_with_shares": 291,
+      "missing_nets": 0,
+      "ours_only_nets": 0,
+      "over": 91,
+      "under": 54,
+      "worst_nets": [
+        {
+          "name": "_153_",
+          "share": 0.3333333333333333,
+          "ref_boxes": 6,
+          "ours_boxes": 5
+        },
+        {
+          "name": "_127_",
+          "share": 0.5,
+          "ref_boxes": 6,
+          "ours_boxes": 3
+        },
+        {
+          "name": "req_msg[18]",
+          "share": 0.5,
+          "ref_boxes": 2,
+          "ours_boxes": 3
+        },
+        {
+          "name": "req_msg[25]",
+          "share": 0.5,
+          "ref_boxes": 2,
+          "ours_boxes": 3
+        },
+        {
+          "name": "_012_",
+          "share": 0.6666666666666666,
+          "ref_boxes": 6,
+          "ours_boxes": 3
+        },
+        {
+          "name": "_086_",
+          "share": 0.6666666666666666,
+          "ref_boxes": 3,
+          "ours_boxes": 2
+        },
+        {
+          "name": "_192_",
+          "share": 0.6666666666666666,
+          "ref_boxes": 3,
+          "ours_boxes": 2
+        },
+        {
+          "name": "_088_",
+          "share": 0.7142857142857143,
+          "ref_boxes": 7,
+          "ours_boxes": 3
+        },
+        {
+          "name": "_194_",
+          "share": 0.7142857142857143,
+          "ref_boxes": 7,
+          "ours_boxes": 7
+        },
+        {
+          "name": "_077_",
+          "share": 0.7272727272727273,
+          "ref_boxes": 11,
+          "ours_boxes": 9
+        }
+      ],
+      "layer_histogram": {
+        "reference": {
+          "Metal1": 808,
+          "Metal2": 962,
+          "Metal3": 347,
+          "Metal4": 1
+        },
+        "ours": {
+          "Metal1": 813,
+          "Metal2": 841,
+          "Metal3": 490,
+          "Metal4": 1
+        }
+      },
+      "e41_weighted_ok": true,
+      "e42_box_count_ok": true
+    },
+    "readback_comparison": {
+      "possible": true,
+      "blocker": null,
+      "reference": {
+        "exit_code": 0,
+        "runtime_s": 0.363,
+        "grt_0234": 0,
+        "est_0026": 0,
+        "grt_0008": 1,
+        "error_lines": 0,
+        "other_errors": 0,
+        "warning_lines": 2,
+        "spef_present": true,
+        "spef_bytes": 212652,
+        "spef_sha256": "16684b878f4c81875f6a2654623ec3d1e99338ccc461914adc6d42e2fb4d3d2f",
+        "estimate_completed": true,
+        "parse_status": "ok",
+        "skip_reason": null
+      },
+      "ours": {
+        "exit_code": 0,
+        "runtime_s": 0.353,
+        "grt_0234": 0,
+        "est_0026": 17,
+        "grt_0008": 1,
+        "error_lines": 0,
+        "other_errors": 0,
+        "warning_lines": 19,
+        "spef_present": true,
+        "spef_bytes": 214669,
+        "spef_sha256": "7a9f1555785bd2adb18dd60a6475f0ef66eb32fa3456f1e8ae99e5bf3bede60b",
+        "estimate_completed": true,
+        "parse_status": "ok",
+        "skip_reason": null
+      },
+      "deltas": {
+        "grt_0234": 0,
+        "est_0026": 17,
+        "other_errors": 0
+      }
+    }
+  },
+  "first_blocking_class": {
+    "class": "none",
+    "side": "none",
+    "stage": "comparison",
+    "basis": "all evidence present; quality outcomes recorded as findings"
+  },
+  "warnings": [
+    {
+      "stage": "congestion",
+      "stream": "stderr",
+      "excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+    },
+    {
+      "stage": "route",
+      "stream": "stderr",
+      "excerpt": "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+    },
+    {
+      "stage": "readback_ours",
+      "stream": "log",
+      "excerpt": "[WARNING EST-0026] Missing route to pin _345_/B in net _153_.\n[WARNING EST-0026] Missing route to pin _405_/ZN in net _192_.\n[WARNING EST-0026] Missing route to pin _408_/ZN in net _194_.\n[WARNING EST-0026] Missing route to pin _313_/A1 in net dpath.a_lt_b$in1\\[3\\].\nRB_EST_DONE"
+    }
+  ],
+  "not_run": [
+    "detailed routing",
+    "guide-parasitics STA",
+    "placement/routed-RC STA",
+    "SPEF extraction beyond readback",
+    "antenna checks",
+    "DRC",
+    "CTS",
+    "power",
+    "IR-drop",
+    "multi-corner measurements",
+    "picorv32 scaling",
+    "production Rust / Cargo.toml / Cargo.lock changes",
+    "per-edge congestion vector output or test-only instrumentation",
+    "multi-PDK abstraction",
+    "PDK data or large artifacts committed",
+    "gf180mcu/sg13g2/multi-PDK support claims",
+    "OpenSTA (not required; GPL source never read)",
+    "--gcell-tracks override",
+    "-congestion_iterations override",
+    "sky130 layer names or non-0.3 adjustment substitution"
+  ]
+}
