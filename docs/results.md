@@ -13,7 +13,7 @@ The chronological verification log is split by month so the index stays readable
 | month | entries | file |
 |---|---:|---|
 | 2026-11 | 169 | [`results/2026-11.md`](results/2026-11.md) |
-| 2026-12 | 94 | [`results/2026-12.md`](results/2026-12.md) |
+| 2026-12 | 95 | [`results/2026-12.md`](results/2026-12.md) |
 
 Rules for new entries:
 
@@ -44,6 +44,7 @@ Rules for new entries:
 - 2026-12-16 — pdk-gf180-min-period-recheck: gf180mcuD min-period row set matches OpenSTA `-violators` at 1 ns; strict is clean (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-17 — pdk-sky130-assumption-inventory: production sky130-assumption census — 566 production code hits all row-covered, 14 blocker rows named (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-17 — pdk-gf180-placement-probe: grus-eda `place` on gf180mcuD gcd completes; OpenROAD check_placement 0 violations, DPL no-op, HPWL −2.04% vs reference (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-17 — pdk-gf180-congestion-probe: `grus-eda congestion`/`route --layer-adjust 0.3` on the gf180mcuD gcd reference DEF vs OpenROAD `global_route` — grids match on all printed fields, guide overlap 0.949, ours guide carries 17 EST-0026 missing-route warnings (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 
