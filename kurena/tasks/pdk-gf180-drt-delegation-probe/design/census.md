@@ -146,7 +146,84 @@ not run (`ran:false` evidence).
 
 ## Measured-results appendix
 
-*(Filled at implement time after the real `drt_probe.sh all`
-run — headline numbers, first_blocking_class outcome, and any
-deviations from these docs, mirroring the congestion probe's
-`design/census.md` appendix.)*
+Filled after the real `drt_probe.sh all` runs (2026-12-17, host
+`Darwin 27.2.0 arm64`, docker 29.10.2 / colima v0.10.3, image
+`ghcr.io/librelane/librelane:3.0.16`, OpenROAD
+`dcf36133a369abc8f3c5e5738cd4d82e4903c0e0` both variants, guide
+producer grus-eda 0.18.21 @ `3147519d`). Two runs: a first pass
+that regenerated missing inputs, and a verification re-run whose
+steady-state `artifacts` verdict the committed census records.
+
+**Artifacts**: the first `all` run found both direct inputs
+(`gcd.ref.def`, `gcd.ours.guide`) absent on this worktree —
+`decision: regenerated`, `first_pass_all_match: false` — and the
+one permitted cascade ran `congestion_probe.sh artifacts` (exit 0,
+1.2 s — itself cascading `placement_probe.sh artifacts`+`ref`) and
+`congestion_probe.sh probe` (exit 0, 23.3 s) once each; post-regen
+all 6 inputs matched expected bytes/sha256
+(`post_regen_all_match: true`). The verification re-run then
+reported `decision: reused`, `first_pass_all_match: true`,
+`congestion_rerun: []`, `direct_inputs[].decision: reused` /
+`first_pass_match: true` on both — that is the committed census's
+record. Wirelength, via counts, report contents, and DEF sizes are
+identical across the two runs; only phase timings differ. No
+committed census was rewritten.
+
+**Headline numbers** (`first_blocking_class: none` — both variants
+exit 0, all markers/reports/DEFs parsed, `phase_split_status: ok` on
+both legs, comparison possible):
+
+| metric | baseline | delegated | Δ (delegated − baseline) |
+|---|---|---|---|
+| openroad_drt exit / runtime | 0 / 2.362 s | 0 / 2.355 s | — |
+| `total_route_s` (markers) | 2.232 | 2.231 | −0.001 |
+| first phase (`global_route`/`read_guides`) | 0.024 s | 0.017 s | — |
+| `detailed_route_s` | 2.154 | 2.159 | +0.005 |
+| `check_antennas_s` | 0.054 | 0.055 | +0.001 |
+| DRC violations (non-blank `*.drc.rpt`) | 0 | 0 | 0 |
+| antenna net/pin violations | 0 / 0 | 0 / 0 | 0 |
+| wirelength | 9126.040 µm | 8931.720 µm | −194.320 µm (−2.129292 %) |
+| vias total | 1651 | 1644 | −7 |
+| vias per cut layer | Via1 931, Via2 714, Via3 6 | Via1 930, Via2 712, Via3 2 | Via1 −1, Via2 −2, Via3 −4 |
+| signal nets routed/present | 291/291 | 291/291 | unrouted 0 both |
+| `runtime_ratio` (delegated/baseline `total_route_s`) | — | — | 0.999552 |
+
+Via tokens resolved to concrete `VIA` names (`Via1_HV`, `Via1_VV`,
+`Via2_VH`, `Via3_HV`); `def_viarule` is empty on both — OpenROAD
+wrote via-def names, not generate-rule names. No `Via4`/`Metal4-Metal5`
+vias on either variant.
+
+**Warnings (phase-split, `split_status: ok`)**: preamble identical
+(`ODB-0220`/LEFPARS-2008 + the expected bare-`check_antennas`
+`ANT-0008` ERROR); baseline `global_route` adds `GRT-0300`
+(no-timing); delegated `read_guides` adds `GRT-0008` ("read_guides
+does not allow parasitics estimation"); both `detailed_route` legs
+emit the same 8× `DRT-0349` (`LEF58_ENCLOSURE with no CUTCLASS …
+Skipping for layer ViaN`) — a gf180 LEF58/TLEF feature warning, not a
+guide defect. No `EST-0026`-class missing-route warnings appear in
+either `detailed_route` window (the congestion probe's 17 `EST-0026`s
+were `estimate_parasitics -global_routing` readback warnings, a
+different command). Top-level `warnings[]` prioritizes the delegated
+`read_guides`/`detailed_route` excerpts per spec.
+
+**Deviation from design docs (recorded, not hidden)**: every gf180
+DEF — the input `gcd.ref.def` and both `write_def` outputs — declares
+`UNITS DISTANCE MICRONS 2000`, not the 1000 assumed in
+`comparison.md` ("must equal 1000 … a different value is a grammar
+surprise"). The sky130 golden method (`generate_drt_ref.sh` step C,
+`kurena/tasks/e6-drt-ref/design/golden.md`) parses the declared DBU
+and divides by it; `def_units` here does the same and records
+`def_units_dbu: 2000` per variant. Treating 2000 as a parse failure
+would have made `comparison_impossible` permanent on this PDK — the
+guard exists to refuse *guessed* scaling, and the declared UNITS is
+not a guess. All other grammar-surprise aborts (missing UNITS,
+non-Manhattan segments, NETS count mismatch, missing/duplicate ANT
+verdicts) are unchanged.
+
+**Interpretation (data, not a blocker)**: on this small gcd the
+grus-eda guide delegated into `detailed_route` produced −2.13 %
+wirelength and −7 vias vs OpenROAD's own `global_route -guide_file`
+baseline at equal runtime, with 291/291 nets routed and zero DRC and
+antenna violations on both legs — the first direct evidence that
+`read_guides` + `detailed_route` accepts the grus-eda guide
+end-to-end on gf180mcuD.
