@@ -13,7 +13,7 @@ The chronological verification log is split by month so the index stays readable
 | month | entries | file |
 |---|---:|---|
 | 2026-11 | 169 | [`results/2026-11.md`](results/2026-11.md) |
-| 2026-12 | 92 | [`results/2026-12.md`](results/2026-12.md) |
+| 2026-12 | 93 | [`results/2026-12.md`](results/2026-12.md) |
 
 Rules for new entries:
 
@@ -42,6 +42,7 @@ Rules for new entries:
 - 2026-12-16 — sta-min-period-reference: OpenSTA `minimum_period` fixture on patched sky130hd Liberty (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-16 — sta-min-period-checks: Liberty `minimum_period` evaluated as an independent STA report family (v0.18.21) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-16 — pdk-gf180-min-period-recheck: gf180mcuD min-period row set matches OpenSTA `-violators` at 1 ns; strict is clean (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-17 — pdk-sky130-assumption-inventory: production sky130-assumption census — 566 production code hits all row-covered, 14 blocker rows named (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 
