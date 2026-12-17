@@ -361,13 +361,159 @@ First blocker in this order wins; `class` names *what* blocked,
 
 ---
 
-# Measured results — <filled at implement>
+# Measured results — 2026-12-17
 
-Placeholder: after a real `congestion_probe.sh all` run, mirror
-`pdk-gf180-placement-probe/design/census.md` — machine/image/
-openroad/grus-eda rev, per-question headline numbers (artifacts
-decision, ref grid/wirelength/routed nets, ours grid/totals,
-grid+aggregate gaps, guide overlap/box metrics, readback warning
-counts), runtimes per phase, divergences, `first_blocking_class`,
-and the explicit not-run list. Fill from the emitted census —
-never hand-write numbers.
+Machine: Apple M4 (macOS 27.2.0 arm64), docker route `native`
+(Colima context), image `ghcr.io/librelane/librelane:3.0.16`
+(unchanged from scoping/reader/placement probes). openroad
+`dcf36133a369abc8f3c5e5738cd4d82e4903c0e0`, grus-eda 0.18.21
+measured at `3147519` (the census `environment.grus_eda.git_rev`).
+Harness: `bash tests/designs/gf180mcu/congestion_probe.sh all`.
+Full data: `tests/designs/gf180mcu/congestion_probe_census.json`;
+Tcl scripts, guides, SPEFs, usage dumps, and phase logs stay under
+gitignored `tests/designs/gf180mcu/runs/congestion-probe/`.
+
+## Inputs — direct routing input regenerated once, then all six matched
+
+`artifacts.decision = regenerated`, `first_pass_all_match = false`:
+in this worktree `runs/placement-probe/` did not exist, so the
+first pass found `gcd.ref.def` missing. The harness ran the
+committed `placement_probe.sh artifacts` (0.051 s) then
+`placement_probe.sh ref` (0.968 s) **exactly once each** — never
+any census subcommand — and re-hashed: all six inputs now match
+their oracles, `post_regen_all_match = true`. The regenerated
+`gcd.ref.def` is 81,621 B, sha256 `04772711…`, identical to the
+committed `placement_probe_census.json` oracle (Q1 answered:
+regeneration path works; reuse was impossible here only because
+the worktree lacked the placement-probe scratch tree).
+
+## Q2 — OpenROAD reference routed the exact DEF
+
+`ref` phase container re-exec, one OpenROAD process, exit 0,
+0.131 s wall. Tcl: read pinned tlef+lef+`gcd.ref.def`,
+`set_routing_layers -signal Metal2-Metal5`,
+`set_global_routing_layer_adjustment Metal2-Metal5 0.3`,
+`global_route -verbose -allow_congestion -guide_file`, then the
+sky130 step-7f `dbGCellGrid` H/V usage dump in the same process.
+
+- Guide `gcd.ref.guide` 75,279 B, sha256 `89079d5f…`, P-GR parse ok.
+- Usage dump 6,902 B, sha256 `b6c2710d…`: grid origin (0,0) dbu,
+  tile 16,800 dbu, **nx=16, ny=18**; 542 nonzero rows (270 H / 272 V).
+  Totals: capacity **15,016**, usage **6,227**, overflow **0**
+  (H 6,720/2,812/0; V 8,296/3,415/0).
+- GRT-XXXX metrics: min layer Metal2 / max Metal5 (GRT-0020/0021);
+  GRT-0022 prints `0%` global adjustment — **not** the 0.3
+  per-layer adjustment, so `layer_adjustment` is recorded
+  `unavailable` with a note; the real derating shows in GRT-0053:
+  5 layers, original resource 14,739 → derated **9,845**
+  (−33.2044 %); GRT-0018 wirelength **14,952.0 µm**; GRT-0014
+  routed nets **291**; GRT-0096 total congestion resource 9,845,
+  demand 1,056, usage 10.73 %, max H/V overflow 0, total overflow 0.
+
+## Q3/Q5 — both grus-eda probes completed
+
+`probe` phase: `cargo build --release -p grus-eda` exit 0, then two
+separate host subprocesses on the same `gcd.ref.def`, no
+`--gcell-tracks`:
+
+- `grus-eda congestion --layer-adjust 0.3 --heatmap`: exit 0,
+  5 ms wall (load 2.07 ms, estimation 0.18 ms), `completed=true`.
+- `grus-eda route --layer-adjust 0.3 --guide-out`: exit 0,
+  5 ms wall (load 2.02 ms, estimation 0.77 ms), `completed=true`;
+  guide `gcd.ours.guide` 75,972 B, sha256 `2998747f…`.
+
+Both print grid 16×18, tile 16,800×16,800 dbu (origin not printed
+→ `unavailable`), totals capacity **9,933**, demand **1,027**,
+overflow 0.0; congestion metrics max_edge_overflow 0.0,
+top_05pct 0.0, overflow_gcells 0/288. stderr carries only
+`lef: skipped 27 statements` (same unmodeled tech-LEF constructs
+as prior probes). `--version` reports grus-eda 0.18.21.
+
+## Q4 — grid geometry equal on all printed fields; capacity/demand diverge
+
+`grid_comparison`: tile width/height 16,800 dbu, nx 16, ny 18 —
+**all available fields equal**; both origins unavailable-or-zero
+(ours origin is not printed by the CLI, ref origin is (0,0) dbu),
+so `all_available_fields_equal=true`, `grid_geometry_match=false`
+(exact equality not confirmable), comparison remains meaningful.
+
+`aggregate_comparison` (mandated usage-dump vs stdout totals):
+
+| metric | reference (dump) | ours (stdout) | diff | diff % |
+|---|---|---|---|---|
+| capacity | 15,016 | 9,933 | −5,083 | −33.8506 % |
+| demand | 6,227 | 1,027 | −5,200 | −83.5073 % |
+| overflow | 0 | 0.0 | 0.0 | undefined (zero ref) |
+
+**Divergence note (metric-definition caveat):** the usage-dump
+`usage`/`capacity` columns are per-edge sums over H+V edges, while
+OpenROAD's own GRT-0096 final-congestion row reports demand 1,056
+— within 2.8 % of ours 1,027 — and GRT-0053's derated resource
+9,845 is within 0.9 % of ours capacity 9,933. The mandated
+dump-vs-stdout comparison therefore shows large gaps that are at
+least partly definitional (edge-summed usage vs congestion-pass
+demand), not necessarily routing-quality gaps. Both sides cover
+Metal2–Metal5 only: OpenROAD via `set_routing_layers -signal
+Metal2-Metal5`; grus-eda because `GCellGrid::build` skips
+`routing_layers[0]` (Metal1 — gf180 has no li1).
+
+## Q6 — guide comparison passes both measuring sticks
+
+`guide_comparison` (stdlib P-GR parser, strict-interior overlap
+`a.xl<b.xh && b.xl<a.xh && a.yl<b.yh && b.yl<a.yh`, same arithmetic
+as `guide.rs`):
+
+- ref 2,118 boxes / 291 nets; ours 2,145 / 291 → box delta **+27
+  (+1.2748 %)** ≤ 15 % → e42 ok.
+- **box_weighted_overlap 0.948536** ≥ 0.70 → e41 ok;
+  layer_aware_weighted_overlap 0.909348.
+- per-net share: median 1.0, min 0.3333; nets_below_070 **7**;
+  missing_nets 0, ours_only_nets 0; per-net over/under 91/54.
+- worst nets: `_153_` share 0.3333 (6→5 boxes), `_127_` 0.5,
+  `req_msg[18]`/`req_msg[25]` 0.5, `_012_`/`_086_`/`_192_` 0.667.
+- layer histograms: ref Metal1 808 / Metal2 962 / Metal3 347 /
+  Metal4 1; ours Metal1 813 / Metal2 841 / Metal3 490 / Metal4 1 —
+  ours shifts boxes from Metal2 to Metal3.
+
+## Q7 — read_guides accepts both guides; ours emits 17 EST-0026
+
+`readback` phase: two separate OpenROAD processes in the pinned
+container (`read_liberty` + tlef+lef+DEF + `set_wire_rc -layer
+Metal2` + `read_guides` + `estimate_parasitics -global_routing
+-spef_file`), container re-exec 0.959 s:
+
+- reference guide: exit 0, 0.363 s, grt_0234=0, **est_0026=0**,
+  grt_0008=1 (informational, both legs), error_lines=0,
+  estimate_completed=true; SPEF 212,652 B sha256 `16684b87…`.
+- ours guide: exit 0, 0.353 s, grt_0234=0, **est_0026=17**,
+  grt_0008=1, error_lines=0, estimate_completed=true; SPEF
+  214,669 B sha256 `7a9f1555…`.
+
+The 17 `EST-0026 Missing route to pin` warnings on the ours leg
+(e.g. `_341_/A2` in `req_msg[18]`, `_362_/A2` in `req_msg[25]`,
+`_395_/A1` in `req_rdy`) mean `estimate_parasitics` had to stub
+pin routes the guide does not contain — a real guide-completeness
+finding consistent with the 7 sub-0.70 nets above, not a
+readback failure (exit 0, SPEF written). SPEFs differ (~8.9 k
+diff lines) — guide-derived parasitics differ as expected.
+
+`first_blocking_class: none` — every stage produced parseable
+evidence. Findings under `none`, not blockers: the mandated
+capacity/demand gaps (−33.9 %/−83.5 % vs the usage dump, though
+much smaller vs GRT-0053/GRT-0096 figures), 7 nets below 0.70
+overlap, and 17 EST-0026 missing-route warnings on the ours
+guide. None of this is a gf180mcu support claim — single design,
+single corner, measurement only.
+
+## Not run
+
+Detailed routing, SPEF-based or placement/routed-RC STA,
+antenna checks, DRC, CTS, power, IR-drop, multi-corner
+measurements, picorv32 scaling, any production Rust /
+`Cargo.toml` / `Cargo.lock` change, multi-PDK abstraction, PDK
+data or large artifacts committed, any gf180mcu/sg13g2/multi-PDK
+support claim, OpenSTA (GPL — not needed), per-edge congestion
+vectors or test-only production instrumentation, `--gcell-tracks`
+or `-congestion_iterations` overrides, sky130 layer names or a
+different adjustment, and `placement_probe.sh census` /
+`probe.sh census` (committed censuses are never rewritten).
