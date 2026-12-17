@@ -283,7 +283,9 @@ def metric_group(keys, values=None, status="unavailable"):
     g["parse_status"] = status
     if values:
         g.update(values)
-        g["parse_status"] = "ok"
+        g["parse_status"] = (
+            "partial" if any(v is None for v in values.values()) else "ok"
+        )
     return g
 
 
@@ -327,8 +329,8 @@ def parse_place_metrics(out_text: str) -> dict:
             {
                 "converged": converged,
                 "iterations": inum(m.group(1)),
-                # grus-eda prints no initial overflow; recorded as null.
-                "initial_overflow": None,
+                # grus-eda prints no initial overflow; the key stays null
+                # from metric_group rather than counting as a parsed value.
                 "final_overflow": fnum(m.group(2)),
                 "final_hpwl_um": fnum(m.group(3)),
                 "elapsed_ms": fnum(m.group(4)),
@@ -545,9 +547,8 @@ def cmd_probe() -> int:
     rec["completed"] = bool(
         rc == 0
         and rec["out_def"]["present"]
-        and leg.get("parse_status") == "ok"
         and leg.get("final_hpwl_dbu") is not None
-        and write.get("parse_status") == "ok"
+        and write.get("parse_status") in ("ok", "partial")
     )
 
     PLACE_JSON.write_text(json.dumps(rec, indent=2) + "\n")
@@ -1306,10 +1307,19 @@ def first_blocking_class(
         )
 
     # 10. none — quality outcomes are findings, not blockers
-    return res(
-        "none", "none", "comparison",
-        "all evidence present; quality outcomes recorded as findings",
-    )
+    basis = "all evidence present; quality outcomes recorded as findings"
+    if (hpwl_cmp or {}).get("net_counts_match") is False:
+        basis = (
+            "net-count mismatch between ours and reference HPWL recomputes "
+            f"(ours signal={hpwl_ours.get('signal_nets')}, "
+            f"special={hpwl_ours.get('special_nets')}, "
+            f"pins={hpwl_ours.get('connected_net_pins')}; "
+            f"reference signal={hpwl_ref.get('signal_nets')}, "
+            f"special={hpwl_ref.get('special_nets')}, "
+            f"pins={hpwl_ref.get('connected_net_pins')}); "
+            "quality outcomes recorded as findings"
+        )
+    return res("none", "none", "comparison", basis)
 
 
 # ---------------------------------------------------------------------------

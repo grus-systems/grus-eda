@@ -224,8 +224,8 @@ Target size: well under 1 MB (compact JSON, capped excerpts).
     "ours_hpwl_dbu": 13337635,
     "ref_hpwl_dbu": 13616047,
     "diff_dbu": -278412,
-    "diff_percent": -2.0444,
-    "abs_percent": 2.0444,
+    "diff_percent": -2.0447,
+    "abs_percent": 2.0447,
     "within_5pct": true,
     "measuring_stick": "E2 5% HPWL criterion — measuring stick only, not a support claim",
     "net_counts_match": true
@@ -275,11 +275,14 @@ Target size: well under 1 MB (compact JSON, capped excerpts).
   `<OPENROAD_MASTER_TYPE>|<PLACEMENT_STATUS>`; `marked_core` counts
   instances whose `getType eq "CORE"` were set `UNPLACED`.
 - `grus_eda.probe.completed` = exit 0 AND `out_def.present` AND
-  `metrics.legalization.parse_status=="ok"` AND
-  `metrics.write.parse_status=="ok"`. Zero exit alone never sets it.
+  `metrics.legalization.final_hpwl_dbu` non-null AND the write-stage
+  regex matched (`metrics.write.parse_status` is `"ok"` or `"partial"`).
+  Zero exit alone never sets it.
 - Unavailable metrics are `null` with the group's `parse_status` set
-  to `"unavailable"` (grus-eda prints no initial overflow, so
-  `global_placement.initial_overflow` is expected `null`).
+  to `"unavailable"`; a matched group whose numeric token sanitizes to
+  null is `"partial"` (grus-eda prints no initial overflow, so
+  `global_placement.initial_overflow` is expected `null` without making
+  the group partial).
 - `validation.check_placement.violations` is `null` when
   `violations_parsed=false`; `validation.detailed_placement.moved` is
   a finding, not a blocker.
@@ -407,11 +410,9 @@ Validate re-exec (0.457 s wall) ran two legs on
 
 - `check_hpwl.tcl` (exit 0, 0.111 s): `check_placement -verbose`
   inside CHECK_BEGIN/CHECK_END printed **nothing** →
-  `violations=0`, `violations_parsed=true`. Negative control run
-  during implementation: the same command on the still-unplaced
-  canonical DEF reports `[WARNING DPL-0006] Site aligned check
-  failed (255)` plus the per-cell list — empty output is a real
-  zero, not a silent skip.
+  `violations=0`, `violations_parsed=true`. The zero is accepted only
+  because the CHECK block is empty, exit is 0, and no ERROR/FATAL lines
+  appear in the captured log.
 - `dpl_validate.tcl` (exit 0, 0.107 s): separate process,
   `detailed_placement` then `DPL_END`, **no write_def** (the
   mutated placement is not the grus-eda output). Placement

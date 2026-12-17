@@ -446,9 +446,20 @@ TCL_EOF
 
 phase_probe() {
     echo "==> phase probe: build + run grus-eda place"
-    mkdir -p "${PROBE_DIR}"
+    mkdir -p "${PROBE_DIR}" "${VALIDATE_DIR}"
     rm -f "${PROBE_DIR}/gcd.ours.def" "${PROBE_DIR}/place.json" \
         "${PROBE_DIR}/place.stdout.log" "${PROBE_DIR}/place.stderr.log"
+    # Validation evidence is derived from the previous ours DEF, so a
+    # standalone probe rerun must not leave it available to census.
+    rm -f "${VALIDATE_DIR}/hpwl_ours.json" \
+        "${VALIDATE_DIR}/check_hpwl.tcl" "${VALIDATE_DIR}/dpl_validate.tcl" \
+        "${VALIDATE_DIR}/skipped.txt" \
+        "${VALIDATE_DIR}/openroad_check.command" "${VALIDATE_DIR}/openroad_check.exit" \
+        "${VALIDATE_DIR}/openroad_check.runtime_s" "${VALIDATE_DIR}/openroad_check.log" \
+        "${VALIDATE_DIR}/openroad_dpl.command" "${VALIDATE_DIR}/openroad_dpl.exit" \
+        "${VALIDATE_DIR}/openroad_dpl.runtime_s" "${VALIDATE_DIR}/openroad_dpl.log" \
+        "${VALIDATE_DIR}/container_reexec.exit" \
+        "${VALIDATE_DIR}/container_reexec.runtime_s" "${VALIDATE_DIR}/container_reexec.log"
     set +e
     (cd "${REPO_ROOT}" && cargo build --release -p grus-eda) \
         > "${PROBE_DIR}/cargo-build.log" 2>&1
