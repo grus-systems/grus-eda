@@ -334,7 +334,7 @@ First blocker in this order wins; `class` names *what* blocked,
    the `Guide:` line is unparsable. Side `ours`, stage `route`.
 6. `readback_validation` — a readback leg's OpenROAD process
    exited nonzero or errored at Tcl level before
-   `estimate_parasitics`, making "does `read_guides` accept" 
+   `estimate_parasitics`, making "does `read_guides` accept"
    unanswerable for that guide. Side by leg
    (`ours`/`reference`). Parsed warning counts (GRT-0234,
    EST-0026) and `estimate_completed:false` with exit 0 are
