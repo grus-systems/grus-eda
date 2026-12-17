@@ -1,0 +1,1930 @@
+{
+  "ticket": "pdk-gf180-drt-delegation-probe",
+  "generated_at": "2026-12-17T13:58:32Z",
+  "design": "gf180mcuD",
+  "probe": "drt",
+  "environment": {
+    "host": "Darwin 27.2.0 arm64",
+    "docker": "Docker version 29.10.2, build 57d3ebd",
+    "colima": "colima version v0.10.3",
+    "image": "ghcr.io/librelane/librelane:3.0.16",
+    "openroad": {
+      "baseline": {
+        "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "version_file": "runs/drt-probe/baseline/openroad.version.txt"
+      },
+      "delegated": {
+        "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "version_file": "runs/drt-probe/delegated/openroad.version.txt"
+      }
+    },
+    "guide_producer": {
+      "version": "grus-eda 0.18.21",
+      "git_rev": "3147519d2a9fde50d3192ce3c75bac7d024541c0"
+    }
+  },
+  "pdk": {
+    "repo": "https://github.com/google/open_pdks",
+    "open_pdks_rev": "54435919abffb937387ec956209f9cf5fd2dfbee",
+    "variant": "gf180mcuD",
+    "scl": "gf180mcu_fd_sc_mcu7t5v0",
+    "pdk_root": "~/.ciel",
+    "files": [
+      {
+        "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+        "bytes": 20122761,
+        "sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+        "match": true
+      },
+      {
+        "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+        "bytes": 671072,
+        "sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+        "match": true
+      },
+      {
+        "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+        "bytes": 33043,
+        "sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+        "match": true
+      }
+    ]
+  },
+  "inputs": {
+    "artifacts": {
+      "source_censuses": [
+        "tests/designs/gf180mcu/census.json",
+        "tests/designs/gf180mcu/placement_probe_census.json",
+        "tests/designs/gf180mcu/congestion_probe_census.json"
+      ],
+      "decision": "reused",
+      "first_pass_all_match": true,
+      "direct_inputs": [
+        {
+          "logical_path": "runs/placement-probe/ref/gcd.ref.def",
+          "decision": "reused",
+          "bytes": 81621,
+          "sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+          "expected_sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+          "expected_bytes": 81621,
+          "match": true,
+          "first_pass_match": true
+        },
+        {
+          "logical_path": "runs/congestion-probe/probe/gcd.ours.guide",
+          "decision": "reused",
+          "bytes": 75972,
+          "sha256": "2998747f0bb8c785c35e69418f89ac680ddaa27769aed9bb0bce2481e9eb1b76",
+          "expected_sha256": "2998747f0bb8c785c35e69418f89ac680ddaa27769aed9bb0bce2481e9eb1b76",
+          "expected_bytes": 75972,
+          "match": true,
+          "first_pass_match": true
+        }
+      ],
+      "congestion_rerun": [],
+      "files": [
+        {
+          "group": "pdk",
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+          "present": true,
+          "bytes": 20122761,
+          "sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+          "expected_sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+          "expected_bytes": 20122761,
+          "match": true
+        },
+        {
+          "group": "pdk",
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+          "present": true,
+          "bytes": 671072,
+          "sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+          "expected_sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+          "expected_bytes": 671072,
+          "match": true
+        },
+        {
+          "group": "pdk",
+          "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+          "present": true,
+          "bytes": 33043,
+          "sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+          "expected_sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+          "expected_bytes": 33043,
+          "match": true
+        },
+        {
+          "group": "artifact",
+          "logical_path": "runs/probe/final/sdc/gcd.sdc",
+          "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-drt-delegation-probe/tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
+          "container_path": "/work/tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
+          "present": true,
+          "bytes": 8503,
+          "sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
+          "expected_sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
+          "expected_bytes": 8503,
+          "match": true
+        },
+        {
+          "group": "direct_input",
+          "logical_path": "runs/placement-probe/ref/gcd.ref.def",
+          "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-drt-delegation-probe/tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+          "container_path": "/work/tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+          "present": true,
+          "bytes": 81621,
+          "sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+          "expected_sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+          "expected_bytes": 81621,
+          "match": true
+        },
+        {
+          "group": "direct_input",
+          "logical_path": "runs/congestion-probe/probe/gcd.ours.guide",
+          "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-drt-delegation-probe/tests/designs/gf180mcu/runs/congestion-probe/probe/gcd.ours.guide",
+          "container_path": "/work/tests/designs/gf180mcu/runs/congestion-probe/probe/gcd.ours.guide",
+          "present": true,
+          "bytes": 75972,
+          "sha256": "2998747f0bb8c785c35e69418f89ac680ddaa27769aed9bb0bce2481e9eb1b76",
+          "expected_sha256": "2998747f0bb8c785c35e69418f89ac680ddaa27769aed9bb0bce2481e9eb1b76",
+          "expected_bytes": 75972,
+          "match": true
+        }
+      ]
+    }
+  },
+  "variants": {
+    "baseline": {
+      "ran": true,
+      "skip_reason": null,
+      "tcl_path": "runs/drt-probe/baseline/baseline.tcl",
+      "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/drt-probe/baseline/baseline.tcl",
+      "exit": 0,
+      "runtime_s": 2.362,
+      "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "container_reexec": {
+        "ran": true,
+        "exit": 0,
+        "runtime_s": 2.687,
+        "log_path": "runs/drt-probe/baseline/container_reexec.log"
+      },
+      "times": {
+        "global_route_s": 0.024,
+        "detailed_route_s": 2.154,
+        "check_antennas_s": 0.054,
+        "total_route_s": 2.232
+      },
+      "phases_completed": [
+        "global_route",
+        "detailed_route",
+        "check_antennas"
+      ],
+      "surface": {
+        "route": "draw_route_segments set_nets_to_route add_sroute_connect global_route detailed_route design_is_routed detailed_route_debug write_global_route_segments detailed_route_num_drvs detailed_route_run_worker global_route_debug detailed_route_set_default_via read_global_route_segments detailed_route_set_unidirectional_layer detailed_route_worker_debug rdl_route",
+        "antenna": "repair_antennas check_antennas",
+        "guide": "read_guides write_guides",
+        "wire_length": "report_wire_length"
+      },
+      "antenna_probe": "DRT-PROBE check_antennas 1; ANT-0008",
+      "drc_violations": 0,
+      "antenna": {
+        "net_violations": 0,
+        "pin_violations": 0,
+        "violations": 0,
+        "report_lines": 0
+      },
+      "signal_nets": {
+        "in_def": 291,
+        "routed": 291,
+        "unrouted": 0
+      },
+      "def_units_dbu": 2000,
+      "wirelength_um": 9126.04,
+      "vias": {
+        "total": 1651,
+        "per_via_name": {
+          "Via1_HV": 249,
+          "Via1_VV": 682,
+          "Via2_VH": 714,
+          "Via3_HV": 6
+        },
+        "per_cut_layer": {
+          "Via1": 931,
+          "Via2": 714,
+          "Via3": 6
+        },
+        "def_viarule": {},
+        "via_names_meaning": {
+          "Via1_HH": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_HV": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_VH": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_VV": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2CUT_H": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2CUT_V": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2X2_0_60_10_60_H_H": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2X2_0_60_10_60_H_V": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2X2_0_60_10_60_V_H": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2X2_0_60_10_60_V_V": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_4X4H_HH_DEFAULT": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_4X4H_HV_DEFAULT": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_4X4H_VH_DEFAULT": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_4X4H_VV_DEFAULT": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_HH": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_HV": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_VH": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_VV": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2CUT_H": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2CUT_V": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2X2_0_60_10_60_H_H": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2X2_0_60_10_60_H_V": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2X2_0_60_10_60_V_H": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2X2_0_60_10_60_V_V": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_4X4H_HH_DEFAULT": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_4X4H_HV_DEFAULT": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_4X4H_VH_DEFAULT": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_4X4H_VV_DEFAULT": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_HH": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_HV": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_VH": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_VV": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2CUT_H": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2CUT_V": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2X2_0_60_10_60_H_H": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2X2_0_60_10_60_H_V": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2X2_0_60_10_60_V_H": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2X2_0_60_10_60_V_V": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_4X4H_HH_DEFAULT": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_4X4H_HV_DEFAULT": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_4X4H_VH_DEFAULT": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_4X4H_VV_DEFAULT": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_HH": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_HV": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_VH": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_VV": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2CUT_H": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2CUT_V": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2X2_10_60_10_60_H_H": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2X2_10_60_10_60_H_V": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2X2_10_60_10_60_V_H": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2X2_10_60_10_60_V_V": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_4X4H_HH_DEFAULT": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_4X4H_HV_DEFAULT": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_4X4H_VH_DEFAULT": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_4X4H_VV_DEFAULT": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_GEN_HH": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Metal1",
+              "Metal2",
+              "Via1"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via1_GEN_HV": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Metal1",
+              "Metal2",
+              "Via1"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via1_GEN_VH": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Metal1",
+              "Metal2",
+              "Via1"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via1_GEN_VV": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Metal1",
+              "Metal2",
+              "Via1"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via2_GEN_HH": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Metal2",
+              "Metal3",
+              "Via2"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via2_GEN_HV": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Metal2",
+              "Metal3",
+              "Via2"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via2_GEN_VH": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Metal2",
+              "Metal3",
+              "Via2"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via2_GEN_VV": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Metal2",
+              "Metal3",
+              "Via2"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via3_GEN_HH": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Metal3",
+              "Metal4",
+              "Via3"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via3_GEN_HV": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Metal3",
+              "Metal4",
+              "Via3"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via3_GEN_VH": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Metal3",
+              "Metal4",
+              "Via3"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via3_GEN_VV": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Metal3",
+              "Metal4",
+              "Via3"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via4_GEN_HH": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Metal4",
+              "Metal5",
+              "Via4"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via4_GEN_HV": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Metal4",
+              "Metal5",
+              "Via4"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via4_GEN_VH": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Metal4",
+              "Metal5",
+              "Via4"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via4_GEN_VV": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Metal4",
+              "Metal5",
+              "Via4"
+            ],
+            "kind": "VIARULE"
+          }
+        }
+      },
+      "outputs": {
+        "guide": {
+          "bytes": 75279,
+          "sha256": "89079d5f6b83a608e372c6010020d92dc8b2998201fba61280b61ad99f59c94d"
+        },
+        "routed_def": {
+          "bytes": 243992,
+          "sha256": "54d64c0a65661d9e94d6d3a3caa42197caba42370e857ef14e8a99cba2e425f6"
+        },
+        "drc_report": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "antenna_report": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "warning_error_census": {
+        "WARNING": {
+          "ODB-0220": 1,
+          "GRT-0300": 1,
+          "DRT-0349": 8
+        },
+        "ERROR": {
+          "ANT-0008": 1
+        },
+        "INFO_total": 65
+      },
+      "phase_warnings": {
+        "split_status": "ok",
+        "buckets": {
+          "preamble": {
+            "WARNING": {
+              "ODB-0220": 1
+            },
+            "ERROR": {
+              "ANT-0008": 1
+            },
+            "INFO_total": 13
+          },
+          "global_route": {
+            "WARNING": {
+              "GRT-0300": 1
+            },
+            "ERROR": {},
+            "INFO_total": 24
+          },
+          "detailed_route": {
+            "WARNING": {
+              "DRT-0349": 8
+            },
+            "ERROR": {},
+            "INFO_total": 26
+          },
+          "check_antennas": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 2
+          },
+          "epilogue": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 0
+          }
+        },
+        "excerpts": [
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+          },
+          {
+            "phase": "global_route",
+            "stream": "log",
+            "excerpt": "[WARNING GRT-0300] Timing is not available, setting critical nets percentage to 0."
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via2"
+          }
+        ]
+      },
+      "parse_status": "ok"
+    },
+    "delegated": {
+      "ran": true,
+      "skip_reason": null,
+      "tcl_path": "runs/drt-probe/delegated/delegated.tcl",
+      "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/drt-probe/delegated/delegated.tcl",
+      "exit": 0,
+      "runtime_s": 2.355,
+      "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "container_reexec": {
+        "ran": true,
+        "exit": 0,
+        "runtime_s": 2.605,
+        "log_path": "runs/drt-probe/delegated/container_reexec.log"
+      },
+      "times": {
+        "read_guides_s": 0.017,
+        "detailed_route_s": 2.159,
+        "check_antennas_s": 0.055,
+        "total_route_s": 2.231
+      },
+      "phases_completed": [
+        "read_guides",
+        "detailed_route",
+        "check_antennas"
+      ],
+      "surface": {
+        "route": "draw_route_segments set_nets_to_route add_sroute_connect global_route detailed_route design_is_routed detailed_route_debug write_global_route_segments detailed_route_num_drvs detailed_route_run_worker global_route_debug detailed_route_set_default_via read_global_route_segments detailed_route_set_unidirectional_layer detailed_route_worker_debug rdl_route",
+        "antenna": "repair_antennas check_antennas",
+        "guide": "read_guides write_guides",
+        "wire_length": "report_wire_length"
+      },
+      "antenna_probe": "DRT-PROBE check_antennas 1; ANT-0008",
+      "drc_violations": 0,
+      "antenna": {
+        "net_violations": 0,
+        "pin_violations": 0,
+        "violations": 0,
+        "report_lines": 0
+      },
+      "signal_nets": {
+        "in_def": 291,
+        "routed": 291,
+        "unrouted": 0
+      },
+      "def_units_dbu": 2000,
+      "wirelength_um": 8931.72,
+      "vias": {
+        "total": 1644,
+        "per_via_name": {
+          "Via1_HV": 243,
+          "Via1_VV": 687,
+          "Via2_VH": 712,
+          "Via3_HV": 2
+        },
+        "per_cut_layer": {
+          "Via1": 930,
+          "Via2": 712,
+          "Via3": 2
+        },
+        "def_viarule": {},
+        "via_names_meaning": {
+          "Via1_HH": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_HV": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_VH": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_VV": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2CUT_H": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2CUT_V": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2X2_0_60_10_60_H_H": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2X2_0_60_10_60_H_V": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2X2_0_60_10_60_V_H": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_2X2_0_60_10_60_V_V": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_4X4H_HH_DEFAULT": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_4X4H_HV_DEFAULT": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_4X4H_VH_DEFAULT": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_4X4H_VV_DEFAULT": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Via1",
+              "Metal1",
+              "Metal2"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_HH": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_HV": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_VH": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_VV": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2CUT_H": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2CUT_V": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2X2_0_60_10_60_H_H": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2X2_0_60_10_60_H_V": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2X2_0_60_10_60_V_H": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_2X2_0_60_10_60_V_V": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_4X4H_HH_DEFAULT": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_4X4H_HV_DEFAULT": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_4X4H_VH_DEFAULT": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via2_4X4H_VV_DEFAULT": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Via2",
+              "Metal2",
+              "Metal3"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_HH": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_HV": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_VH": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_VV": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2CUT_H": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2CUT_V": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2X2_0_60_10_60_H_H": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2X2_0_60_10_60_H_V": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2X2_0_60_10_60_V_H": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_2X2_0_60_10_60_V_V": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_4X4H_HH_DEFAULT": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_4X4H_HV_DEFAULT": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_4X4H_VH_DEFAULT": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via3_4X4H_VV_DEFAULT": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Via3",
+              "Metal3",
+              "Metal4"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_HH": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_HV": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_VH": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_VV": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2CUT_H": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2CUT_V": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2X2_10_60_10_60_H_H": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2X2_10_60_10_60_H_V": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2X2_10_60_10_60_V_H": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_2X2_10_60_10_60_V_V": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_4X4H_HH_DEFAULT": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_4X4H_HV_DEFAULT": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_4X4H_VH_DEFAULT": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via4_4X4H_VV_DEFAULT": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Via4",
+              "Metal4",
+              "Metal5"
+            ],
+            "kind": "VIA"
+          },
+          "Via1_GEN_HH": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Metal1",
+              "Metal2",
+              "Via1"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via1_GEN_HV": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Metal1",
+              "Metal2",
+              "Via1"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via1_GEN_VH": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Metal1",
+              "Metal2",
+              "Via1"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via1_GEN_VV": {
+            "cut_layer": "Via1",
+            "layers": [
+              "Metal1",
+              "Metal2",
+              "Via1"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via2_GEN_HH": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Metal2",
+              "Metal3",
+              "Via2"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via2_GEN_HV": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Metal2",
+              "Metal3",
+              "Via2"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via2_GEN_VH": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Metal2",
+              "Metal3",
+              "Via2"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via2_GEN_VV": {
+            "cut_layer": "Via2",
+            "layers": [
+              "Metal2",
+              "Metal3",
+              "Via2"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via3_GEN_HH": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Metal3",
+              "Metal4",
+              "Via3"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via3_GEN_HV": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Metal3",
+              "Metal4",
+              "Via3"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via3_GEN_VH": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Metal3",
+              "Metal4",
+              "Via3"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via3_GEN_VV": {
+            "cut_layer": "Via3",
+            "layers": [
+              "Metal3",
+              "Metal4",
+              "Via3"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via4_GEN_HH": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Metal4",
+              "Metal5",
+              "Via4"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via4_GEN_HV": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Metal4",
+              "Metal5",
+              "Via4"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via4_GEN_VH": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Metal4",
+              "Metal5",
+              "Via4"
+            ],
+            "kind": "VIARULE"
+          },
+          "Via4_GEN_VV": {
+            "cut_layer": "Via4",
+            "layers": [
+              "Metal4",
+              "Metal5",
+              "Via4"
+            ],
+            "kind": "VIARULE"
+          }
+        }
+      },
+      "outputs": {
+        "guide": null,
+        "routed_def": {
+          "bytes": 244824,
+          "sha256": "656c2fb317572fa2ea9f6b839fccd4c7b8af4fe0d9be3efc45e007a3d15cbbbf"
+        },
+        "drc_report": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "antenna_report": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "warning_error_census": {
+        "WARNING": {
+          "ODB-0220": 1,
+          "GRT-0008": 1,
+          "DRT-0349": 8
+        },
+        "ERROR": {
+          "ANT-0008": 1
+        },
+        "INFO_total": 41
+      },
+      "phase_warnings": {
+        "split_status": "ok",
+        "buckets": {
+          "preamble": {
+            "WARNING": {
+              "ODB-0220": 1
+            },
+            "ERROR": {
+              "ANT-0008": 1
+            },
+            "INFO_total": 13
+          },
+          "read_guides": {
+            "WARNING": {
+              "GRT-0008": 1
+            },
+            "ERROR": {},
+            "INFO_total": 0
+          },
+          "detailed_route": {
+            "WARNING": {
+              "DRT-0349": 8
+            },
+            "ERROR": {},
+            "INFO_total": 26
+          },
+          "check_antennas": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 2
+          },
+          "epilogue": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 0
+          }
+        },
+        "excerpts": [
+          {
+            "phase": "read_guides",
+            "stream": "log",
+            "excerpt": "[WARNING GRT-0008] The read_guides command does not allow parasitics estimation from the guides file."
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via2"
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+          }
+        ]
+      },
+      "parse_status": "ok"
+    }
+  },
+  "comparison": {
+    "path": "runs/drt-probe/compare/comparison.json",
+    "parse_status": "ok",
+    "possible": true,
+    "blocker": null,
+    "deltas": {
+      "drc_violations": 0,
+      "antenna_violations": 0,
+      "antenna_net_violations": 0,
+      "antenna_pin_violations": 0,
+      "total_wirelength_um": -194.32,
+      "total_wirelength_pct": -2.129292,
+      "via_count_total": -7,
+      "vias_per_cut_layer": {
+        "Via1": -1,
+        "Via2": -2,
+        "Via3": -4
+      },
+      "runtime_ratio": 0.999552,
+      "total_route_s": -0.001
+    }
+  },
+  "first_blocking_class": {
+    "class": "none",
+    "side": "none",
+    "stage": "comparison",
+    "basis": "both variants completed and comparison was possible; quality outcomes recorded as findings"
+  },
+  "warnings": [
+    {
+      "stage": "delegated:read_guides",
+      "stream": "log",
+      "excerpt": "[WARNING GRT-0008] The read_guides command does not allow parasitics estimation from the guides file."
+    },
+    {
+      "stage": "delegated:detailed_route",
+      "stream": "log",
+      "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+    },
+    {
+      "stage": "delegated:detailed_route",
+      "stream": "log",
+      "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+    },
+    {
+      "stage": "delegated:detailed_route",
+      "stream": "log",
+      "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via2"
+    },
+    {
+      "stage": "delegated:preamble",
+      "stream": "log",
+      "excerpt": "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+    },
+    {
+      "stage": "delegated:preamble",
+      "stream": "log",
+      "excerpt": "[ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+    },
+    {
+      "stage": "baseline:preamble",
+      "stream": "log",
+      "excerpt": "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+    },
+    {
+      "stage": "baseline:preamble",
+      "stream": "log",
+      "excerpt": "[ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+    },
+    {
+      "stage": "baseline:global_route",
+      "stream": "log",
+      "excerpt": "[WARNING GRT-0300] Timing is not available, setting critical nets percentage to 0."
+    },
+    {
+      "stage": "baseline:detailed_route",
+      "stream": "log",
+      "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+    },
+    {
+      "stage": "baseline:detailed_route",
+      "stream": "log",
+      "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+    },
+    {
+      "stage": "baseline:detailed_route",
+      "stream": "log",
+      "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via2"
+    },
+    {
+      "stage": "baseline:warning_census",
+      "stream": "log",
+      "excerpt": "WARNING DRT-0349 x8 \u2014 [WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+    },
+    {
+      "stage": "baseline:warning_census",
+      "stream": "log",
+      "excerpt": "WARNING ODB-0220 x1 \u2014 [WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+    },
+    {
+      "stage": "baseline:warning_census",
+      "stream": "log",
+      "excerpt": "WARNING GRT-0300 x1 \u2014 [WARNING GRT-0300] Timing is not available, setting critical nets percentage to 0."
+    },
+    {
+      "stage": "baseline:warning_census",
+      "stream": "log",
+      "excerpt": "ERROR ANT-0008 x1 \u2014 [ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+    },
+    {
+      "stage": "delegated:warning_census",
+      "stream": "log",
+      "excerpt": "WARNING DRT-0349 x8 \u2014 [WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Via1"
+    },
+    {
+      "stage": "delegated:warning_census",
+      "stream": "log",
+      "excerpt": "WARNING ODB-0220 x1 \u2014 [WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+    },
+    {
+      "stage": "delegated:warning_census",
+      "stream": "log",
+      "excerpt": "WARNING GRT-0008 x1 \u2014 [WARNING GRT-0008] The read_guides command does not allow parasitics estimation from the guides file."
+    },
+    {
+      "stage": "delegated:warning_census",
+      "stream": "log",
+      "excerpt": "ERROR ANT-0008 x1 \u2014 [ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+    }
+  ],
+  "not_run": [
+    "STA (any kind) on routed output",
+    "antenna repair",
+    "CTS",
+    "IR-drop analysis",
+    "multi-corner analysis",
+    "picorv32 scaling",
+    "native grus-eda detailed routing",
+    "production Rust changes",
+    "multi-PDK abstraction",
+    "PDK data or large artifact commits",
+    "sky130 generate_drt_ref.sh modification",
+    "guide-quality repair",
+    "flag/setup overrides beyond spec-fixed prelude",
+    "OpenSTA"
+  ]
+}
