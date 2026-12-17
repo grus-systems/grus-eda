@@ -1,6 +1,6 @@
 {
   "ticket": "pdk-gf180-placement-probe",
-  "generated_at": "2026-12-17T02:40:41Z",
+  "generated_at": "2026-12-17T02:58:33Z",
   "environment": {
     "host": "Darwin 27.2.0 arm64",
     "docker": "Docker version 29.10.2, build 57d3ebd",
@@ -10,7 +10,7 @@
     "grus_eda": {
       "binary": "target/release/grus-eda",
       "version": "grus-eda 0.18.21",
-      "git_rev": "8d845f1e75e758d1e32b7504d86460dfef7f5ee5",
+      "git_rev": "2067f9f8d95c0a55ff971610ded16545f4eaec30",
       "build_profile": "release",
       "binary_present": true,
       "build_exit": 0,

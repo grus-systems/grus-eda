@@ -633,7 +633,8 @@ def parse_def_counts(path: Path):
 
 RE_OR_GP_ITER = re.compile(r"Global placement finished at iteration (\d+)")
 RE_OR_DENSITY = re.compile(r"Placement target density:\s*([0-9.]+)")
-RE_CHECK_FAILED = re.compile(r"check failed \((\d+)\)")
+RE_CHECK_FAILED = re.compile(r"check failed \((\d+)\)", re.I)
+RE_CHECK_FAILED_ANY = re.compile(r"check failed", re.I)
 RE_CHECK_NOISE = re.compile(r"(?i)(check failed|error|fatal)")
 RE_ERROR_FATAL = re.compile(r"(?i)(ERROR|FATAL)")
 
@@ -714,8 +715,9 @@ def log_tail(path: Path, lines: int = 5) -> str | None:
 
 def parse_check_placement(log_text: str, exit_code) -> dict:
     """Violations = sum of `check failed (N)` counts inside the
-    CHECK_BEGIN..CHECK_END block; zero only when the block is clean and
-    the process exited 0 with no ERROR/FATAL lines."""
+    CHECK_BEGIN..CHECK_END block. A counted sum is only trustworthy
+    when every `check failed` line carries a count; zero requires a
+    fully clean block plus exit 0 and no ERROR/FATAL lines."""
     out = {
         "violations": None,
         "violations_parsed": False,
@@ -727,18 +729,34 @@ def parse_check_placement(log_text: str, exit_code) -> dict:
         out["parse_status"] = "missing_block" if log_text else "unavailable"
         return out
     block = m.group(1)
-    out["failure_lines"] = sum(
-        1 for ln in block.splitlines() if RE_CHECK_NOISE.search(ln)
-    )
-    counts = [int(x) for x in RE_CHECK_FAILED.findall(block)]
+    lines = block.splitlines()
+    out["failure_lines"] = sum(1 for ln in lines if RE_CHECK_NOISE.search(ln))
+    counts = []
+    uncounted = 0
+    for ln in lines:
+        if RE_CHECK_FAILED_ANY.search(ln):
+            mm = RE_CHECK_FAILED.search(ln)
+            if mm:
+                counts.append(int(mm.group(1)))
+            else:
+                uncounted += 1
+    if uncounted:
+        out["parse_status"] = "unparsed_failure_lines"
+        return out
     if counts:
         out["violations"] = sum(counts)
         out["violations_parsed"] = True
         out["parse_status"] = "ok"
-    elif exit_code == 0 and not RE_ERROR_FATAL.search(log_text):
+    elif (
+        out["failure_lines"] == 0
+        and exit_code == 0
+        and not RE_ERROR_FATAL.search(log_text)
+    ):
         out["violations"] = 0
         out["violations_parsed"] = True
         out["parse_status"] = "ok"
+    elif out["failure_lines"] > 0:
+        out["parse_status"] = "unparsed_failure_lines"
     return out
 
 
@@ -805,20 +823,23 @@ def build_canonicalization() -> dict:
         out["output_sha256"] = sha256_file(CANON_DEF)
     out["def_counts"] = parse_def_counts(CANON_DEF)
 
-    counts = read_json(CANON_COUNTS)
-    if isinstance(counts, dict):
-        out["counts_parse_status"] = "ok"
-        for k in (
-            "instances",
-            "marked_core",
-            "rows",
-            "nets",
-            "signal_nets",
-            "special_nets",
-            "pre_counts",
-            "post_counts",
-        ):
-            out[k] = counts.get(k)
+    if CANON_COUNTS.is_file():
+        counts = read_json(CANON_COUNTS)
+        if isinstance(counts, dict) and counts:
+            out["counts_parse_status"] = "ok"
+            for k in (
+                "instances",
+                "marked_core",
+                "rows",
+                "nets",
+                "signal_nets",
+                "special_nets",
+                "pre_counts",
+                "post_counts",
+            ):
+                out[k] = counts.get(k)
+        else:
+            out["counts_parse_status"] = "invalid"
     return out
 
 
@@ -976,9 +997,23 @@ def build_validation() -> dict:
         dpl["parse_status"] = status
         total = dpl.get("total_displacement_um")
         maxd = dpl.get("max_displacement_um")
-        dpl["moved"] = bool(
-            (total is not None and total > 0) or (maxd is not None and maxd > 0)
-        )
+        if total is not None or maxd is not None:
+            dpl["moved"] = bool(
+                (total is not None and total > 0)
+                or (maxd is not None and maxd > 0)
+            )
+        else:
+            # Displacement fields unparsed — fall back to HPWL evidence
+            # rather than asserting "no movement" without data.
+            orig = dpl.get("original_hpwl_um")
+            legal = dpl.get("legalized_hpwl_um")
+            delta = dpl.get("delta_hpwl_percent")
+            if orig is not None and legal is not None:
+                dpl["moved"] = bool(
+                    legal != orig or (delta is not None and delta != 0.0)
+                )
+            elif delta is not None:
+                dpl["moved"] = bool(delta != 0.0)
         dpl["dpl_accepted"] = bool(
             cap["exit_code"] == 0 and "DPL_END" in cap["log_text"]
         )
@@ -1041,7 +1076,9 @@ def build_hpwl_comparison(hpwl_ours: dict, hpwl_ref: dict, ref_def_present: bool
         within_5pct=(abs(pct) <= 5.0) if pct is not None else None,
     )
     comp["net_counts_match"] = all(
-        hpwl_ours.get(k) == hpwl_ref.get(k)
+        hpwl_ours.get(k) is not None
+        and hpwl_ref.get(k) is not None
+        and hpwl_ours.get(k) == hpwl_ref.get(k)
         for k in ("signal_nets", "special_nets", "connected_net_pins")
     )
     return comp
