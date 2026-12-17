@@ -103,7 +103,6 @@ read_text = reader.read_text
 rel_design = reader.rel_design
 logical_path = reader.logical_path
 tool_version = reader.tool_version
-stderr_excerpt = reader.stderr_excerpt
 
 
 # ---------------------------------------------------------------------------
@@ -1143,11 +1142,15 @@ def first_blocking_class(
             "artifacts.json missing — the artifacts phase did not run",
         )
     missing = [f for f in files if f.get("present") is False]
-    if missing or decision == "mismatch":
-        names = ", ".join(f["logical_path"] for f in missing)
+    mismatched = [
+        f for f in files
+        if f.get("present") is True and f.get("match") is False
+    ]
+    if missing or mismatched or decision == "mismatch":
+        names = ", ".join(f["logical_path"] for f in missing + mismatched)
         basis = (
-            f"inputs still missing/mismatched after probe.sh env+flow: {names}"
-            if missing
+            f"pinned inputs missing/mismatched in artifacts.json: {names}"
+            if names
             else "pinned inputs mismatch the scoping census after regeneration"
         )
         return res("environment_or_artifact_acquisition", "ours", "artifacts", basis)

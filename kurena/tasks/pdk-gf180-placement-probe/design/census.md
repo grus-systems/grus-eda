@@ -342,8 +342,8 @@ First blocker in this order wins; `class` names *what* blocked,
 Machine: Apple M4 (macOS 27.2.0 arm64), docker route `native`
 (Colima context), image `ghcr.io/librelane/librelane:3.0.16`
 (unchanged from scoping/reader-probe). openroad
-`dcf36133a369abc8f3c5e5738cd4d82e4903c0e0`, grus-eda 0.18.21 at
-`8d845f1`. Harness: `bash
+`dcf36133a369abc8f3c5e5738cd4d82e4903c0e0`, grus-eda 0.18.21 measured at
+`2067f9f` (the census `environment.grus_eda.git_rev`). Harness: `bash
 tests/designs/gf180mcu/placement_probe.sh all`. Full data:
 `tests/designs/gf180mcu/placement_probe_census.json`; Tcl scripts,
 canonical/reference/ours DEFs, OpenROAD logs, HPWL JSONs, and
