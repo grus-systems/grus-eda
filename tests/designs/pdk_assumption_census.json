@@ -1,0 +1,689 @@
+{
+  "input_sha256": "c59221298966e6ef9678f21b588ae6678bc4fbf064490cecae259bbb6aef294f",
+  "rows": {
+    "audit_only_rows": [
+      "congestion-layer-band",
+      "cts-cell-shape",
+      "cts-max-loads-default",
+      "drt-layer-stack",
+      "floorplan-site-rows",
+      "gcell-layer-index-alpha",
+      "lef-layer-ordering",
+      "lef-site-selection",
+      "pdn-first-layer",
+      "placement-site-policy",
+      "power-activity-function-shape",
+      "techdb-single-site-model"
+    ],
+    "by_class": {
+      "documentation-only": 1,
+      "false-positive": 3,
+      "production-blocker": 14,
+      "production-calibration": 5,
+      "production-parameter": 14,
+      "test-only": 2
+    },
+    "production_rows": [
+      {
+        "class": "production-parameter",
+        "effect": "Four subcommands default --wire-layer to 'met2' (the sky130 STA placement-RC layer). The flag exists, so this is a named seam, but the default silently mis-measures RC on PDKs whose met2 differs or is absent.",
+        "id": "cli-wire-layer-default",
+        "paths": [
+          "crates/grus-eda/src/main.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "The 'signal band' convention assumes routing_layers[0] is a local-interconnect layer skipped by routers and met1..met5 form the signal stack (guide.rs index-0 skip, gcell.rs index-1 alpha). route.rs and rsmt.rs show no production layer literals; their layer references are index/direction-driven.",
+        "id": "congestion-layer-band",
+        "paths": [
+          "crates/grus-eda-core/src/congestion/route.rs",
+          "crates/grus-eda-core/src/congestion/guide.rs",
+          "crates/grus-eda-core/src/congestion/gcell.rs",
+          "crates/grus-eda-core/src/congestion/rsmt.rs",
+          "crates/grus-eda-core/src/congestion/pdr.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "CTS assumes buffer-shaped cells (exactly one non-power input and one non-power output; power pins may be INOUT) and that inverting cells appear only as dummy sinks \u2014 a shape validated on the sky130 clock-cell family. clkbuf_*/clknet_* instance naming is the TritonCTS convention (false-positive, see cts-instance-naming).",
+        "id": "cts-cell-shape",
+        "paths": [
+          "crates/grus-eda-core/src/cts/tree.rs",
+          "crates/grus-eda-core/src/cts/delay.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "The clkbuf_N fragments of the same CtsConfig::default buffer list \u2014 same blocker, tracked per family for census attribution.",
+        "id": "cts-config-cell-names",
+        "paths": [
+          "crates/grus-eda-core/src/cts/mod.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "CtsConfig::default hardcodes sky130 clock buffer masters (clkbuf_8/4/2, root clkbuf_16; sibling rows cts-config-cell-names/-wire-layer cover the other families). run_cts is invoked with CtsConfig::default() and no CLI seam exposes buf_list/root_buf, so CTS cannot run on a PDK without those exact cells.",
+        "id": "cts-config-sky130-defaults",
+        "paths": [
+          "crates/grus-eda-core/src/cts/mod.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "CtsConfig::default sets wire_layer 'met2' for CTS delay estimation \u2014 a sky130 layer name with no CLI seam (unlike the STA --wire-layer flag).",
+        "id": "cts-config-wire-layer",
+        "paths": [
+          "crates/grus-eda-core/src/cts/mod.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "The clkbuf_*/clkinv_* fragments of the same DUMMY_CANDIDATES literals \u2014 same blocker, tracked per family for census attribution.",
+        "id": "cts-dummy-candidate-cells",
+        "paths": [
+          "crates/grus-eda-core/src/cts/tree.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "DUMMY_CANDIDATES is a const array of seven sky130 cell names used for capacitance-dummy insertion during CTS; there is no configuration seam at all.",
+        "id": "cts-dummy-candidates",
+        "paths": [
+          "crates/grus-eda-core/src/cts/tree.rs"
+        ]
+      },
+      {
+        "class": "production-calibration",
+        "effect": "CtsConfig::default sets max_loads = 8 because it sits inside TritonCTS's ~7-9 loads/buffer range on the committed sky130 designs. The cap is algorithmically generic but its calibration depends on sky130 buffer drive strength and design evidence; no CLI seam exposes it.",
+        "id": "cts-max-loads-default",
+        "paths": [
+          "crates/grus-eda-core/src/cts/mod.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "Area/hole rule table names sky130 layers literally; absent layers skip silently (area.rs:103).",
+        "id": "drc-area-layer-tokens",
+        "paths": [
+          "crates/grus-eda-core/src/drc/area.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "Area rules embed sky130 Magic rule ids in rule/rule_name fields.",
+        "id": "drc-area-rule-ids",
+        "paths": [
+          "crates/grus-eda-core/src/drc/area.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "Enclosure-rule table names sky130 layers literally; absent layers skip silently.",
+        "id": "drc-enclosure-layer-tokens",
+        "paths": [
+          "crates/grus-eda-core/src/drc/enclosure.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "Enclosure rules embed sky130 Magic rule ids in rule/rule_name fields.",
+        "id": "drc-enclosure-rule-ids",
+        "paths": [
+          "crates/grus-eda-core/src/drc/enclosure.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "Spacing-rule table names sky130 layers literally; absent layers skip silently, so spacing DRC is vacuous on differently-named stacks.",
+        "id": "drc-spacing-layer-tokens",
+        "paths": [
+          "crates/grus-eda-core/src/drc/spacing.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "Spacing rules embed sky130 Magic rule ids in rule/rule_name fields.",
+        "id": "drc-spacing-rule-ids",
+        "paths": [
+          "crates/grus-eda-core/src/drc/spacing.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "Width-rule table names sky130 layers literally (li1, mcon, met1-5, via, via2-4). On a PDK whose LEF uses different layer names every rule silently skips, so width DRC reports zero violations.",
+        "id": "drc-width-layer-tokens",
+        "paths": [
+          "crates/grus-eda-core/src/drc/width.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "rule/rule_name fields embed sky130 Magic rule ids (met1.1, via.1a, ...). The ids are only labels for reporting, but they pin the table to the sky130 deck.",
+        "id": "drc-width-rule-ids",
+        "paths": [
+          "crates/grus-eda-core/src/drc/width.rs"
+        ]
+      },
+      {
+        "class": "production-blocker",
+        "effect": "hull_masked_layer/hull_host_open_layer key the instance-hull routing mask on the literal layer names 'li1' and 'met1' \u2014 justified by sky130_fd_sc_hd masters painting only li1/met1 internals. On a PDK whose masters route on differently-named layers the mask either over-blocks (starving nets) or under-blocks.",
+        "id": "drt-hull-mask-layer-names",
+        "paths": [
+          "crates/grus-eda-core/src/drt/graph.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "Via candidates model only adjacent routing-layer pairs (l, l+1); multi-cut or layer-skipping via defs become named 'unmatched' findings and empty pairs become 'gaps' \u2014 loud, not silent, but routing still only traverses single-step transitions. The instance-hull layer names are covered by drt-hull-mask-layer-names.",
+        "id": "drt-layer-stack",
+        "paths": [
+          "crates/grus-eda-core/src/drt/**"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "Floorplan row geometry derives entirely from tech_db.site_width_dbu/site_height_dbu \u2014 the single site selected at LEF parse (see lef-site-selection). Placement snaps to that same site grid; there is no multi-site or non-uniform-row path.",
+        "id": "floorplan-site-rows",
+        "paths": [
+          "crates/grus-eda-core/src/floorplan.rs",
+          "crates/grus-eda-core/src/placement/**"
+        ]
+      },
+      {
+        "class": "production-calibration",
+        "effect": "GCell congestion alpha defaults are per-layer-index constants (0.30 at index 1, 0.20 for indices 2-5, 0.0 above) with index 0 skipped as 'local interconnect' \u2014 calibrated on the sky130 six-layer stack; no layer names appear, so the lexical scan cannot see it.",
+        "id": "gcell-layer-index-alpha",
+        "paths": [
+          "crates/grus-eda-core/src/congestion/gcell.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "Guide emission prefers the literal layer names 'met1' (horizontal) and 'met2' (vertical) for the signal band, falling back to preferred-direction matching when the names are absent. Identifier hits are the resolved bindings of that preference.",
+        "id": "guide-signal-layers",
+        "paths": [
+          "crates/grus-eda-core/src/congestion/guide.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "routing_layers/cut_layers keep LEF declaration order and consumers assume index 0 is the local-interconnect layer and index 1 the first signal metal (parasitics pin attach, gcell skip, guide .skip(1) convention). The convention is sky130-stack-shaped even though the data itself is LEF-driven.",
+        "id": "lef-layer-ordering",
+        "paths": [
+          "crates/grus-eda-core/src/readers/lef.rs",
+          "crates/grus-eda-core/src/tech_db.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "TechDb records a single core site: the first CORE SITE wins unless a site named 'unithd' appears (lexical row lef-site-unithd). Multi-site or site-variant LEFs are silently reduced to one site.",
+        "id": "lef-site-selection",
+        "paths": [
+          "crates/grus-eda-core/src/readers/lef.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "Site selection prefers the site literally named 'unithd' over first-CORE-site order \u2014 a sky130 site name baked into LEF parsing.",
+        "id": "lef-site-unithd",
+        "paths": [
+          "crates/grus-eda-core/src/readers/lef.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "When a LEF lacks UNITS DATABASE MICRONS, dbu_per_micron silently defaults to 1000 \u2014 the sky130 DBU-per-micron value \u2014 instead of failing.",
+        "id": "lef-units-dbu",
+        "paths": [
+          "crates/grus-eda-core/src/readers/lef.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "Pin attachment for parasitic extraction assumes routing_layers[1] is the 'met1'-equivalent layer (LayerId((len>1) as u8)) \u2014 the sky130 stack shape where index 0 is the local interconnect and index 1 is the first signal metal.",
+        "id": "parasitics-pin-attach-layer",
+        "paths": [
+          "crates/grus-eda-core/src/sta/parasitics.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "VoltageRow.layer reports the first routing layer's name as a PDNSim map convention ('sky130 li1'); rail/stripe geometry and via resistance are otherwise LEF-driven with loud errors on missing RESISTANCE.",
+        "id": "pdn-first-layer",
+        "paths": [
+          "crates/grus-eda-core/src/pdn.rs",
+          "crates/grus-eda-core/src/pdn/mesh.rs",
+          "crates/grus-eda-core/src/pdn/solve.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "Placement legality and density binning consume tech_db.site_width_dbu/site_height_dbu as inputs; density.rs caps bin height at 2x site height \u2014 a heuristic scaled by whatever site the LEF selected, not a hardcoded sky130 value.",
+        "id": "placement-site-policy",
+        "paths": [
+          "crates/grus-eda-core/src/placement/legalize.rs",
+          "crates/grus-eda-core/src/placement/density.rs",
+          "crates/grus-eda-core/src/placement/nesterov.rs",
+          "crates/grus-eda-core/src/placement/wirelength.rs"
+        ]
+      },
+      {
+        "class": "production-calibration",
+        "effect": "Sequential activity propagation assumes a seq output pin's Liberty 'function' equals the state_var/state_var_n name (sky130's IQ/IQ_N convention); expression-form next_state/data_in falls to Default->Unknown by design. Combinational function parsing itself is generic Boolean-expression evaluation.",
+        "id": "power-activity-function-shape",
+        "paths": [
+          "crates/grus-eda-core/src/power.rs",
+          "crates/grus-eda-core/src/activity.rs"
+        ]
+      },
+      {
+        "class": "production-calibration",
+        "effect": "RD_SCALE (3.0) scales driver resistance in the DMP/Elmore delay path; the shipped constant was fitted as 3.01x delay_slope on sky130/picorv32 shielded arcs. The dmp.rs hits are the rd_scale parameter that carries the same quantity.",
+        "id": "sta-rd-scale",
+        "paths": [
+          "crates/grus-eda-core/src/sta/analysis.rs",
+          "crates/grus-eda-core/src/cts/delay.rs",
+          "crates/grus-eda-core/src/sta/dmp.rs"
+        ]
+      },
+      {
+        "class": "production-calibration",
+        "effect": "WIRE_SLEW_FACTOR scales wire slew in the OpenSTA-style slew model; the algorithm is generic but the constant was validated on sky130 skies only.",
+        "id": "sta-wire-slew-factor",
+        "paths": [
+          "crates/grus-eda-core/src/sta/analysis.rs",
+          "crates/grus-eda-core/src/cts/delay.rs"
+        ]
+      },
+      {
+        "class": "production-parameter",
+        "effect": "TechDb stores exactly one site (site_name/site_width_dbu/site_height_dbu scalars); LEF parsing keeps only the first CORE site (plus the unithd preference). The single-site model is the deepest floorplan/placement assumption and is sky130-shaped only through site selection policy.",
+        "id": "techdb-single-site-model",
+        "paths": [
+          "crates/grus-eda-core/src/tech_db.rs",
+          "crates/grus-eda-core/src/readers/lef.rs",
+          "crates/grus-eda-core/src/floorplan.rs"
+        ]
+      }
+    ],
+    "total": 39
+  },
+  "scan": {
+    "file_counts": {
+      "integration-tests": 4,
+      "src": 66
+    },
+    "hit_counts": {
+      "by_class": {
+        "documentation-only": 985,
+        "false-positive": 205,
+        "production-blocker": 313,
+        "production-calibration": 12,
+        "production-parameter": 35,
+        "test-only": 1911
+      },
+      "by_context": {
+        "code": 2477,
+        "comment": 984
+      },
+      "by_family": {
+        "cell-fragment": 48,
+        "layer-token": 2179,
+        "magic-rule-id": 342,
+        "model-id": 173,
+        "pdk-corner": 69,
+        "pdk-lib-path": 7,
+        "pdk-name": 597,
+        "site-token": 46
+      },
+      "by_family_region_class": [
+        {
+          "class": "documentation-only",
+          "count": 11,
+          "family": "cell-fragment",
+          "region": "production"
+        },
+        {
+          "class": "false-positive",
+          "count": 1,
+          "family": "cell-fragment",
+          "region": "production"
+        },
+        {
+          "class": "production-blocker",
+          "count": 10,
+          "family": "cell-fragment",
+          "region": "production"
+        },
+        {
+          "class": "documentation-only",
+          "count": 1,
+          "family": "cell-fragment",
+          "region": "test-file"
+        },
+        {
+          "class": "documentation-only",
+          "count": 5,
+          "family": "cell-fragment",
+          "region": "test-inline"
+        },
+        {
+          "class": "test-only",
+          "count": 20,
+          "family": "cell-fragment",
+          "region": "test-inline"
+        },
+        {
+          "class": "documentation-only",
+          "count": 315,
+          "family": "layer-token",
+          "region": "production"
+        },
+        {
+          "class": "false-positive",
+          "count": 137,
+          "family": "layer-token",
+          "region": "production"
+        },
+        {
+          "class": "production-blocker",
+          "count": 178,
+          "family": "layer-token",
+          "region": "production"
+        },
+        {
+          "class": "production-parameter",
+          "count": 23,
+          "family": "layer-token",
+          "region": "production"
+        },
+        {
+          "class": "documentation-only",
+          "count": 4,
+          "family": "layer-token",
+          "region": "test-file"
+        },
+        {
+          "class": "test-only",
+          "count": 13,
+          "family": "layer-token",
+          "region": "test-file"
+        },
+        {
+          "class": "documentation-only",
+          "count": 384,
+          "family": "layer-token",
+          "region": "test-inline"
+        },
+        {
+          "class": "test-only",
+          "count": 768,
+          "family": "layer-token",
+          "region": "test-inline"
+        },
+        {
+          "class": "documentation-only",
+          "count": 166,
+          "family": "layer-token",
+          "region": "test-integration"
+        },
+        {
+          "class": "test-only",
+          "count": 191,
+          "family": "layer-token",
+          "region": "test-integration"
+        },
+        {
+          "class": "documentation-only",
+          "count": 8,
+          "family": "magic-rule-id",
+          "region": "production"
+        },
+        {
+          "class": "production-blocker",
+          "count": 114,
+          "family": "magic-rule-id",
+          "region": "production"
+        },
+        {
+          "class": "documentation-only",
+          "count": 26,
+          "family": "magic-rule-id",
+          "region": "test-inline"
+        },
+        {
+          "class": "test-only",
+          "count": 152,
+          "family": "magic-rule-id",
+          "region": "test-inline"
+        },
+        {
+          "class": "documentation-only",
+          "count": 17,
+          "family": "magic-rule-id",
+          "region": "test-integration"
+        },
+        {
+          "class": "test-only",
+          "count": 25,
+          "family": "magic-rule-id",
+          "region": "test-integration"
+        },
+        {
+          "class": "documentation-only",
+          "count": 3,
+          "family": "model-id",
+          "region": "production"
+        },
+        {
+          "class": "false-positive",
+          "count": 67,
+          "family": "model-id",
+          "region": "production"
+        },
+        {
+          "class": "production-calibration",
+          "count": 12,
+          "family": "model-id",
+          "region": "production"
+        },
+        {
+          "class": "production-parameter",
+          "count": 11,
+          "family": "model-id",
+          "region": "production"
+        },
+        {
+          "class": "documentation-only",
+          "count": 5,
+          "family": "model-id",
+          "region": "test-file"
+        },
+        {
+          "class": "test-only",
+          "count": 14,
+          "family": "model-id",
+          "region": "test-file"
+        },
+        {
+          "class": "documentation-only",
+          "count": 1,
+          "family": "model-id",
+          "region": "test-inline"
+        },
+        {
+          "class": "test-only",
+          "count": 41,
+          "family": "model-id",
+          "region": "test-inline"
+        },
+        {
+          "class": "test-only",
+          "count": 19,
+          "family": "model-id",
+          "region": "test-integration"
+        },
+        {
+          "class": "documentation-only",
+          "count": 1,
+          "family": "pdk-corner",
+          "region": "test-file"
+        },
+        {
+          "class": "test-only",
+          "count": 41,
+          "family": "pdk-corner",
+          "region": "test-file"
+        },
+        {
+          "class": "documentation-only",
+          "count": 1,
+          "family": "pdk-corner",
+          "region": "test-inline"
+        },
+        {
+          "class": "test-only",
+          "count": 25,
+          "family": "pdk-corner",
+          "region": "test-inline"
+        },
+        {
+          "class": "test-only",
+          "count": 1,
+          "family": "pdk-corner",
+          "region": "test-integration"
+        },
+        {
+          "class": "test-only",
+          "count": 4,
+          "family": "pdk-lib-path",
+          "region": "test-file"
+        },
+        {
+          "class": "test-only",
+          "count": 3,
+          "family": "pdk-lib-path",
+          "region": "test-integration"
+        },
+        {
+          "class": "documentation-only",
+          "count": 21,
+          "family": "pdk-name",
+          "region": "production"
+        },
+        {
+          "class": "production-blocker",
+          "count": 11,
+          "family": "pdk-name",
+          "region": "production"
+        },
+        {
+          "class": "documentation-only",
+          "count": 7,
+          "family": "pdk-name",
+          "region": "test-file"
+        },
+        {
+          "class": "test-only",
+          "count": 186,
+          "family": "pdk-name",
+          "region": "test-file"
+        },
+        {
+          "class": "documentation-only",
+          "count": 7,
+          "family": "pdk-name",
+          "region": "test-inline"
+        },
+        {
+          "class": "test-only",
+          "count": 329,
+          "family": "pdk-name",
+          "region": "test-inline"
+        },
+        {
+          "class": "documentation-only",
+          "count": 2,
+          "family": "pdk-name",
+          "region": "test-integration"
+        },
+        {
+          "class": "test-only",
+          "count": 34,
+          "family": "pdk-name",
+          "region": "test-integration"
+        },
+        {
+          "class": "production-parameter",
+          "count": 1,
+          "family": "site-token",
+          "region": "production"
+        },
+        {
+          "class": "test-only",
+          "count": 33,
+          "family": "site-token",
+          "region": "test-inline"
+        },
+        {
+          "class": "test-only",
+          "count": 12,
+          "family": "site-token",
+          "region": "test-integration"
+        }
+      ],
+      "by_region": {
+        "production": 923,
+        "test-file": 276,
+        "test-inline": 1792,
+        "test-integration": 470
+      },
+      "total": 3461
+    },
+    "uncovered_hits": 0,
+    "unknown_region_spans": []
+  },
+  "scanner": {
+    "coverage_rule": "Comment-context hits are always documentation-only and never need a row. Other hits are covered by the first row (JSON file order) whose paths glob, match (family + token equality or pattern search, case-insensitive) and regions (default all) apply. A row without `match` covers only test-region hits \u2014 it can never classify production or unknown hits, so a new production hit in an audit row's paths fails loudly. Uncovered hits in test regions are test-only; uncovered hits in production/unknown regions fail the check.",
+    "families": {
+      "cell-fragment": {
+        "kind": "regex",
+        "source": "(?:clkbuf|clkinv|clkdlybuf)\\w*"
+      },
+      "layer-token": {
+        "kind": "regex",
+        "source": "(?<![A-Za-z0-9_])(?:li1|mcon|met[1-5]|via[2-5]?)(?![A-Za-z0-9_])"
+      },
+      "magic-rule-id": {
+        "kind": "literal-set",
+        "source": "dotted-id candidates filtered by RULE_IDS (55 ids: rule:/rule_name: literals in crates/grus-eda-core/src/drc/**/*.rs + 13 pre-registered)"
+      },
+      "model-id": {
+        "kind": "regex",
+        "source": "(?<![A-Za-z0-9_])(?:RD_SCALE|WIRE_SLEW_FACTOR|dbu_per_micron|site_name|site_width_dbu|site_height_dbu|PDK_ROOT)(?![A-Za-z0-9_])"
+      },
+      "pdk-corner": {
+        "kind": "regex",
+        "source": "tt_025C_1v80 (case-insensitive)"
+      },
+      "pdk-lib-path": {
+        "kind": "regex",
+        "source": "libs\\.ref (case-insensitive)"
+      },
+      "pdk-name": {
+        "kind": "regex",
+        "source": "sky130\\w* (case-insensitive)"
+      },
+      "site-token": {
+        "kind": "regex",
+        "source": "(?<![A-Za-z0-9_])unithd(?![A-Za-z0-9_])"
+      }
+    },
+    "matching_rules": "All matching is case-insensitive. A hit is (file, line, col, family, match_text, region, context); families are independent and overlapping matches are counted per family. Hits never span lines. magic-rule-id matches the candidate regex [A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+ only when the lowercased match_text is in RULE_IDS.",
+    "path": "tests/designs/pdk_assumption_scan.py",
+    "region_rules": "Regions: production, test-inline, test-file, test-integration, unknown. Files under crates/grus-eda-core/tests are test-integration; files resolved from `#[cfg(test)] mod NAME;` declarations are test-file. Other files: each single-line `#[cfg(test)]` attribute spans its gated item \u2014 first `{`, `;`, or `,` at paren/bracket depth 0 decides; `{` brace-matches to `}` (test-inline), `;`/`,` end the item (test-inline), EOF or a stray `}` yields unknown. #[cfg(all(test,..))], #[cfg_attr(..)] and multi-line attributes are not recognized (items stay production \u2014 conservative)."
+  },
+  "schema": "pdk-assumption-census/1",
+  "ticket": "pdk-sky130-assumption-inventory"
+}

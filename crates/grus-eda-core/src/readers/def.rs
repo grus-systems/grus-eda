@@ -2053,16 +2053,48 @@ pub fn write_def_full(db: &DesignDb, tech_db: &TechDb, out_def_path: &Path) -> R
             line.push_str(&format!(" + NET {}", name(db.net_names[net.0 as usize])));
         }
         line.push_str(&format!(
-            " + DIRECTION {} + USE SIGNAL + PORT + PLACED ( {} {} ) N ;\n",
+            " + DIRECTION {} + USE SIGNAL",
             match db.pin_dirs[p] {
                 PinDir::Input => "INPUT",
                 PinDir::Output => "OUTPUT",
                 PinDir::Inout | PinDir::Internal => "INOUT",
             },
-            db.pin_offset_x_dbu[p],
-            db.pin_offset_y_dbu[p]
         ));
+        let rects = &db.pin_io_rects[p];
+        if rects.is_empty() {
+            line.push_str(&format!(
+                " + PORT + PLACED ( {} {} ) N ;\n",
+                db.pin_offset_x_dbu[p],
+                db.pin_offset_y_dbu[p]
+            ));
+            out.push_str(&line);
+            continue;
+        }
+        // `pin_io_rects` holds absolute geometry; DEF `+ LAYER` rects are
+        // relative to `+ PLACED`, which stays `pin_offset`.
+        line.push_str("\n      + PORT\n");
         out.push_str(&line);
+        let (ox, oy) = (db.pin_offset_x_dbu[p], db.pin_offset_y_dbu[p]);
+        for &(lid, r) in rects {
+            // An unresolvable id would silently drop geometry on re-parse;
+            // the parser only produces valid ids.
+            debug_assert!(
+                tech_db.routing_layers.get(lid.0 as usize).is_some(),
+                "PINS `+ LAYER` references out-of-range LayerId {}",
+                lid.0
+            );
+            if let Some(layer) = tech_db.routing_layers.get(lid.0 as usize) {
+                out.push_str(&format!(
+                    "        + LAYER {} ( {} {} ) ( {} {} )\n",
+                    escape_def_name(tech_db.strings.resolve(layer.name)),
+                    r.xl - ox,
+                    r.yl - oy,
+                    r.xh - ox,
+                    r.yh - oy
+                ));
+            }
+        }
+        out.push_str(&format!("        + PLACED ( {} {} ) N ;\n", ox, oy));
     }
     out.push_str("END PINS\n");
 
@@ -3581,5 +3613,146 @@ END DESIGN
         );
         let _ = std::fs::remove_file(p1);
         let _ = std::fs::remove_file(p2);
+    }
+
+    /// Two routing layers for the pin-shape round-trip fixture — a
+    /// dedicated LEF so the `MINI_*` fixtures stay untouched.
+    const PIN_LEF: &str = r#"
+VERSION 5.8 ;
+UNITS
+  DATABASE MICRONS 1000 ;
+END UNITS
+LAYER met1
+  TYPE ROUTING ;
+  DIRECTION HORIZONTAL ;
+  PITCH 0.34 ;
+  OFFSET 0.17 ;
+  WIDTH 0.14 ;
+END met1
+LAYER met2
+  TYPE ROUTING ;
+  DIRECTION VERTICAL ;
+  PITCH 0.46 ;
+  OFFSET 0.23 ;
+  WIDTH 0.18 ;
+END met2
+END LIBRARY
+"#;
+
+    /// Every PINS emission branch: `clk`'s centered rect must reproduce
+    /// the input dialect byte-for-byte; `sig`'s off-center rect
+    /// re-anchors `+ PLACED` to the absolute rect center; `multi` carries
+    /// two `+ LAYER` entries whose order must survive; `plain` has no
+    /// shape and keeps the legacy single-line form.
+    const PIN_SHAPES_DEF: &str = "\
+VERSION 5.8 ;
+DIVIDERCHAR \"/\" ;
+BUSBITCHARS \"[]\" ;
+DESIGN top ;
+UNITS DISTANCE MICRONS 1000 ;
+DIEAREA ( 0 0 ) ( 4600 2720 ) ;
+ROW ROW_0 unithd 0 0 N DO 10 BY 1 STEP 460 2720 ;
+COMPONENTS 0 ;
+END COMPONENTS
+PINS 4 ;
+    - clk + NET n_clk + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -70 -70 ) ( 70 70 )
+        + PLACED ( 300 84660 ) N ;
+    - sig + NET n_sig + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( 10 20 ) ( 110 120 )
+        + PLACED ( 100 100 ) N ;
+    - multi + NET n_multi + DIRECTION INOUT + USE SIGNAL
+      + PORT
+        + LAYER met1 ( -50 -50 ) ( 50 50 )
+        + LAYER met2 ( -30 -80 ) ( 30 60 )
+        + PLACED ( 500 500 ) N ;
+    - plain + NET n_plain + DIRECTION OUTPUT + USE SIGNAL + PORT + PLACED ( 700 700 ) N ;
+END PINS
+NETS 4 ;
+- n_clk ( PIN clk ) + USE SIGNAL ;
+- n_sig ( PIN sig ) + USE SIGNAL ;
+- n_multi ( PIN multi ) + USE SIGNAL ;
+- n_plain ( PIN plain ) + USE SIGNAL ;
+END NETS
+END DESIGN
+";
+
+    /// `write_def_full` emits `+ LAYER` port geometry for IO pins that
+    /// carry shapes: the re-parsed absolute `pin_io_rects` and
+    /// `pin_offset` equal the first parse exactly, and the written PINS
+    /// block matches the OpenROAD dialect (centered `clk` reproduces the
+    /// input text; `sig` writes `+ PLACED` at the rect center with
+    /// centered relative rects; `multi` keeps input `+ LAYER` order;
+    /// `plain` stays a single line).
+    #[test]
+    fn test_write_def_full_pin_shapes_roundtrip() {
+        let mut interner = StringInterner::new();
+        let mut tech_db = TechDb::new();
+        parse_lef_bytes(PIN_LEF.as_bytes(), &mut tech_db, &mut interner)
+            .expect("pin LEF must parse");
+        tech_db.strings = interner.clone();
+        tech_db.rebuild_maps();
+
+        let db = parse_def_bytes(PIN_SHAPES_DEF.as_bytes(), &tech_db, None)
+            .expect("pin-shapes DEF must parse");
+        assert_eq!(db.io_pins.len(), 4);
+        let rects_snap: Vec<Vec<(LayerId, RectDbu)>> = db
+            .io_pins
+            .iter()
+            .map(|&pin| db.pin_io_rects[pin.0 as usize].clone())
+            .collect();
+        let offset_snap: Vec<(i32, i32)> = db
+            .io_pins
+            .iter()
+            .map(|&pin| {
+                let p = pin.0 as usize;
+                (db.pin_offset_x_dbu[p], db.pin_offset_y_dbu[p])
+            })
+            .collect();
+
+        let out_path = std::env::temp_dir().join(format!(
+            "grus_def_full_pins_{}.def",
+            std::process::id()
+        ));
+        write_def_full(&db, &tech_db, &out_path).expect("write_def_full");
+        let emitted = std::fs::read_to_string(&out_path).unwrap();
+
+        let start = emitted.find("PINS 4 ;\n").expect("PINS section");
+        let rest = &emitted[start..];
+        let end = rest.find("END PINS\n").expect("END PINS") + "END PINS\n".len();
+        assert_eq!(
+            &rest[..end],
+            "PINS 4 ;\n\
+             \x20   - clk + NET n_clk + DIRECTION INPUT + USE SIGNAL\n\
+             \x20     + PORT\n\
+             \x20       + LAYER met1 ( -70 -70 ) ( 70 70 )\n\
+             \x20       + PLACED ( 300 84660 ) N ;\n\
+             \x20   - sig + NET n_sig + DIRECTION OUTPUT + USE SIGNAL\n\
+             \x20     + PORT\n\
+             \x20       + LAYER met1 ( -50 -50 ) ( 50 50 )\n\
+             \x20       + PLACED ( 160 170 ) N ;\n\
+             \x20   - multi + NET n_multi + DIRECTION INOUT + USE SIGNAL\n\
+             \x20     + PORT\n\
+             \x20       + LAYER met1 ( -50 -40 ) ( 50 60 )\n\
+             \x20       + LAYER met2 ( -30 -70 ) ( 30 70 )\n\
+             \x20       + PLACED ( 500 490 ) N ;\n\
+             \x20   - plain + NET n_plain + DIRECTION OUTPUT + USE SIGNAL + PORT + PLACED ( 700 700 ) N ;\n\
+             END PINS\n"
+        );
+
+        let db2 = parse_def(&out_path, &tech_db, None).expect("re-parse emitted DEF");
+        assert_eq!(db2.io_pins, db.io_pins);
+        for (i, &pin) in db2.io_pins.iter().enumerate() {
+            let p = pin.0 as usize;
+            assert_eq!(db2.pin_io_rects[p], rects_snap[i], "pin {i} rects");
+            assert_eq!(
+                (db2.pin_offset_x_dbu[p], db2.pin_offset_y_dbu[p]),
+                offset_snap[i],
+                "pin {i} offset"
+            );
+        }
+        let _ = std::fs::remove_file(out_path);
     }
 }
