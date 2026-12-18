@@ -543,6 +543,23 @@ struct IrdropArgs {
     out_dir: PathBuf,
 }
 
+/// `--buf-list` value: buffer macros in TritonCTS `-buf_list` order
+/// (strongest → weakest), split on commas or whitespace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CtsBufList(Vec<String>);
+
+fn parse_cts_buf_list(s: &str) -> Result<CtsBufList, String> {
+    let names: Vec<String> = s
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|name| !name.is_empty())
+        .map(String::from)
+        .collect();
+    if names.is_empty() {
+        return Err("must name at least one buffer macro".to_string());
+    }
+    Ok(CtsBufList(names))
+}
+
 #[derive(Args, Debug)]
 struct CtsArgs {
     #[arg(long, help = "Path to technology LEF (.tlef) file")]
@@ -563,8 +580,63 @@ struct CtsArgs {
     #[arg(long, help = "Path to output CTS DEF (.def) file")]
     def_out: PathBuf,
 
+    #[arg(
+        long,
+        value_name = "NAMES",
+        value_parser = parse_cts_buf_list,
+        help = "Tree buffer macros, strongest to weakest, as one \
+                whitespace- or comma-separated value (default: \
+                \"sky130_fd_sc_hd__clkbuf_8 sky130_fd_sc_hd__clkbuf_4 \
+                sky130_fd_sc_hd__clkbuf_2\")"
+    )]
+    buf_list: Option<CtsBufList>,
+
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "Root tree buffer macro (default: sky130_fd_sc_hd__clkbuf_16)"
+    )]
+    root_buf: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "LAYER",
+        help = "Routing layer whose RC supplies the buffer-sizing \
+                wire-cap estimate (default: met2)"
+    )]
+    wire_layer: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "N",
+        help = "Soft cap on loads per buffer output pin; groups split \
+                above it (default: 8)"
+    )]
+    max_loads: Option<usize>,
+
     #[arg(long, help = "Write the buffer census report as JSON to this path")]
     report: Option<PathBuf>,
+}
+
+impl CtsArgs {
+    fn cts_config(&self) -> grus_eda_core::cts::CtsConfig {
+        let grus_eda_core::cts::CtsConfig {
+            buf_list,
+            root_buf,
+            max_loads,
+            wire_layer,
+        } = grus_eda_core::cts::CtsConfig::default();
+        grus_eda_core::cts::CtsConfig {
+            buf_list: self
+                .buf_list
+                .as_ref()
+                .map(|list| list.0.clone())
+                .unwrap_or(buf_list),
+            root_buf: self.root_buf.clone().unwrap_or(root_buf),
+            max_loads: self.max_loads.unwrap_or(max_loads),
+            wire_layer: self.wire_layer.clone().unwrap_or(wire_layer),
+        }
+    }
 }
 
 /// The deck split the claim-boundary line states — pinned constants
@@ -2687,6 +2759,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 let _p = grus_eda_core::timing::phase("cts.load.sdc");
                 grus_eda_core::sta::load_sdc(&args.sdc)?
             };
+            let cts_config = args.cts_config();
             let t0 = std::time::Instant::now();
             let report = {
                 let _p = grus_eda_core::timing::phase("cts.tree");
@@ -2695,7 +2768,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     &tech_db,
                     &lib_db,
                     &sdc,
-                    &grus_eda_core::cts::CtsConfig::default(),
+                    &cts_config,
                 )?
             };
             let elapsed_cts = t0.elapsed().as_secs_f64() * 1000.0;
