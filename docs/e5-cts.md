@@ -185,8 +185,9 @@ arrival deltas. The repair re-implements TritonCTS
   caps excluded (upstream `// TODO` parity). Dummy inputs already on
   the net count → self-limiting across passes.
 - **Plan** — each member below the group max gets greedy picks from
-  `DUMMY_CANDIDATES` (`clkbuf_1/2/4/8/16`, `clkinv_2`, `inv_6` —
-  1-in/1-out, validated like `buf_list`), minimizing
+  `CtsConfig::dummy_cells` (default the seven sky130 masters
+  `clkbuf_1/2/4/8/16`, `clkinv_2`, `inv_6` — 1-in/1-out non-power
+  macros, validated like `buf_list` at repair time), minimizing
   `|cap − deficit|` within a 1 fF overshoot; ≤3 per net, ≤64 per
   pass, ranked deficit-desc/`CellId`.
 - **Apply** — `clkdmy_<n>_<root>` seeded at the deficient buffer's
@@ -213,7 +214,7 @@ heavy construction has.
 
 ### 2.10 CLI configuration (`CtsArgs`)
 
-`grus-eda cts` exposes the four `CtsConfig` constructor knobs as
+`grus-eda cts` exposes the five `CtsConfig` constructor knobs as
 optional flags. `CtsArgs::cts_config()` starts from
 `CtsConfig::default()` and overrides only the flags present, so a
 no-flag run is field-for-field the default configuration.
@@ -224,6 +225,7 @@ no-flag run is field-for-field the default configuration.
 | `--root-buf <NAME>` | `root_buf` | `sky130_fd_sc_hd__clkbuf_16` |
 | `--wire-layer <LAYER>` | `wire_layer` | `met2` |
 | `--max-loads <N>` | `max_loads` | `8` |
+| `--dummy-cells <NAMES>` | `dummy_cells` | `sky130_fd_sc_hd__clkbuf_1 sky130_fd_sc_hd__clkbuf_2 sky130_fd_sc_hd__clkbuf_4 sky130_fd_sc_hd__clkbuf_8 sky130_fd_sc_hd__clkbuf_16 sky130_fd_sc_hd__clkinv_2 sky130_fd_sc_hd__inv_6` |
 
 `--buf-list` takes one whitespace- or comma-separated value in
 strongest → weakest order — the order `pick_buffer` (§2.5) and
@@ -234,6 +236,16 @@ errors (`cts: buffer macro ... not in the tech DB`,
 `cts: sizing wire layer ...`), and `--max-loads` below 2 keeps the
 existing `run_cts` `>= 2` bail. A `--report` JSON echoes the
 configured `cts_buf_list`/`cts_root_buf` (§3).
+
+`--dummy-cells` takes one whitespace- or comma-separated value — the
+§2.9 dummy-load candidates. Order is a tie-break only: the greedy pick
+searches all candidates by |cap − deficit| and uses list order only on
+exact cap ties. Each name must resolve to a 1-input/1-output
+non-power macro in the tech DB; unknown or wrong-shaped names are not
+validated at the CLI and remain the loud `cts repair: dummy macro ...`
+errors inside `dummy_candidates`, resolved at repair time after the
+tree build. An empty list after splitting is a clap usage error like
+`--buf-list`'s.
 
 ---
 
@@ -277,9 +289,11 @@ exists:
 | `test_cts_plan_dummies_picorv32` | self-limiting convergence: post-repair db plans nothing (pass-1 dummy caps count toward `outputCap`) |
 | `test_cts_apply_dummy` | insert shape: `is_dummy_cell`-classified, output pin unconnected, input joined to `ins.net`, seeded at the buffer's position, `buffer_output_cap` delta ≈ picked `cap_pf` |
 | `test_cts_root_errors` | T7: same-port dedup; missing port errors without mutating; virtual-only `Sdc` (hand-built — `parse_sdc` rejects design-clock-free files) errors |
+| `test_cts_config_default_dummy_cells` | `CtsConfig::default().dummy_cells` equals the previous seven `DUMMY_CANDIDATES` entries in order |
 | `cli_cts_parse_and_gcd_e2e` | parse: missing any of `--tlef/--lef/--lib/--def/--sdc/--def-out` errors; e2e: gcd run emits DEF + report JSON, re-parse + legality pass |
-| `cli_cts_config_flags` | parse/config: no flags → `cts_config()` equals `CtsConfig::default()` field-for-field; `--buf-list` comma/whitespace split + order; all four overrides; empty `--buf-list` parse-errors; `cts --help` documents defaults + strongest → weakest |
+| `cli_cts_config_flags` | parse/config: no flags → `cts_config()` equals `CtsConfig::default()` field-for-field; `--buf-list`/`--dummy-cells` comma/whitespace split + order; all five overrides; empty `--buf-list`/`--dummy-cells` parse-errors; `cts --help` documents defaults + ordering/tie-break |
 | `cli_cts_nondefault_buf_list_reaches_run_cts` | e2e: non-default `--buf-list` fails inside `run_cts` naming the missing macro; no DEF/report written |
+| `cli_cts_nondefault_dummy_cells_reaches_run_cts` | e2e: non-default `--dummy-cells` fails inside `dummy_candidates` naming the missing macro; no DEF/report written |
 
 **Fail-proof** (recorded in `docs/results.md`): collapsing `partition` to a
 single group turns `test_cts_tree_structure_gcd` and

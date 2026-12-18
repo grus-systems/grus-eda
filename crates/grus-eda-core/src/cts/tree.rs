@@ -763,20 +763,6 @@ pub(super) const MAX_DUMMIES_PER_NET_PER_PASS: usize = 3;
 /// Dummy inserts allowed per pass across the whole design.
 pub(super) const MAX_DUMMIES_PER_PASS: usize = 64;
 
-/// Dummy-load masters, fixed order (tie-break only — the greedy pick
-/// searches all by |cap − remaining|). The `clkbuf` family gives fine
-/// granularity; `clkinv_2`/`inv_6` cover large deficits. `clkdlybuf*`
-/// excluded: not 1-in/1-out buffer shape.
-const DUMMY_CANDIDATES: [&str; 7] = [
-    "sky130_fd_sc_hd__clkbuf_1",
-    "sky130_fd_sc_hd__clkbuf_2",
-    "sky130_fd_sc_hd__clkbuf_4",
-    "sky130_fd_sc_hd__clkbuf_8",
-    "sky130_fd_sc_hd__clkbuf_16",
-    "sky130_fd_sc_hd__clkinv_2",
-    "sky130_fd_sc_hd__inv_6",
-];
-
 /// A resolved dummy candidate: macro id plus its input pin's
 /// Liberty `cap_rise` (pF) — the load one dummy adds to its net.
 pub(super) struct DummyCand {
@@ -962,15 +948,19 @@ pub(super) fn repair_key(spread: f32, min_arrival: f32, baseline_spread: f32) ->
     )
 }
 
-/// Resolves `DUMMY_CANDIDATES` against the tech/lib DBs — the same
-/// loud-error rule as `buf_list`: each macro must exist with exactly
-/// one non-power input and output, and its input pin's Liberty
-/// `cap_rise` (pF) is the load one dummy adds. Unmapped lib → 0 →
-/// never picked. Extracted so tests build the identical candidate
-/// list without running the pass.
-pub(super) fn dummy_candidates(tech: &TechDb, lib: &LibDb) -> Result<Vec<DummyCand>> {
-    let mut candidates = Vec::with_capacity(DUMMY_CANDIDATES.len());
-    for name in DUMMY_CANDIDATES {
+/// Resolves the configured dummy-cell list (`CtsConfig::dummy_cells`)
+/// against the tech/lib DBs — the same loud-error rule as `buf_list`:
+/// each macro must exist with exactly one non-power input and output,
+/// and its input pin's Liberty `cap_rise` (pF) is the load one dummy
+/// adds. Unmapped lib → 0 → never picked. Extracted so tests build the
+/// identical candidate list without running the pass.
+pub(super) fn dummy_candidates(
+    tech: &TechDb,
+    lib: &LibDb,
+    names: &[String],
+) -> Result<Vec<DummyCand>> {
+    let mut candidates = Vec::with_capacity(names.len());
+    for name in names {
         let sym = tech
             .strings
             .get(name)
@@ -1026,7 +1016,7 @@ pub(super) fn repair_clock_levels(
     cfg: &CtsConfig,
     inserted: &mut HashSet<CellId>,
 ) -> Result<()> {
-    let candidates = dummy_candidates(tech, lib)?;
+    let candidates = dummy_candidates(tech, lib, &cfg.dummy_cells)?;
     let roots = clock_roots(db, sdc)?;
     let rc = WireRc::from_layer(tech, &cfg.wire_layer)
         .with_context(|| format!("cts: sizing wire layer `{}`", cfg.wire_layer))?;
@@ -1117,6 +1107,9 @@ pub fn run_cts(
     }
     if cfg.max_loads < 2 {
         bail!("cts: max_loads must be >= 2 (1 yields one group per load — the tree never terminates)");
+    }
+    if cfg.dummy_cells.is_empty() {
+        bail!("cts: dummy cell list is empty");
     }
     // Validate every configured macro before mutating: it must exist in
     // the tech DB and have exactly one non-power input and output pin.

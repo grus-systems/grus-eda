@@ -942,6 +942,7 @@ fn cli_cts_config_flags() {
     assert_eq!(config.root_buf, default.root_buf);
     assert_eq!(config.max_loads, default.max_loads);
     assert_eq!(config.wire_layer, default.wire_layer);
+    assert_eq!(config.dummy_cells, default.dummy_cells);
 
     // Flags override: comma + whitespace split, order preserved.
     let mut argv = cts_base_argv();
@@ -954,6 +955,8 @@ fn cli_cts_config_flags() {
         "Metal2",
         "--max-loads",
         "4",
+        "--dummy-cells",
+        "d1, d2   d3",
     ]);
     let args = cts_args(&argv);
     let Some(CtsBufList(names)) = &args.buf_list else {
@@ -963,13 +966,22 @@ fn cli_cts_config_flags() {
         names.iter().map(String::as_str).collect::<Vec<_>>(),
         ["foo", "bar", "baz"]
     );
+    let Some(CtsDummyCells(dnames)) = &args.dummy_cells else {
+        panic!("--dummy-cells must parse into Some(CtsDummyCells)");
+    };
+    assert_eq!(
+        dnames.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["d1", "d2", "d3"]
+    );
     let config = args.cts_config();
     assert_eq!(config.buf_list, ["foo", "bar", "baz"]);
     assert_eq!(config.root_buf, "root_x");
     assert_eq!(config.wire_layer, "Metal2");
     assert_eq!(config.max_loads, 4);
+    assert_eq!(config.dummy_cells, ["d1", "d2", "d3"]);
 
-    // Empty --buf-list is a clap usage error before any file load.
+    // Empty --buf-list / --dummy-cells are clap usage errors before
+    // any file load.
     for empty in ["", "   ", " , ", ",,"] {
         let mut argv = cts_base_argv();
         argv.extend(["--buf-list", empty]);
@@ -977,9 +989,15 @@ fn cli_cts_config_flags() {
             Cli::try_parse_from(argv).is_err(),
             "--buf-list {empty:?} must be a parse error"
         );
+        let mut argv = cts_base_argv();
+        argv.extend(["--dummy-cells", empty]);
+        assert!(
+            Cli::try_parse_from(argv).is_err(),
+            "--dummy-cells {empty:?} must be a parse error"
+        );
     }
 
-    // --help documents the four flags, their defaults, and the ordering.
+    // --help documents the five flags, their defaults, and the ordering.
     let err = Cli::try_parse_from(["grus-eda", "cts", "--help"])
         .expect_err("cts --help exits via DisplayHelp");
     assert_eq!(err.kind(), clap::error::ErrorKind::DisplayHelp);
@@ -989,11 +1007,16 @@ fn cli_cts_config_flags() {
         "--root-buf",
         "--wire-layer",
         "--max-loads",
+        "--dummy-cells",
         "strongest",
+        "tie-break",
         "sky130_fd_sc_hd__clkbuf_8",
         "sky130_fd_sc_hd__clkbuf_4",
         "sky130_fd_sc_hd__clkbuf_2",
+        "sky130_fd_sc_hd__clkbuf_1 sky130_fd_sc_hd__clkbuf_2",
         "sky130_fd_sc_hd__clkbuf_16",
+        "sky130_fd_sc_hd__clkinv_2",
+        "sky130_fd_sc_hd__inv_6",
         "met2",
         "(default: 8)",
     ] {
@@ -1039,6 +1062,50 @@ fn cli_cts_nondefault_buf_list_reaches_run_cts() {
     .expect_err("bogus buf_list macro must fail inside run_cts");
     assert!(
         format!("{err:#}").contains("cts_probe_missing_buf"),
+        "run_cts error must name the non-default macro: {err:#}"
+    );
+    assert!(!out_def.exists(), "no DEF may be written on cts failure");
+    assert!(!report_path.exists(), "no report may be written on cts failure");
+}
+
+/// A non-default `--dummy-cells` must reach `repair_clock_levels`'s
+/// `dummy_candidates`: a bogus macro in the list fails inside
+/// `run_cts` naming that macro, before any output is written.
+#[test]
+fn cli_cts_nondefault_dummy_cells_reaches_run_cts() {
+    let hd = sky130_hd();
+    let lib = require(hd.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib"));
+    let tlef = require(hd.join("techlef/sky130_fd_sc_hd__nom.tlef"));
+    let lef = require(hd.join("lef/sky130_fd_sc_hd.lef"));
+    let gcd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/designs/gcd");
+    let tag = format!("{}_{:?}", std::process::id(), std::thread::current().id());
+    let out_def = std::env::temp_dir().join(format!("grus_cli_cts_dummy_{tag}.def"));
+    let report_path = std::env::temp_dir().join(format!("grus_cli_cts_dummy_{tag}.json"));
+
+    let err = run(Cli::try_parse_from([
+        "grus-eda",
+        "cts",
+        "--tlef",
+        tlef.to_str().unwrap(),
+        "--lef",
+        lef.to_str().unwrap(),
+        "--lib",
+        lib.to_str().unwrap(),
+        "--def",
+        gcd.join("gcd.placed.def").to_str().unwrap(),
+        "--sdc",
+        gcd.join("gcd.cts.sdc").to_str().unwrap(),
+        "--def-out",
+        out_def.to_str().unwrap(),
+        "--report",
+        report_path.to_str().unwrap(),
+        "--dummy-cells",
+        "sky130_fd_sc_hd__clkbuf_1,cts_probe_missing_dummy",
+    ])
+    .unwrap())
+    .expect_err("bogus dummy_cells macro must fail inside run_cts");
+    assert!(
+        format!("{err:#}").contains("cts_probe_missing_dummy"),
         "run_cts error must name the non-default macro: {err:#}"
     );
     assert!(!out_def.exists(), "no DEF may be written on cts failure");
