@@ -87,14 +87,25 @@ stage; markers are evidence, cross-checked against
 4. **`check_placement`** —
    ```
    puts "CHECK_BEGIN"
-   check_placement -verbose
+   set chk_rc [catch {check_placement -verbose} chk_msg]
    puts "CHECK_END"
+   puts "CHECK_TCL_RC $chk_rc"
+   if {$chk_rc != 0} { puts "CHECK_TCL_ERROR $chk_msg" }
    ```
    `-verbose` because Q2 asks "how many, **of what
    kind**" — the placement probe's `validate` leg uses the
    same form; `emit_placement_probe.parse_check_placement`
    sums `check failed (N)` inside the markers and the
    bounded block excerpt preserves the per-kind lines.
+   Deviation recorded at run time: the committed script
+   wraps the call in `catch` — a bare `check_placement
+   -verbose` that finds violations raises a Tcl error
+   (`Error: analyze.tcl, N DPL-…`) which aborts the whole
+   script, so every later stage's metrics would be lost.
+   Both legs get the identical wrapper, so the
+   like-for-like premise holds; `CHECK_TCL_RC` /
+   `CHECK_TCL_ERROR` preserve the failure evidence the
+   uncaught form would have printed as a script abort.
 5. **`report_surface`** — verbatim from the cts probe /
    `generate_cts_ref.sh` step A:
    ```

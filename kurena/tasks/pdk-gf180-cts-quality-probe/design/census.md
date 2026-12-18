@@ -159,3 +159,90 @@ the `first_blocking_class` outcome — plus the
 is the machine-readable record; the appendix is the
 human-readable summary. No numbers are pre-filled —
 the appendix is written from captures, not expectations.
+
+## Measured results (run of 2026-12-18)
+
+`cts_quality_probe.sh all` on a fresh worktree
+(`inputs.decision = regenerated`,
+`first_pass_all_match = false` — the gitignored
+`runs/placement-probe/ref/gcd.ref.def` and
+`runs/cts-probe/ref/gcd.cts.def` were absent; the three
+committed upstream phases each ran once, exits 0/0/0,
+and post-regen all six inputs matched their oracles).
+Environment: python 3.15.3, Darwin 27.2.0 arm64,
+docker route `native`, image
+`ghcr.io/librelane/librelane:3.0.16` (pin `54435919…`),
+openroad `dcf36133a369…`, grus-eda 0.18.23.
+
+**Ours leg.** `cargo build --release` exit 0; one as-is
+`grus-eda cts` (spec-fixed gf180 flag surface), exit 0,
+322 ms, `completed = true`. DEF 64,798 B
+(`1d0078ea…`), report 641 B. Construction evidence:
+6 inserted instances (1× `clkbuf_16` root + 5×
+`clkbuf_8`), tree depth 2, 6 clock subnets, 35 sinks,
+`dummy_loads {}`, self-reported clock-net HPWL
+693.412 µm (its own basis — see below), DEF 422
+components / 297 signal nets.
+
+**Analyze legs.** Both legs ran all eight
+`ANALYZE-TIME` stages to completion, `openroad_analysis`
+exit 0, ~0.38 s each;
+`tcl_identical_modulo_def_path = true`. `check_placement`
+was caught (see `analysis.md` deviation): ref leg
+`violations = 6` (DPL-0006 site-aligned ×6 on the
+CTS-inserted cells + DPL-0033, `CHECK_TCL_RC 1`); ours
+leg `violations = null`,
+`parse_status = unparsed_failure_lines`,
+`CHECK_TCL_ERROR DPL-0386` — `BTerm clk has no shapes`:
+the ours DEF writer emits pins without `+ LAYER` shapes
+(and drops the VDD/VSS pins — `PINS 54` vs the
+reference's 56). Recorded, not fixed.
+
+**Two-sided metrics (delta = ours − ref).**
+
+| Metric | Ours | Ref | Delta |
+|---|---|---|---|
+| worst skew setup/hold (ns) | −0.002251033 | −0.002443712 | +0.000192679 |
+| insertion latency min/max (ns) | 0.525123 / 0.527374 | 0.539190 / 0.541634 | −0.014067 / −0.014260 |
+| clock sinks | 35 | 35 | 0 |
+| WNS setup (ns) | −6.515125 | −6.515028 | −0.000097 |
+| TNS setup (ns) | −216.854565 | −219.576484 | +2.721919 |
+| WNS hold (ns) | 0.488113 | 0.477956 | +0.010157 |
+| TNS hold (ns) | 0.0 | 0.0 | 0.0 |
+| check_placement violations | null (DPL-0386) | 6 | null |
+| clock-cell instances | 6 | 6 | 0 |
+| clock-net HPWL (dbu) | 1,174,894 | 1,227,598 | −52,704 |
+| def components | 422 | 422 | 0 |
+
+Clock-net HPWL in µm at each DEF's declared 2000
+dbu/µm: ours 587.447 µm vs ref 613.799 µm. The ours
+leg's *own* report says 693.412 µm — a different basis
+(grus-eda's internal wirelength vs OpenROAD's
+`getTermBBox` net-bbox sum); both channels are recorded
+separately (`comparison.metrics` vs
+`comparison.ours_construction`), never merged. Ours
+also shows +1 clock-net count (7 vs 6) and +1 signal
+net (297 vs 296) vs the reference DEF.
+
+**Reference recheck (Q4).** Every
+`reference_recheck.deltas` entry is **0** — the
+analysis-only re-measurement of `gcd.cts.def` reproduces
+the in-CTS census exactly (skew −0.002444, latency
+0.539190–0.541634, HPWL 613.799 µm, 422/296, 35 sinks,
+6 cells). `tree_depth` is single-sided (in-CTS only).
+The like-for-like surface is proven faithful.
+
+**Buffer census.** Ref tree: 5× `clkbuf_16` + 1×
+`clkbuf_2` dummy; ours tree: 1× `clkbuf_16` + 5×
+`clkbuf_8`, no dummy loads. Totals 6 = 6.
+
+**`first_blocking_class`: `placement_illegal`** (leg:
+ours) — evidence: `violations=null
+failure_lines=1 parse_status=unparsed_failure_lines
+tcl_error=DPL-0386`, excerpt `[ERROR DPL-0386] BTerm clk
+has no shapes.` The ours timing metrics are all present
+and recorded; the class names the disqualifier per
+`comparison.md`.
+
+Results entry: `docs/results/2026-12.md` —
+`### 2026-12-18 — pdk-gf180-cts-quality-probe`.
