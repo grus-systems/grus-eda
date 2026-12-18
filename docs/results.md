@@ -13,7 +13,7 @@ The chronological verification log is split by month so the index stays readable
 | month | entries | file |
 |---|---:|---|
 | 2026-11 | 169 | [`results/2026-11.md`](results/2026-11.md) |
-| 2026-12 | 97 | [`results/2026-12.md`](results/2026-12.md) |
+| 2026-12 | 98 | [`results/2026-12.md`](results/2026-12.md) |
 
 Rules for new entries:
 
@@ -47,6 +47,7 @@ Rules for new entries:
 - 2026-12-17 — pdk-gf180-congestion-probe: `grus-eda congestion`/`route --layer-adjust 0.3` on the gf180mcuD gcd reference DEF vs OpenROAD `global_route` — grids match on all printed fields, guide overlap 0.949, ours guide carries 17 EST-0026 missing-route warnings (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-17 — pdk-gf180-drt-delegation-probe: OpenROAD `read_guides`+`detailed_route` on the grus-eda guide vs `global_route` baseline on gf180mcuD gcd — both exit 0, 291/291 nets, 0 DRC/antenna; delegated wirelength −2.13 %, vias −7 (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-18 — pdk-gf180-cts-probe: OpenROAD `clock_tree_synthesis` completes on gf180mcuD gcd (6 instances, 35 sinks, depth 2); as-is `grus-eda cts` exits 1 at buffer-macro resolution — `grus_buffer_resolution` (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-18 — pdk-gf180-cts-quality-probe: both post-CTS DEFs through one identical analysis-only OpenROAD surface — skew −0.002251 vs −0.002444 ns, latency ~0.014 ns lower, TNS setup +2.72; ours DEF fails `check_placement` (DPL-0386, pins lack shapes) — `placement_illegal` (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 
