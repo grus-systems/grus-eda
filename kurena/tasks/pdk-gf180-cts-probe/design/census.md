@@ -27,7 +27,7 @@ logs/Tcl/DEFs/reports stay under gitignored
                 expected_sha256, expected_bytes, match,
                 decision} x5 ],
     "placement_rerun": {"phases_run": [...], "exits": {...},
-                        "runtimes_s": {...}} | null
+                        "runtimes_s": {...}} | []
   },
   "reference": { "...": "block from reference.md — ran,
                   command, exit_code, runtime_s, version,
@@ -250,7 +250,7 @@ Container re-exec exit 0 (2.291 s wall incl. docker); one
 `clock_tree_synthesis` 1645 ms, `repair_clock_nets` 5 ms,
 `set_wire_rc` 1 ms, `estimate_parasitics` 3 ms,
 `report_surface` 8 ms, `cts_census` 7 ms, `write_def` 2 ms.
-All 17 cross-checks pass (`inserted == buffers + dummys`,
+All 18 cross-checks pass (`inserted == buffers + dummys`,
 census tree/dummy == report_cts cells/dummys, dummy total ==
 CTS-0207, STA sink pins == report sinks, wcs == report skew
 setup+hold).

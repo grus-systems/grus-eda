@@ -666,9 +666,10 @@ def cmd_probe() -> int:
 
     cts_line_ok = (rec["metrics"]["cts_line"] or {}).get(
         "parse_status") == "ok"
+    report_ok = rec["metrics"].get("report_parse_status") == "ok"
     rec["completed"] = bool(
         rc == 0 and not timed_out and rec["out_def"]["present"]
-        and cts_line_ok
+        and cts_line_ok and report_ok
     )
 
     CTS_JSON.write_text(json.dumps(rec, indent=2) + "\n")
@@ -1839,11 +1840,16 @@ def first_blocking_class(artifacts: dict, reference: dict,
     comp = comparison or {}
     if comp.get("parse_status") in (None, "missing"):
         outputs_bad.append("comparison.json missing/unparsable")
-    ref_parse_bad = reference.get("parse_status") not in ("ok", "partial")
-    if outputs_bad or ref_parse_bad:
-        evid = "; ".join(outputs_bad[:5]) or (
-            f"reference parse_status={reference.get('parse_status')}"
-        )
+    ref_bad = []
+    if reference.get("parse_status") not in ("ok", "partial"):
+        ref_bad.append(
+            f"reference parse_status={reference.get('parse_status')}")
+    elif reference.get("ok") is not True:
+        ref_bad.append(
+            f"reference leg hollow: ok={reference.get('ok')} with "
+            f"parse_status={reference.get('parse_status')}")
+    if outputs_bad or ref_bad:
+        evid = "; ".join((outputs_bad + ref_bad)[:5])
         return res("output_parse", evid)
 
     # 12. none — both legs produced usable evidence.
