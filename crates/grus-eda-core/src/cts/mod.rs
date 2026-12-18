@@ -41,6 +41,16 @@ pub struct CtsConfig {
     /// Routing layer whose RC supplies the wire-cap estimate in buffer
     /// sizing — `met2`, the STA placement-RC layer.
     pub wire_layer: String,
+    /// Dummy-load candidate macros for post-build clock level repair
+    /// (§2.9 of docs/e5-cts.md). Each name must resolve to a macro
+    /// with exactly one non-power input and one non-power output in
+    /// the tech DB; the input pin's Liberty `cap_rise` is the load one
+    /// dummy adds. Order is a tie-break only — the greedy pick in
+    /// `plan_dummies` searches all candidates by |cap − remaining
+    /// deficit|. The `clkbuf` family gives fine granularity;
+    /// `clkinv_2`/`inv_6` cover large deficits; `clkdlybuf*` masters
+    /// are excluded — not 1-in/1-out buffer shape.
+    pub dummy_cells: Vec<String>,
 }
 
 impl Default for CtsConfig {
@@ -54,6 +64,15 @@ impl Default for CtsConfig {
             root_buf: "sky130_fd_sc_hd__clkbuf_16".to_string(),
             max_loads: 8,
             wire_layer: "met2".to_string(),
+            dummy_cells: vec![
+                "sky130_fd_sc_hd__clkbuf_1".to_string(),
+                "sky130_fd_sc_hd__clkbuf_2".to_string(),
+                "sky130_fd_sc_hd__clkbuf_4".to_string(),
+                "sky130_fd_sc_hd__clkbuf_8".to_string(),
+                "sky130_fd_sc_hd__clkbuf_16".to_string(),
+                "sky130_fd_sc_hd__clkinv_2".to_string(),
+                "sky130_fd_sc_hd__inv_6".to_string(),
+            ],
         }
     }
 }
@@ -243,6 +262,25 @@ mod tests {
             }
         }
         idx
+    }
+
+    /// `CtsConfig::default().dummy_cells` is exactly the previous
+    /// `DUMMY_CANDIDATES` list, in order — the single source of the
+    /// default.
+    #[test]
+    fn test_cts_config_default_dummy_cells() {
+        assert_eq!(
+            CtsConfig::default().dummy_cells,
+            [
+                "sky130_fd_sc_hd__clkbuf_1",
+                "sky130_fd_sc_hd__clkbuf_2",
+                "sky130_fd_sc_hd__clkbuf_4",
+                "sky130_fd_sc_hd__clkbuf_8",
+                "sky130_fd_sc_hd__clkbuf_16",
+                "sky130_fd_sc_hd__clkinv_2",
+                "sky130_fd_sc_hd__inv_6",
+            ]
+        );
     }
 
     /// T1 — clock-root discovery on gcd: one `core_clk` root on `clk`,
@@ -2391,14 +2429,16 @@ mod tests {
             load_design(design_name, &format!("{design_name}.placed.def"));
         let sdc = load_sdc(&design_dir(design_name).join(format!("{design_name}.cts.sdc")))
             .expect("SDC");
-        run_cts(&mut db, &tech, &lib, &sdc, &CtsConfig::default()).expect("run_cts");
+        let cfg = CtsConfig::default();
+        run_cts(&mut db, &tech, &lib, &sdc, &cfg).expect("run_cts");
         let inserted = cts_inserted_cells(&db);
         let roots = clock_roots(&db, &sdc).expect("clock_roots");
         let rc = WireRc::from_layer(&tech, "met2").expect("met2 RC");
         let par = estimate_placement_parasitics(&db, &tech, rc);
         let delays = clock_pin_delays(&db, &tech, &lib, &sdc, &par, &roots[..1], &|_| 1.0)
             .expect("clock_pin_delays");
-        let candidates = dummy_candidates(&tech, &lib).expect("dummy_candidates");
+        let candidates =
+            dummy_candidates(&tech, &lib, &cfg.dummy_cells).expect("dummy_candidates");
         RepairFixture {
             design: Design { tech, lib, db },
             sdc,
