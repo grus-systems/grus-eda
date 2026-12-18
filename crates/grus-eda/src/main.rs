@@ -543,21 +543,38 @@ struct IrdropArgs {
     out_dir: PathBuf,
 }
 
+fn split_cts_names(s: &str) -> Vec<String> {
+    s.split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|name| !name.is_empty())
+        .map(String::from)
+        .collect()
+}
+
 /// `--buf-list` value: buffer macros in TritonCTS `-buf_list` order
 /// (strongest → weakest), split on commas or whitespace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CtsBufList(Vec<String>);
 
 fn parse_cts_buf_list(s: &str) -> Result<CtsBufList, String> {
-    let names: Vec<String> = s
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .filter(|name| !name.is_empty())
-        .map(String::from)
-        .collect();
+    let names = split_cts_names(s);
     if names.is_empty() {
         return Err("must name at least one buffer macro".to_string());
     }
     Ok(CtsBufList(names))
+}
+
+/// `--dummy-cells` value: dummy-load candidate macros for §2.9 clock
+/// level repair, split on commas or whitespace. Order is a tie-break
+/// only — `plan_dummies` searches all candidates by |cap − deficit|.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CtsDummyCells(Vec<String>);
+
+fn parse_cts_dummy_cells(s: &str) -> Result<CtsDummyCells, String> {
+    let names = split_cts_names(s);
+    if names.is_empty() {
+        return Err("must name at least one dummy-load macro".to_string());
+    }
+    Ok(CtsDummyCells(names))
 }
 
 #[derive(Args, Debug)]
@@ -614,6 +631,20 @@ struct CtsArgs {
     )]
     max_loads: Option<usize>,
 
+    #[arg(
+        long,
+        value_name = "NAMES",
+        value_parser = parse_cts_dummy_cells,
+        help = "Dummy-load candidate macros for post-build clock level \
+                repair, as one whitespace- or comma-separated value; \
+                order is a tie-break only (default: \
+                \"sky130_fd_sc_hd__clkbuf_1 sky130_fd_sc_hd__clkbuf_2 \
+                sky130_fd_sc_hd__clkbuf_4 sky130_fd_sc_hd__clkbuf_8 \
+                sky130_fd_sc_hd__clkbuf_16 sky130_fd_sc_hd__clkinv_2 \
+                sky130_fd_sc_hd__inv_6\")"
+    )]
+    dummy_cells: Option<CtsDummyCells>,
+
     #[arg(long, help = "Write the buffer census report as JSON to this path")]
     report: Option<PathBuf>,
 }
@@ -625,6 +656,7 @@ impl CtsArgs {
             root_buf,
             max_loads,
             wire_layer,
+            dummy_cells,
         } = grus_eda_core::cts::CtsConfig::default();
         grus_eda_core::cts::CtsConfig {
             buf_list: self
@@ -635,6 +667,11 @@ impl CtsArgs {
             root_buf: self.root_buf.clone().unwrap_or(root_buf),
             max_loads: self.max_loads.unwrap_or(max_loads),
             wire_layer: self.wire_layer.clone().unwrap_or(wire_layer),
+            dummy_cells: self
+                .dummy_cells
+                .as_ref()
+                .map(|cells| cells.0.clone())
+                .unwrap_or(dummy_cells),
         }
     }
 }
