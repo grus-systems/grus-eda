@@ -318,8 +318,9 @@ counts, per-master census, warning/error census);
 `lef_skipped_statements`).
 
 **`first_blocking_class: grus_buffer_resolution`** —
-evidence `cts: buffer macro` (the verbatim anyhow line
-above). Evaluation order: artifacts all matched (no
+evidence is the verbatim anyhow line quoted above
+("Error: cts: buffer macro `sky130_fd_sc_hd__clkbuf_8`
+not in the tech DB"). Evaluation order: artifacts all matched (no
 `artifact_acquisition`), container re-exec exit 0 (no
 `container_handoff`), reference exit 0 with all markers
 completed (no `reference_cts`), grus leg ran and failed →

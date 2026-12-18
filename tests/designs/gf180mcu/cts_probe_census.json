@@ -1,6 +1,6 @@
 {
   "task": "pdk-gf180-cts-probe",
-  "generated_at": "2026-12-18T02:55:36Z",
+  "generated_at": "2026-12-18T03:02:04Z",
   "environment": {
     "python": "3.15.3",
     "platform": "Darwin 27.2.0 arm64",
@@ -43,7 +43,8 @@
         "sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
         "expected_sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
         "expected_bytes": 20122761,
-        "match": true
+        "match": true,
+        "decision": null
       },
       {
         "group": "pdk",
@@ -55,7 +56,8 @@
         "sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
         "expected_sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
         "expected_bytes": 671072,
-        "match": true
+        "match": true,
+        "decision": null
       },
       {
         "group": "pdk",
@@ -67,7 +69,8 @@
         "sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
         "expected_sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
         "expected_bytes": 33043,
-        "match": true
+        "match": true,
+        "decision": null
       },
       {
         "group": "artifact",
@@ -79,7 +82,8 @@
         "sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
         "expected_sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
         "expected_bytes": 8503,
-        "match": true
+        "match": true,
+        "decision": null
       },
       {
         "group": "direct_input",
@@ -91,7 +95,8 @@
         "sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
         "expected_sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
         "expected_bytes": 81621,
-        "match": true
+        "match": true,
+        "decision": "reused"
       }
     ]
   },
@@ -329,98 +334,91 @@
     "coded_lines": 48
   },
   "grus_eda": {
+    "ran": true,
+    "reason": null,
+    "argv": [
+      "grus-eda",
+      "cts",
+      "--tlef",
+      "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+      "--lef",
+      "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+      "--lib",
+      "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+      "--def",
+      "tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+      "--sdc",
+      "tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
+      "--def-out",
+      "tests/designs/gf180mcu/runs/cts-probe/probe/gcd.cts.ours.def",
+      "--report",
+      "tests/designs/gf180mcu/runs/cts-probe/probe/cts.report.json"
+    ],
+    "exit_code": 1,
+    "runtime_ms": 336,
+    "timed_out": false,
     "build": {
       "status": "ok",
       "exit_code": 0,
       "log_path": "runs/cts-probe/probe/cargo-build.log"
     },
-    "leg": {
-      "ran": true,
-      "reason": null,
-      "argv": [
-        "grus-eda",
-        "cts",
-        "--tlef",
-        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
-        "--lef",
-        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
-        "--lib",
-        "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
-        "--def",
-        "tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
-        "--sdc",
-        "tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
-        "--def-out",
-        "tests/designs/gf180mcu/runs/cts-probe/probe/gcd.cts.ours.def",
-        "--report",
-        "tests/designs/gf180mcu/runs/cts-probe/probe/cts.report.json"
+    "logs": {
+      "stdout": "runs/cts-probe/probe/cts.stdout.log",
+      "stderr": "runs/cts-probe/probe/cts.stderr.log"
+    },
+    "record_path": "runs/cts-probe/probe/cts.json",
+    "completed": false,
+    "metrics": {
+      "cts_line": {
+        "design": null,
+        "clock": null,
+        "buffers": null,
+        "depth": null,
+        "sinks": null,
+        "clock_net_hpwl_um": null,
+        "parse_status": "unavailable"
+      },
+      "lef_skipped_statements": 27,
+      "report": null,
+      "report_parse_status": "missing"
+    },
+    "load_phases": {
+      "observed": false,
+      "phases": {},
+      "expected": [
+        "cts.load.lef",
+        "cts.load.liberty",
+        "cts.load.def",
+        "cts.load.sdc",
+        "cts.tree",
+        "cts.write.def"
       ],
-      "exit_code": 1,
-      "runtime_ms": 336,
-      "timed_out": false,
-      "build": {
-        "status": "ok",
-        "exit_code": 0,
-        "log_path": "runs/cts-probe/probe/cargo-build.log"
-      },
-      "logs": {
-        "stdout": "runs/cts-probe/probe/cts.stdout.log",
-        "stderr": "runs/cts-probe/probe/cts.stderr.log"
-      },
-      "record_path": "runs/cts-probe/probe/cts.json",
-      "completed": false,
-      "metrics": {
-        "cts_line": {
-          "design": null,
-          "clock": null,
-          "buffers": null,
-          "depth": null,
-          "sinks": null,
-          "clock_net_hpwl_um": null,
-          "parse_status": "unavailable"
-        },
-        "lef_skipped_statements": 27,
-        "report": null,
-        "report_parse_status": "missing"
-      },
-      "load_phases": {
-        "observed": false,
-        "phases": {},
-        "expected": [
-          "cts.load.lef",
-          "cts.load.liberty",
-          "cts.load.def",
-          "cts.load.sdc",
-          "cts.tree",
-          "cts.write.def"
-        ],
-        "missing": [
-          "cts.load.lef",
-          "cts.load.liberty",
-          "cts.load.def",
-          "cts.load.sdc",
-          "cts.tree",
-          "cts.write.def"
-        ],
-        "note": "phase lines print only on the success path; absence on a failed run is expected and is not proof of failure position"
-      },
-      "warnings": [
-        "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+      "missing": [
+        "cts.load.lef",
+        "cts.load.liberty",
+        "cts.load.def",
+        "cts.load.sdc",
+        "cts.tree",
+        "cts.write.def"
       ],
-      "first_error": "Error: cts: buffer macro `sky130_fd_sc_hd__clkbuf_8` not in the tech DB",
-      "first_error_source": "stderr:first_err_re",
-      "out_def": {
-        "present": false,
-        "path": null,
-        "bytes": null,
-        "sha256": null
-      },
-      "report": {
-        "present": false,
-        "path": null,
-        "bytes": null,
-        "sha256": null
-      }
+      "note": "phase lines print only on the success path; absence on a failed run is expected and is not proof of failure position"
+    },
+    "warnings": [
+      "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+    ],
+    "first_error": "Error: cts: buffer macro `sky130_fd_sc_hd__clkbuf_8` not in the tech DB",
+    "first_error_source": "stderr:first_err_re",
+    "out_def": {
+      "present": false,
+      "path": null,
+      "bytes": null,
+      "sha256": null
+    },
+    "report": {
+      "present": false,
+      "path": null,
+      "bytes": null,
+      "sha256": null
     }
   },
   "buffer_family": {
@@ -452,6 +450,10 @@
           "VNW": "inout",
           "VPW": "inout",
           "VSS": "inout"
+        },
+        "pins": {
+          "I": "input",
+          "Z": "output"
         },
         "lib_pins": {
           "I": "input",
@@ -563,11 +565,11 @@
     }
   },
   "first_blocking_class": "grus_buffer_resolution",
-  "blocking_evidence": "cts: buffer macro",
+  "blocking_evidence": "Error: cts: buffer macro `sky130_fd_sc_hd__clkbuf_8` not in the tech DB",
   "warnings": [
     "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later.",
     "[WARNING CTS-0104] Clock wire resistance/capacitance values are zero.",
-    "[STDERR] Error: cts: buffer macro `sky130_fd_sc_hd__clkbuf_8` not in the tech DB"
+    "[ERROR STDERR] Error: cts: buffer macro `sky130_fd_sc_hd__clkbuf_8` not in the tech DB"
   ],
   "not_run": [
     "sta_endpoint_golden_on_post_cts_def",

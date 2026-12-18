@@ -1092,27 +1092,27 @@ def build_reference() -> dict:
 
 
 def build_grus_eda() -> dict:
-    """The grus-eda leg block (probe.md): the cts.json record plus the
-    cargo-build status, degraded to an explicit not_ran record."""
+    """The grus-eda leg record (probe.md / comparison.md): the
+    cts.json record — which already carries build/logs/metrics —
+    or an explicit not_ran record when the probe phase never
+    produced one."""
     be_s = read_text(PROBE_DIR / "cargo-build.exit").strip()
     build_exit = inum(be_s) if be_s else None
     build_log = PROBE_DIR / "cargo-build.log"
     build = {
         "status": ("ok" if build_exit == 0
-                   else "failed" if build_exit not in (None,) else "missing"),
+                   else "failed" if build_exit is not None else "missing"),
         "exit_code": build_exit,
         "log_path": (rel_design(build_log) if build_log.is_file() else None),
     }
-    rec = read_json(CTS_JSON)
-    if isinstance(rec, dict):
-        leg = dict(rec)
-    else:
+    leg = read_json(CTS_JSON)
+    if not isinstance(leg, dict):
         leg = not_ran_record(
             "cts.json missing — the probe phase did not run"
         )
     leg["build"] = build
     leg.setdefault("record_path", rel_design(CTS_JSON))
-    return {"build": build, "leg": leg}
+    return leg
 
 
 # ---------------------------------------------------------------------------
@@ -1270,6 +1270,7 @@ def buffer_family_census() -> dict:
                 if lef2.get("status") != "ok":
                     member["lef_detail_status"] = lef2.get("status")
             if lib2 is not None:
+                member["pins"] = lib2.get("pins")
                 member["lib_pins"] = lib2.get("pins")
                 member["lib_functions"] = lib2.get("functions")
                 member["output_pin"] = lib2.get("output_pin")
@@ -1491,26 +1492,40 @@ def comparison_parse_status(reference: dict, grus_leg: dict) -> str:
     return "failed"
 
 
+COMPARISON_INPUT_KEYS = {
+    "tt_liberty": LIB,
+    "cell_lef": LEF,
+    "tech_lef": TLEF,
+    "final_sdc": FINAL_SDC,
+    "reference_def": REF_DEF,
+}
+
+
+def comparison_inputs(artifacts: dict) -> dict:
+    """comparison.md inputs block: the five pinned inputs under
+    their spec names, path + sha256 from the artifacts record
+    (live hash as fallback)."""
+    by_path = {
+        f.get("host_path"): f for f in (artifacts.get("files") or [])
+    }
+    out = {}
+    for key, host in COMPARISON_INPUT_KEYS.items():
+        rec = by_path.get(str(host)) or {}
+        out[key] = {
+            "path": rec.get("host_path") or str(host),
+            "sha256": rec.get("sha256")
+            or (sha256_file(host) if host.is_file() else None),
+        }
+    return out
+
+
 def cmd_compare() -> int:
     CMP_DIR.mkdir(parents=True, exist_ok=True)
     reference = build_reference()
-    grus = build_grus_eda()
-    grus_leg = grus["leg"]
+    grus_leg = build_grus_eda()
 
     artifacts = read_json(ARTIFACTS_JSON) or {}
-    inputs = {}
-    for f in (artifacts.get("files") or []):
-        inputs[f.get("logical_path")] = {
-            "path": f.get("host_path"),
-            "sha256": f.get("sha256"),
-        }
-    if not inputs:
-        for spec in input_specs():
-            p = spec["host_path"]
-            inputs[spec["logical_path"]] = {
-                "path": str(p),
-                "sha256": sha256_file(p) if p.is_file() else None,
-            }
+    inputs = comparison_inputs(artifacts)
 
     shared = build_shared(reference, grus_leg)
     single = build_single_sided(reference, grus_leg)
@@ -1532,7 +1547,7 @@ def cmd_compare() -> int:
         "generated_at": iso_now(),
         "inputs": inputs,
         "reference": reference,
-        "grus_eda": grus,
+        "grus_eda": grus_leg,
         "shared": shared,
         "single_sided": single,
         "buffer_family": buffer_family,
@@ -1608,6 +1623,16 @@ def _first_match(text: str, res_list):
     return None
 
 
+def _excerpt(text: str, m) -> str:
+    """The full line containing match m — the verbatim evidence
+    excerpt census.md asks for, not just the regex hit."""
+    start = text.rfind("\n", 0, m.start()) + 1
+    end = text.find("\n", m.end())
+    if end == -1:
+        end = len(text)
+    return text[start:end].strip()[:300]
+
+
 def _grus_error_text(grus_leg: dict) -> str:
     parts = []
     if grus_leg.get("first_error"):
@@ -1644,23 +1669,23 @@ def _classify_grus_failure(grus_leg: dict):
         # precedes it in the captured text.
         idx = err.find(m.group(0))
         if "cts:" not in err[max(0, idx - 400):idx]:
-            return ("grus_def_write", m.group(0))
+            return ("grus_def_write", _excerpt(err, m))
 
     m = _first_match(err, LEGAL_ERROR_RES)
     if m:
-        return ("grus_legalization", m.group(0))
+        return ("grus_legalization", _excerpt(err, m))
     m = _first_match(err, TREE_ERROR_RES)
     if m:
-        return ("grus_tree_construction", m.group(0))
+        return ("grus_tree_construction", _excerpt(err, m))
     m = _first_match(err, CLOCK_ERROR_RES)
     if m:
-        return ("grus_clock_identification", m.group(0))
+        return ("grus_clock_identification", _excerpt(err, m))
     m = _first_match(err, WIRE_ERROR_RES)
     if m:
-        return ("grus_wire_layer", m.group(0))
+        return ("grus_wire_layer", _excerpt(err, m))
     m = _first_match(err, BUFFER_ERROR_RES)
     if m:
-        return ("grus_buffer_resolution", m.group(0))
+        return ("grus_buffer_resolution", _excerpt(err, m))
     # Residual cts:-prefixed anyhow error — the in-run_cts bucket.
     m = CTS_ANY_RE.search(err)
     if m:
@@ -1671,7 +1696,7 @@ def _classify_grus_failure(grus_leg: dict):
         return ("grus_tree_construction", line[:300])
     m = _first_match(err, LOAD_ERROR_RES)
     if m:
-        return ("grus_input_load", m.group(0))
+        return ("grus_input_load", _excerpt(err, m))
     if timed_out:
         return ("grus_tree_construction",
                 f"probe timed out after {PROBE_TIMEOUT_S}s with no "
@@ -1680,9 +1705,10 @@ def _classify_grus_failure(grus_leg: dict):
 
 
 def first_blocking_class(artifacts: dict, reference: dict,
-                         grus: dict, comparison: dict) -> dict:
+                         grus_leg: dict, comparison: dict) -> dict:
     """Ordered classifier (census.md). Returns {"class","evidence"} —
     the first category whose captured evidence is present wins."""
+    grus_leg = grus_leg or {}
 
     def res(cls, evidence):
         assert cls in BLOCKING_CLASSES, cls
@@ -1756,8 +1782,7 @@ def first_blocking_class(artifacts: dict, reference: dict,
                    f"log tail: {tail[:200]}")
 
     # 4-11. grus-eda leg, pipeline order.
-    grus_leg = ((grus or {}).get("leg")) or {}
-    build = ((grus or {}).get("build")) or grus_leg.get("build") or {}
+    build = grus_leg.get("build") or {}
     reason = grus_leg.get("reason")
 
     if not grus_leg.get("ran"):
@@ -1865,7 +1890,9 @@ def build_warnings(reference: dict, grus_leg: dict) -> list:
             err_text += read_text(HERE / rel) + "\n"
     for ln in err_text.splitlines():
         if re.search(r"(?i)(warning|error|panicked)", ln):
-            add(f"[STDERR] {ln.strip()[:170]}")
+            lvl = ("ERROR" if re.search(r"(?i)(error|panic)", ln)
+                   else "WARNING")
+            add(f"[{lvl} STDERR] {ln.strip()[:170]}")
     return warns[:20]
 
 
@@ -1875,6 +1902,10 @@ def build_warnings(reference: dict, grus_leg: dict) -> list:
 
 
 def input_file_records(artifacts: dict) -> list:
+    decisions = {
+        d.get("logical_path"): d.get("decision")
+        for d in (artifacts.get("direct_inputs") or [])
+    }
     return [
         {
             "group": f.get("group"),
@@ -1887,6 +1918,7 @@ def input_file_records(artifacts: dict) -> list:
             "expected_sha256": f.get("expected_sha256"),
             "expected_bytes": f.get("expected_bytes"),
             "match": f.get("match"),
+            "decision": decisions.get(f.get("logical_path")),
         }
         for f in (artifacts.get("files") or [])
     ]
@@ -1918,8 +1950,7 @@ def build_environment(reference: dict) -> dict:
 def cmd_census() -> int:
     artifacts = read_json(ARTIFACTS_JSON) or {}
     reference = build_reference()
-    grus = build_grus_eda()
-    grus_leg = grus["leg"]
+    grus_leg = build_grus_eda()
 
     comp_json = read_json(COMPARISON_JSON)
     if isinstance(comp_json, dict):
@@ -1941,7 +1972,7 @@ def cmd_census() -> int:
     if not isinstance(buffer_family, dict):
         buffer_family = buffer_family_census()
 
-    fbc = first_blocking_class(artifacts, reference, grus, comp_json)
+    fbc = first_blocking_class(artifacts, reference, grus_leg, comp_json)
 
     not_run = list(NOT_RUN)
     if not reference.get("ran"):
@@ -1963,7 +1994,7 @@ def cmd_census() -> int:
             "files": input_file_records(artifacts),
         },
         "reference": reference,
-        "grus_eda": grus,
+        "grus_eda": grus_leg,
         "buffer_family": buffer_family,
         "comparison": comparison,
         "first_blocking_class": fbc["class"],
