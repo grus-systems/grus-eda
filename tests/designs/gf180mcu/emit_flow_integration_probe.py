@@ -396,6 +396,20 @@ def cmd_artifacts(post_regen: bool, placement_artifacts_exit,
         d.get("logical_path"): d for d in (prior.get("direct_inputs") or [])
     }
 
+    # A bare re-check after a cascade must not erase the provenance of
+    # how the pinned inputs were obtained: when every input still
+    # matches and the prior record is a successful regen, carry
+    # decision / first_pass / regen / per-input first_pass_match
+    # forward unchanged. Without this a stray `artifacts` invocation
+    # rewrites the record as reused/regen=[] and the census loses the
+    # fact that the committed upstream cascade actually ran.
+    preserve = (
+        not post_regen
+        and all_match
+        and prior.get("decision") == "regenerated"
+        and bool(prior.get("regen"))
+    )
+
     if post_regen:
         decision = "regenerated" if all_match else "mismatch"
         first_pass = prior.get("first_pass_all_match")
@@ -405,6 +419,12 @@ def cmd_artifacts(post_regen: bool, placement_artifacts_exit,
             placement_artifacts_exit, placement_ref_exit, cts_ref_exit
         )
         regen["post_regen_all_match"] = all_match
+    elif preserve:
+        decision = prior.get("decision") or "regenerated"
+        first_pass = prior.get("first_pass_all_match")
+        if first_pass is None:
+            first_pass = False
+        regen = prior.get("regen")
     else:
         decision = "reused" if all_match else "regenerated"
         first_pass = all_match
@@ -412,20 +432,21 @@ def cmd_artifacts(post_regen: bool, placement_artifacts_exit,
         # upstream cascade this probe is permitted to run.
         regen = []
 
+    provenance_mode = post_regen or preserve
     direct_inputs = []
     for rec in direct_recs:
         prior_d = prior_direct.get(rec["logical_path"]) or {}
         payload = {
             "logical_path": rec["logical_path"],
             "group": rec["group"],
-            "decision": _direct_decision(rec, prior_d, post_regen),
+            "decision": _direct_decision(rec, prior_d, provenance_mode),
             "bytes": rec["bytes"],
             "sha256": rec["sha256"],
             "expected_sha256": rec["expected_sha256"],
             "expected_bytes": rec["expected_bytes"],
             "match": rec["match"],
             "first_pass_match": (
-                rec["match"] if not post_regen
+                rec["match"] if not provenance_mode
                 else prior_d.get("first_pass_match")
             ),
         }
@@ -1338,9 +1359,12 @@ def parse_routing_leg(leg: str, via_meaning: dict) -> dict:
 
 def _leg_stage_statuses(cfg: dict, rec: dict) -> dict:
     """Per-stage completion for the completion matrix. Marker stages
-    come from DRT-TIME evidence; read_inputs is derived (a completed
-    first marker proves the reads succeeded); write_def has no marker
-    — completed iff exit 0 and the routed DEF stamp exists."""
+    come from DRT-TIME evidence; read_inputs is derived from pre-route
+    evidence — the DRT-SURFACE dumps and the bare check_antennas probe
+    run after read_lef/read_def/read_sdc, so either proves the inputs
+    were read even when the first routing command then fails (a ref
+    global_route failure is drt_run, not drt_input); write_def has no
+    marker — completed iff exit 0 and the routed DEF stamp exists."""
     out = {}
     if rec.get("skip_reason") or not rec.get("ran"):
         for s in cfg["stage_order"]:
@@ -1350,9 +1374,11 @@ def _leg_stage_statuses(cfg: dict, rec: dict) -> dict:
     exit_code = rec.get("exit")
     def_stamp = (rec.get("outputs") or {}).get("routed_def") or {}
     def_ok = bool(def_stamp.get("sha256"))
+    inputs_read = ((rec.get("surface_count") or 0) > 0
+                   or bool(rec.get("antenna_probe")))
     for s in cfg["stage_order"]:
         if s == "read_inputs":
-            out[s] = "completed" if phases else "failed"
+            out[s] = "completed" if inputs_read else "failed"
         elif s == "write_def":
             if exit_code == 0 and def_ok:
                 out[s] = "completed"
@@ -1383,10 +1409,30 @@ def build_routing(via_meaning: dict) -> dict:
     wl_r = ref.get("wirelength_um")
     rt_o = (ours.get("times") or {}).get("total_route_s")
     rt_r = (ref.get("times") or {}).get("total_route_s")
+
+    def via_layer_count(leg_rec: dict, layer: str):
+        """Per-cut-layer via count for one leg; None when the leg
+        produced no parsed routed-DEF via census — a missing side
+        stays null, never a fabricated 0."""
+        vias = leg_rec.get("vias") or {}
+        if vias.get("total") is None:
+            return None
+        return (vias.get("per_cut_layer") or {}).get(layer, 0)
+
     via_layers = sorted(
-        set((ours.get("vias") or {}).get("per_cut_layer") or {})
-        | set((ref.get("vias") or {}).get("per_cut_layer") or {})
+        set(((ours.get("vias") or {}).get("per_cut_layer")) or {})
+        | set(((ref.get("vias") or {}).get("per_cut_layer")) or {})
     )
+    vias_per_cut_layer = {}
+    for layer in via_layers:
+        o = via_layer_count(ours, layer)
+        r = via_layer_count(ref, layer)
+        vias_per_cut_layer[layer] = {
+            "ours": o,
+            "ref": r,
+            "delta": (o - r) if (o is not None and r is not None)
+                     else None,
+        }
     comparison = {
         "runtime_s": {
             "ours": rt_o, "ref": rt_r,
@@ -1401,21 +1447,12 @@ def build_routing(via_meaning: dict) -> dict:
         "vias_total": delta(
             "vias_total",
             lambda v: (v.get("vias") or {}).get("total")),
-        "vias_per_cut_layer": {
-            layer: {
-                "ours": ((ours.get("vias") or {}).get("per_cut_layer") or {})
-                        .get(layer, 0),
-                "ref": ((ref.get("vias") or {}).get("per_cut_layer") or {})
-                       .get(layer, 0),
-                "delta": (
-                    ((ours.get("vias") or {}).get("per_cut_layer") or {})
-                    .get(layer, 0)
-                    - ((ref.get("vias") or {}).get("per_cut_layer") or {})
-                    .get(layer, 0)
-                ),
-            }
-            for layer in via_layers
-        },
+        "vias_per_cut_layer": vias_per_cut_layer,
+        "vias_per_cut_layer_note": (
+            "a null per-layer count means that leg produced no parsed "
+            "routed-DEF via census (routing.<leg>.vias.total is null); "
+            "0 is a genuine count only when the leg's census exists"
+        ),
         "drc_violations": {
             "ours": ours.get("drc_violations"),
             "ref": ref.get("drc_violations"),
@@ -1460,22 +1497,32 @@ def build_routing(via_meaning: dict) -> dict:
 
 
 def _guide_summary(parsed: dict) -> dict:
+    """Compact guide census; counts are null with a reason when the
+    guide file is missing or unparseable — never a fabricated 0."""
     nets = parsed.get("nets") or []
-    boxes = sum(len(b) for _r, _k, b in nets)
+    ok = parsed.get("parse_status") == "ok"
     hist = {}
-    for _raw, _key, bx in nets:
-        for b in bx:
-            hist[b[4]] = hist.get(b[4], 0) + 1
-    return {
+    if ok:
+        for _raw, _key, bx in nets:
+            for b in bx:
+                hist[b[4]] = hist.get(b[4], 0) + 1
+    out = {
         "path": parsed.get("path"),
         "present": parsed.get("present"),
         "parse_status": parsed.get("parse_status"),
-        "nets": len(nets),
-        "boxes": boxes,
+        "nets": len(nets) if ok else None,
+        "boxes": (sum(len(b) for _r, _k, b in nets) if ok else None),
         "bytes": parsed.get("bytes"),
         "sha256": parsed.get("sha256"),
-        "layer_histogram": {k: hist[k] for k in sorted(hist)},
+        "layer_histogram": (
+            {k: hist[k] for k in sorted(hist)} if ok else None),
     }
+    if not ok:
+        out["reason"] = parsed.get("error") or (
+            f"guide file {parsed.get('parse_status')}: "
+            f"{parsed.get('path')}"
+        )
+    return out
 
 
 def _no_cts_committed() -> dict:

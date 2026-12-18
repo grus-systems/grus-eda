@@ -1,6 +1,6 @@
 {
   "probe": "flow-integration-probe",
-  "generated_at": "2026-12-18T14:14:38Z",
+  "generated_at": "2026-12-18T14:35:41Z",
   "environment": {
     "python": "3.15.3",
     "platform": "Darwin 27.2.0 arm64",
@@ -52,45 +52,67 @@
     }
   },
   "inputs": {
-    "decision": "reused",
-    "first_pass_all_match": true,
-    "generated_at": "2026-12-18T14:04:17Z",
+    "decision": "regenerated",
+    "first_pass_all_match": false,
+    "generated_at": "2026-12-18T14:35:38Z",
     "direct_inputs": [
       {
         "logical_path": "runs/placement-probe/canonical/gcd.floorplan.def",
         "group": "direct_input",
-        "decision": "reused",
+        "decision": "regenerated",
         "bytes": 77071,
         "sha256": "605e875f9184e490432d05b2beaf9b4a4d4d827c14b3ba39a6811566d15fee82",
         "expected_sha256": "605e875f9184e490432d05b2beaf9b4a4d4d827c14b3ba39a6811566d15fee82",
         "expected_bytes": 77071,
         "match": true,
-        "first_pass_match": true
+        "first_pass_match": false
       },
       {
         "logical_path": "runs/placement-probe/ref/gcd.ref.def",
         "group": "provenance_input",
-        "decision": "reused",
+        "decision": "regenerated",
         "bytes": 81621,
         "sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
         "expected_sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
         "expected_bytes": 81621,
         "match": true,
-        "first_pass_match": true
+        "first_pass_match": false
       },
       {
         "logical_path": "runs/cts-probe/ref/gcd.cts.def",
         "group": "reference_def",
-        "decision": "reused",
+        "decision": "regenerated",
         "bytes": 108230,
         "sha256": "4acc2dafa98338059a52f8407bd4b5c251788e6c90da89f220a7de5b5f919569",
         "expected_sha256": "4acc2dafa98338059a52f8407bd4b5c251788e6c90da89f220a7de5b5f919569",
         "expected_bytes": 108230,
         "match": true,
-        "first_pass_match": true
+        "first_pass_match": false
       }
     ],
-    "regen": [],
+    "regen": {
+      "phases_run": [
+        "placement_artifacts",
+        "placement_ref",
+        "cts_ref"
+      ],
+      "exits": {
+        "placement_artifacts": 0,
+        "placement_ref": 0,
+        "cts_ref": 0
+      },
+      "runtimes_s": {
+        "placement_artifacts": 0.057,
+        "placement_ref": 1.069,
+        "cts_ref": 2.519
+      },
+      "log_paths": [
+        "runs/flow-integration-probe/artifacts/placement_artifacts.log",
+        "runs/flow-integration-probe/artifacts/placement_ref.log",
+        "runs/flow-integration-probe/artifacts/cts_ref.log"
+      ],
+      "post_regen_all_match": true
+    },
     "files": [
       {
         "group": "pdk",
@@ -1040,20 +1062,21 @@
       "vias_per_cut_layer": {
         "Via1": {
           "ours": 947,
-          "ref": 0,
-          "delta": 947
+          "ref": null,
+          "delta": null
         },
         "Via2": {
           "ours": 725,
-          "ref": 0,
-          "delta": 725
+          "ref": null,
+          "delta": null
         },
         "Via3": {
           "ours": 6,
-          "ref": 0,
-          "delta": 6
+          "ref": null,
+          "delta": null
         }
       },
+      "vias_per_cut_layer_note": "a null per-layer count means that leg produced no parsed routed-DEF via census (routing.<leg>.vias.total is null); 0 is a genuine count only when the leg's census exists",
       "drc_violations": {
         "ours": 0,
         "ref": null,
