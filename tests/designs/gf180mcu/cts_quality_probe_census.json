@@ -1,0 +1,1072 @@
+{
+  "probe": "cts-quality-probe",
+  "generated_at": "2026-12-18T10:59:44Z",
+  "environment": {
+    "python": "3.15.3",
+    "platform": "Darwin 27.2.0 arm64",
+    "container_image": "ghcr.io/librelane/librelane:3.0.16",
+    "container_image_pin": "54435919abffb937387ec956209f9cf5fd2dfbee",
+    "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+    "pdk": {
+      "root": "/Users/q0tzly/.ciel",
+      "variant": "gf180mcuD",
+      "lib": {
+        "path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+        "bytes": 20122761,
+        "sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a"
+      },
+      "lef": {
+        "path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+        "bytes": 671072,
+        "sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b"
+      },
+      "tlef": {
+        "path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+        "bytes": 33043,
+        "sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65"
+      }
+    },
+    "grus_eda_version": "grus-eda 0.18.23",
+    "grus_build": {
+      "status": "ok",
+      "exit_code": 0,
+      "binary": "target/release/grus-eda"
+    }
+  },
+  "inputs": {
+    "decision": "regenerated",
+    "first_pass_all_match": false,
+    "generated_at": "2026-12-18T10:49:43Z",
+    "direct_inputs": [
+      {
+        "logical_path": "runs/placement-probe/ref/gcd.ref.def",
+        "group": "direct_input",
+        "decision": "regenerated",
+        "bytes": 81621,
+        "sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+        "expected_sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+        "expected_bytes": 81621,
+        "match": true,
+        "first_pass_match": false
+      },
+      {
+        "logical_path": "runs/cts-probe/ref/gcd.cts.def",
+        "group": "reference_def",
+        "decision": "regenerated",
+        "bytes": 108230,
+        "sha256": "4acc2dafa98338059a52f8407bd4b5c251788e6c90da89f220a7de5b5f919569",
+        "expected_sha256": "4acc2dafa98338059a52f8407bd4b5c251788e6c90da89f220a7de5b5f919569",
+        "expected_bytes": 108230,
+        "match": true,
+        "first_pass_match": false
+      }
+    ],
+    "regen": {
+      "phases_run": [
+        "placement_artifacts",
+        "placement_ref",
+        "cts_ref"
+      ],
+      "exits": {
+        "placement_artifacts": 0,
+        "placement_ref": 0,
+        "cts_ref": 0
+      },
+      "runtimes_s": {
+        "placement_artifacts": 0.054,
+        "placement_ref": 0.968,
+        "cts_ref": 2.486
+      },
+      "log_paths": [
+        "runs/cts-quality-probe/artifacts/placement_artifacts.log",
+        "runs/cts-quality-probe/artifacts/placement_ref.log",
+        "runs/cts-quality-probe/artifacts/cts_ref.log"
+      ],
+      "post_regen_all_match": true
+    },
+    "files": [
+      {
+        "group": "pdk",
+        "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+        "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+        "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+        "present": true,
+        "bytes": 20122761,
+        "sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+        "expected_sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a",
+        "expected_bytes": 20122761,
+        "match": true
+      },
+      {
+        "group": "pdk",
+        "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+        "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+        "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+        "present": true,
+        "bytes": 671072,
+        "sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+        "expected_sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b",
+        "expected_bytes": 671072,
+        "match": true
+      },
+      {
+        "group": "pdk",
+        "logical_path": "libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+        "host_path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+        "container_path": "/pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+        "present": true,
+        "bytes": 33043,
+        "sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+        "expected_sha256": "1e15a88b384e015e5609a163fb8ce961309e122d450a69e189e57e528d464d65",
+        "expected_bytes": 33043,
+        "match": true
+      },
+      {
+        "group": "artifact",
+        "logical_path": "runs/probe/final/sdc/gcd.sdc",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-cts-quality-probe/tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
+        "container_path": "/work/tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
+        "present": true,
+        "bytes": 8503,
+        "sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
+        "expected_sha256": "c01130eb564dadc38e369bc731445b23dec96906ed6d8edd28e0d72f8f7710c4",
+        "expected_bytes": 8503,
+        "match": true
+      },
+      {
+        "group": "direct_input",
+        "logical_path": "runs/placement-probe/ref/gcd.ref.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-cts-quality-probe/tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+        "container_path": "/work/tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+        "present": true,
+        "bytes": 81621,
+        "sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+        "expected_sha256": "04772711e3caeaf74fd54d678d353c266ac33ad56632b979e07ec8ebd9ebbf3e",
+        "expected_bytes": 81621,
+        "match": true
+      },
+      {
+        "group": "reference_def",
+        "logical_path": "runs/cts-probe/ref/gcd.cts.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pdk-gf180-cts-quality-probe/tests/designs/gf180mcu/runs/cts-probe/ref/gcd.cts.def",
+        "container_path": "/work/tests/designs/gf180mcu/runs/cts-probe/ref/gcd.cts.def",
+        "present": true,
+        "bytes": 108230,
+        "sha256": "4acc2dafa98338059a52f8407bd4b5c251788e6c90da89f220a7de5b5f919569",
+        "expected_sha256": "4acc2dafa98338059a52f8407bd4b5c251788e6c90da89f220a7de5b5f919569",
+        "expected_bytes": 108230,
+        "match": true
+      }
+    ]
+  },
+  "ours_leg": {
+    "ran": true,
+    "reason": null,
+    "argv": [
+      "grus-eda",
+      "cts",
+      "--tlef",
+      "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef",
+      "--lef",
+      "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+      "--lib",
+      "pdk/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+      "--def",
+      "tests/designs/gf180mcu/runs/placement-probe/ref/gcd.ref.def",
+      "--sdc",
+      "tests/designs/gf180mcu/runs/probe/final/sdc/gcd.sdc",
+      "--def-out",
+      "tests/designs/gf180mcu/runs/cts-quality-probe/ours/gcd.cts.ours.def",
+      "--report",
+      "tests/designs/gf180mcu/runs/cts-quality-probe/ours/cts.report.json",
+      "--root-buf",
+      "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16",
+      "--buf-list",
+      "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8 gf180mcu_fd_sc_mcu7t5v0__clkbuf_4 gf180mcu_fd_sc_mcu7t5v0__clkbuf_2",
+      "--wire-layer",
+      "Metal2",
+      "--dummy-cells",
+      "gf180mcu_fd_sc_mcu7t5v0__clkbuf_1 gf180mcu_fd_sc_mcu7t5v0__clkbuf_2 gf180mcu_fd_sc_mcu7t5v0__clkbuf_4 gf180mcu_fd_sc_mcu7t5v0__clkbuf_8 gf180mcu_fd_sc_mcu7t5v0__clkbuf_16 gf180mcu_fd_sc_mcu7t5v0__clkinv_2 gf180mcu_fd_sc_mcu7t5v0__inv_4"
+    ],
+    "exit_code": 0,
+    "runtime_ms": 322,
+    "timed_out": false,
+    "build": {
+      "status": "ok",
+      "exit_code": 0,
+      "log_path": "runs/cts-quality-probe/ours/cargo-build.log"
+    },
+    "logs": {
+      "stdout": "runs/cts-quality-probe/ours/cts.stdout.log",
+      "stderr": "runs/cts-quality-probe/ours/cts.stderr.log"
+    },
+    "record_path": "runs/cts-quality-probe/ours/cts.json",
+    "completed": true,
+    "metrics": {
+      "cts_line": {
+        "design": "gcd",
+        "clock": "core_clk",
+        "buffers": 6,
+        "depth": 2,
+        "sinks": 35,
+        "clock_net_hpwl_um": 693.412,
+        "parse_status": "ok"
+      },
+      "lef_skipped_statements": 27,
+      "report": {
+        "design": "gcd",
+        "clock": "core_clk",
+        "cts_root_buf": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16",
+        "cts_buf_list": [
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8",
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_4",
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2"
+        ],
+        "inserted_instances": 6,
+        "tree_buffers": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16": 1,
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8": 5
+        },
+        "dummy_loads": {},
+        "clock_subnets": 6,
+        "sinks": 35,
+        "tree_depth": 2,
+        "avg_sink_wirelength_um": 29.254257142857142,
+        "clock_net_wirelength_um": 693.412,
+        "clock_net_wirelength_basis": "hpwl",
+        "def_components": 422,
+        "def_signal_nets": 297
+      },
+      "report_parse_status": "ok",
+      "report_fields": {
+        "design": true,
+        "clock": true,
+        "cts_root_buf": true,
+        "cts_buf_list": true,
+        "inserted_instances": true,
+        "tree_buffers": true,
+        "dummy_loads": true,
+        "clock_subnets": true,
+        "sinks": true,
+        "tree_depth": true,
+        "avg_sink_wirelength_um": true,
+        "clock_net_wirelength_um": true,
+        "clock_net_wirelength_basis": true,
+        "def_components": true,
+        "def_signal_nets": true
+      }
+    },
+    "load_phases": {
+      "observed": true,
+      "phases": {
+        "cts.load.lef": {
+          "ms": 7.06,
+          "count": 1
+        },
+        "cts.load.liberty": {
+          "ms": 10.37,
+          "count": 1
+        },
+        "cts.load.def": {
+          "ms": 1.08,
+          "count": 1
+        },
+        "cts.load.sdc": {
+          "ms": 0.58,
+          "count": 1
+        },
+        "place.legal.abacus": {
+          "ms": 0.14,
+          "count": 1
+        },
+        "place.legal.verify": {
+          "ms": 0.06,
+          "count": 2
+        },
+        "place.legal.pre": {
+          "ms": 0.09,
+          "count": 1
+        },
+        "place.legal.pass1": {
+          "ms": 0.02,
+          "count": 4
+        },
+        "place.legal.resync": {
+          "ms": 0.04,
+          "count": 4
+        },
+        "place.legal.pass2": {
+          "ms": 0.0,
+          "count": 4
+        },
+        "place.legal.pass3": {
+          "ms": 0.01,
+          "count": 4
+        },
+        "cts.tree": {
+          "ms": 1.94,
+          "count": 1
+        },
+        "cts.write.def": {
+          "ms": 0.43,
+          "count": 1
+        }
+      },
+      "expected": [
+        "cts.load.lef",
+        "cts.load.liberty",
+        "cts.load.def",
+        "cts.load.sdc",
+        "cts.tree",
+        "cts.write.def"
+      ],
+      "missing": [],
+      "note": "phase lines print only on the success path; absence on a failed run is expected and is not proof of failure position"
+    },
+    "warnings": [
+      "lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+    ],
+    "first_error": null,
+    "first_error_source": null,
+    "out_def": {
+      "present": true,
+      "path": "runs/cts-quality-probe/ours/gcd.cts.ours.def",
+      "bytes": 64798,
+      "sha256": "1d0078ead32ccf50829e194a8149194d6be55b90a007035f302aedecc859178a"
+    },
+    "report": {
+      "present": true,
+      "path": "runs/cts-quality-probe/ours/cts.report.json",
+      "bytes": 641,
+      "sha256": "551709f5484b81d079aa32e3bd58763864be542d0b0015779dab04d914bdadf9"
+    }
+  },
+  "analysis": {
+    "ref": {
+      "leg": "ref",
+      "ran": true,
+      "skipped_reason": null,
+      "staged_def": {
+        "path": "runs/cts-quality-probe/analyze/ref/gcd.cts.def",
+        "bytes": 108230,
+        "sha256": "4acc2dafa98338059a52f8407bd4b5c251788e6c90da89f220a7de5b5f919569",
+        "source_path": "runs/cts-probe/ref/gcd.cts.def",
+        "source_sha256": "4acc2dafa98338059a52f8407bd4b5c251788e6c90da89f220a7de5b5f919569",
+        "matches_source": true
+      },
+      "tcl": {
+        "path": "runs/cts-quality-probe/analyze/ref/analyze.tcl",
+        "sha256": "34c752c82e60510f3008fda866ad5aa2d574cfac1287d6f1a605244de7d1c663"
+      },
+      "openroad_analysis": {
+        "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/cts-quality-probe/analyze/ref/analyze.tcl",
+        "exit_code": 0,
+        "runtime_s": 0.381,
+        "log_path": "runs/cts-quality-probe/analyze/ref/openroad_analysis.log",
+        "ok": true
+      },
+      "stages": {
+        "read_inputs": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 257
+        },
+        "set_wire_rc": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 0
+        },
+        "estimate_parasitics": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 6
+        },
+        "check_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 1
+        },
+        "report_surface": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 6
+        },
+        "clock_metrics": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 4
+        },
+        "timing_slack": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 2
+        },
+        "instance_census": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 2
+        }
+      },
+      "last_completed_stage": "instance_census",
+      "check_placement": {
+        "violations": 6,
+        "violations_parsed": true,
+        "failure_lines": 2,
+        "parse_status": "ok",
+        "violation_lines": [
+          "[WARNING DPL-0006] Site aligned check failed (6).",
+          "[ERROR DPL-0033] detailed placement checks failed."
+        ],
+        "check_block_excerpt": "[WARNING DPL-0006] Site aligned check failed (6).\n clkbuf_0_clk\n clkbuf_2_0__f_clk\n clkbuf_2_1__f_clk\n clkbuf_2_2__f_clk\n clkbuf_2_3__f_clk\n clkload0\n[ERROR DPL-0033] detailed placement checks failed.",
+        "tcl_rc": 1,
+        "tcl_error": "DPL-0033"
+      },
+      "clock_skew": {
+        "wcs_setup": -0.0024437119686153263,
+        "wcs_hold": -0.0024437119686153263,
+        "setup_table": {
+          "clock": "core_clk",
+          "skew": -0.002444,
+          "source_latency": 0.53919,
+          "target_latency": -0.541634
+        },
+        "hold_table": {
+          "clock": "core_clk",
+          "skew": -0.002444,
+          "source_latency": 0.53919,
+          "target_latency": -0.541634
+        },
+        "parse_status": "ok"
+      },
+      "insertion_latency": {
+        "lat_min": 0.53919,
+        "lat_max": 0.541634,
+        "sink_pins": 35,
+        "parse_status": "ok"
+      },
+      "wns_tns": {
+        "wns_setup_ns": -6.515028,
+        "tns_setup_ns": -219.576484,
+        "wns_hold_ns": 0.477956,
+        "tns_hold_ns": 0.0,
+        "parse_status": "ok"
+      },
+      "census": {
+        "lines": 6,
+        "malformed": 0,
+        "total": 6,
+        "per_master": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16": {
+            "count": 5,
+            "fanout_min": 5,
+            "fanout_max": 10,
+            "fanout_mean": 9.0
+          },
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2": {
+            "count": 1,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          }
+        },
+        "tree": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16": 5
+        },
+        "dummy": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2": 1
+        },
+        "parse_status": "ok",
+        "clock_cell_instances": 6
+      },
+      "clock_net": {
+        "count": 6,
+        "hpwl_dbu": 1227598,
+        "def_units_dbu_per_micron": 2000,
+        "hpwl_um": 613.799
+      },
+      "def_stats": {
+        "components": 422,
+        "signal_nets": 296,
+        "def_units_dbu_per_micron": 2000
+      },
+      "scalars": {
+        "def_components": 422,
+        "def_signal_nets": 296,
+        "clock_cell_instances": 6,
+        "sink_pins": 35,
+        "lat_min": 0.53919,
+        "lat_max": 0.541634,
+        "wcs_setup": -0.0024437119686153263,
+        "wcs_hold": -0.0024437119686153263,
+        "wns_setup_ns": -6.515028,
+        "tns_setup_ns": -219.576484,
+        "wns_hold_ns": 0.477956,
+        "tns_hold_ns": 0.0,
+        "clock_net_count": 6,
+        "clock_net_hpwl_dbu": 1227598
+      },
+      "scalars_present": [
+        "clock_cell_instances",
+        "clock_net_count",
+        "clock_net_hpwl_dbu",
+        "def_components",
+        "def_signal_nets",
+        "lat_max",
+        "lat_min",
+        "sink_pins",
+        "tns_hold_ns",
+        "tns_setup_ns",
+        "wcs_hold",
+        "wcs_setup",
+        "wns_hold_ns",
+        "wns_setup_ns"
+      ],
+      "warning_error_census": {
+        "WARNING": {
+          "ODB-0220": 1,
+          "DPL-0006": 1
+        },
+        "ERROR": {
+          "DPL-0033": 1
+        },
+        "INFO_total": 13
+      },
+      "coded_lines": 16,
+      "warning_excerpts": [
+        "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later.",
+        "[WARNING DPL-0006] Site aligned check failed (6).",
+        "[ERROR DPL-0033] detailed placement checks failed."
+      ],
+      "ok": true,
+      "parse_status": "ok"
+    },
+    "ours": {
+      "leg": "ours",
+      "ran": true,
+      "skipped_reason": null,
+      "staged_def": {
+        "path": "runs/cts-quality-probe/analyze/ours/gcd.cts.def",
+        "bytes": 64798,
+        "sha256": "1d0078ead32ccf50829e194a8149194d6be55b90a007035f302aedecc859178a",
+        "source_path": "runs/cts-quality-probe/ours/gcd.cts.ours.def",
+        "source_sha256": "1d0078ead32ccf50829e194a8149194d6be55b90a007035f302aedecc859178a",
+        "matches_source": true
+      },
+      "tcl": {
+        "path": "runs/cts-quality-probe/analyze/ours/analyze.tcl",
+        "sha256": "26b4145e0b172c3f969f95a73f99e7353e7e7de3701a45f1dc215d00c879395e"
+      },
+      "openroad_analysis": {
+        "command": "openroad -no_init -no_splash /work/tests/designs/gf180mcu/runs/cts-quality-probe/analyze/ours/analyze.tcl",
+        "exit_code": 0,
+        "runtime_s": 0.376,
+        "log_path": "runs/cts-quality-probe/analyze/ours/openroad_analysis.log",
+        "ok": true
+      },
+      "stages": {
+        "read_inputs": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 258
+        },
+        "set_wire_rc": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 0
+        },
+        "estimate_parasitics": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 5
+        },
+        "check_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 1
+        },
+        "report_surface": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 6
+        },
+        "clock_metrics": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 5
+        },
+        "timing_slack": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 2
+        },
+        "instance_census": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 2
+        }
+      },
+      "last_completed_stage": "instance_census",
+      "check_placement": {
+        "violations": null,
+        "violations_parsed": false,
+        "failure_lines": 1,
+        "parse_status": "unparsed_failure_lines",
+        "violation_lines": [
+          "[ERROR DPL-0386] BTerm clk has no shapes."
+        ],
+        "check_block_excerpt": "[ERROR DPL-0386] BTerm clk has no shapes.",
+        "tcl_rc": 1,
+        "tcl_error": "DPL-0386"
+      },
+      "clock_skew": {
+        "wcs_setup": -0.00225103275724229,
+        "wcs_hold": -0.00225103275724229,
+        "setup_table": {
+          "clock": "core_clk",
+          "skew": -0.002251,
+          "source_latency": 0.525123,
+          "target_latency": -0.527374
+        },
+        "hold_table": {
+          "clock": "core_clk",
+          "skew": -0.002251,
+          "source_latency": 0.525123,
+          "target_latency": -0.527374
+        },
+        "parse_status": "ok"
+      },
+      "insertion_latency": {
+        "lat_min": 0.525123,
+        "lat_max": 0.527374,
+        "sink_pins": 35,
+        "parse_status": "ok"
+      },
+      "wns_tns": {
+        "wns_setup_ns": -6.515125,
+        "tns_setup_ns": -216.854565,
+        "wns_hold_ns": 0.488113,
+        "tns_hold_ns": 0.0,
+        "parse_status": "ok"
+      },
+      "census": {
+        "lines": 6,
+        "malformed": 0,
+        "total": 6,
+        "per_master": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16": {
+            "count": 1,
+            "fanout_min": 6,
+            "fanout_max": 6,
+            "fanout_mean": 6.0
+          },
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8": {
+            "count": 5,
+            "fanout_min": 8,
+            "fanout_max": 8,
+            "fanout_mean": 8.0
+          }
+        },
+        "tree": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16": 1,
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8": 5
+        },
+        "dummy": {},
+        "parse_status": "ok",
+        "clock_cell_instances": 6
+      },
+      "clock_net": {
+        "count": 7,
+        "hpwl_dbu": 1174894,
+        "def_units_dbu_per_micron": 2000,
+        "hpwl_um": 587.447
+      },
+      "def_stats": {
+        "components": 422,
+        "signal_nets": 297,
+        "def_units_dbu_per_micron": 2000
+      },
+      "scalars": {
+        "def_components": 422,
+        "def_signal_nets": 297,
+        "clock_cell_instances": 6,
+        "sink_pins": 35,
+        "lat_min": 0.525123,
+        "lat_max": 0.527374,
+        "wcs_setup": -0.00225103275724229,
+        "wcs_hold": -0.00225103275724229,
+        "wns_setup_ns": -6.515125,
+        "tns_setup_ns": -216.854565,
+        "wns_hold_ns": 0.488113,
+        "tns_hold_ns": 0.0,
+        "clock_net_count": 7,
+        "clock_net_hpwl_dbu": 1174894
+      },
+      "scalars_present": [
+        "clock_cell_instances",
+        "clock_net_count",
+        "clock_net_hpwl_dbu",
+        "def_components",
+        "def_signal_nets",
+        "lat_max",
+        "lat_min",
+        "sink_pins",
+        "tns_hold_ns",
+        "tns_setup_ns",
+        "wcs_hold",
+        "wcs_setup",
+        "wns_hold_ns",
+        "wns_setup_ns"
+      ],
+      "warning_error_census": {
+        "WARNING": {
+          "ODB-0220": 1
+        },
+        "ERROR": {
+          "DPL-0386": 1
+        },
+        "INFO_total": 12
+      },
+      "coded_lines": 14,
+      "warning_excerpts": [
+        "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later.",
+        "[ERROR DPL-0386] BTerm clk has no shapes."
+      ],
+      "ok": true,
+      "parse_status": "ok"
+    },
+    "tcl_identical_modulo_def_path": true
+  },
+  "comparison": {
+    "metrics": {
+      "worst_clock_skew_setup_ns": {
+        "ours": -0.00225103275724229,
+        "ref": -0.0024437119686153263,
+        "delta": 0.00019267921137303612,
+        "delta_units": "ns"
+      },
+      "worst_clock_skew_hold_ns": {
+        "ours": -0.00225103275724229,
+        "ref": -0.0024437119686153263,
+        "delta": 0.00019267921137303612,
+        "delta_units": "ns"
+      },
+      "insertion_latency_min_ns": {
+        "ours": 0.525123,
+        "ref": 0.53919,
+        "delta": -0.01406699999999994,
+        "delta_units": "ns"
+      },
+      "insertion_latency_max_ns": {
+        "ours": 0.527374,
+        "ref": 0.541634,
+        "delta": -0.01425999999999994,
+        "delta_units": "ns"
+      },
+      "clock_sinks": {
+        "ours": 35,
+        "ref": 35,
+        "delta": 0,
+        "delta_units": "count"
+      },
+      "wns_setup_ns": {
+        "ours": -6.515125,
+        "ref": -6.515028,
+        "delta": -9.700000000023579e-05,
+        "delta_units": "ns"
+      },
+      "tns_setup_ns": {
+        "ours": -216.854565,
+        "ref": -219.576484,
+        "delta": 2.7219189999999855,
+        "delta_units": "ns"
+      },
+      "wns_hold_ns": {
+        "ours": 0.488113,
+        "ref": 0.477956,
+        "delta": 0.010157000000000027,
+        "delta_units": "ns"
+      },
+      "tns_hold_ns": {
+        "ours": 0.0,
+        "ref": 0.0,
+        "delta": 0.0,
+        "delta_units": "ns"
+      },
+      "check_placement_violations": {
+        "ours": null,
+        "ref": 6,
+        "delta": null,
+        "delta_units": "count"
+      },
+      "clock_cell_instances": {
+        "ours": 6,
+        "ref": 6,
+        "delta": 0,
+        "delta_units": "count"
+      },
+      "clock_net_hpwl_dbu": {
+        "ours": 1174894,
+        "ref": 1227598,
+        "delta": -52704,
+        "delta_units": "dbu"
+      },
+      "def_components": {
+        "ours": 422,
+        "ref": 422,
+        "delta": 0,
+        "delta_units": "count"
+      }
+    },
+    "reference_recheck": {
+      "source": "tests/designs/gf180mcu/cts_probe_census.json",
+      "oracle_path": "cts_probe_census.json",
+      "in_cts": {
+        "skew_setup_ns": -0.0024437119686153263,
+        "skew_hold_ns": -0.0024437119686153263,
+        "latency_min_ns": 0.53919,
+        "latency_max_ns": 0.541634,
+        "clock_cell_instances": 6,
+        "clock_net_hpwl_dbu": 1227598,
+        "clock_net_hpwl_um": 613.799,
+        "def_components": 422,
+        "def_signal_nets": 296,
+        "sinks": 35,
+        "tree_depth": 2
+      },
+      "analysis_only": {
+        "skew_setup_ns": -0.0024437119686153263,
+        "skew_hold_ns": -0.0024437119686153263,
+        "latency_min_ns": 0.53919,
+        "latency_max_ns": 0.541634,
+        "clock_cell_instances": 6,
+        "clock_net_hpwl_dbu": 1227598,
+        "clock_net_hpwl_um": 613.799,
+        "def_components": 422,
+        "def_signal_nets": 296,
+        "sinks": 35,
+        "tree_depth": null
+      },
+      "deltas": {
+        "skew_setup_ns": 0.0,
+        "skew_hold_ns": 0.0,
+        "latency_min_ns": 0.0,
+        "latency_max_ns": 0.0,
+        "clock_cell_instances": 0,
+        "clock_net_hpwl_dbu": 0,
+        "clock_net_hpwl_um": 0.0,
+        "def_components": 0,
+        "def_signal_nets": 0,
+        "sinks": 0,
+        "tree_depth": null
+      },
+      "parse_status": "ok",
+      "note": "in_cts values were captured inside the CTS process; analysis_only re-measures the same DEF in a clean analysis-only process \u2014 deltas expose any process-dependent difference. tree_depth is single-sided (in-CTS only; the analysis Tcl emits no depth scalar)."
+    },
+    "buffer_census": {
+      "selection": "master-based: every instance whose master is in the 7-macro clock-cell set (clkbuf_{1,2,4,8,16} + clkinv_2 + inv_4) \u2014 counts all clock-cell-master instances, including any pre-existing ones; it cannot distinguish CTS-inserted from already-present cells",
+      "per_master": {
+        "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16": {
+          "ref_count": 5,
+          "ours_count": 1,
+          "delta": -4
+        },
+        "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2": {
+          "ref_count": 1,
+          "ours_count": null,
+          "delta": null
+        },
+        "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8": {
+          "ref_count": null,
+          "ours_count": 5,
+          "delta": null
+        }
+      },
+      "tree": {
+        "ref": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16": 5
+        },
+        "ours": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16": 1,
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8": 5
+        }
+      },
+      "dummy": {
+        "ref": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2": 1
+        },
+        "ours": {}
+      },
+      "totals": {
+        "ref": 6,
+        "ours": 6,
+        "delta": 0
+      }
+    },
+    "ours_construction": {
+      "parse_status": "ok",
+      "report": {
+        "inserted_instances": 6,
+        "tree_buffers": {
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16": 1,
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8": 5
+        },
+        "dummy_loads": {},
+        "clock_subnets": 6,
+        "sinks": 35,
+        "tree_depth": 2,
+        "avg_sink_wirelength_um": 29.254257142857142,
+        "clock_net_wirelength_um": 693.412,
+        "clock_net_wirelength_basis": "hpwl",
+        "def_components": 422,
+        "def_signal_nets": 297,
+        "cts_root_buf": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16",
+        "cts_buf_list": [
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8",
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_4",
+          "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2"
+        ]
+      }
+    }
+  },
+  "substitutions": [
+    {
+      "parameter": "root_buf",
+      "default": "sky130_fd_sc_hd__clkbuf_16",
+      "value": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16"
+    },
+    {
+      "parameter": "buf_list",
+      "default": "sky130 clkbuf_{8,4,2}",
+      "value": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8 gf180mcu_fd_sc_mcu7t5v0__clkbuf_4 gf180mcu_fd_sc_mcu7t5v0__clkbuf_2"
+    },
+    {
+      "parameter": "wire_layer",
+      "default": "met2",
+      "value": "Metal2"
+    },
+    {
+      "parameter": "dummy_cells",
+      "default": "sky130 clkbuf_{1,2,4,8,16} + clkinv_2 + inv_6",
+      "value": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_1 gf180mcu_fd_sc_mcu7t5v0__clkbuf_2 gf180mcu_fd_sc_mcu7t5v0__clkbuf_4 gf180mcu_fd_sc_mcu7t5v0__clkbuf_8 gf180mcu_fd_sc_mcu7t5v0__clkbuf_16 gf180mcu_fd_sc_mcu7t5v0__clkinv_2 gf180mcu_fd_sc_mcu7t5v0__inv_4",
+      "note": "inv_4 substitutes for sky130's inv_6, which gf180mcuD does not carry; inv_4 is the strongest inverting dummy candidate in the pinned LEF/Liberty (clock_cell_family census)"
+    }
+  ],
+  "clock_cell_family": {
+    "parse_status": "ok",
+    "cell_lef": {
+      "present": true,
+      "path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lef/gf180mcu_fd_sc_mcu7t5v0.lef",
+      "sha256": "47dadf84c21b20f558d043c36271632f07b1c2c2a595b118e2e1050ebb74349b"
+    },
+    "tt_liberty": {
+      "present": true,
+      "path": "/Users/q0tzly/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib",
+      "sha256": "330aa9439255e3870ad7adfb987cd4d7bcfa7b6f9fb0cd0a712400e9bd80e38a"
+    },
+    "macros": [
+      "clkbuf_1",
+      "clkbuf_2",
+      "clkbuf_4",
+      "clkbuf_8",
+      "clkbuf_16",
+      "clkinv_2",
+      "inv_4"
+    ],
+    "lef": {
+      "clkbuf_1": {
+        "present": true,
+        "macro": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_1"
+      },
+      "clkbuf_2": {
+        "present": true,
+        "macro": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2"
+      },
+      "clkbuf_4": {
+        "present": true,
+        "macro": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_4"
+      },
+      "clkbuf_8": {
+        "present": true,
+        "macro": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8"
+      },
+      "clkbuf_16": {
+        "present": true,
+        "macro": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16"
+      },
+      "clkinv_2": {
+        "present": true,
+        "macro": "gf180mcu_fd_sc_mcu7t5v0__clkinv_2"
+      },
+      "inv_4": {
+        "present": true,
+        "macro": "gf180mcu_fd_sc_mcu7t5v0__inv_4"
+      }
+    },
+    "lib": {
+      "clkbuf_1": {
+        "present": true,
+        "cell": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_1"
+      },
+      "clkbuf_2": {
+        "present": true,
+        "cell": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2"
+      },
+      "clkbuf_4": {
+        "present": true,
+        "cell": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_4"
+      },
+      "clkbuf_8": {
+        "present": true,
+        "cell": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_8"
+      },
+      "clkbuf_16": {
+        "present": true,
+        "cell": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_16"
+      },
+      "clkinv_2": {
+        "present": true,
+        "cell": "gf180mcu_fd_sc_mcu7t5v0__clkinv_2"
+      },
+      "inv_4": {
+        "present": true,
+        "cell": "gf180mcu_fd_sc_mcu7t5v0__inv_4"
+      }
+    },
+    "all_present": true
+  },
+  "first_blocking_class": "placement_illegal",
+  "blocking_evidence": [
+    "ours check_placement violations=None failure_lines=1 parse_status=unparsed_failure_lines tcl_error=DPL-0386; check block excerpt: [ERROR DPL-0386] BTerm clk has no shapes."
+  ],
+  "blocking_leg": "ours",
+  "warnings": [
+    "ours: lef: skipped 27 statements (VIARULE x16, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, CLEARANCEMEASURE x1, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)",
+    "analysis.ours: [WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later.",
+    "analysis.ours: [ERROR DPL-0386] BTerm clk has no shapes.",
+    "analysis.ref: [WARNING DPL-0006] Site aligned check failed (6).",
+    "analysis.ref: [ERROR DPL-0033] detailed placement checks failed.",
+    "compare: Symmetric comparison only where both legs produced the quantity; a missing side is null with its reason, never a fabricated value.",
+    "compare: analysis.ref re-measures the committed reference DEF in a clean analysis-only process; its values are compared against the in-CTS census under reference_recheck.",
+    "compare: The buffer census is master-based (all instances with clock-cell masters), not inserted-vs-pre-CTS diffed \u2014 see buffer_census.selection.",
+    "compare: deltas are ours \u2212 ref, signed; no percentages computed."
+  ],
+  "not_run": [
+    "production_rust_changes",
+    "cts_algorithm_or_parameter_tuning",
+    "cts_probe_harness_or_census_modification",
+    "reference_cts_construction_rerun",
+    "routed_def_analysis",
+    "multi_corner_analysis",
+    "picorv32",
+    "other_pdk",
+    "gf180mcu_other_variants",
+    "sg13g2",
+    "multi_pdk_support_claims",
+    "opensta",
+    "pdk_data_or_large_artifacts_committed",
+    "committed_post_cts_def",
+    "input_mutation",
+    "extra_cli_flags_beyond_spec_surface",
+    "other_probe_census_phases"
+  ]
+}
