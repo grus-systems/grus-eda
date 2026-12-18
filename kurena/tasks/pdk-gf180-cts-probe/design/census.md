@@ -206,3 +206,148 @@ the drt-delegation and congestion probe design docs. The
 same numbers go to `docs/results/2026-12.md` +
 `docs/results.md` + the `tests/designs/README.md` scope
 line (`steps.md`).
+
+---
+
+# Measured results — 2026-12-18
+
+Machine: Apple M4 (macOS 27.2.0 arm64), docker route `native`
+(Colima context), image `ghcr.io/librelane/librelane:3.0.16`
+(unchanged from scoping/reader/placement/congestion/drt probes).
+openroad `dcf36133a369abc8f3c5e5738cd4d82e4903c0e0`, grus-eda
+0.18.21 (workspace version; `grus-eda --version` confirms).
+Harness: `bash tests/designs/gf180mcu/cts_probe.sh all`.
+Full data: `tests/designs/gf180mcu/cts_probe_census.json`;
+Tcl, DEFs, census/scalar files, and logs stay under gitignored
+`tests/designs/gf180mcu/runs/cts-probe/`.
+
+## Inputs — placement artifacts regenerated once, then all five matched
+
+`artifacts.decision = regenerated`, `first_pass_all_match =
+false`: this worktree had `runs/probe/` and
+`runs/reader-probe/` but no `runs/placement-probe/`, so the
+first pass found `runs/placement-probe/ref/gcd.ref.def`
+missing. The harness ran the committed `placement_probe.sh
+artifacts` (exit 0) then `placement_probe.sh ref` (exit 0 —
+its own container re-exec produced the canonical + reference
+placed DEFs) **exactly once each** — never any census
+subcommand — and re-hashed: all five inputs match their
+oracles (`post_regen_all_match = true`). Hashes: tt Liberty
+20,122,761 B `330aa943…`; cell LEF 671,072 B `47dadf84…`;
+nom TLEF 33,043 B `1e15a88b…`; final SDC 8,503 B `c01130eb…`;
+`gcd.ref.def` 81,621 B `04772711…` (identical to the
+placement-probe oracle). A verification re-run of the
+`artifacts` phase then reported `decision = reused`,
+`first_pass_all_match = true`, `direct_inputs[0].decision =
+reused` — that steady-state verdict is what the committed
+census records.
+
+## Reference leg — OpenROAD TritonCTS completed on gf180mcuD
+
+Container re-exec exit 0 (2.291 s wall incl. docker); one
+`openroad -no_init -no_splash cts.tcl` process, exit 0,
+2.006 s. All seven marker-bracketed stages completed:
+`clock_tree_synthesis` 1645 ms, `repair_clock_nets` 5 ms,
+`set_wire_rc` 1 ms, `estimate_parasitics` 3 ms,
+`report_surface` 8 ms, `cts_census` 7 ms, `write_def` 2 ms.
+All 17 cross-checks pass (`inserted == buffers + dummys`,
+census tree/dummy == report_cts cells/dummys, dummy total ==
+CTS-0207, STA sink pins == report sinks, wcs == report skew
+setup+hold).
+
+Golden summary (`reference.metrics.golden`): clock `core_clk`,
+root buffer `gf180mcu_fd_sc_mcu7t5v0__clkbuf_16`, buf_list
+`clkbuf_8 clkbuf_4 clkbuf_2`, wire_unit 40000 dbu (20 µm).
+**6 instances inserted** — 5× `clkbuf_16` tree buffers
+(fanout 5–10, mean 9.0) + 1× `clkbuf_2` dummy load (fanout 0);
+1 clock root, 5 clock subnets, **35 sinks** (sink-pin sweep
+count also 35). Tree depth **2**; avg sink wirelength
+200.52 µm; setup/hold worst skew both −0.002444 ns;
+insertion latency min 0.539190 / max 0.541634 ns; clock-net
+HPWL **1,227,598 dbu** (1,227.598 µm over 6 clock nets);
+`write_def` output 422 components / 296 signal nets. Output
+hashes: `gcd.cts.def` `4acc2daf…`, `cts_census.txt`
+`100b9033…`, `cts_scalars.tcl` `73a9cce7…`, `cts.tcl`
+`c05eb85c…`.
+
+## grus-eda leg — fails at buffer-macro resolution
+
+`cargo build --release -p grus-eda` exit 0; exactly one
+as-is `grus-eda cts --tlef … --lef … --lib … --def
+gcd.ref.def --sdc gcd.sdc --def-out … --report …`
+(`GRUS_PHASE_TIMING=1`), exit **1** after 336 ms,
+`completed=false`, no DEF/report produced. stderr:
+`lef: skipped 27 statements (…)` (LEF load completed — all
+five inputs opened; a `cts:`-context error can only come
+from `run_cts`, which runs after every load) then verbatim
+first error:
+
+```
+Error: cts: buffer macro `sky130_fd_sc_hd__clkbuf_8` not in the tech DB
+```
+
+`CtsConfig::default()` still carries the sky130 buffer names
+(`sky130_fd_sc_hd__clkbuf_{16,8,4,2}`) and `wire_layer:
+"met2"`; the gf180 tech DB has none of them. This is the
+pre-registered expected blocker — recorded, not fixed (no
+CTS parameterization in scope).
+
+## Buffer-family census — all eight gf180 clkbuf masters present
+
+Stdlib parse of the pinned cell LEF + tt Liberty: every
+`gf180mcu_fd_sc_mcu7t5v0__clkbuf_{1,2,3,4,8,12,16,20}`
+exists as a `MACRO` in the LEF and a `cell(...)` in the
+Liberty (`parse_status: ok` on both files). `clkbuf_2`
+detail: LEF pins `I`/`Z` (input/output); Liberty pins `I`
+(input) / `Z` (output), output function `"I"` →
+`non_inverting`. The reference leg used only `clkbuf_16`
+(tree) + `clkbuf_2` (dummy) of the available family.
+
+## Comparison + blocking class
+
+`comparison.parse_status = ok`; `inputs_loaded.agreement =
+both_loaded` (reference reached `CTS-BEFORE
+clock_tree_synthesis` ⇒ all `read_*` succeeded; grus reached
+`run_cts` ⇒ all inputs opened). All other shared
+quantities are reference-only by evidence — the grus leg
+never produced a tree. `single_sided.reference_only`
+carries the golden scalars (skew, latency, HPWL, DEF
+counts, per-master census, warning/error census);
+`single_sided.grus_only` carries blocker evidence
+(`first_error`, `load_phases`, `build_status`, `argv`,
+`lef_skipped_statements`).
+
+**`first_blocking_class: grus_buffer_resolution`** —
+evidence `cts: buffer macro` (the verbatim anyhow line
+above). Evaluation order: artifacts all matched (no
+`artifact_acquisition`), container re-exec exit 0 (no
+`container_handoff`), reference exit 0 with all markers
+completed (no `reference_cts`), grus leg ran and failed →
+stage patterns resolve to buffer resolution before wire
+layer / clock identification / tree construction.
+
+## Deviation recorded — LEF read order
+
+`reference.md`'s read-phase listing showed cell LEF before
+nom TLEF; the committed `generate_cts_ref.sh` (and the
+doc's own "identical to the sky130 template" clause) uses
+nom TLEF then cell LEF. A probe run with the swapped order
+made OpenROAD discard the TLEF (`ODB-0292`, undefined
+Metal4/Metal5 VIA layers) and drop to an interactive REPL
+that still exited 0 — exactly the "zero exit is never
+success" case the `reference.ok` gate exists for (it
+recorded `ok:false`, all markers absent). The committed
+Tcl keeps the sky130 order; `reference.md` is corrected in
+this change.
+
+## Not run
+
+Per the spec boundary (`not_run` in the census): post-CTS
+STA endpoint golden, STA any corner, routing/DRT, DRC,
+antenna check, IR-drop, multi-corner, picorv32 scaling,
+production Rust changes, CTS parameterization, renamed
+cell/layer inputs, input mutation, extra CLI flags,
+committed post-CTS DEF, PDK data or large artifacts,
+`generate_cts_ref.sh` modification, any existing probe
+modification, any probe `census` phase, other gf180mcu
+variants, sg13g2, multi-PDK support claims, OpenSTA.
