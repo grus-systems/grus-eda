@@ -892,6 +892,21 @@ def parse_census_file(path: Path):
     return out
 
 
+def _def_units_or_none(path) -> int | None:
+    """DEF-declared DBU per micron from the written post-CTS DEF, or
+    None when unavailable. Degrade-not-fail by design: the um conversion
+    is a convenience field over the authoritative DBU scalar, and the
+    sky130 /1000 assumption does not hold — gf180 OpenROAD writes
+    `UNITS DISTANCE MICRONS 2000` (verified on the routed outputs of the
+    drt probe and on this probe's gcd.cts.def)."""
+    try:
+        text = path.read_text()
+    except OSError:
+        return None
+    m = re.search(r"^UNITS DISTANCE MICRONS (\d+)\s*;", text, re.M)
+    return int(m.group(1)) if m else None
+
+
 def build_reference() -> dict:
     """The reference leg block (reference.md): ran/command/exit/
     runtime/version/outputs/metrics/warning_error_census/
@@ -1019,6 +1034,7 @@ def build_reference() -> dict:
         )
 
     # Golden summary scalars (comparison.md / census.md headline set).
+    units_dbu = _def_units_or_none(CTS_DEF)
     rec["metrics"]["golden"] = {
         "inserted_total": inserted,
         "tree_buffers": cells_used or None,
@@ -1041,9 +1057,11 @@ def build_reference() -> dict:
         "insertion_latency_min": scalars.get("lat_min"),
         "clock_net_count": scalars.get("clock_net_count"),
         "clock_net_hpwl_dbu": scalars.get("clock_net_hpwl_dbu"),
+        "def_units_dbu_per_micron": units_dbu,
         "clock_net_wirelength_um": (
-            round(scalars["clock_net_hpwl_dbu"] / 1000.0, 6)
-            if scalars.get("clock_net_hpwl_dbu") is not None else None
+            round(scalars["clock_net_hpwl_dbu"] / units_dbu, 6)
+            if (scalars.get("clock_net_hpwl_dbu") is not None
+                and units_dbu) else None
         ),
         "def_components": scalars.get("def_components"),
         "def_signal_nets": scalars.get("def_signal_nets"),
@@ -1664,6 +1682,31 @@ def _classify_grus_failure(grus_leg: dict):
     if phases.get("cts.write.def") is not None and rc not in (None, 0):
         return ("grus_def_write",
                 "phase cts.write.def observed with nonzero exit")
+    # Pattern matching follows the documented pipeline order
+    # (census.md): input load, then buffer resolution, wire layer,
+    # clock identification, tree construction, legalization, def write.
+    # anyhow chains print the outer (later-stage) context first, so the
+    # earliest-stage pattern must win the scan, not the first textual
+    # hit. The structural write-stage checks above are not part of this
+    # ordering: they are positive evidence that earlier stages completed.
+    m = _first_match(err, LOAD_ERROR_RES)
+    if m:
+        return ("grus_input_load", _excerpt(err, m))
+    m = _first_match(err, BUFFER_ERROR_RES)
+    if m:
+        return ("grus_buffer_resolution", _excerpt(err, m))
+    m = _first_match(err, WIRE_ERROR_RES)
+    if m:
+        return ("grus_wire_layer", _excerpt(err, m))
+    m = _first_match(err, CLOCK_ERROR_RES)
+    if m:
+        return ("grus_clock_identification", _excerpt(err, m))
+    m = _first_match(err, TREE_ERROR_RES)
+    if m:
+        return ("grus_tree_construction", _excerpt(err, m))
+    m = _first_match(err, LEGAL_ERROR_RES)
+    if m:
+        return ("grus_legalization", _excerpt(err, m))
     m = _first_match(err, WRITE_ERROR_RES)
     if m:
         # A write-stage error only counts when no earlier cts: context
@@ -1671,22 +1714,6 @@ def _classify_grus_failure(grus_leg: dict):
         idx = err.find(m.group(0))
         if "cts:" not in err[max(0, idx - 400):idx]:
             return ("grus_def_write", _excerpt(err, m))
-
-    m = _first_match(err, LEGAL_ERROR_RES)
-    if m:
-        return ("grus_legalization", _excerpt(err, m))
-    m = _first_match(err, TREE_ERROR_RES)
-    if m:
-        return ("grus_tree_construction", _excerpt(err, m))
-    m = _first_match(err, CLOCK_ERROR_RES)
-    if m:
-        return ("grus_clock_identification", _excerpt(err, m))
-    m = _first_match(err, WIRE_ERROR_RES)
-    if m:
-        return ("grus_wire_layer", _excerpt(err, m))
-    m = _first_match(err, BUFFER_ERROR_RES)
-    if m:
-        return ("grus_buffer_resolution", _excerpt(err, m))
     # Residual cts:-prefixed anyhow error — the in-run_cts bucket.
     m = CTS_ANY_RE.search(err)
     if m:
@@ -1695,9 +1722,6 @@ def _classify_grus_failure(grus_leg: dict):
              if "cts:" in ln), "cts:"
         )
         return ("grus_tree_construction", line[:300])
-    m = _first_match(err, LOAD_ERROR_RES)
-    if m:
-        return ("grus_input_load", _excerpt(err, m))
     if timed_out:
         return ("grus_tree_construction",
                 f"probe timed out after {PROBE_TIMEOUT_S}s with no "

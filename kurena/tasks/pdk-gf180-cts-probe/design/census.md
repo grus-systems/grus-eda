@@ -264,7 +264,7 @@ root buffer `gf180mcu_fd_sc_mcu7t5v0__clkbuf_16`, buf_list
 count also 35). Tree depth **2**; avg sink wirelength
 200.52 µm; setup/hold worst skew both −0.002444 ns;
 insertion latency min 0.539190 / max 0.541634 ns; clock-net
-HPWL **1,227,598 dbu** (1,227.598 µm over 6 clock nets);
+HPWL **1,227,598 dbu** (613.799 µm at the DEF-declared 2000 dbu/µm over 6 clock nets);
 `write_def` output 422 components / 296 signal nets. Output
 hashes: `gcd.cts.def` `4acc2daf…`, `cts_census.txt`
 `100b9033…`, `cts_scalars.tcl` `73a9cce7…`, `cts.tcl`

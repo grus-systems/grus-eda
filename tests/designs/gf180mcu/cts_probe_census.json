@@ -1,6 +1,6 @@
 {
   "task": "pdk-gf180-cts-probe",
-  "generated_at": "2026-12-18T03:02:04Z",
+  "generated_at": "2026-12-18T05:06:34Z",
   "environment": {
     "python": "3.15.3",
     "platform": "Darwin 27.2.0 arm64",
@@ -9,7 +9,7 @@
     "pdk_root": "/Users/q0tzly/.ciel",
     "pdk_variant": "gf180mcuD",
     "scl": "gf180mcu_fd_sc_mcu7t5v0",
-    "docker": "Docker version 29.10.2, build 57d3ebd",
+    "docker": "Docker version 29.9.3, build 5457199",
     "colima": "colima version v0.10.3",
     "grus_eda": {
       "build_exit": 0,
@@ -266,7 +266,8 @@
         "insertion_latency_min": 0.53919,
         "clock_net_count": 6,
         "clock_net_hpwl_dbu": 1227598,
-        "clock_net_wirelength_um": 1227.598,
+        "def_units_dbu_per_micron": 2000,
+        "clock_net_wirelength_um": 613.799,
         "def_components": 422,
         "def_signal_nets": 296,
         "clock": "core_clk",
