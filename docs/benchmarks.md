@@ -230,6 +230,32 @@ recorded picorv32 `cts` and guide-stage runtimes at this scale.
 The two DRT rows are like-for-like OpenROAD runs on different input
 DEFs/guides — a routing-runtime marker, not a grus-eda router number.
 
+## Flow ablation probe — sky130 picorv32 (v0.18.24, 2026-12-19; release)
+
+Single captured invocation per stage (not median-of-5), from
+`tests/designs/picorv32/flow_ablation_probe.sh` — three recombined
+chains that decompose the flow-composition wirelength gap into
+per-stage main effects. Host stages on the M4 arm64 macOS 27.2.0
+machine; container stages inside `ghcr.io/librelane/librelane:3.0.16`
+(openroad `dcf36133`). chain-refval re-runs the committed reference
+chain as a drift oracle (byte-identical routed DEF, 0/65 drift
+findings); chain-guide-iso and chain-cts-iso each swap exactly one
+stage producer on a shared upstream artifact.
+
+| stage | engine | runtime |
+|---|---|---|
+| chain-refval `detailed_placement` + `global_route` + `detailed_route` + `check_antennas` (committed `picorv32.cts.def` → routed DEF) | OpenROAD | 325.638 s process (DP 48 ms, GR 480 ms, DRT 314,169 ms, antennas 9,912 ms) |
+| `route --guide-out` on refval's legalized DEF → `picorv32.guiso.guide` | grus-eda | 334 ms |
+| route-guide-iso `read_guides` + `detailed_route` + `check_antennas` on the grus guide | OpenROAD | 476.615 s process (read_guides 140 ms, DRT 465,579 ms, antennas 10,365 ms) |
+| `cts` on committed `picorv32.placed.def` → `picorv32.cts.grus.def` | grus-eda | 606 ms |
+| route-cts-iso `detailed_placement` + `global_route` + `detailed_route` + `check_antennas` on the grus CTS DEF | OpenROAD | 243.676 s process (DP 21 ms, GR 244 ms, DRT 233,620 ms, antennas 9,322 ms) |
+| analysis Tcl pair ×2 processes per leg (all three routed DEFs) | OpenROAD | ~2.7 s per leg |
+
+The route-guide-iso DRT row is ~48 % slower than chain-refval's on the
+same legalized DEF — the grus-eda guide routes 4,965 µm *shorter*
+(321,032.135 vs 325,997.28 µm wirelength) but costs OpenROAD DRT
+wall time; both are measurements, not router claims.
+
 ## Source
 
 `docs/results.md` — entries current through 2026-12-19. Discrepancies or
