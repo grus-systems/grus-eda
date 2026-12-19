@@ -299,6 +299,42 @@ pub fn legalize_placement(
        --lef <path.lef> \
        --def <floorplan.def> \
        --out-def <placed.def> \
-       [--target-density 0.60]
+       [--target-density 0.60] \
+       [--diag-json <path.json>]
      ```
      which runs `run_nesterov_placement`, `legalize_placement`, and `write_def(&design_db, &tech_db, &def_path, &out_def_path)`.
+
+#### Per-net HPWL diagnostics (`--diag-json`)
+
+`--diag-json <path>` is opt-in: it does not change placement results or the
+DEF output (the placed DEF is byte-identical with and without the flag). It
+writes one JSON object (`schema_version: 1`) with per-net HPWL at two
+global-placement boundaries:
+
+- `phases.cg_initial_place` — after the star-model `cg_initial_place` solve,
+  before the deterministic perturbation and the Nesterov iterations.
+- `phases.global_placement` — the returned Nesterov solution,
+  pre-legalization.
+
+Top-level fields: `design` (DEF `DESIGN` name), `input_def`, `target_density`,
+`dbu_per_micron`, `wirelength_unit` (`"um"`), `position_basis` (coordinate
+basis string), `solver` (scalar `NesterovResult` fields for cross-checking),
+and `phases`. Each phase has `boundary` (human-readable description),
+`net_count`, `total_hpwl_um` (sum of `nets[].hpwl_um` in `net_id` order), and
+`nets` — one entry per DEF net sorted by `net_id`, each with:
+
+| field | meaning |
+| --- | --- |
+| `net_id` | 0-based index into the DEF net list |
+| `name` | resolved net name |
+| `pin_count` | instance pins + primary I/O pins on the net |
+| `hpwl_um` | `(max_x - min_x) + (max_y - min_y)` in microns; `0.0` for nets with fewer than 2 pins |
+
+Units and basis: HPWL is in **microns** on the continuous-coordinate
+`WaWirelengthPrecomp` pin-offset surface (cell lower-left origin + pin
+offset; primary I/O pins absolute). It is **not** legalized DBU HPWL and is
+not comparable to `placed_hpwl_dbu` goldens without re-measurement.
+`phases.global_placement.total_hpwl_um == solver.final_hpwl_um` exactly;
+`phases.cg_initial_place.total_hpwl_um` is measured before the deterministic
+perturbation and intentionally differs from `solver.initial_hpwl_um`
+(post-perturbation).
