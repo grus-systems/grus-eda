@@ -59,6 +59,59 @@ impl WaWirelengthPrecomp {
     }
 }
 
+/// Per-net HPWL contribution on the continuous-coordinate wirelength
+/// surface used by global placement (microns). Diagnostic-only; the core
+/// does not serialize it — the CLI maps it into its report structs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PerNetHpwl {
+    /// Index into `design_db.net_names` / `design_db.net_pin_ids` CSR.
+    pub net_id: u32,
+    /// `design_db.net_pins(NetId(net_id)).len()` — instance + primary I/O pins.
+    pub pin_count: usize,
+    /// `(max_x - min_x) + (max_y - min_y)` in microns; 0.0 for nets with
+    /// fewer than two pins (same contribution as `compute_hpwl_um`).
+    pub hpwl_um: f64,
+}
+
+fn net_hpwl_um(
+    design_db: &DesignDb,
+    precomp: &WaWirelengthPrecomp,
+    pins: &[PinId],
+    cell_x_um: &[f32],
+    cell_y_um: &[f32],
+) -> f64 {
+    if pins.len() <= 1 {
+        return 0.0;
+    }
+
+    let mut x_min = f32::INFINITY;
+    let mut x_max = f32::NEG_INFINITY;
+    let mut y_min = f32::INFINITY;
+    let mut y_max = f32::NEG_INFINITY;
+
+    for &pin_id in pins {
+        let p = pin_id.0 as usize;
+        let (xp, yp) = match design_db.pin_cells[p] {
+            Some(cell_id) => {
+                let c = cell_id.0 as usize;
+                (
+                    cell_x_um[c] + precomp.pin_dx_um[p],
+                    cell_y_um[c] + precomp.pin_dy_um[p],
+                )
+            }
+            None => (precomp.pin_dx_um[p], precomp.pin_dy_um[p]),
+        };
+        x_min = x_min.min(xp);
+        x_max = x_max.max(xp);
+        y_min = y_min.min(yp);
+        y_max = y_max.max(yp);
+    }
+
+    let dx = (x_max - x_min).max(0.0);
+    let dy = (y_max - y_min).max(0.0);
+    (dx + dy) as f64
+}
+
 /// Computes the exact Half-Perimeter Wirelength (HPWL) in microns.
 pub fn compute_hpwl_um(
     design_db: &DesignDb,
@@ -76,34 +129,32 @@ pub fn compute_hpwl_um(
             continue;
         }
 
-        let mut x_min = f32::INFINITY;
-        let mut x_max = f32::NEG_INFINITY;
-        let mut y_min = f32::INFINITY;
-        let mut y_max = f32::NEG_INFINITY;
-
-        for &pin_id in pins {
-            let p = pin_id.0 as usize;
-            let (xp, yp) = match design_db.pin_cells[p] {
-                Some(cell_id) => {
-                    let c = cell_id.0 as usize;
-                    (
-                        cell_x_um[c] + precomp.pin_dx_um[p],
-                        cell_y_um[c] + precomp.pin_dy_um[p],
-                    )
-                }
-                None => (precomp.pin_dx_um[p], precomp.pin_dy_um[p]),
-            };
-            x_min = x_min.min(xp);
-            x_max = x_max.max(xp);
-            y_min = y_min.min(yp);
-            y_max = y_max.max(yp);
-        }
-
-        let dx = (x_max - x_min).max(0.0);
-        let dy = (y_max - y_min).max(0.0);
-        total_hpwl += (dx + dy) as f64;
+        total_hpwl += net_hpwl_um(design_db, precomp, pins, cell_x_um, cell_y_um);
     }
     total_hpwl
+}
+
+/// Per-net HPWL on the same surface as `compute_hpwl_um`, emitted for
+/// every net in `net_id` order (including zero-HPWL nets).
+pub fn compute_per_net_hpwl_um(
+    design_db: &DesignDb,
+    precomp: &WaWirelengthPrecomp,
+    cell_x_um: &[f32],
+    cell_y_um: &[f32],
+) -> Vec<PerNetHpwl> {
+    assert_eq!(cell_x_um.len(), design_db.num_cells());
+    assert_eq!(cell_y_um.len(), design_db.num_cells());
+
+    (0..design_db.num_nets())
+        .map(|net| {
+            let pins = design_db.net_pins(NetId(net as u32));
+            PerNetHpwl {
+                net_id: net as u32,
+                pin_count: pins.len(),
+                hpwl_um: net_hpwl_um(design_db, precomp, pins, cell_x_um, cell_y_um),
+            }
+        })
+        .collect()
 }
 
 /// Computes the smooth Weighted-Average (WA) wirelength and analytical gradients.
@@ -625,6 +676,118 @@ mod tests {
                 rel_y
             );
         }
+    }
+
+    #[test]
+    fn test_per_net_hpwl_um_reports_net_values() {
+        // 4 cells / 4 pins / 3 nets at dbu_per_micron = 1024 so the pin
+        // offsets (256, 512 dbu = 0.25, 0.5 um) are exactly representable.
+        let mut tech_db = TechDb::new();
+        tech_db.dbu_per_micron = 1024;
+        let mut interner = StringInterner::new();
+
+        let m_name = interner.intern("TEST_MACRO");
+        let mp_name = interner.intern("A");
+        tech_db.macro_pins.push(MacroPin {
+            name: mp_name,
+            dir: PinDir::Input,
+            is_power: false,
+            offset_x_dbu: 256,
+            offset_y_dbu: 512,
+            offset_x_frac: false,
+            offset_y_frac: false,
+            layer: None,
+        rects: Vec::new(),
+        antenna: Default::default(),
+        });
+        tech_db.macros.push(MacroDef {
+            name: m_name,
+            class: MacroClass::Core,
+            width_dbu: 1024,
+            height_dbu: 1024,
+            pin_offset: 0,
+            pin_count: 1,
+            obs_rects: Vec::new(),
+            obs_rects_raw: Vec::new(),
+            pin_obs_rects: Vec::new(),
+        });
+        tech_db.macro_by_name.insert(m_name, MacroId(0));
+
+        let mut design_db = DesignDb::new();
+        design_db.dbu_per_micron = 1024;
+        design_db.die_area = RectDbu::new(0, 0, 1 << 20, 1 << 20);
+
+        for i in 0..4 {
+            let cname = interner.intern(&format!("c{}", i));
+            design_db.cell_names.push(cname);
+            design_db.cell_macros.push(MacroId(0));
+            design_db.cell_lib_ids.push(None);
+            design_db.cell_orient.push(Orient::N);
+            design_db.cell_status.push(PlacementStatus::Placed);
+            design_db.cell_x_dbu.push(0);
+            design_db.cell_y_dbu.push(0);
+            design_db.cell_pin_offsets.push(i as u32);
+            design_db.cell_pin_ids.push(PinId(i as u32));
+
+            let pname = interner.intern(&format!("p{}", i));
+            design_db.pin_names.push(pname);
+            design_db.pin_cells.push(Some(CellId(i as u32)));
+            // pin_nets: p0..p2 -> net0, p3 -> net1.
+            design_db.pin_nets.push(Some(NetId((i / 3) as u32)));
+            design_db.pin_macro_pins.push(Some(MacroPinId(0)));
+            design_db.pin_lib_pins.push(None);
+            design_db.pin_dirs.push(PinDir::Input);
+            design_db.pin_offset_x_dbu.push(256);
+            design_db.pin_offset_y_dbu.push(512);
+            design_db.pin_io_layer.push(None);
+            design_db.pin_io_rects.push(Vec::new());
+            design_db.pin_is_driver.push(i == 0);
+        }
+        design_db.cell_pin_offsets.push(4);
+
+        for (e, name) in ["net0", "net1", "net2"].iter().enumerate() {
+            let nname = interner.intern(name);
+            design_db.net_names.push(nname);
+            design_db
+                .net_pin_offsets
+                .push(match e {
+                    0 => 0,
+                    1 => 3,
+                    _ => 4,
+                });
+            if e == 0 {
+                design_db
+                    .net_pin_ids
+                    .extend([PinId(0), PinId(1), PinId(2)]);
+            } else if e == 1 {
+                design_db.net_pin_ids.push(PinId(3));
+            }
+        }
+        design_db.net_pin_offsets.push(4);
+
+        let cell_x_um = [10.0f32, 50.0, 100.0, 0.0];
+        let cell_y_um = [20.0f32, 80.0, 30.0, 0.0];
+
+        let precomp = WaWirelengthPrecomp::new(&design_db, &tech_db);
+        let per_net =
+            compute_per_net_hpwl_um(&design_db, &precomp, &cell_x_um, &cell_y_um);
+
+        assert_eq!(per_net.len(), 3);
+        // net0 pins sit at x = 10.25/50.25/100.25 (dx = 90) and
+        // y = 20.5/80.5/30.5 (dy = 60): hpwl = 150 um exactly.
+        assert_eq!(per_net[0].net_id, 0);
+        assert_eq!(per_net[0].pin_count, 3);
+        assert_eq!(per_net[0].hpwl_um, 150.0);
+        assert_eq!(per_net[1].net_id, 1);
+        assert_eq!(per_net[1].pin_count, 1);
+        assert_eq!(per_net[1].hpwl_um, 0.0);
+        assert_eq!(per_net[2].net_id, 2);
+        assert_eq!(per_net[2].pin_count, 0);
+        assert_eq!(per_net[2].hpwl_um, 0.0);
+        assert_eq!(
+            per_net.iter().map(|n| n.hpwl_um).sum::<f64>(),
+            compute_hpwl_um(&design_db, &precomp, &cell_x_um, &cell_y_um),
+        );
     }
 
     #[test]
