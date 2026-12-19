@@ -1,0 +1,3185 @@
+{
+  "probe": "pico-flow-integration-probe",
+  "generated_at": "2026-12-19T01:47:17Z",
+  "environment": {
+    "python": "3.15.3",
+    "platform": "Darwin 27.2.0 arm64",
+    "container_image": "ghcr.io/librelane/librelane:3.0.16",
+    "openroad_version": {
+      "per_phase": {
+        "chain-ours-dp": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "route-ours": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "chain-ref": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "analyze": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+      },
+      "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "agree": true,
+      "versions_found": [
+        "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+      ]
+    },
+    "pdk": {
+      "root": "/Users/q0tzly/.ciel",
+      "family": "sky130A",
+      "variant": "sky130_fd_sc_hd",
+      "corner": "tt_025C_1v80",
+      "files": [
+        {
+          "path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+          "bytes": 12841637,
+          "sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135"
+        },
+        {
+          "path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+          "bytes": 1415362,
+          "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa"
+        },
+        {
+          "path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+          "bytes": 18167,
+          "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519"
+        },
+        {
+          "path": "/Users/q0tzly/.ciel/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre",
+          "bytes": 45409,
+          "sha256": "0b0678968a3d8665ee1ac882df2b0eb31e3896ac05130b9de6bd67ef2027c757",
+          "note": "stamped, not hash-pinned \u2014 no committed oracle covers it"
+        }
+      ]
+    },
+    "grus_eda_version": "grus-eda 0.18.24",
+    "grus_build": {
+      "status": "ok",
+      "exit_code": 0,
+      "log_path": "runs/flow-integration-probe/chain-ours/cargo-build.log",
+      "binary": "target/release/grus-eda"
+    }
+  },
+  "inputs": {
+    "verdict": "ok",
+    "generated_at": "2026-12-19T01:30:34Z",
+    "files": [
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "present": true,
+        "bytes": 12841637,
+        "sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd.lef",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "present": true,
+        "bytes": 1415362,
+        "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd__nom.tlef",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "present": true,
+        "bytes": 18167,
+        "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "pdk_stamped",
+        "key": "rules.openrcx.sky130A.nom.calibre",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre",
+        "present": true,
+        "bytes": 45409,
+        "sha256": "0b0678968a3d8665ee1ac882df2b0eb31e3896ac05130b9de6bd67ef2027c757",
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "committed",
+        "key": "picorv32.cts.sdc",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.sdc",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-flow-integration-probe/tests/designs/picorv32/picorv32.cts.sdc",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.sdc",
+        "present": true,
+        "bytes": 277,
+        "sha256": "8cec2422f81224fbdfff3c137a070d1c867e7be4543565cd9c0358cb5226081b",
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "committed",
+        "key": "picorv32.guide",
+        "logical_path": "tests/designs/picorv32/picorv32.guide",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-flow-integration-probe/tests/designs/picorv32/picorv32.guide",
+        "container_path": "/work/tests/designs/picorv32/picorv32.guide",
+        "present": true,
+        "bytes": 2137576,
+        "sha256": "7c3d09779b8fc58ee6941ffc8b3653825c50ed604474b3d9dc99351294cb082c",
+        "expected": {
+          "sha256_16": "7c3d09779b8fc58e",
+          "bytes": 2137576
+        },
+        "actual": {
+          "sha256_16": "7c3d09779b8fc58e",
+          "bytes": 2137576
+        },
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "picorv32.reference.json",
+        "logical_path": "tests/designs/picorv32/picorv32.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-flow-integration-probe/tests/designs/picorv32/picorv32.reference.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.reference.json",
+        "present": true,
+        "bytes": 1534,
+        "sha256": "0d4033589ad228c4cc6e192fa74e7cf79056bfd898ec3b34d5ff527db078dde7",
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "committed_oracle",
+        "key": "picorv32.cts.reference.json",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-flow-integration-probe/tests/designs/picorv32/picorv32.cts.reference.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.reference.json",
+        "present": true,
+        "bytes": 991,
+        "sha256": "85cb7fa2005fdc9d89d22d3271f16659cb2fa2197b2bd581365811d22c2ab6ec",
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "direct_input",
+        "key": "picorv32.floorplan.def",
+        "logical_path": "tests/designs/picorv32/picorv32.floorplan.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-flow-integration-probe/tests/designs/picorv32/picorv32.floorplan.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.floorplan.def",
+        "present": true,
+        "bytes": 1616428,
+        "sha256": "4d76a3a115c38350ac33df25497646ae4430552d7b35ede5ee2b20a7ce9cca7f",
+        "expected": {
+          "components": 10205,
+          "nets": 6811,
+          "special_nets": 2,
+          "pins": 411
+        },
+        "actual": {
+          "components": 10205,
+          "nets": 6811,
+          "special_nets": 2,
+          "pins": 411,
+          "units_dbu_per_micron": 1000
+        },
+        "match": true
+      },
+      {
+        "group": "provenance_input",
+        "key": "picorv32.placed.def",
+        "logical_path": "tests/designs/picorv32/picorv32.placed.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-flow-integration-probe/tests/designs/picorv32/picorv32.placed.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.placed.def",
+        "present": true,
+        "bytes": 1738906,
+        "sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+        "expected": {
+          "components": 10205,
+          "nets": 6811,
+          "special_nets": 2,
+          "pins": 411
+        },
+        "actual": {
+          "components": 10205,
+          "nets": 6811,
+          "special_nets": 2,
+          "pins": 411,
+          "units_dbu_per_micron": 1000
+        },
+        "match": true
+      },
+      {
+        "group": "reference_def",
+        "key": "picorv32.cts.def",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-flow-integration-probe/tests/designs/picorv32/picorv32.cts.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.def",
+        "present": true,
+        "bytes": 2506664,
+        "sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "expected": {
+          "components": 10458,
+          "nets": 7008
+        },
+        "actual": {
+          "components": 10458,
+          "nets": 7008,
+          "special_nets": 2,
+          "pins": 411,
+          "units_dbu_per_micron": 1000
+        },
+        "match": true
+      }
+    ]
+  },
+  "chains": {
+    "ours": {
+      "stages": {
+        "place": {
+          "stage": "place",
+          "ran": true,
+          "reason": null,
+          "argv": [
+            "grus-eda",
+            "place",
+            "--tlef",
+            "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+            "--lef",
+            "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+            "--def",
+            "tests/designs/picorv32/picorv32.floorplan.def",
+            "--out-def",
+            "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/place/picorv32.place.def",
+            "--target-density",
+            "0.55"
+          ],
+          "exit_code": 0,
+          "runtime_ms": 684,
+          "timed_out": false,
+          "inputs": [
+            {
+              "role": "def",
+              "path": "tests/designs/picorv32/picorv32.floorplan.def",
+              "bytes": 1616428,
+              "sha256": "4d76a3a115c38350ac33df25497646ae4430552d7b35ede5ee2b20a7ce9cca7f",
+              "present": true
+            },
+            {
+              "role": "tlef",
+              "path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+              "bytes": 18167,
+              "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+              "present": true
+            },
+            {
+              "role": "lef",
+              "path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+              "bytes": 1415362,
+              "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+              "present": true
+            }
+          ],
+          "outputs": {
+            "out_def": {
+              "present": true,
+              "path": "runs/flow-integration-probe/chain-ours/place/picorv32.place.def",
+              "bytes": 1689158,
+              "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88"
+            }
+          },
+          "metrics": {
+            "load": {
+              "design": "picorv32",
+              "cells": 10205,
+              "movable": 6709,
+              "nets": 6811,
+              "rows": 173,
+              "elapsed_ms": 25.93,
+              "parse_status": "ok"
+            },
+            "global_placement": {
+              "converged": true,
+              "iterations": 238,
+              "initial_overflow": null,
+              "final_overflow": 0.0988,
+              "final_hpwl_um": 205764.7,
+              "elapsed_ms": 272.61,
+              "us_per_iter": 1145.4,
+              "parse_status": "ok"
+            },
+            "legalization": {
+              "pre_legal_hpwl_dbu": 205764721,
+              "post_abacus_hpwl_dbu": 214225183,
+              "final_hpwl_dbu": 211641849,
+              "final_hpwl_um": 211641.8,
+              "avg_disp_um": 1.6,
+              "max_disp_um": 13.42,
+              "elapsed_ms": 38.5,
+              "parse_status": "ok"
+            },
+            "write": {
+              "elapsed_ms": 2.85,
+              "total_runtime_ms": 311.11,
+              "parse_status": "ok"
+            },
+            "lef_skipped_statements": 35
+          },
+          "warnings": [
+            "lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+          ],
+          "first_error": null,
+          "first_error_source": null,
+          "record_path": "runs/flow-integration-probe/chain-ours/place/place.json",
+          "completed": true,
+          "logs": {
+            "stdout": "runs/flow-integration-probe/chain-ours/place/place.stdout.log",
+            "stderr": "runs/flow-integration-probe/chain-ours/place/place.stderr.log"
+          },
+          "out_def": {
+            "present": true,
+            "path": "runs/flow-integration-probe/chain-ours/place/picorv32.place.def",
+            "bytes": 1689158,
+            "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88"
+          },
+          "build": {
+            "status": "ok",
+            "exit_code": 0,
+            "log_path": "runs/flow-integration-probe/chain-ours/cargo-build.log",
+            "binary": "target/release/grus-eda"
+          }
+        },
+        "cts": {
+          "stage": "cts",
+          "ran": true,
+          "reason": null,
+          "argv": [
+            "grus-eda",
+            "cts",
+            "--tlef",
+            "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+            "--lef",
+            "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+            "--lib",
+            "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+            "--def",
+            "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/place/picorv32.place.def",
+            "--sdc",
+            "tests/designs/picorv32/picorv32.cts.sdc",
+            "--def-out",
+            "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def",
+            "--report",
+            "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/cts/picorv32.cts.report.json"
+          ],
+          "exit_code": 0,
+          "runtime_ms": 109,
+          "timed_out": false,
+          "inputs": [
+            {
+              "role": "def",
+              "path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/place/picorv32.place.def",
+              "bytes": 1689158,
+              "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+              "present": true
+            },
+            {
+              "role": "sdc",
+              "path": "tests/designs/picorv32/picorv32.cts.sdc",
+              "bytes": 277,
+              "sha256": "8cec2422f81224fbdfff3c137a070d1c867e7be4543565cd9c0358cb5226081b",
+              "present": true
+            },
+            {
+              "role": "tlef",
+              "path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+              "bytes": 18167,
+              "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+              "present": true
+            },
+            {
+              "role": "lef",
+              "path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+              "bytes": 1415362,
+              "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+              "present": true
+            },
+            {
+              "role": "lib",
+              "path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+              "bytes": 12841637,
+              "sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+              "present": true
+            }
+          ],
+          "outputs": {
+            "out_def": {
+              "present": true,
+              "path": "runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def",
+              "bytes": 1502763,
+              "sha256": "4934cfcf12161ce46847934b7f43f8011a01eb67c7eaa309bca066ce3edee49f"
+            },
+            "report": {
+              "present": true,
+              "path": "runs/flow-integration-probe/chain-ours/cts/picorv32.cts.report.json",
+              "bytes": 611,
+              "sha256": "7e590f506cb304d518f0b06dba0c827bdf1079ec72c1fb3a0bf3b2d131b19a5e"
+            }
+          },
+          "metrics": {
+            "cts_line": {
+              "design": "picorv32",
+              "clock": "core_clk",
+              "buffers": 230,
+              "depth": 4,
+              "sinks": 1597,
+              "clock_net_hpwl_um": 17313.178,
+              "parse_status": "ok"
+            },
+            "lef_skipped_statements": 35,
+            "report": {
+              "design": "picorv32",
+              "clock": "core_clk",
+              "cts_root_buf": "sky130_fd_sc_hd__clkbuf_16",
+              "cts_buf_list": [
+                "sky130_fd_sc_hd__clkbuf_8",
+                "sky130_fd_sc_hd__clkbuf_4",
+                "sky130_fd_sc_hd__clkbuf_2"
+              ],
+              "inserted_instances": 230,
+              "tree_buffers": {
+                "sky130_fd_sc_hd__clkbuf_16": 4,
+                "sky130_fd_sc_hd__clkbuf_8": 226
+              },
+              "dummy_loads": {},
+              "clock_subnets": 230,
+              "sinks": 1597,
+              "tree_depth": 4,
+              "avg_sink_wirelength_um": 17.820773951158422,
+              "clock_net_wirelength_um": 17313.178,
+              "clock_net_wirelength_basis": "hpwl",
+              "def_components": 10435,
+              "def_signal_nets": 7041
+            },
+            "report_parse_status": "ok",
+            "report_fields": {
+              "design": true,
+              "clock": true,
+              "cts_root_buf": true,
+              "cts_buf_list": true,
+              "inserted_instances": true,
+              "tree_buffers": true,
+              "dummy_loads": true,
+              "clock_subnets": true,
+              "sinks": true,
+              "tree_depth": true,
+              "avg_sink_wirelength_um": true,
+              "clock_net_wirelength_um": true,
+              "clock_net_wirelength_basis": true,
+              "def_components": true,
+              "def_signal_nets": true
+            }
+          },
+          "warnings": [
+            "lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+          ],
+          "first_error": null,
+          "first_error_source": null,
+          "record_path": "runs/flow-integration-probe/chain-ours/cts/cts.json",
+          "completed": true,
+          "logs": {
+            "stdout": "runs/flow-integration-probe/chain-ours/cts/cts.stdout.log",
+            "stderr": "runs/flow-integration-probe/chain-ours/cts/cts.stderr.log"
+          },
+          "load_phases": {
+            "observed": true,
+            "phases": {
+              "cts.load.lef": {
+                "ms": 3.28,
+                "count": 1
+              },
+              "cts.load.liberty": {
+                "ms": 6.85,
+                "count": 1
+              },
+              "cts.load.def": {
+                "ms": 7.85,
+                "count": 1
+              },
+              "cts.load.sdc": {
+                "ms": 0.1,
+                "count": 1
+              },
+              "place.legal.abacus": {
+                "ms": 7.03,
+                "count": 8
+              },
+              "place.legal.verify": {
+                "ms": 3.48,
+                "count": 16
+              },
+              "place.legal.pre": {
+                "ms": 6.55,
+                "count": 8
+              },
+              "place.legal.pass1": {
+                "ms": 0.71,
+                "count": 32
+              },
+              "place.legal.resync": {
+                "ms": 3.5,
+                "count": 32
+              },
+              "place.legal.pass2": {
+                "ms": 0.15,
+                "count": 32
+              },
+              "place.legal.pass3": {
+                "ms": 0.52,
+                "count": 32
+              },
+              "cts.tree": {
+                "ms": 80.42,
+                "count": 1
+              },
+              "cts.write.def": {
+                "ms": 6.21,
+                "count": 1
+              }
+            },
+            "expected": [
+              "cts.load.lef",
+              "cts.load.liberty",
+              "cts.load.def",
+              "cts.load.sdc",
+              "cts.tree",
+              "cts.write.def"
+            ],
+            "missing": [],
+            "note": "phase lines print only on the success path; absence on a failed run is expected and is not proof of failure position"
+          },
+          "out_def": {
+            "present": true,
+            "path": "runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def",
+            "bytes": 1502763,
+            "sha256": "4934cfcf12161ce46847934b7f43f8011a01eb67c7eaa309bca066ce3edee49f"
+          },
+          "report": {
+            "present": true,
+            "path": "runs/flow-integration-probe/chain-ours/cts/picorv32.cts.report.json",
+            "bytes": 611,
+            "sha256": "7e590f506cb304d518f0b06dba0c827bdf1079ec72c1fb3a0bf3b2d131b19a5e"
+          },
+          "build": {
+            "status": "ok",
+            "exit_code": 0,
+            "log_path": "runs/flow-integration-probe/chain-ours/cargo-build.log",
+            "binary": "target/release/grus-eda"
+          }
+        },
+        "detailed_placement": {
+          "stage": "detailed_placement",
+          "ran": true,
+          "reason": null,
+          "argv": null,
+          "exit_code": null,
+          "runtime_ms": null,
+          "timed_out": false,
+          "inputs": [],
+          "outputs": {},
+          "metrics": {},
+          "warnings": [],
+          "first_error": null,
+          "first_error_source": null,
+          "record_path": "runs/flow-integration-probe/chain-ours/dp/dp.json",
+          "completed": true,
+          "build": {
+            "status": "ok",
+            "exit_code": 0,
+            "log_path": "runs/flow-integration-probe/chain-ours/cargo-build.log",
+            "binary": "target/release/grus-eda"
+          },
+          "logs": {
+            "stdout": null,
+            "stderr": null
+          },
+          "legalized_def": {
+            "present": true,
+            "path": "runs/flow-integration-probe/chain-ours/dp/picorv32.cts.legalized.def",
+            "bytes": 1509285,
+            "sha256": "3a03feae388331a2f4f55138cb8517bad750ffbae9a5dc6ec99b25b432cfe71f"
+          },
+          "displacement": {
+            "total_displacement_um": 0.0,
+            "average_displacement_um": 0.0,
+            "max_displacement_um": 0.0,
+            "original_hpwl_um": 228015.5,
+            "legalized_hpwl_um": 228015.5,
+            "delta_hpwl_percent": 0.0,
+            "parse_status": "ok",
+            "log_excerpt": "DRT-BEFORE detailed_placement\n[WARNING DPL-0037] Use remove_fillers before detailed placement.\nPlacement Analysis\n---------------------------------\ntotal displacement          0.0 u\naverage displacement        0.0 u\nmax displacement            0.0 u\noriginal HPWL          228015.5 u\nlegalized HPWL         228015.5 u\ndelta HPWL                    0 %"
+          },
+          "leg": "ours",
+          "input_def": {
+            "role": "def",
+            "tcl_path": "runs/flow-integration-probe/chain-ours/dp/dp_ours.tcl",
+            "container_path": "/work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def",
+            "path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def",
+            "bytes": 1502763,
+            "sha256": "4934cfcf12161ce46847934b7f43f8011a01eb67c7eaa309bca066ce3edee49f",
+            "present": true
+          },
+          "dpl": {
+            "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/dp_ours.tcl",
+            "exit_code": 0,
+            "runtime_s": 1.563,
+            "log_path": "runs/flow-integration-probe/chain-ours/dp/openroad_dpl.log",
+            "exit_present": true
+          },
+          "dp_markers": {
+            "begin": true,
+            "end": true
+          },
+          "check_placement": {
+            "violations": 0,
+            "violations_parsed": true,
+            "failure_lines": 0,
+            "parse_status": "ok",
+            "tcl_rc": 0,
+            "tcl_error": null
+          },
+          "hpwl": {
+            "ours": {
+              "def": {
+                "path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/place/picorv32.place.def",
+                "bytes": 1689158,
+                "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+                "present": true
+              },
+              "exit_present": true,
+              "exit_code": 0,
+              "runtime_s": 0.881,
+              "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/hpwl_ours.tcl",
+              "log_path": "runs/flow-integration-probe/chain-ours/dp/openroad_hpwl_ours.log",
+              "hpwl_dbu": 211641849,
+              "hpwl_um": 211641.849,
+              "signal_nets": 6811,
+              "def_units_dbu_per_micron": 1000,
+              "parse_status": "ok"
+            },
+            "ref": {
+              "def": {
+                "path": "tests/designs/picorv32/picorv32.placed.def",
+                "bytes": 1738906,
+                "sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+                "present": true
+              },
+              "exit_present": true,
+              "exit_code": 0,
+              "runtime_s": 0.529,
+              "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/hpwl_ref.tcl",
+              "log_path": "runs/flow-integration-probe/chain-ours/dp/openroad_hpwl_ref.log",
+              "hpwl_dbu": 202260808,
+              "hpwl_um": 202260.808,
+              "signal_nets": 6811,
+              "def_units_dbu_per_micron": 1000,
+              "parse_status": "ok"
+            }
+          },
+          "hpwl_records": {
+            "ours": "runs/flow-integration-probe/chain-ours/dp/hpwl_ours.json",
+            "ref": "runs/flow-integration-probe/chain-ours/dp/hpwl_ref.json"
+          },
+          "tcl": {
+            "path": "runs/flow-integration-probe/chain-ours/dp/dp_ours.tcl",
+            "sha256": "2bdafc5dbc0f4d4263f9b794c52a3af21e2d20f288f690fa573fa9f9bc3f82ae"
+          }
+        },
+        "guide": {
+          "stage": "guide",
+          "ran": true,
+          "reason": null,
+          "argv": [
+            "grus-eda",
+            "route",
+            "--tlef",
+            "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+            "--lef",
+            "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+            "--def",
+            "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/picorv32.cts.legalized.def",
+            "--guide-out",
+            "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide"
+          ],
+          "exit_code": 0,
+          "runtime_ms": 34,
+          "timed_out": false,
+          "inputs": [
+            {
+              "role": "def",
+              "path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/picorv32.cts.legalized.def",
+              "bytes": 1509285,
+              "sha256": "3a03feae388331a2f4f55138cb8517bad750ffbae9a5dc6ec99b25b432cfe71f",
+              "present": true
+            },
+            {
+              "role": "tlef",
+              "path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+              "bytes": 18167,
+              "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+              "present": true
+            },
+            {
+              "role": "lef",
+              "path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+              "bytes": 1415362,
+              "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+              "present": true
+            }
+          ],
+          "outputs": {
+            "out_guide": {
+              "present": true,
+              "path": "runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide",
+              "bytes": 2188696,
+              "sha256": "79d59da9f068e5fd9889c6ac4ac99ee3d12978263d226a9546aee246167997be"
+            }
+          },
+          "metrics": {
+            "grid": {
+              "design": "picorv32",
+              "nx": 69,
+              "ny": 71,
+              "tile_w_dbu": 6900,
+              "tile_h_dbu": 6900,
+              "origin_x_dbu": null,
+              "origin_y_dbu": null,
+              "parse_status": "ok"
+            },
+            "totals": {
+              "total_capacity": 174161,
+              "total_demand": 48043,
+              "total_overflow": 0.0,
+              "parse_status": "ok"
+            },
+            "congestion_metrics": {
+              "max_edge_overflow": 0.0,
+              "top_05pct_overflow": 0.0,
+              "overflow_gcells": 0,
+              "grid_cells": 4899,
+              "parse_status": "ok"
+            },
+            "runtime": {
+              "load_ms": 10.9,
+              "estimation_ms": 18.8,
+              "parse_status": "ok"
+            },
+            "guide": {
+              "nets": 6974,
+              "boxes": 65504,
+              "wrote": "\"/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-flow-integration-probe/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide\"",
+              "parse_status": "ok"
+            },
+            "lef_skipped_statements": 35
+          },
+          "warnings": [
+            "lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+          ],
+          "first_error": null,
+          "first_error_source": null,
+          "record_path": "runs/flow-integration-probe/chain-ours/route/route.json",
+          "completed": true,
+          "logs": {
+            "stdout": "runs/flow-integration-probe/chain-ours/route/route.stdout.log",
+            "stderr": "runs/flow-integration-probe/chain-ours/route/route.stderr.log"
+          },
+          "out_guide": {
+            "present": true,
+            "path": "runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide",
+            "bytes": 2188696,
+            "sha256": "79d59da9f068e5fd9889c6ac4ac99ee3d12978263d226a9546aee246167997be"
+          },
+          "build": {
+            "status": "ok",
+            "exit_code": 0,
+            "log_path": "runs/flow-integration-probe/chain-ours/cargo-build.log",
+            "binary": "target/release/grus-eda"
+          }
+        }
+      },
+      "completion": {
+        "place": {
+          "status": "completed",
+          "reason": null
+        },
+        "cts": {
+          "status": "completed",
+          "reason": null
+        },
+        "detailed_placement": {
+          "status": "completed",
+          "reason": null
+        },
+        "guide": {
+          "status": "completed",
+          "reason": null
+        }
+      },
+      "composition_hashes": {
+        "floorplan_def": {
+          "path": "tests/designs/picorv32/picorv32.floorplan.def",
+          "bytes": 1616428,
+          "sha256": "4d76a3a115c38350ac33df25497646ae4430552d7b35ede5ee2b20a7ce9cca7f"
+        },
+        "place_out_def": {
+          "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+          "bytes": 1689158,
+          "path": "runs/flow-integration-probe/chain-ours/place/picorv32.place.def"
+        },
+        "cts_input_sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+        "cts_input_path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/place/picorv32.place.def",
+        "cts_out_def": {
+          "sha256": "4934cfcf12161ce46847934b7f43f8011a01eb67c7eaa309bca066ce3edee49f",
+          "bytes": 1502763,
+          "path": "runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def"
+        },
+        "dp_input_sha256": "4934cfcf12161ce46847934b7f43f8011a01eb67c7eaa309bca066ce3edee49f",
+        "dp_input_path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def",
+        "dp_input_container_path": "/work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def",
+        "dp_out_def": {
+          "sha256": "3a03feae388331a2f4f55138cb8517bad750ffbae9a5dc6ec99b25b432cfe71f",
+          "bytes": 1509285,
+          "path": "runs/flow-integration-probe/chain-ours/dp/picorv32.cts.legalized.def"
+        },
+        "route_input_sha256": "3a03feae388331a2f4f55138cb8517bad750ffbae9a5dc6ec99b25b432cfe71f",
+        "route_input_path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/picorv32.cts.legalized.def",
+        "guide": {
+          "sha256": "79d59da9f068e5fd9889c6ac4ac99ee3d12978263d226a9546aee246167997be",
+          "bytes": 2188696,
+          "path": "runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide"
+        },
+        "links": {
+          "place_to_cts": true,
+          "cts_to_dp": true,
+          "dp_to_route": true
+        },
+        "note": "each stage's recorded input hash vs the upstream stage's output hash \u2014 the composition evidence; links are derived comparisons of recorded hashes, not assertions"
+      },
+      "guide": {
+        "present": true,
+        "path": "runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide",
+        "bytes": 2188696,
+        "sha256": "79d59da9f068e5fd9889c6ac4ac99ee3d12978263d226a9546aee246167997be"
+      }
+    },
+    "ref": {
+      "input_def": {
+        "role": "reference_def",
+        "source_path": "tests/designs/picorv32/picorv32.cts.def",
+        "source_sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "source_bytes": 2506664,
+        "path": "runs/flow-integration-probe/chain-ref/picorv32.cts.def",
+        "bytes": 2506664,
+        "sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "matches_source": true
+      },
+      "provenance": "committed picorv32.cts.def \u2014 TritonCTS output of generate_cts_ref.sh (picorv32.cts.reference.json: 253 inserted, depth 4, skew -0.034165 ns); its construction is not re-measured by this probe"
+    }
+  },
+  "routing": {
+    "ours": {
+      "ran": true,
+      "skip_reason": null,
+      "tcl_path": "runs/flow-integration-probe/route-ours/route_ours.tcl",
+      "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/route-ours/route_ours.tcl",
+      "exit": 0,
+      "runtime_s": 347.5,
+      "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "container_reexec": {
+        "ran": true,
+        "exit": 0,
+        "runtime_s": 347.854,
+        "log_path": "runs/flow-integration-probe/route-ours/container_reexec.log"
+      },
+      "times": {
+        "read_guides_s": 0.956,
+        "detailed_route_s": 335.78,
+        "check_antennas_s": 10.205,
+        "total_route_s": 346.941
+      },
+      "phases_completed": [
+        "read_guides",
+        "detailed_route",
+        "check_antennas"
+      ],
+      "stage_statuses": {
+        "read_inputs": "completed",
+        "read_guides": "completed",
+        "detailed_route": "completed",
+        "check_antennas": "completed",
+        "write_def": "completed"
+      },
+      "surface": {
+        "route": "set_nets_to_route detailed_route detailed_route_set_unidirectional_layer detailed_route_num_drvs detailed_route_run_worker global_route_debug read_global_route_segments detailed_route_worker_debug draw_route_segments design_is_routed detailed_route_debug write_global_route_segments add_sroute_connect global_route detailed_route_set_default_via rdl_route",
+        "antenna": "repair_antennas check_antennas",
+        "guide": "read_guides write_guides",
+        "wire_length": "report_wire_length"
+      },
+      "antenna_probe": "DRT-PROBE check_antennas 1; ANT-0008",
+      "drc_violations": 0,
+      "antenna": {
+        "net_violations": 20,
+        "pin_violations": 20,
+        "violations": 40,
+        "report_lines": 12120
+      },
+      "signal_nets": {
+        "in_def": 7041,
+        "routed": 6974,
+        "unrouted": 67
+      },
+      "def_units_dbu": 1000,
+      "wirelength_um": 346279.94,
+      "vias": {
+        "total": 58377,
+        "per_via_name": {
+          "L1M1_PR_MR": 26862,
+          "M1M2_PR": 30029,
+          "M1M2_PR_MR": 147,
+          "M2M3_PR": 1293,
+          "M3M4_PR": 46
+        },
+        "per_cut_layer": {
+          "mcon": 26862,
+          "via": 30176,
+          "via2": 1293,
+          "via3": 46
+        },
+        "def_viarule": {
+          "L1M1_PR_MR": 26862,
+          "M1M2_PR": 30029,
+          "M1M2_PR_MR": 147,
+          "M2M3_PR": 1293,
+          "M3M4_PR": 46
+        }
+      },
+      "outputs": {
+        "guide": null,
+        "routed_def": {
+          "bytes": 6738285,
+          "sha256": "f929c9f056bc1bed989474a2d4c4384169c6380141b3105447474d994334a456",
+          "path": "runs/flow-integration-probe/route-ours/picorv32.drt.ours.def"
+        },
+        "drc_report": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "path": "runs/flow-integration-probe/route-ours/picorv32.drt.ours.drc.rpt"
+        },
+        "antenna_report": {
+          "bytes": 459559,
+          "sha256": "e4413950d54105581022272e83ba7478de75c90a6c9373967913712d7b282513",
+          "path": "runs/flow-integration-probe/route-ours/picorv32.antenna.ours.rpt"
+        }
+      },
+      "input_def": {
+        "role": "chain-ours detailed_placement legalized DEF (byte-copy staged as picorv32.cts.def)",
+        "source_path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/picorv32.cts.legalized.def",
+        "source_sha256": "3a03feae388331a2f4f55138cb8517bad750ffbae9a5dc6ec99b25b432cfe71f",
+        "source_bytes": 1509285,
+        "path": "runs/flow-integration-probe/route-ours/picorv32.cts.def",
+        "bytes": 1509285,
+        "sha256": "3a03feae388331a2f4f55138cb8517bad750ffbae9a5dc6ec99b25b432cfe71f",
+        "matches_source": true
+      },
+      "guide_input": {
+        "role": "input",
+        "path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide",
+        "bytes": 2188696,
+        "sha256": "79d59da9f068e5fd9889c6ac4ac99ee3d12978263d226a9546aee246167997be",
+        "present": true
+      },
+      "guide_produced": null,
+      "warning_error_census": {
+        "WARNING": {
+          "ODB-0220": 1,
+          "GRT-0008": 1,
+          "DRT-0349": 10,
+          "DRT-0120": 6
+        },
+        "ERROR": {
+          "ANT-0008": 1
+        },
+        "INFO_total": 40
+      },
+      "phase_warnings": {
+        "split_status": "ok",
+        "buckets": {
+          "preamble": {
+            "WARNING": {
+              "ODB-0220": 1
+            },
+            "ERROR": {
+              "ANT-0008": 1
+            },
+            "INFO_total": 8
+          },
+          "read_guides": {
+            "WARNING": {
+              "GRT-0008": 1
+            },
+            "ERROR": {},
+            "INFO_total": 0
+          },
+          "detailed_route": {
+            "WARNING": {
+              "DRT-0349": 10,
+              "DRT-0120": 6
+            },
+            "ERROR": {},
+            "INFO_total": 30
+          },
+          "check_antennas": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 2
+          },
+          "epilogue": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 0
+          }
+        },
+        "excerpts": [
+          {
+            "phase": "read_guides",
+            "stream": "log",
+            "excerpt": "[WARNING GRT-0008] The read_guides command does not allow parasitics estimation from the guides file."
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer via"
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+          }
+        ]
+      },
+      "parse_status": "ok",
+      "sub": {
+        "log": "ok",
+        "version": "ok",
+        "surface": "ok",
+        "probe": "ok",
+        "times": "ok",
+        "drc_report": "ok",
+        "antenna": "ok",
+        "routed_def": "ok",
+        "input_def": "ok",
+        "warning_census": "ok",
+        "phase_warnings": "ok",
+        "guide_input": "ok"
+      }
+    },
+    "ref": {
+      "ran": true,
+      "skip_reason": null,
+      "tcl_path": "runs/flow-integration-probe/chain-ref/chain_ref.tcl",
+      "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/chain-ref/chain_ref.tcl",
+      "exit": 0,
+      "runtime_s": 354.702,
+      "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "container_reexec": {
+        "ran": true,
+        "exit": 0,
+        "runtime_s": 355.034,
+        "log_path": "runs/flow-integration-probe/chain-ref/container_reexec.log"
+      },
+      "times": {
+        "global_route_s": 0.301,
+        "detailed_route_s": 343.364,
+        "check_antennas_s": 10.467,
+        "total_route_s": 354.132,
+        "detailed_placement_s": 0.026
+      },
+      "phases_completed": [
+        "global_route",
+        "detailed_route",
+        "check_antennas"
+      ],
+      "stage_statuses": {
+        "read_inputs": "completed",
+        "detailed_placement": "completed",
+        "global_route": "completed",
+        "detailed_route": "completed",
+        "check_antennas": "completed",
+        "write_def": "completed"
+      },
+      "surface": {
+        "route": "set_nets_to_route detailed_route detailed_route_set_unidirectional_layer detailed_route_num_drvs detailed_route_run_worker global_route_debug read_global_route_segments detailed_route_worker_debug draw_route_segments design_is_routed detailed_route_debug write_global_route_segments add_sroute_connect global_route detailed_route_set_default_via rdl_route",
+        "antenna": "repair_antennas check_antennas",
+        "guide": "read_guides write_guides",
+        "wire_length": "report_wire_length"
+      },
+      "antenna_probe": "DRT-PROBE check_antennas 1; ANT-0008",
+      "drc_violations": 0,
+      "antenna": {
+        "net_violations": 18,
+        "pin_violations": 20,
+        "violations": 38,
+        "report_lines": 6593
+      },
+      "signal_nets": {
+        "in_def": 7008,
+        "routed": 6941,
+        "unrouted": 67
+      },
+      "def_units_dbu": 1000,
+      "wirelength_um": 325997.28,
+      "vias": {
+        "total": 60899,
+        "per_via_name": {
+          "L1M1_PR_MR": 26898,
+          "M1M2_PR": 31453,
+          "M1M2_PR_MR": 179,
+          "M2M3_PR": 2079,
+          "M3M4_PR": 288,
+          "M4M5_PR": 2
+        },
+        "per_cut_layer": {
+          "mcon": 26898,
+          "via": 31632,
+          "via2": 2079,
+          "via3": 288,
+          "via4": 2
+        },
+        "def_viarule": {
+          "L1M1_PR_MR": 26898,
+          "M1M2_PR": 31453,
+          "M1M2_PR_MR": 179,
+          "M2M3_PR": 2079,
+          "M3M4_PR": 288,
+          "M4M5_PR": 2
+        }
+      },
+      "outputs": {
+        "guide": {
+          "bytes": 2212112,
+          "sha256": "9d61a22881f66d55594242468db619c358809ab4436dc19900263a0a30ef5313",
+          "path": "runs/flow-integration-probe/chain-ref/picorv32.ref.guide"
+        },
+        "routed_def": {
+          "bytes": 7806382,
+          "sha256": "64d76b6d4ad9a4d4d168826d3dee7183246acc21bb34eb37fe96f0701b630bbf",
+          "path": "runs/flow-integration-probe/chain-ref/picorv32.drt.ref.def"
+        },
+        "drc_report": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "path": "runs/flow-integration-probe/chain-ref/picorv32.drt.ref.drc.rpt"
+        },
+        "antenna_report": {
+          "bytes": 250202,
+          "sha256": "1942869710dd2eec8604ade01a67a648347da8157760572cedec1804f34190aa",
+          "path": "runs/flow-integration-probe/chain-ref/picorv32.antenna.ref.rpt"
+        }
+      },
+      "input_def": {
+        "role": "committed picorv32.cts.def \u2014 TritonCTS post-CTS (byte-copy staged as picorv32.cts.def)",
+        "source_path": "tests/designs/picorv32/picorv32.cts.def",
+        "source_sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "source_bytes": 2506664,
+        "path": "runs/flow-integration-probe/chain-ref/picorv32.cts.def",
+        "bytes": 2506664,
+        "sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "matches_source": true
+      },
+      "guide_input": null,
+      "guide_produced": {
+        "path": "runs/flow-integration-probe/chain-ref/picorv32.ref.guide",
+        "bytes": 2212112,
+        "sha256": "9d61a22881f66d55594242468db619c358809ab4436dc19900263a0a30ef5313"
+      },
+      "warning_error_census": {
+        "WARNING": {
+          "ODB-0220": 1,
+          "DPL-0037": 1,
+          "DRT-0349": 10,
+          "DRT-0120": 6
+        },
+        "ERROR": {
+          "ANT-0008": 1
+        },
+        "INFO_total": 68
+      },
+      "phase_warnings": {
+        "split_status": "ok",
+        "buckets": {
+          "preamble": {
+            "WARNING": {
+              "ODB-0220": 1,
+              "DPL-0037": 1
+            },
+            "ERROR": {
+              "ANT-0008": 1
+            },
+            "INFO_total": 9
+          },
+          "global_route": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 27
+          },
+          "detailed_route": {
+            "WARNING": {
+              "DRT-0349": 10,
+              "DRT-0120": 6
+            },
+            "ERROR": {},
+            "INFO_total": 30
+          },
+          "check_antennas": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 2
+          },
+          "epilogue": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 0
+          }
+        },
+        "excerpts": [
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[WARNING DPL-0037] Use remove_fillers before detailed placement."
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer via"
+          }
+        ]
+      },
+      "parse_status": "ok",
+      "sub": {
+        "log": "ok",
+        "version": "ok",
+        "surface": "ok",
+        "probe": "ok",
+        "times": "ok",
+        "drc_report": "ok",
+        "antenna": "ok",
+        "routed_def": "ok",
+        "input_def": "ok",
+        "warning_census": "ok",
+        "phase_warnings": "ok",
+        "guide_output": "ok"
+      }
+    },
+    "comparison": {
+      "runtime_s": {
+        "ours": 346.941,
+        "ref": 354.132,
+        "delta": -7.191000000000031
+      },
+      "wirelength_um": {
+        "ours": 346279.94,
+        "ref": 325997.28,
+        "delta": 20282.66
+      },
+      "vias_total": {
+        "ours": 58377,
+        "ref": 60899,
+        "delta": -2522
+      },
+      "vias_per_cut_layer": {
+        "mcon": {
+          "ours": 26862,
+          "ref": 26898,
+          "delta": -36
+        },
+        "via": {
+          "ours": 30176,
+          "ref": 31632,
+          "delta": -1456
+        },
+        "via2": {
+          "ours": 1293,
+          "ref": 2079,
+          "delta": -786
+        },
+        "via3": {
+          "ours": 46,
+          "ref": 288,
+          "delta": -242
+        },
+        "via4": {
+          "ours": 0,
+          "ref": 2,
+          "delta": -2
+        }
+      },
+      "vias_per_cut_layer_note": "a null per-layer count means that leg produced no parsed routed-DEF via census (routing.<leg>.vias.total is null); 0 is a genuine count only when the leg's census exists",
+      "drc_violations": {
+        "ours": 0,
+        "ref": 0,
+        "delta": 0
+      },
+      "antenna_violations": {
+        "ours": 40,
+        "ref": 38,
+        "delta": 2
+      },
+      "signal_nets": {
+        "ours": {
+          "in_def": 7041,
+          "routed": 6974,
+          "unrouted": 67
+        },
+        "ref": {
+          "in_def": 7008,
+          "routed": 6941,
+          "unrouted": 67
+        },
+        "note": "in_def denominators differ by construction (each leg's own post-CTS DEF); routed/unrouted recorded per leg, the cross-leg delta is descriptive, not like-for-like"
+      }
+    }
+  },
+  "guides": {
+    "ours": {
+      "path": "runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide",
+      "present": true,
+      "parse_status": "ok",
+      "nets": 6974,
+      "boxes": 65504,
+      "bytes": 2188696,
+      "sha256": "79d59da9f068e5fd9889c6ac4ac99ee3d12978263d226a9546aee246167997be",
+      "layer_histogram": {
+        "li1": 22360,
+        "met1": 28671,
+        "met2": 14339,
+        "met3": 114,
+        "met4": 20
+      }
+    },
+    "ref": {
+      "path": "runs/flow-integration-probe/chain-ref/picorv32.ref.guide",
+      "present": true,
+      "parse_status": "ok",
+      "nets": 6941,
+      "boxes": 65598,
+      "bytes": 2212112,
+      "sha256": "9d61a22881f66d55594242468db619c358809ab4436dc19900263a0a30ef5313",
+      "layer_histogram": {
+        "li1": 22382,
+        "met1": 29136,
+        "met2": 12479,
+        "met3": 1348,
+        "met4": 252,
+        "met5": 1
+      }
+    },
+    "committed_reference": {
+      "path": "picorv32.guide",
+      "present": true,
+      "parse_status": "ok",
+      "nets": 6744,
+      "boxes": 63427,
+      "bytes": 2137576,
+      "sha256": "7c3d09779b8fc58ee6941ffc8b3653825c50ed604474b3d9dc99351294cb082c",
+      "layer_histogram": {
+        "li1": 21876,
+        "met1": 28452,
+        "met2": 12015,
+        "met3": 971,
+        "met4": 110,
+        "met5": 3
+      },
+      "label": "committed_reference",
+      "oracle": {
+        "source": "picorv32.drt.ours.reference.json",
+        "sha256_16": "7c3d09779b8fc58e",
+        "size_bytes": 2137576,
+        "note": "committed guide produced on the PRE-CTS placed.def \u2014 a different design state than either probe chain; census context only, never a like-for-like delta"
+      }
+    },
+    "comparison": {
+      "ours_vs_ref": {
+        "possible": true,
+        "blocker": null,
+        "guides": {
+          "reference": {
+            "path": "runs/flow-integration-probe/chain-ref/picorv32.ref.guide",
+            "present": true,
+            "parse_status": "ok",
+            "nets": 6941,
+            "boxes": 65598,
+            "bytes": 2212112,
+            "sha256": "9d61a22881f66d55594242468db619c358809ab4436dc19900263a0a30ef5313"
+          },
+          "ours": {
+            "path": "runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide",
+            "present": true,
+            "parse_status": "ok",
+            "nets": 6974,
+            "boxes": 65504,
+            "bytes": 2188696,
+            "sha256": "79d59da9f068e5fd9889c6ac4ac99ee3d12978263d226a9546aee246167997be"
+          }
+        },
+        "ref_boxes": 65598,
+        "ours_boxes": 65504,
+        "box_delta": -94,
+        "box_delta_percent": -0.1433,
+        "box_weighted_overlap": 0.192308,
+        "layer_aware_weighted_overlap": 0.12572,
+        "median_share": 0.0,
+        "min_share": 0.0,
+        "nets_below_070": 6493,
+        "ref_nets": 6941,
+        "nets_with_shares": 6941,
+        "missing_nets": 196,
+        "ours_only_nets": 229,
+        "over": 2732,
+        "under": 2901,
+        "worst_nets": [
+          {
+            "name": "_00000_",
+            "share": 0.0,
+            "ref_boxes": 3,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00002_",
+            "share": 0.0,
+            "ref_boxes": 3,
+            "ours_boxes": 7
+          },
+          {
+            "name": "_00003_",
+            "share": 0.0,
+            "ref_boxes": 3,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00005_",
+            "share": 0.0,
+            "ref_boxes": 5,
+            "ours_boxes": 5
+          },
+          {
+            "name": "_00006_",
+            "share": 0.0,
+            "ref_boxes": 5,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00017_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00018_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 5
+          },
+          {
+            "name": "_00022_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00023_",
+            "share": 0.0,
+            "ref_boxes": 5,
+            "ours_boxes": 5
+          },
+          {
+            "name": "_00024_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          }
+        ],
+        "layer_histogram": {
+          "reference": {
+            "li1": 22382,
+            "met1": 29136,
+            "met2": 12479,
+            "met3": 1348,
+            "met4": 252,
+            "met5": 1
+          },
+          "ours": {
+            "li1": 22360,
+            "met1": 28671,
+            "met2": 14339,
+            "met3": 114,
+            "met4": 20
+          }
+        },
+        "e41_weighted_ok": false,
+        "e42_box_count_ok": true
+      },
+      "ours_vs_committed_reference": {
+        "possible": true,
+        "blocker": null,
+        "guides": {
+          "reference": {
+            "path": "picorv32.guide",
+            "present": true,
+            "parse_status": "ok",
+            "nets": 6744,
+            "boxes": 63427,
+            "bytes": 2137576,
+            "sha256": "7c3d09779b8fc58ee6941ffc8b3653825c50ed604474b3d9dc99351294cb082c"
+          },
+          "ours": {
+            "path": "runs/flow-integration-probe/chain-ours/route/picorv32.ours.guide",
+            "present": true,
+            "parse_status": "ok",
+            "nets": 6974,
+            "boxes": 65504,
+            "bytes": 2188696,
+            "sha256": "79d59da9f068e5fd9889c6ac4ac99ee3d12978263d226a9546aee246167997be"
+          }
+        },
+        "ref_boxes": 63427,
+        "ours_boxes": 65504,
+        "box_delta": 2077,
+        "box_delta_percent": 3.2746,
+        "box_weighted_overlap": 0.199458,
+        "layer_aware_weighted_overlap": 0.129897,
+        "median_share": 0.0,
+        "min_share": 0.0,
+        "nets_below_070": 6289,
+        "ref_nets": 6744,
+        "nets_with_shares": 6744,
+        "missing_nets": 0,
+        "ours_only_nets": 230,
+        "over": 2783,
+        "under": 2637,
+        "worst_nets": [
+          {
+            "name": "_00000_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00002_",
+            "share": 0.0,
+            "ref_boxes": 3,
+            "ours_boxes": 7
+          },
+          {
+            "name": "_00003_",
+            "share": 0.0,
+            "ref_boxes": 3,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00005_",
+            "share": 0.0,
+            "ref_boxes": 5,
+            "ours_boxes": 5
+          },
+          {
+            "name": "_00006_",
+            "share": 0.0,
+            "ref_boxes": 5,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00017_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00018_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 5
+          },
+          {
+            "name": "_00022_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_00023_",
+            "share": 0.0,
+            "ref_boxes": 5,
+            "ours_boxes": 5
+          },
+          {
+            "name": "_00024_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          }
+        ],
+        "layer_histogram": {
+          "reference": {
+            "li1": 21876,
+            "met1": 28452,
+            "met2": 12015,
+            "met3": 971,
+            "met4": 110,
+            "met5": 3
+          },
+          "ours": {
+            "li1": 22360,
+            "met1": 28671,
+            "met2": 14339,
+            "met3": 114,
+            "met4": 20
+          }
+        },
+        "e41_weighted_ok": false,
+        "e42_box_count_ok": true
+      },
+      "ref_vs_committed_reference": {
+        "possible": true,
+        "blocker": null,
+        "guides": {
+          "reference": {
+            "path": "picorv32.guide",
+            "present": true,
+            "parse_status": "ok",
+            "nets": 6744,
+            "boxes": 63427,
+            "bytes": 2137576,
+            "sha256": "7c3d09779b8fc58ee6941ffc8b3653825c50ed604474b3d9dc99351294cb082c"
+          },
+          "ours": {
+            "path": "runs/flow-integration-probe/chain-ref/picorv32.ref.guide",
+            "present": true,
+            "parse_status": "ok",
+            "nets": 6941,
+            "boxes": 65598,
+            "bytes": 2212112,
+            "sha256": "9d61a22881f66d55594242468db619c358809ab4436dc19900263a0a30ef5313"
+          }
+        },
+        "ref_boxes": 63427,
+        "ours_boxes": 65598,
+        "box_delta": 2171,
+        "box_delta_percent": 3.4228,
+        "box_weighted_overlap": 0.922052,
+        "layer_aware_weighted_overlap": 0.901651,
+        "median_share": 1.0,
+        "min_share": 0.0,
+        "nets_below_070": 94,
+        "ref_nets": 6744,
+        "nets_with_shares": 6744,
+        "missing_nets": 0,
+        "ours_only_nets": 197,
+        "over": 570,
+        "under": 182,
+        "worst_nets": [
+          {
+            "name": "_00905_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_01451_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 6
+          },
+          {
+            "name": "_03164_",
+            "share": 0.0,
+            "ref_boxes": 3,
+            "ours_boxes": 3
+          },
+          {
+            "name": "_03172_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          },
+          {
+            "name": "_04435_",
+            "share": 0.0,
+            "ref_boxes": 3,
+            "ours_boxes": 3
+          },
+          {
+            "name": "_04793_",
+            "share": 0.0,
+            "ref_boxes": 2,
+            "ours_boxes": 2
+          },
+          {
+            "name": "clk",
+            "share": 0.016781083142639208,
+            "ref_boxes": 3933,
+            "ours_boxes": 8
+          },
+          {
+            "name": "_00140_",
+            "share": 0.3333333333333333,
+            "ref_boxes": 6,
+            "ours_boxes": 5
+          },
+          {
+            "name": "_00185_",
+            "share": 0.3333333333333333,
+            "ref_boxes": 6,
+            "ours_boxes": 6
+          },
+          {
+            "name": "_00561_",
+            "share": 0.3333333333333333,
+            "ref_boxes": 6,
+            "ours_boxes": 5
+          }
+        ],
+        "layer_histogram": {
+          "reference": {
+            "li1": 21876,
+            "met1": 28452,
+            "met2": 12015,
+            "met3": 971,
+            "met4": 110,
+            "met5": 3
+          },
+          "ours": {
+            "li1": 22382,
+            "met1": 29136,
+            "met2": 12479,
+            "met3": 1348,
+            "met4": 252,
+            "met5": 1
+          }
+        },
+        "e41_weighted_ok": true,
+        "e42_box_count_ok": true
+      }
+    }
+  },
+  "displacement": {
+    "ours": {
+      "ran": true,
+      "reason": null,
+      "completed": true,
+      "exit_code": 0,
+      "runtime_s": 1.563,
+      "log_path": "runs/flow-integration-probe/chain-ours/dp/openroad_dpl.log",
+      "dp_markers": {
+        "begin": true,
+        "end": true
+      },
+      "displacement": {
+        "total_displacement_um": 0.0,
+        "average_displacement_um": 0.0,
+        "max_displacement_um": 0.0,
+        "original_hpwl_um": 228015.5,
+        "legalized_hpwl_um": 228015.5,
+        "delta_hpwl_percent": 0.0,
+        "parse_status": "ok",
+        "log_excerpt": "DRT-BEFORE detailed_placement\n[WARNING DPL-0037] Use remove_fillers before detailed placement.\nPlacement Analysis\n---------------------------------\ntotal displacement          0.0 u\naverage displacement        0.0 u\nmax displacement            0.0 u\noriginal HPWL          228015.5 u\nlegalized HPWL         228015.5 u\ndelta HPWL                    0 %"
+      },
+      "check_placement": {
+        "violations": 0,
+        "parse_status": "ok",
+        "tcl_rc": 0,
+        "tcl_error": null
+      },
+      "legalized_def": {
+        "present": true,
+        "path": "runs/flow-integration-probe/chain-ours/dp/picorv32.cts.legalized.def",
+        "bytes": 1509285,
+        "sha256": "3a03feae388331a2f4f55138cb8517bad750ffbae9a5dc6ec99b25b432cfe71f"
+      },
+      "input_def": {
+        "role": "def",
+        "tcl_path": "runs/flow-integration-probe/chain-ours/dp/dp_ours.tcl",
+        "container_path": "/work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def",
+        "path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/cts/picorv32.cts.def",
+        "bytes": 1502763,
+        "sha256": "4934cfcf12161ce46847934b7f43f8011a01eb67c7eaa309bca066ce3edee49f",
+        "present": true
+      },
+      "stage_record": "runs/flow-integration-probe/chain-ours/dp/dp.json"
+    },
+    "ref": {
+      "ran": true,
+      "reason": null,
+      "completed": true,
+      "exit_code": 0,
+      "runtime_s": 354.702,
+      "log_path": "runs/flow-integration-probe/chain-ref/openroad_drt.log",
+      "dp_markers": {
+        "begin": true,
+        "end": true
+      },
+      "displacement": {
+        "total_displacement_um": 1704.3,
+        "average_displacement_um": 0.2,
+        "max_displacement_um": 8.2,
+        "original_hpwl_um": 214110.5,
+        "legalized_hpwl_um": 215458.7,
+        "delta_hpwl_percent": 1.0,
+        "parse_status": "ok",
+        "log_excerpt": "DRT-BEFORE detailed_placement\n[WARNING DPL-0037] Use remove_fillers before detailed placement.\nPlacement Analysis\n---------------------------------\ntotal displacement       1704.3 u\naverage displacement        0.2 u\nmax displacement            8.2 u\noriginal HPWL          214110.5 u\nlegalized HPWL         215458.7 u\ndelta HPWL                    1 %"
+      },
+      "check_placement": {
+        "violations": null,
+        "parse_status": "unavailable",
+        "tcl_rc": 0,
+        "tcl_error": null
+      },
+      "legalized_def": {
+        "path": "runs/flow-integration-probe/chain-ref/picorv32.cts.legalized.def",
+        "bytes": 2506794,
+        "sha256": "b35736a2c61dd6d29dd7a514788fde07acf955426451a156dffd7107865a5b2a"
+      },
+      "input_def": null,
+      "detailed_placement_ms": 26
+    }
+  },
+  "hpwl": {
+    "ours": {
+      "def": {
+        "path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/place/picorv32.place.def",
+        "bytes": 1689158,
+        "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+        "present": true
+      },
+      "exit_present": true,
+      "exit_code": 0,
+      "runtime_s": 0.881,
+      "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/hpwl_ours.tcl",
+      "log_path": "runs/flow-integration-probe/chain-ours/dp/openroad_hpwl_ours.log",
+      "hpwl_dbu": 211641849,
+      "hpwl_um": 211641.849,
+      "signal_nets": 6811,
+      "def_units_dbu_per_micron": 1000,
+      "parse_status": "ok",
+      "stage_reported": {
+        "legalization_final_hpwl_dbu": 211641849,
+        "global_placement_final_hpwl_um": 205764.7,
+        "note": "place stage self-reported HPWL \u2014 a different accounting surface than the getTermBBox recompute; kept separate"
+      }
+    },
+    "ref_recomputed": {
+      "def": {
+        "path": "tests/designs/picorv32/picorv32.placed.def",
+        "bytes": 1738906,
+        "sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+        "present": true
+      },
+      "exit_present": true,
+      "exit_code": 0,
+      "runtime_s": 0.529,
+      "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/hpwl_ref.tcl",
+      "log_path": "runs/flow-integration-probe/chain-ours/dp/openroad_hpwl_ref.log",
+      "hpwl_dbu": 202260808,
+      "hpwl_um": 202260.808,
+      "signal_nets": 6811,
+      "def_units_dbu_per_micron": 1000,
+      "parse_status": "ok"
+    },
+    "reference_oracle": {
+      "placed_hpwl_dbu": 202260808,
+      "placed_hpwl_um": 202260.808,
+      "source": "picorv32.reference.json"
+    },
+    "match": true,
+    "ours_vs_oracle": {
+      "delta_dbu": 9381041,
+      "delta_percent": 4.6381,
+      "note": "ours HPWL is grus-eda's own placement \u2014 agreement with the OpenROAD reference is not expected; the delta is descriptive"
+    }
+  },
+  "cts_comparison": {
+    "ours_source": "runs/flow-integration-probe/chain-ours/cts/picorv32.cts.report.json",
+    "ref_source": "picorv32.cts.reference.json",
+    "inserted_instances": {
+      "ours": 230,
+      "ref": 253,
+      "delta": -23
+    },
+    "tree_buffers": {
+      "ours": {
+        "sky130_fd_sc_hd__clkbuf_16": 4,
+        "sky130_fd_sc_hd__clkbuf_8": 226
+      },
+      "ref": {
+        "sky130_fd_sc_hd__clkbuf_8": 68,
+        "sky130_fd_sc_hd__clkbuf_16": 129
+      },
+      "masters": {
+        "sky130_fd_sc_hd__clkbuf_16": {
+          "ours": 4,
+          "ref": 129,
+          "delta": -125
+        },
+        "sky130_fd_sc_hd__clkbuf_8": {
+          "ours": 226,
+          "ref": 68,
+          "delta": 158
+        }
+      },
+      "masters_only_in_ours": [],
+      "masters_only_in_ref": []
+    },
+    "dummy_loads": {
+      "ours": {},
+      "ref": {
+        "sky130_fd_sc_hd__bufinv_16": 4,
+        "sky130_fd_sc_hd__clkbuf_4": 19,
+        "sky130_fd_sc_hd__clkbuf_8": 15,
+        "sky130_fd_sc_hd__clkinv_2": 11,
+        "sky130_fd_sc_hd__clkinvlp_4": 6,
+        "sky130_fd_sc_hd__inv_6": 1
+      },
+      "masters": {
+        "sky130_fd_sc_hd__bufinv_16": {
+          "ours": null,
+          "ref": 4,
+          "delta": null
+        },
+        "sky130_fd_sc_hd__clkbuf_4": {
+          "ours": null,
+          "ref": 19,
+          "delta": null
+        },
+        "sky130_fd_sc_hd__clkbuf_8": {
+          "ours": null,
+          "ref": 15,
+          "delta": null
+        },
+        "sky130_fd_sc_hd__clkinv_2": {
+          "ours": null,
+          "ref": 11,
+          "delta": null
+        },
+        "sky130_fd_sc_hd__clkinvlp_4": {
+          "ours": null,
+          "ref": 6,
+          "delta": null
+        },
+        "sky130_fd_sc_hd__inv_6": {
+          "ours": null,
+          "ref": 1,
+          "delta": null
+        }
+      },
+      "masters_only_in_ours": [],
+      "masters_only_in_ref": [
+        "sky130_fd_sc_hd__bufinv_16",
+        "sky130_fd_sc_hd__clkbuf_4",
+        "sky130_fd_sc_hd__clkbuf_8",
+        "sky130_fd_sc_hd__clkinv_2",
+        "sky130_fd_sc_hd__clkinvlp_4",
+        "sky130_fd_sc_hd__inv_6"
+      ]
+    },
+    "clock_subnets": {
+      "ours": 230,
+      "ref": 197,
+      "delta": 33
+    },
+    "sinks": {
+      "ours": 1597,
+      "ref": 1597,
+      "delta": 0
+    },
+    "tree_depth": {
+      "ours": 4,
+      "ref": 4,
+      "delta": 0
+    },
+    "avg_sink_wirelength_um": {
+      "ours": 17.820773951158422,
+      "ref": 756.54,
+      "delta": -738.7192260488415,
+      "basis": {
+        "ours": "mean sink-to-leaf-buffer-output Manhattan distance (grus-eda cts report)",
+        "ref": "TritonCTS CTS-0101 average sink wire length (picorv32.cts.reference.json)"
+      },
+      "note": "different quantity by definition (docs/e5-cts.md \u00a73); the delta is descriptive, not an error metric"
+    },
+    "clock_net_wirelength_um": {
+      "ours": 17313.178,
+      "ref": 12749.174,
+      "delta": 4564.003999999999,
+      "basis": {
+        "ours": "hpwl",
+        "ref": "hpwl"
+      }
+    },
+    "skew_setup_ns": {
+      "ours": null,
+      "ref": -0.034164505524969524,
+      "delta": null,
+      "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+    },
+    "skew_hold_ns": {
+      "ours": null,
+      "ref": -0.034164505524969524,
+      "delta": null,
+      "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+    },
+    "latency_min_ns": {
+      "ours": null,
+      "ref": 0.757265,
+      "delta": null,
+      "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+    },
+    "latency_max_ns": {
+      "ours": null,
+      "ref": 0.793474,
+      "delta": null,
+      "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+    },
+    "latency_spread_ps": {
+      "ours": null,
+      "ref": 36.209,
+      "delta": null,
+      "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+    },
+    "def_components": {
+      "ours": 10435,
+      "ref": 10458,
+      "delta": -23
+    },
+    "def_signal_nets": {
+      "ours": 7041,
+      "ref": 7008,
+      "delta": 33
+    },
+    "note": "ours values come from the freshly-run cts.report.json; ref values are the committed picorv32.cts.reference.json oracle \u2014 a different input DEF (reference placed.def vs grus place output), so deltas are descriptive"
+  },
+  "analysis": {
+    "ours": {
+      "leg": "ours",
+      "ran": true,
+      "skipped_reason": null,
+      "staged_def": {
+        "path": "runs/flow-integration-probe/analyze/ours/picorv32.routed.def",
+        "bytes": 6738285,
+        "sha256": "f929c9f056bc1bed989474a2d4c4384169c6380141b3105447474d994334a456",
+        "source_path": "runs/flow-integration-probe/route-ours/picorv32.drt.ours.def",
+        "source_sha256": "f929c9f056bc1bed989474a2d4c4384169c6380141b3105447474d994334a456",
+        "matches_source": true
+      },
+      "tcl": {
+        "a": {
+          "path": "runs/flow-integration-probe/analyze/ours/analyze_a.tcl",
+          "sha256": "dfa515f3f8077b2c3b9783a3549b3fd7a38f223daf6e93f406b7da8ae51819e4"
+        },
+        "b": {
+          "path": "runs/flow-integration-probe/analyze/ours/analyze_b.tcl",
+          "sha256": "c9ec3aee2db779021b473d1fdeaff4dc0c281b20a42336848b1e5991f0beee57"
+        }
+      },
+      "openroad_analysis": {
+        "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/analyze/ours/analyze_b.tcl",
+        "exit_code": 0,
+        "runtime_s": 3.2830000000000004,
+        "log_path": "runs/flow-integration-probe/analyze/ours/openroad_analysis_b.log",
+        "ok": true,
+        "a": {
+          "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/analyze/ours/analyze_a.tcl",
+          "exit_code": 0,
+          "runtime_s": 1.167,
+          "log_path": "runs/flow-integration-probe/analyze/ours/openroad_analysis_a.log",
+          "exit_present": true
+        },
+        "b": {
+          "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/analyze/ours/analyze_b.tcl",
+          "exit_code": 0,
+          "runtime_s": 2.116,
+          "log_path": "runs/flow-integration-probe/analyze/ours/openroad_analysis_b.log",
+          "exit_present": true
+        }
+      },
+      "processes": {
+        "analyze_a": {
+          "exit_present": true,
+          "exit_code": 0,
+          "runtime_s": 1.167,
+          "log_path": "runs/flow-integration-probe/analyze/ours/openroad_analysis_a.log"
+        },
+        "analyze_b": {
+          "exit_present": true,
+          "exit_code": 0,
+          "runtime_s": 2.116,
+          "log_path": "runs/flow-integration-probe/analyze/ours/openroad_analysis_b.log"
+        }
+      },
+      "runtimes": {
+        "analyze_a_s": 1.167,
+        "analyze_b_s": 2.116,
+        "total_s": 3.2830000000000004
+      },
+      "stages": {
+        "read_inputs": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 278
+        },
+        "parasitics_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 362
+        },
+        "metrics_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 406
+        },
+        "check_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 21
+        },
+        "parasitics_routed": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 1129
+        },
+        "metrics_routed": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 550
+        },
+        "instance_census": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 39
+        }
+      },
+      "last_completed_stage": "instance_census",
+      "check_placement": {
+        "violations": 0,
+        "violations_parsed": true,
+        "failure_lines": 0,
+        "parse_status": "ok",
+        "violation_lines": [],
+        "check_block_excerpt": null,
+        "tcl_rc": 0,
+        "tcl_error": null
+      },
+      "placement_surface": {
+        "clock_skew": {
+          "wcs_setup": -0.03748279570596808,
+          "wcs_hold": -0.03748279570596808,
+          "setup_table": {
+            "clock": "core_clk",
+            "skew": -0.037483,
+            "source_latency": 0.735753,
+            "target_latency": -0.773235
+          },
+          "hold_table": {
+            "clock": "core_clk",
+            "skew": -0.037483,
+            "source_latency": 0.735753,
+            "target_latency": -0.773235
+          },
+          "parse_status": "ok"
+        },
+        "insertion_latency": {
+          "lat_min": 0.732875,
+          "lat_max": 0.773235,
+          "sink_pins": 1597,
+          "parse_status": "ok"
+        },
+        "wns_tns": {
+          "wns_setup_ns_placement": -1.933176,
+          "tns_setup_ns_placement": -106.579438,
+          "wns_hold_ns_placement": 0.425844,
+          "tns_hold_ns_placement": 0.0,
+          "parse_status": "ok"
+        },
+        "def_census": {
+          "def_components": 10435,
+          "def_signal_nets": 7041,
+          "clock_cell_instances": 230,
+          "clock_net_count": 231,
+          "clock_net_hpwl_dbu": 17313178
+        }
+      },
+      "routed_surface": {
+        "clock_skew": {
+          "wcs_setup": -0.06049361183204679,
+          "wcs_hold": -0.06049361183204679,
+          "setup_table": {
+            "clock": "core_clk",
+            "skew": -0.060494,
+            "source_latency": 0.865821,
+            "target_latency": -0.926315
+          },
+          "hold_table": {
+            "clock": "core_clk",
+            "skew": -0.060494,
+            "source_latency": 0.865821,
+            "target_latency": -0.926315
+          },
+          "parse_status": "ok"
+        },
+        "insertion_latency": {
+          "lat_min": 0.865562,
+          "lat_max": 0.926315,
+          "sink_pins": 1597,
+          "parse_status": "ok"
+        },
+        "wns_tns": {
+          "wns_setup_ns_routed": -3.540186,
+          "tns_setup_ns_routed": -307.274215,
+          "wns_hold_ns_routed": 0.288202,
+          "tns_hold_ns_routed": 0.0,
+          "parse_status": "ok"
+        },
+        "def_census": {
+          "def_components": 10435,
+          "def_signal_nets": 7041,
+          "clock_cell_instances": 230,
+          "clock_net_count": 231,
+          "clock_net_hpwl_dbu": 17313178
+        }
+      },
+      "parasitics": {
+        "placement": {
+          "commands": "set_wire_rc -layer met2; estimate_parasitics -placement"
+        },
+        "routed": {
+          "commands": "define_process_corner -ext_model_index 0 X; extract_parasitics -ext_model_file <rules.openrcx.sky130A.nom.calibre> -lef_res; write_spef <leg>/picorv32.routed.spef; read_spef <leg>/picorv32.routed.spef",
+          "rules_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre"
+        },
+        "spef": {
+          "path": "runs/flow-integration-probe/analyze/ours/picorv32.routed.spef",
+          "bytes": 9684659,
+          "sha256": "e8b89fce8ab9215e374909cc9b5500ea13354caad6bca2e25478210fb4dcb2c0"
+        }
+      },
+      "census": {
+        "lines": 230,
+        "malformed": 0,
+        "total": 230,
+        "per_master": {
+          "sky130_fd_sc_hd__clkbuf_16": {
+            "count": 4,
+            "fanout_min": 5,
+            "fanout_max": 9,
+            "fanout_mean": 7.25
+          },
+          "sky130_fd_sc_hd__clkbuf_8": {
+            "count": 226,
+            "fanout_min": 7,
+            "fanout_max": 9,
+            "fanout_mean": 8.969
+          }
+        },
+        "tree": {
+          "sky130_fd_sc_hd__clkbuf_16": 4,
+          "sky130_fd_sc_hd__clkbuf_8": 226
+        },
+        "dummy": {},
+        "parse_status": "ok",
+        "clock_cell_instances": 230
+      },
+      "clock_net": {
+        "count": 231,
+        "hpwl_dbu": 17313178,
+        "def_units_dbu_per_micron": 1000,
+        "hpwl_um": 17313.178
+      },
+      "def_stats": {
+        "components": 10435,
+        "signal_nets": 7041,
+        "def_units_dbu_per_micron": 1000
+      },
+      "scalars_present": [
+        "clock_cell_instances",
+        "clock_net_count",
+        "clock_net_hpwl_dbu",
+        "def_components",
+        "def_signal_nets",
+        "lat_max_placement",
+        "lat_max_routed",
+        "lat_min_placement",
+        "lat_min_routed",
+        "sink_pins_placement",
+        "sink_pins_routed",
+        "tns_hold_ns_placement",
+        "tns_hold_ns_routed",
+        "tns_setup_ns_placement",
+        "tns_setup_ns_routed",
+        "wcs_hold_placement",
+        "wcs_hold_routed",
+        "wcs_setup_placement",
+        "wcs_setup_routed",
+        "wns_hold_ns_placement",
+        "wns_hold_ns_routed",
+        "wns_setup_ns_placement",
+        "wns_setup_ns_routed"
+      ],
+      "degraded": null,
+      "ok": true,
+      "parse_status": "ok"
+    },
+    "ref": {
+      "leg": "ref",
+      "ran": true,
+      "skipped_reason": null,
+      "staged_def": {
+        "path": "runs/flow-integration-probe/analyze/ref/picorv32.routed.def",
+        "bytes": 7806382,
+        "sha256": "64d76b6d4ad9a4d4d168826d3dee7183246acc21bb34eb37fe96f0701b630bbf",
+        "source_path": "runs/flow-integration-probe/chain-ref/picorv32.drt.ref.def",
+        "source_sha256": "64d76b6d4ad9a4d4d168826d3dee7183246acc21bb34eb37fe96f0701b630bbf",
+        "matches_source": true
+      },
+      "tcl": {
+        "a": {
+          "path": "runs/flow-integration-probe/analyze/ref/analyze_a.tcl",
+          "sha256": "aa5f0056e9cd872274d5e951220130f3942af0124b1eea53f4d51199a17f25ea"
+        },
+        "b": {
+          "path": "runs/flow-integration-probe/analyze/ref/analyze_b.tcl",
+          "sha256": "6312a9f0fddaf1261423a260c0c5d6f138a6963167c7378f027da590fb0707f8"
+        }
+      },
+      "openroad_analysis": {
+        "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/analyze/ref/analyze_b.tcl",
+        "exit_code": 0,
+        "runtime_s": 2.995,
+        "log_path": "runs/flow-integration-probe/analyze/ref/openroad_analysis_b.log",
+        "ok": true,
+        "a": {
+          "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/analyze/ref/analyze_a.tcl",
+          "exit_code": 0,
+          "runtime_s": 0.994,
+          "log_path": "runs/flow-integration-probe/analyze/ref/openroad_analysis_a.log",
+          "exit_present": true
+        },
+        "b": {
+          "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/analyze/ref/analyze_b.tcl",
+          "exit_code": 0,
+          "runtime_s": 2.001,
+          "log_path": "runs/flow-integration-probe/analyze/ref/openroad_analysis_b.log",
+          "exit_present": true
+        }
+      },
+      "processes": {
+        "analyze_a": {
+          "exit_present": true,
+          "exit_code": 0,
+          "runtime_s": 0.994,
+          "log_path": "runs/flow-integration-probe/analyze/ref/openroad_analysis_a.log"
+        },
+        "analyze_b": {
+          "exit_present": true,
+          "exit_code": 0,
+          "runtime_s": 2.001,
+          "log_path": "runs/flow-integration-probe/analyze/ref/openroad_analysis_b.log"
+        }
+      },
+      "runtimes": {
+        "analyze_a_s": 0.994,
+        "analyze_b_s": 2.001,
+        "total_s": 2.995
+      },
+      "stages": {
+        "read_inputs": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 277
+        },
+        "parasitics_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 178
+        },
+        "metrics_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 400
+        },
+        "check_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 21
+        },
+        "parasitics_routed": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 1038
+        },
+        "metrics_routed": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 537
+        },
+        "instance_census": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 38
+        }
+      },
+      "last_completed_stage": "instance_census",
+      "check_placement": {
+        "violations": 0,
+        "violations_parsed": true,
+        "failure_lines": 0,
+        "parse_status": "ok",
+        "violation_lines": [],
+        "check_block_excerpt": null,
+        "tcl_rc": 0,
+        "tcl_error": null
+      },
+      "placement_surface": {
+        "clock_skew": {
+          "wcs_setup": -0.032201742184223975,
+          "wcs_hold": -0.032201742184223975,
+          "setup_table": {
+            "clock": "core_clk",
+            "skew": -0.032202,
+            "source_latency": 0.766218,
+            "target_latency": -0.79842
+          },
+          "hold_table": {
+            "clock": "core_clk",
+            "skew": -0.032202,
+            "source_latency": 0.766218,
+            "target_latency": -0.79842
+          },
+          "parse_status": "ok"
+        },
+        "insertion_latency": {
+          "lat_min": 0.764592,
+          "lat_max": 0.79842,
+          "sink_pins": 1597,
+          "parse_status": "ok"
+        },
+        "wns_tns": {
+          "wns_setup_ns_placement": -1.774954,
+          "tns_setup_ns_placement": -95.967091,
+          "wns_hold_ns_placement": 0.394385,
+          "tns_hold_ns_placement": 0.0,
+          "parse_status": "ok"
+        },
+        "def_census": {
+          "def_components": 10458,
+          "def_signal_nets": 7008,
+          "clock_cell_instances": 252,
+          "clock_net_count": 198,
+          "clock_net_hpwl_dbu": 12792884
+        }
+      },
+      "routed_surface": {
+        "clock_skew": {
+          "wcs_setup": -0.05504002964739649,
+          "wcs_hold": -0.05504002964739649,
+          "setup_table": {
+            "clock": "core_clk",
+            "skew": -0.05504,
+            "source_latency": 0.895475,
+            "target_latency": -0.950515
+          },
+          "hold_table": {
+            "clock": "core_clk",
+            "skew": -0.05504,
+            "source_latency": 0.895475,
+            "target_latency": -0.950515
+          },
+          "parse_status": "ok"
+        },
+        "insertion_latency": {
+          "lat_min": 0.89215,
+          "lat_max": 0.950515,
+          "sink_pins": 1597,
+          "parse_status": "ok"
+        },
+        "wns_tns": {
+          "wns_setup_ns_routed": -3.352542,
+          "tns_setup_ns_routed": -295.598718,
+          "wns_hold_ns_routed": 0.261301,
+          "tns_hold_ns_routed": 0.0,
+          "parse_status": "ok"
+        },
+        "def_census": {
+          "def_components": 10458,
+          "def_signal_nets": 7008,
+          "clock_cell_instances": 252,
+          "clock_net_count": 198,
+          "clock_net_hpwl_dbu": 12792884
+        }
+      },
+      "parasitics": {
+        "placement": {
+          "commands": "set_wire_rc -layer met2; estimate_parasitics -placement"
+        },
+        "routed": {
+          "commands": "define_process_corner -ext_model_index 0 X; extract_parasitics -ext_model_file <rules.openrcx.sky130A.nom.calibre> -lef_res; write_spef <leg>/picorv32.routed.spef; read_spef <leg>/picorv32.routed.spef",
+          "rules_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre"
+        },
+        "spef": {
+          "path": "runs/flow-integration-probe/analyze/ref/picorv32.routed.spef",
+          "bytes": 8823147,
+          "sha256": "a801e66eeec103c914e94515661ca2489adf8784e55e9454148a81a25401e9b2"
+        }
+      },
+      "census": {
+        "lines": 252,
+        "malformed": 0,
+        "total": 252,
+        "per_master": {
+          "sky130_fd_sc_hd__bufinv_16": {
+            "count": 4,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          },
+          "sky130_fd_sc_hd__clkbuf_16": {
+            "count": 129,
+            "fanout_min": 5,
+            "fanout_max": 21,
+            "fanout_mean": 13.845
+          },
+          "sky130_fd_sc_hd__clkbuf_4": {
+            "count": 19,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          },
+          "sky130_fd_sc_hd__clkbuf_8": {
+            "count": 83,
+            "fanout_min": 0,
+            "fanout_max": 17,
+            "fanout_mean": 3.133
+          },
+          "sky130_fd_sc_hd__clkinv_2": {
+            "count": 11,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          },
+          "sky130_fd_sc_hd__clkinvlp_4": {
+            "count": 6,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          }
+        },
+        "tree": {
+          "sky130_fd_sc_hd__clkbuf_16": 129,
+          "sky130_fd_sc_hd__clkbuf_8": 68
+        },
+        "dummy": {
+          "sky130_fd_sc_hd__bufinv_16": 4,
+          "sky130_fd_sc_hd__clkbuf_4": 19,
+          "sky130_fd_sc_hd__clkbuf_8": 15,
+          "sky130_fd_sc_hd__clkinv_2": 11,
+          "sky130_fd_sc_hd__clkinvlp_4": 6
+        },
+        "parse_status": "ok",
+        "clock_cell_instances": 252
+      },
+      "clock_net": {
+        "count": 198,
+        "hpwl_dbu": 12792884,
+        "def_units_dbu_per_micron": 1000,
+        "hpwl_um": 12792.884
+      },
+      "def_stats": {
+        "components": 10458,
+        "signal_nets": 7008,
+        "def_units_dbu_per_micron": 1000
+      },
+      "scalars_present": [
+        "clock_cell_instances",
+        "clock_net_count",
+        "clock_net_hpwl_dbu",
+        "def_components",
+        "def_signal_nets",
+        "lat_max_placement",
+        "lat_max_routed",
+        "lat_min_placement",
+        "lat_min_routed",
+        "sink_pins_placement",
+        "sink_pins_routed",
+        "tns_hold_ns_placement",
+        "tns_hold_ns_routed",
+        "tns_setup_ns_placement",
+        "tns_setup_ns_routed",
+        "wcs_hold_placement",
+        "wcs_hold_routed",
+        "wcs_setup_placement",
+        "wcs_setup_routed",
+        "wns_hold_ns_placement",
+        "wns_hold_ns_routed",
+        "wns_setup_ns_placement",
+        "wns_setup_ns_routed"
+      ],
+      "degraded": null,
+      "ok": true,
+      "parse_status": "ok"
+    },
+    "tcl_identical_modulo_def_path": true,
+    "parasitics_commands": {
+      "placement": "set_wire_rc -layer met2; estimate_parasitics -placement",
+      "routed": "define_process_corner -ext_model_index 0 X; extract_parasitics -ext_model_file <pdk>/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre -lef_res; write_spef <leg>/picorv32.routed.spef; read_spef <leg>/picorv32.routed.spef"
+    }
+  },
+  "comparison": {
+    "completion_matrix": {
+      "chain-ours.place": "completed",
+      "chain-ours.cts": "completed",
+      "chain-ours.detailed_placement": "completed",
+      "chain-ours.guide": "completed",
+      "route-ours.read_inputs": "completed",
+      "route-ours.read_guides": "completed",
+      "route-ours.detailed_route": "completed",
+      "route-ours.check_antennas": "completed",
+      "route-ours.write_def": "completed",
+      "chain-ref.read_inputs": "completed",
+      "chain-ref.detailed_placement": "completed",
+      "chain-ref.global_route": "completed",
+      "chain-ref.detailed_route": "completed",
+      "chain-ref.check_antennas": "completed",
+      "chain-ref.write_def": "completed",
+      "analyze.ours.analyze_a": "completed",
+      "analyze.ours.analyze_b": "completed",
+      "analyze.ref.analyze_a": "completed",
+      "analyze.ref.analyze_b": "completed"
+    },
+    "runtimes": {
+      "ours": {
+        "chain-ours.place": 0.684,
+        "chain-ours.cts": 0.109,
+        "chain-ours.detailed_placement": 1.563,
+        "chain-ours.guide": 0.034,
+        "route-ours.read_guides": 0.956,
+        "route-ours.detailed_route": 335.78,
+        "route-ours.check_antennas": 10.205,
+        "route-ours.total_route": 346.941,
+        "route-ours.process": 347.5,
+        "analyze.ours.analyze_a": 1.167,
+        "analyze.ours.analyze_b": 2.116,
+        "analyze.ours.total": 3.2830000000000004
+      },
+      "ref": {
+        "chain-ref.global_route": 0.301,
+        "chain-ref.detailed_route": 343.364,
+        "chain-ref.check_antennas": 10.467,
+        "chain-ref.total_route": 354.132,
+        "chain-ref.process": 354.702,
+        "chain-ref.detailed_placement": 0.026,
+        "analyze.ref.analyze_a": 0.994,
+        "analyze.ref.analyze_b": 2.001,
+        "analyze.ref.total": 2.995
+      }
+    },
+    "metrics": {
+      "placement_surface": {
+        "worst_clock_skew_setup_ns": {
+          "ours": -0.03748279570596808,
+          "ref": -0.032201742184223975,
+          "delta": -0.005281053521744107,
+          "delta_units": "ns"
+        },
+        "worst_clock_skew_hold_ns": {
+          "ours": -0.03748279570596808,
+          "ref": -0.032201742184223975,
+          "delta": -0.005281053521744107,
+          "delta_units": "ns"
+        },
+        "insertion_latency_min_ns": {
+          "ours": 0.732875,
+          "ref": 0.764592,
+          "delta": -0.031716999999999995,
+          "delta_units": "ns"
+        },
+        "insertion_latency_max_ns": {
+          "ours": 0.773235,
+          "ref": 0.79842,
+          "delta": -0.025185000000000013,
+          "delta_units": "ns"
+        },
+        "clock_sinks": {
+          "ours": 1597,
+          "ref": 1597,
+          "delta": 0,
+          "delta_units": "count"
+        },
+        "wns_setup_ns": {
+          "ours": -1.933176,
+          "ref": -1.774954,
+          "delta": -0.15822200000000008,
+          "delta_units": "ns"
+        },
+        "tns_setup_ns": {
+          "ours": -106.579438,
+          "ref": -95.967091,
+          "delta": -10.612347,
+          "delta_units": "ns"
+        },
+        "wns_hold_ns": {
+          "ours": 0.425844,
+          "ref": 0.394385,
+          "delta": 0.031459000000000015,
+          "delta_units": "ns"
+        },
+        "tns_hold_ns": {
+          "ours": 0.0,
+          "ref": 0.0,
+          "delta": 0.0,
+          "delta_units": "ns"
+        },
+        "def_components": {
+          "ours": 10435,
+          "ref": 10458,
+          "delta": -23,
+          "delta_units": "count"
+        },
+        "def_signal_nets": {
+          "ours": 7041,
+          "ref": 7008,
+          "delta": 33,
+          "delta_units": "count"
+        },
+        "clock_cell_instances": {
+          "ours": 230,
+          "ref": 252,
+          "delta": -22,
+          "delta_units": "count"
+        },
+        "clock_net_count": {
+          "ours": 231,
+          "ref": 198,
+          "delta": 33,
+          "delta_units": "count"
+        },
+        "clock_net_hpwl_dbu": {
+          "ours": 17313178,
+          "ref": 12792884,
+          "delta": 4520294,
+          "delta_units": "dbu"
+        },
+        "check_placement_violations": {
+          "ours": 0,
+          "ref": 0,
+          "delta": 0,
+          "delta_units": "count"
+        }
+      },
+      "routed_surface": {
+        "worst_clock_skew_setup_ns": {
+          "ours": -0.06049361183204679,
+          "ref": -0.05504002964739649,
+          "delta": -0.0054535821846503005,
+          "delta_units": "ns"
+        },
+        "worst_clock_skew_hold_ns": {
+          "ours": -0.06049361183204679,
+          "ref": -0.05504002964739649,
+          "delta": -0.0054535821846503005,
+          "delta_units": "ns"
+        },
+        "insertion_latency_min_ns": {
+          "ours": 0.865562,
+          "ref": 0.89215,
+          "delta": -0.026587999999999945,
+          "delta_units": "ns"
+        },
+        "insertion_latency_max_ns": {
+          "ours": 0.926315,
+          "ref": 0.950515,
+          "delta": -0.0242,
+          "delta_units": "ns"
+        },
+        "clock_sinks": {
+          "ours": 1597,
+          "ref": 1597,
+          "delta": 0,
+          "delta_units": "count"
+        },
+        "wns_setup_ns": {
+          "ours": -3.540186,
+          "ref": -3.352542,
+          "delta": -0.1876439999999997,
+          "delta_units": "ns"
+        },
+        "tns_setup_ns": {
+          "ours": -307.274215,
+          "ref": -295.598718,
+          "delta": -11.675497000000007,
+          "delta_units": "ns"
+        },
+        "wns_hold_ns": {
+          "ours": 0.288202,
+          "ref": 0.261301,
+          "delta": 0.026901000000000008,
+          "delta_units": "ns"
+        },
+        "tns_hold_ns": {
+          "ours": 0.0,
+          "ref": 0.0,
+          "delta": 0.0,
+          "delta_units": "ns"
+        },
+        "def_components": {
+          "ours": 10435,
+          "ref": 10458,
+          "delta": -23,
+          "delta_units": "count"
+        },
+        "def_signal_nets": {
+          "ours": 7041,
+          "ref": 7008,
+          "delta": 33,
+          "delta_units": "count"
+        },
+        "clock_cell_instances": {
+          "ours": 230,
+          "ref": 252,
+          "delta": -22,
+          "delta_units": "count"
+        },
+        "clock_net_count": {
+          "ours": 231,
+          "ref": 198,
+          "delta": 33,
+          "delta_units": "count"
+        },
+        "clock_net_hpwl_dbu": {
+          "ours": 17313178,
+          "ref": 12792884,
+          "delta": 4520294,
+          "delta_units": "dbu"
+        },
+        "check_placement_violations": {
+          "ours": 0,
+          "ref": 0,
+          "delta": 0,
+          "delta_units": "count"
+        }
+      }
+    },
+    "skew_shift": {
+      "ours": {
+        "placement_wcs_setup": -0.03748279570596808,
+        "routed_wcs_setup": -0.06049361183204679,
+        "shift_ns": -0.023010816126078706
+      },
+      "ref": {
+        "placement_wcs_setup": -0.032201742184223975,
+        "routed_wcs_setup": -0.05504002964739649,
+        "shift_ns": -0.022838287463172513
+      },
+      "note": "shift_ns is routed_wcs_setup minus placement_wcs_setup on the same DEF per chain \u2014 isolates the parasitic-surface delta (estimate_parasitics -placement vs OpenRCX)"
+    },
+    "hpwl": {
+      "ours": {
+        "def": {
+          "path": "tests/designs/picorv32/runs/flow-integration-probe/chain-ours/place/picorv32.place.def",
+          "bytes": 1689158,
+          "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+          "present": true
+        },
+        "exit_present": true,
+        "exit_code": 0,
+        "runtime_s": 0.881,
+        "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/hpwl_ours.tcl",
+        "log_path": "runs/flow-integration-probe/chain-ours/dp/openroad_hpwl_ours.log",
+        "hpwl_dbu": 211641849,
+        "hpwl_um": 211641.849,
+        "signal_nets": 6811,
+        "def_units_dbu_per_micron": 1000,
+        "parse_status": "ok",
+        "stage_reported": {
+          "legalization_final_hpwl_dbu": 211641849,
+          "global_placement_final_hpwl_um": 205764.7,
+          "note": "place stage self-reported HPWL \u2014 a different accounting surface than the getTermBBox recompute; kept separate"
+        }
+      },
+      "ref_recomputed": {
+        "def": {
+          "path": "tests/designs/picorv32/picorv32.placed.def",
+          "bytes": 1738906,
+          "sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+          "present": true
+        },
+        "exit_present": true,
+        "exit_code": 0,
+        "runtime_s": 0.529,
+        "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/flow-integration-probe/chain-ours/dp/hpwl_ref.tcl",
+        "log_path": "runs/flow-integration-probe/chain-ours/dp/openroad_hpwl_ref.log",
+        "hpwl_dbu": 202260808,
+        "hpwl_um": 202260.808,
+        "signal_nets": 6811,
+        "def_units_dbu_per_micron": 1000,
+        "parse_status": "ok"
+      },
+      "reference_oracle": {
+        "placed_hpwl_dbu": 202260808,
+        "placed_hpwl_um": 202260.808,
+        "source": "picorv32.reference.json"
+      },
+      "match": true,
+      "ours_vs_oracle": {
+        "delta_dbu": 9381041,
+        "delta_percent": 4.6381,
+        "note": "ours HPWL is grus-eda's own placement \u2014 agreement with the OpenROAD reference is not expected; the delta is descriptive"
+      }
+    },
+    "cts_comparison": {
+      "ours_source": "runs/flow-integration-probe/chain-ours/cts/picorv32.cts.report.json",
+      "ref_source": "picorv32.cts.reference.json",
+      "inserted_instances": {
+        "ours": 230,
+        "ref": 253,
+        "delta": -23
+      },
+      "tree_buffers": {
+        "ours": {
+          "sky130_fd_sc_hd__clkbuf_16": 4,
+          "sky130_fd_sc_hd__clkbuf_8": 226
+        },
+        "ref": {
+          "sky130_fd_sc_hd__clkbuf_8": 68,
+          "sky130_fd_sc_hd__clkbuf_16": 129
+        },
+        "masters": {
+          "sky130_fd_sc_hd__clkbuf_16": {
+            "ours": 4,
+            "ref": 129,
+            "delta": -125
+          },
+          "sky130_fd_sc_hd__clkbuf_8": {
+            "ours": 226,
+            "ref": 68,
+            "delta": 158
+          }
+        },
+        "masters_only_in_ours": [],
+        "masters_only_in_ref": []
+      },
+      "dummy_loads": {
+        "ours": {},
+        "ref": {
+          "sky130_fd_sc_hd__bufinv_16": 4,
+          "sky130_fd_sc_hd__clkbuf_4": 19,
+          "sky130_fd_sc_hd__clkbuf_8": 15,
+          "sky130_fd_sc_hd__clkinv_2": 11,
+          "sky130_fd_sc_hd__clkinvlp_4": 6,
+          "sky130_fd_sc_hd__inv_6": 1
+        },
+        "masters": {
+          "sky130_fd_sc_hd__bufinv_16": {
+            "ours": null,
+            "ref": 4,
+            "delta": null
+          },
+          "sky130_fd_sc_hd__clkbuf_4": {
+            "ours": null,
+            "ref": 19,
+            "delta": null
+          },
+          "sky130_fd_sc_hd__clkbuf_8": {
+            "ours": null,
+            "ref": 15,
+            "delta": null
+          },
+          "sky130_fd_sc_hd__clkinv_2": {
+            "ours": null,
+            "ref": 11,
+            "delta": null
+          },
+          "sky130_fd_sc_hd__clkinvlp_4": {
+            "ours": null,
+            "ref": 6,
+            "delta": null
+          },
+          "sky130_fd_sc_hd__inv_6": {
+            "ours": null,
+            "ref": 1,
+            "delta": null
+          }
+        },
+        "masters_only_in_ours": [],
+        "masters_only_in_ref": [
+          "sky130_fd_sc_hd__bufinv_16",
+          "sky130_fd_sc_hd__clkbuf_4",
+          "sky130_fd_sc_hd__clkbuf_8",
+          "sky130_fd_sc_hd__clkinv_2",
+          "sky130_fd_sc_hd__clkinvlp_4",
+          "sky130_fd_sc_hd__inv_6"
+        ]
+      },
+      "clock_subnets": {
+        "ours": 230,
+        "ref": 197,
+        "delta": 33
+      },
+      "sinks": {
+        "ours": 1597,
+        "ref": 1597,
+        "delta": 0
+      },
+      "tree_depth": {
+        "ours": 4,
+        "ref": 4,
+        "delta": 0
+      },
+      "avg_sink_wirelength_um": {
+        "ours": 17.820773951158422,
+        "ref": 756.54,
+        "delta": -738.7192260488415,
+        "basis": {
+          "ours": "mean sink-to-leaf-buffer-output Manhattan distance (grus-eda cts report)",
+          "ref": "TritonCTS CTS-0101 average sink wire length (picorv32.cts.reference.json)"
+        },
+        "note": "different quantity by definition (docs/e5-cts.md \u00a73); the delta is descriptive, not an error metric"
+      },
+      "clock_net_wirelength_um": {
+        "ours": 17313.178,
+        "ref": 12749.174,
+        "delta": 4564.003999999999,
+        "basis": {
+          "ours": "hpwl",
+          "ref": "hpwl"
+        }
+      },
+      "skew_setup_ns": {
+        "ours": null,
+        "ref": -0.034164505524969524,
+        "delta": null,
+        "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+      },
+      "skew_hold_ns": {
+        "ours": null,
+        "ref": -0.034164505524969524,
+        "delta": null,
+        "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+      },
+      "latency_min_ns": {
+        "ours": null,
+        "ref": 0.757265,
+        "delta": null,
+        "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+      },
+      "latency_max_ns": {
+        "ours": null,
+        "ref": 0.793474,
+        "delta": null,
+        "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+      },
+      "latency_spread_ps": {
+        "ours": null,
+        "ref": 36.209,
+        "delta": null,
+        "reason": "grus-eda cts emits no skew/latency surface \u2014 the report JSON and CTS: stdout line carry tree shape only; post-CTS STA is not a probe phase"
+      },
+      "def_components": {
+        "ours": 10435,
+        "ref": 10458,
+        "delta": -23
+      },
+      "def_signal_nets": {
+        "ours": 7041,
+        "ref": 7008,
+        "delta": 33
+      },
+      "note": "ours values come from the freshly-run cts.report.json; ref values are the committed picorv32.cts.reference.json oracle \u2014 a different input DEF (reference placed.def vs grus place output), so deltas are descriptive"
+    }
+  },
+  "first_blocking_class": "none",
+  "blocking_evidence": "comparison: every stage completed and parsed on both chains",
+  "blocking_leg": null,
+  "warnings": [
+    "chain-ours.place: lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)",
+    "guides: ours_vs_ref: guide overlap 0.192308 far from the gf180 ~0.949 reference band (context only)",
+    "guides: ours_vs_committed_reference: guide overlap 0.199458 far from the gf180 ~0.949 reference band (context only)",
+    "route-ours:read_guides: [WARNING GRT-0008] The read_guides command does not allow parasitics estimation from the guides file.",
+    "route-ours:detailed_route: [WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon",
+    "route-ours:detailed_route: [WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer via",
+    "route-ours:preamble: [WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later.",
+    "route-ours:preamble: [ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first.",
+    "chain-ref:preamble: [WARNING DPL-0037] Use remove_fillers before detailed placement.",
+    "compare: Symmetric comparison only where both chains produced the quantity; a missing side is null with its reason, never a fabricated value.",
+    "compare: deltas are ours - ref, signed; no percentages computed except where noted.",
+    "compare: signal_nets denominators differ per chain by construction (each leg's own post-CTS DEF); cross-leg net deltas are descriptive, not like-for-like.",
+    "compare: the reference chain's construction input is a committed artifact; only detailed_placement, global_route and detailed_route are freshly run.",
+    "compare: the committed picorv32.guide is a committed_reference on the pre-CTS placed.def \u2014 descriptive context, not a like-for-like delta."
+  ],
+  "not_run": [
+    "production_rust_changes",
+    "parameter_or_algorithm_tuning",
+    "existing_harness_or_golden_modification",
+    "reference_artifact_regeneration (generate_ref.sh, generate_cts_ref.sh, generate_drt_ref.sh, generate_guide_ours_spef.sh never invoked)",
+    "native_grus_eda_detailed_routing",
+    "hold_repair",
+    "timing_driven_steps",
+    "multi_corner",
+    "other_designs (aes/ibex/jpeg)",
+    "multi_pdk",
+    "opensta_invocation",
+    "pdk_data_or_large_artifact_commits",
+    "committing_routed_or_post_cts_def_artifacts",
+    "spef_artifact_commits",
+    "input_mutation",
+    "extra_cli_flags",
+    "other_probe_census_subcommands"
+  ]
+}
