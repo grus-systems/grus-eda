@@ -1,0 +1,5706 @@
+{
+  "probe": "pico-placement-probe",
+  "generated_at": "2026-12-19T09:37:14Z",
+  "environment": {
+    "python": "3.15.3",
+    "platform": "Darwin 27.2.0 arm64",
+    "container_image": "ghcr.io/librelane/librelane:3.0.16",
+    "openroad_version": {
+      "per_phase": {
+        "cts-p": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "route-p": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "quality": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "analyze": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+      },
+      "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "agree": true,
+      "versions_found": [
+        "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+      ]
+    },
+    "pdk": {
+      "root": "/Users/q0tzly/.ciel",
+      "family": "sky130A",
+      "variant": "sky130_fd_sc_hd",
+      "corner": "tt_025C_1v80",
+      "files": [
+        {
+          "path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+          "bytes": 12841637,
+          "sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135"
+        },
+        {
+          "path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+          "bytes": 1415362,
+          "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa"
+        },
+        {
+          "path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+          "bytes": 18167,
+          "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519"
+        },
+        {
+          "path": "/Users/q0tzly/.ciel/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre",
+          "bytes": 45409,
+          "sha256": "0b0678968a3d8665ee1ac882df2b0eb31e3896ac05130b9de6bd67ef2027c757",
+          "note": "stamped, not hash-pinned \u2014 no committed oracle covers it"
+        }
+      ]
+    },
+    "grus_eda_version": "grus-eda 0.18.24",
+    "grus_build": {
+      "place": {
+        "status": "ok",
+        "exit_code": 0,
+        "log_path": "runs/placement-probe/place/cargo-build.log",
+        "binary": "target/release/grus-eda"
+      }
+    }
+  },
+  "inputs": {
+    "verdict": "ok",
+    "generated_at": "2026-12-19T09:30:35Z",
+    "files": [
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "present": true,
+        "bytes": 12841637,
+        "sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+        "sha256_oracle": null,
+        "content": null,
+        "match": null
+      },
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd.lef",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "present": true,
+        "bytes": 1415362,
+        "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+        "sha256_oracle": null,
+        "content": null,
+        "match": null
+      },
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd__nom.tlef",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "present": true,
+        "bytes": 18167,
+        "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+        "sha256_oracle": null,
+        "content": null,
+        "match": null
+      },
+      {
+        "group": "pdk_stamped",
+        "key": "rules.openrcx.sky130A.nom.calibre",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre",
+        "present": true,
+        "bytes": 45409,
+        "sha256": "0b0678968a3d8665ee1ac882df2b0eb31e3896ac05130b9de6bd67ef2027c757",
+        "sha256_oracle": null,
+        "content": null,
+        "match": null
+      },
+      {
+        "group": "committed_oracle",
+        "key": "flow_integration_probe_census.json",
+        "logical_path": "tests/designs/picorv32/flow_integration_probe_census.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-placement-probe/tests/designs/picorv32/flow_integration_probe_census.json",
+        "container_path": "/work/tests/designs/picorv32/flow_integration_probe_census.json",
+        "present": true,
+        "bytes": 110367,
+        "sha256": "b329f91b630449437d788f8df02811183bd4a933fb75f03c9bc1a0c195cfe98f",
+        "sha256_oracle": null,
+        "content": null,
+        "match": null
+      },
+      {
+        "group": "committed_oracle",
+        "key": "flow_ablation_probe_census.json",
+        "logical_path": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-placement-probe/tests/designs/picorv32/flow_ablation_probe_census.json",
+        "container_path": "/work/tests/designs/picorv32/flow_ablation_probe_census.json",
+        "present": true,
+        "bytes": 163081,
+        "sha256": "2c639b0f065dc44b7ca95f4eead89e91a7b921b700e38cb829335d723975e12b",
+        "sha256_oracle": null,
+        "content": null,
+        "match": null
+      },
+      {
+        "group": "committed_oracle",
+        "key": "picorv32.reference.json",
+        "logical_path": "tests/designs/picorv32/picorv32.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-placement-probe/tests/designs/picorv32/picorv32.reference.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.reference.json",
+        "present": true,
+        "bytes": 1534,
+        "sha256": "0d4033589ad228c4cc6e192fa74e7cf79056bfd898ec3b34d5ff527db078dde7",
+        "sha256_oracle": null,
+        "content": null,
+        "match": null
+      },
+      {
+        "group": "committed_oracle",
+        "key": "picorv32.cts.reference.json",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-placement-probe/tests/designs/picorv32/picorv32.cts.reference.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.reference.json",
+        "present": true,
+        "bytes": 991,
+        "sha256": "85cb7fa2005fdc9d89d22d3271f16659cb2fa2197b2bd581365811d22c2ab6ec",
+        "sha256_oracle": null,
+        "content": null,
+        "match": null
+      },
+      {
+        "group": "committed",
+        "key": "picorv32.sdc",
+        "logical_path": "tests/designs/picorv32/picorv32.sdc",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-placement-probe/tests/designs/picorv32/picorv32.sdc",
+        "container_path": "/work/tests/designs/picorv32/picorv32.sdc",
+        "present": true,
+        "bytes": 234,
+        "sha256": "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1",
+        "sha256_oracle": {
+          "expected": "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1",
+          "match": true,
+          "oracle_source": "authoring-time pin; picorv32.sdc is git-tracked \u2014 regenerate/verify via git"
+        },
+        "content": null,
+        "match": true
+      },
+      {
+        "group": "committed",
+        "key": "picorv32.cts.sdc",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.sdc",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-placement-probe/tests/designs/picorv32/picorv32.cts.sdc",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.sdc",
+        "present": true,
+        "bytes": 277,
+        "sha256": "8cec2422f81224fbdfff3c137a070d1c867e7be4543565cd9c0358cb5226081b",
+        "sha256_oracle": {
+          "expected": "8cec2422f81224fbdfff3c137a070d1c867e7be4543565cd9c0358cb5226081b",
+          "match": true,
+          "oracle_source": "flow_integration_probe_census.json inputs.files[].sha256"
+        },
+        "content": null,
+        "match": true
+      },
+      {
+        "group": "direct_input",
+        "key": "picorv32.floorplan.def",
+        "logical_path": "tests/designs/picorv32/picorv32.floorplan.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-placement-probe/tests/designs/picorv32/picorv32.floorplan.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.floorplan.def",
+        "present": true,
+        "bytes": 1616428,
+        "sha256": "4d76a3a115c38350ac33df25497646ae4430552d7b35ede5ee2b20a7ce9cca7f",
+        "sha256_oracle": {
+          "expected": "4d76a3a115c38350ac33df25497646ae4430552d7b35ede5ee2b20a7ce9cca7f",
+          "match": true,
+          "oracle_source": "flow_integration_probe_census.json inputs.files[].sha256"
+        },
+        "content": {
+          "expected": {
+            "components": 10205,
+            "nets": 6811,
+            "special_nets": 2,
+            "pins": 411
+          },
+          "actual": {
+            "components": 10205,
+            "nets": 6811,
+            "special_nets": 2,
+            "pins": 411,
+            "units_dbu_per_micron": 1000
+          },
+          "match": true
+        },
+        "match": true
+      },
+      {
+        "group": "direct_input",
+        "key": "picorv32.placed.def",
+        "logical_path": "tests/designs/picorv32/picorv32.placed.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-placement-probe/tests/designs/picorv32/picorv32.placed.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.placed.def",
+        "present": true,
+        "bytes": 1738906,
+        "sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+        "sha256_oracle": {
+          "expected": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+          "match": true,
+          "oracle_source": "flow_integration_probe_census.json inputs.files[].sha256"
+        },
+        "content": {
+          "expected": {
+            "components": 10205,
+            "nets": 6811,
+            "special_nets": 2,
+            "pins": 411
+          },
+          "actual": {
+            "components": 10205,
+            "nets": 6811,
+            "special_nets": 2,
+            "pins": 411,
+            "units_dbu_per_micron": 1000
+          },
+          "match": true
+        },
+        "match": true
+      },
+      {
+        "group": "reference_def",
+        "key": "picorv32.cts.def",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-placement-probe/tests/designs/picorv32/picorv32.cts.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.def",
+        "present": true,
+        "bytes": 2506664,
+        "sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "sha256_oracle": {
+          "expected": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+          "match": true,
+          "oracle_source": "flow_integration_probe_census.json inputs.files[].sha256"
+        },
+        "content": {
+          "expected": {
+            "components": 10458,
+            "nets": 7008
+          },
+          "actual": {
+            "components": 10458,
+            "nets": 7008,
+            "special_nets": 2,
+            "pins": 411,
+            "units_dbu_per_micron": 1000
+          },
+          "match": true
+        },
+        "match": true
+      }
+    ]
+  },
+  "chains": {
+    "place": {
+      "stage": "place",
+      "ran": true,
+      "reason": null,
+      "argv": [
+        "grus-eda",
+        "place",
+        "--tlef",
+        "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "--lef",
+        "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "--def",
+        "tests/designs/picorv32/picorv32.floorplan.def",
+        "--out-def",
+        "tests/designs/picorv32/runs/placement-probe/place/picorv32.place.def",
+        "--target-density",
+        "0.55"
+      ],
+      "exit_code": 0,
+      "runtime_ms": 640,
+      "timed_out": false,
+      "inputs": [
+        {
+          "role": "def",
+          "path": "tests/designs/picorv32/picorv32.floorplan.def",
+          "bytes": 1616428,
+          "sha256": "4d76a3a115c38350ac33df25497646ae4430552d7b35ede5ee2b20a7ce9cca7f",
+          "present": true
+        },
+        {
+          "role": "tlef",
+          "path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+          "bytes": 18167,
+          "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+          "present": true
+        },
+        {
+          "role": "lef",
+          "path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+          "bytes": 1415362,
+          "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+          "present": true
+        }
+      ],
+      "outputs": {
+        "out_def": {
+          "present": true,
+          "path": "runs/placement-probe/place/picorv32.place.def",
+          "bytes": 1689158,
+          "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88"
+        }
+      },
+      "metrics": {
+        "load": {
+          "design": "picorv32",
+          "cells": 10205,
+          "movable": 6709,
+          "nets": 6811,
+          "rows": 173,
+          "elapsed_ms": 31.24,
+          "parse_status": "ok"
+        },
+        "global_placement": {
+          "converged": true,
+          "iterations": 238,
+          "initial_overflow": null,
+          "final_overflow": 0.0988,
+          "final_hpwl_um": 205764.7,
+          "elapsed_ms": 282.77,
+          "us_per_iter": 1188.1,
+          "parse_status": "ok"
+        },
+        "legalization": {
+          "pre_legal_hpwl_dbu": 205764721,
+          "post_abacus_hpwl_dbu": 214225183,
+          "final_hpwl_dbu": 211641849,
+          "final_hpwl_um": 211641.8,
+          "avg_disp_um": 1.6,
+          "max_disp_um": 13.42,
+          "elapsed_ms": 34.88,
+          "parse_status": "ok"
+        },
+        "write": {
+          "elapsed_ms": 1.97,
+          "total_runtime_ms": 317.65,
+          "parse_status": "ok"
+        },
+        "lef_skipped_statements": 35
+      },
+      "warnings": [
+        "lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)"
+      ],
+      "first_error": null,
+      "first_error_source": null,
+      "record_path": "runs/placement-probe/place/place.json",
+      "completed": true,
+      "logs": {
+        "stdout": "runs/placement-probe/place/place.stdout.log",
+        "stderr": "runs/placement-probe/place/place.stderr.log"
+      },
+      "out_def": {
+        "present": true,
+        "path": "runs/placement-probe/place/picorv32.place.def",
+        "bytes": 1689158,
+        "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88"
+      },
+      "build": {
+        "status": "ok",
+        "exit_code": 0,
+        "log_path": "runs/placement-probe/place/cargo-build.log",
+        "binary": "target/release/grus-eda"
+      }
+    },
+    "cts_p": {
+      "leg": "cts_p",
+      "ran": true,
+      "skip_reason": null,
+      "staged_input": {
+        "source_path": "tests/designs/picorv32/runs/placement-probe/place/picorv32.place.def",
+        "source_sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+        "source_bytes": 1689158,
+        "path": "runs/placement-probe/cts-p/picorv32.place.def",
+        "bytes": 1689158,
+        "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+        "matches_source": true
+      },
+      "tcl": {
+        "path": "runs/placement-probe/cts-p/cts_p.tcl",
+        "sha256": "f72c57ad985c6dbedb08f3c2610bcfc95ce4e15f1d156cbedc0cef9ebebcea2b"
+      },
+      "openroad_cts": {
+        "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/placement-probe/cts-p/cts_p.tcl",
+        "exit_code": 0,
+        "runtime_s": 6.677,
+        "log_path": "runs/placement-probe/cts-p/openroad_cts.log",
+        "log_present": true
+      },
+      "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "version_path": "runs/placement-probe/cts-p/openroad.version.txt",
+      "container_reexec": {
+        "ran": true,
+        "exit": 0,
+        "runtime_s": 9.435,
+        "log_path": "runs/placement-probe/cts-p/container_reexec.log"
+      },
+      "stages": {
+        "read_inputs": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 1258
+        },
+        "clock_tree_synthesis": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 2306
+        },
+        "repair_clock_nets": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 70
+        },
+        "parasitics_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 1004
+        },
+        "report_surface": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 296
+        },
+        "cts_census": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 25
+        },
+        "write_def": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 46
+        }
+      },
+      "last_completed_stage": "write_def",
+      "tritoncts_acceptance": {
+        "accepted": true,
+        "stages_completed": [
+          "read_inputs",
+          "clock_tree_synthesis",
+          "repair_clock_nets",
+          "parasitics_placement",
+          "report_surface",
+          "cts_census",
+          "write_def"
+        ],
+        "last_completed_stage": "write_def",
+        "openroad_exit": 0,
+        "cts_def": {
+          "path": "runs/placement-probe/cts-p/picorv32.cts.p.def",
+          "bytes": 2454808,
+          "sha256": "2ee48bf52051d5a5a5dba0b63536e051c718e440c4b450f2acfbc58fe279ec75"
+        },
+        "census_parsed": true,
+        "scalars_parsed": true,
+        "evidence": "openroad_cts exit=0; stages_completed=['read_inputs', 'clock_tree_synthesis', 'repair_clock_nets', 'parasitics_placement', 'report_surface', 'cts_census', 'write_def']; last_completed=write_def; cts_def=present; census_parsed=True; scalars=present; last marker: CTS-TIME write_def_ms 46"
+      },
+      "cts": {
+        "design": "picorv32",
+        "clock": "core_clk",
+        "cts_root_buf": "sky130_fd_sc_hd__clkbuf_16",
+        "cts_buf_list": [
+          "sky130_fd_sc_hd__clkbuf_8",
+          "sky130_fd_sc_hd__clkbuf_4",
+          "sky130_fd_sc_hd__clkbuf_2"
+        ],
+        "cts_wire_unit": 20000,
+        "inserted_instances": 257,
+        "tree_buffers": {
+          "sky130_fd_sc_hd__clkbuf_8": 36,
+          "sky130_fd_sc_hd__clkbuf_16": 129
+        },
+        "dummy_loads": {
+          "sky130_fd_sc_hd__bufinv_16": 13,
+          "sky130_fd_sc_hd__clkbuf_4": 11,
+          "sky130_fd_sc_hd__clkbuf_8": 20,
+          "sky130_fd_sc_hd__clkinv_2": 10,
+          "sky130_fd_sc_hd__clkinv_4": 10,
+          "sky130_fd_sc_hd__clkinvlp_4": 11,
+          "sky130_fd_sc_hd__inv_6": 14,
+          "sky130_fd_sc_hd__inv_8": 3
+        },
+        "clock_subnets": 165,
+        "sinks": 1597,
+        "tree_depth": 4,
+        "avg_sink_wirelength_um": 827.98,
+        "clock_net_wirelength_um": 14273.595,
+        "clock_net_wirelength_basis": "hpwl",
+        "skew_setup_ns": 0.030823955371697683,
+        "skew_hold_ns": 0.030823955371697683,
+        "latency_max_ns": 0.738141,
+        "latency_min_ns": 0.707266,
+        "def_components": 10462,
+        "def_signal_nets": 6976,
+        "report_cts": {
+          "clock_roots": 1,
+          "buffers_inserted": 165,
+          "clock_subnets": 165,
+          "sinks": 1597
+        },
+        "instance_census": {
+          "lines": 257,
+          "malformed": 0,
+          "total": 257,
+          "per_master": {
+            "sky130_fd_sc_hd__bufinv_16": {
+              "count": 13,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__clkbuf_16": {
+              "count": 129,
+              "fanout_min": 5,
+              "fanout_max": 22,
+              "fanout_mean": 14.124
+            },
+            "sky130_fd_sc_hd__clkbuf_4": {
+              "count": 11,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__clkbuf_8": {
+              "count": 56,
+              "fanout_min": 0,
+              "fanout_max": 9,
+              "fanout_mean": 3.5
+            },
+            "sky130_fd_sc_hd__clkinv_2": {
+              "count": 10,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__clkinv_4": {
+              "count": 10,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__clkinvlp_4": {
+              "count": 11,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__inv_6": {
+              "count": 14,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__inv_8": {
+              "count": 3,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            }
+          },
+          "tree": {
+            "sky130_fd_sc_hd__clkbuf_16": 129,
+            "sky130_fd_sc_hd__clkbuf_8": 36
+          },
+          "dummy": {
+            "sky130_fd_sc_hd__bufinv_16": 13,
+            "sky130_fd_sc_hd__clkbuf_4": 11,
+            "sky130_fd_sc_hd__clkbuf_8": 20,
+            "sky130_fd_sc_hd__clkinv_2": 10,
+            "sky130_fd_sc_hd__clkinv_4": 10,
+            "sky130_fd_sc_hd__clkinvlp_4": 11,
+            "sky130_fd_sc_hd__inv_6": 14,
+            "sky130_fd_sc_hd__inv_8": 3
+          },
+          "parse_status": "ok"
+        },
+        "scalars": {
+          "def_components": 10462,
+          "def_signal_nets": 6976,
+          "wcs_setup": 0.030823955371697683,
+          "wcs_hold": 0.030823955371697683,
+          "lat_max": 0.738141,
+          "lat_min": 0.707266,
+          "sink_pins": 1597,
+          "clock_net_hpwl_dbu": 14273595,
+          "clock_net_count": 166
+        },
+        "checks": {
+          "root_buf_line": true,
+          "clock_binding": true,
+          "buf_list_line": true,
+          "wire_unit_line": true,
+          "report_cts_counts": true,
+          "cells_used_table": true,
+          "dummys_used_table": true,
+          "skew_tables": true,
+          "tree_depth_line": true,
+          "avg_sink_wirelength_line": true,
+          "dummy_loads_line": true,
+          "inserted_eq_buffers_plus_dummys": true,
+          "census_tree_eq_cells_used": true,
+          "census_dummy_eq_dummys_used": true,
+          "dummy_total_eq_report_dummys": true,
+          "sink_pins_eq_report_sinks": true,
+          "wcs_eq_report_skew": {
+            "setup": true,
+            "hold": true
+          }
+        }
+      },
+      "cts_comparison": {
+        "clock": {
+          "ours_p": "core_clk",
+          "reference": "core_clk",
+          "delta": null
+        },
+        "cts_root_buf": {
+          "ours_p": "sky130_fd_sc_hd__clkbuf_16",
+          "reference": "sky130_fd_sc_hd__clkbuf_16",
+          "delta": null
+        },
+        "cts_buf_list": {
+          "ours_p": [
+            "sky130_fd_sc_hd__clkbuf_8",
+            "sky130_fd_sc_hd__clkbuf_4",
+            "sky130_fd_sc_hd__clkbuf_2"
+          ],
+          "reference": [
+            "sky130_fd_sc_hd__clkbuf_8",
+            "sky130_fd_sc_hd__clkbuf_4",
+            "sky130_fd_sc_hd__clkbuf_2"
+          ],
+          "delta": null
+        },
+        "cts_wire_unit": {
+          "ours_p": 20000,
+          "reference": 20000,
+          "delta": 0
+        },
+        "inserted_instances": {
+          "ours_p": 257,
+          "reference": 253,
+          "delta": 4
+        },
+        "tree_buffers": {
+          "ours_p": {
+            "sky130_fd_sc_hd__clkbuf_8": 36,
+            "sky130_fd_sc_hd__clkbuf_16": 129
+          },
+          "reference": {
+            "sky130_fd_sc_hd__clkbuf_8": 68,
+            "sky130_fd_sc_hd__clkbuf_16": 129
+          },
+          "delta": null
+        },
+        "dummy_loads": {
+          "ours_p": {
+            "sky130_fd_sc_hd__bufinv_16": 13,
+            "sky130_fd_sc_hd__clkbuf_4": 11,
+            "sky130_fd_sc_hd__clkbuf_8": 20,
+            "sky130_fd_sc_hd__clkinv_2": 10,
+            "sky130_fd_sc_hd__clkinv_4": 10,
+            "sky130_fd_sc_hd__clkinvlp_4": 11,
+            "sky130_fd_sc_hd__inv_6": 14,
+            "sky130_fd_sc_hd__inv_8": 3
+          },
+          "reference": {
+            "sky130_fd_sc_hd__bufinv_16": 4,
+            "sky130_fd_sc_hd__clkbuf_4": 19,
+            "sky130_fd_sc_hd__clkbuf_8": 15,
+            "sky130_fd_sc_hd__clkinv_2": 11,
+            "sky130_fd_sc_hd__clkinvlp_4": 6,
+            "sky130_fd_sc_hd__inv_6": 1
+          },
+          "delta": null
+        },
+        "clock_subnets": {
+          "ours_p": 165,
+          "reference": 197,
+          "delta": -32
+        },
+        "sinks": {
+          "ours_p": 1597,
+          "reference": 1597,
+          "delta": 0
+        },
+        "tree_depth": {
+          "ours_p": 4,
+          "reference": 4,
+          "delta": 0
+        },
+        "avg_sink_wirelength_um": {
+          "ours_p": 827.98,
+          "reference": 756.54,
+          "delta": 71.44
+        },
+        "clock_net_wirelength_um": {
+          "ours_p": 14273.595,
+          "reference": 12749.174,
+          "delta": 1524.421
+        },
+        "skew_setup_ns": {
+          "ours_p": 0.030823955371697683,
+          "reference": -0.034164505524969524,
+          "delta": 0.064988
+        },
+        "skew_hold_ns": {
+          "ours_p": 0.030823955371697683,
+          "reference": -0.034164505524969524,
+          "delta": 0.064988
+        },
+        "latency_min_ns": {
+          "ours_p": 0.707266,
+          "reference": 0.757265,
+          "delta": -0.049999
+        },
+        "latency_max_ns": {
+          "ours_p": 0.738141,
+          "reference": 0.793474,
+          "delta": -0.055333
+        },
+        "def_components": {
+          "ours_p": 10462,
+          "reference": 10458,
+          "delta": 4
+        },
+        "def_signal_nets": {
+          "ours_p": 6976,
+          "reference": 7008,
+          "delta": -32
+        },
+        "note": "ours_p is the chain-P TritonCTS record on the grus-eda placement; reference is the committed picorv32.cts.reference.json on picorv32.placed.def \u2014 a different placement legitimately produces a different tree; deltas are descriptive, not error metrics"
+      },
+      "outputs": {
+        "cts_def": {
+          "path": "runs/placement-probe/cts-p/picorv32.cts.p.def",
+          "bytes": 2454808,
+          "sha256": "2ee48bf52051d5a5a5dba0b63536e051c718e440c4b450f2acfbc58fe279ec75"
+        },
+        "census": {
+          "path": "runs/placement-probe/cts-p/cts_census.txt",
+          "bytes": 11437,
+          "sha256": "2227c4cbf74336334f45e44d05d56a401a0577fa6506ef50c645480e32bad48c"
+        },
+        "scalars": {
+          "path": "runs/placement-probe/cts-p/cts_scalars.tcl",
+          "bytes": 236,
+          "sha256": "881fb2435c5d0b6670b511a115e01e24d544a001155540456d0ba24f9a31bf7a"
+        }
+      },
+      "fatal": [],
+      "checks": {
+        "root_buf_line": true,
+        "clock_binding": true,
+        "buf_list_line": true,
+        "wire_unit_line": true,
+        "report_cts_counts": true,
+        "cells_used_table": true,
+        "dummys_used_table": true,
+        "skew_tables": true,
+        "tree_depth_line": true,
+        "avg_sink_wirelength_line": true,
+        "dummy_loads_line": true,
+        "inserted_eq_buffers_plus_dummys": true,
+        "census_tree_eq_cells_used": true,
+        "census_dummy_eq_dummys_used": true,
+        "dummy_total_eq_report_dummys": true,
+        "sink_pins_eq_report_sinks": true,
+        "wcs_eq_report_skew": {
+          "setup": true,
+          "hold": true
+        }
+      },
+      "parse_status": "ok"
+    },
+    "route_p": {
+      "ran": true,
+      "skip_reason": null,
+      "tcl_path": "runs/placement-probe/route-p/route_p.tcl",
+      "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/placement-probe/route-p/route_p.tcl",
+      "exit": 0,
+      "runtime_s": 243.605,
+      "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "container_reexec": {
+        "ran": true,
+        "exit": 0,
+        "runtime_s": 243.987,
+        "log_path": "runs/placement-probe/route-p/container_reexec.log"
+      },
+      "times": {
+        "global_route_s": 1.168,
+        "detailed_route_s": 232.494,
+        "check_antennas_s": 9.339,
+        "total_route_s": 243.001,
+        "detailed_placement_s": 0.027
+      },
+      "phases_completed": [
+        "global_route",
+        "detailed_route",
+        "check_antennas"
+      ],
+      "stage_statuses": {
+        "read_inputs": "completed",
+        "detailed_placement": "completed",
+        "global_route": "completed",
+        "detailed_route": "completed",
+        "check_antennas": "completed",
+        "write_def": "completed"
+      },
+      "surface": {
+        "route": "set_nets_to_route detailed_route detailed_route_set_unidirectional_layer detailed_route_num_drvs detailed_route_run_worker global_route_debug read_global_route_segments detailed_route_worker_debug draw_route_segments design_is_routed detailed_route_debug write_global_route_segments add_sroute_connect global_route detailed_route_set_default_via rdl_route",
+        "antenna": "repair_antennas check_antennas",
+        "guide": "read_guides write_guides",
+        "wire_length": "report_wire_length"
+      },
+      "antenna_probe": "DRT-PROBE check_antennas 1; ANT-0008",
+      "drc_violations": 0,
+      "antenna": {
+        "net_violations": 16,
+        "pin_violations": 16,
+        "violations": 32,
+        "report_lines": 10429
+      },
+      "signal_nets": {
+        "in_def": 6976,
+        "routed": 6909,
+        "unrouted": 67
+      },
+      "def_units_dbu": 1000,
+      "wirelength_um": 351807.41,
+      "vias": {
+        "total": 59247,
+        "per_via_name": {
+          "L1M1_PR_MR": 26871,
+          "M1M2_PR": 30394,
+          "M1M2_PR_MR": 154,
+          "M2M3_PR": 1570,
+          "M3M4_PR": 256,
+          "M4M5_PR": 2
+        },
+        "per_cut_layer": {
+          "mcon": 26871,
+          "via": 30548,
+          "via2": 1570,
+          "via3": 256,
+          "via4": 2
+        },
+        "def_viarule": {
+          "L1M1_PR_MR": 26871,
+          "M1M2_PR": 30394,
+          "M1M2_PR_MR": 154,
+          "M2M3_PR": 1570,
+          "M3M4_PR": 256,
+          "M4M5_PR": 2
+        }
+      },
+      "outputs": {
+        "guide": {
+          "bytes": 2155656,
+          "sha256": "274688b4c5f6ca8fc9f2a8f421e4ef191b815edc72ce673a2fe632faaeef05b8",
+          "path": "runs/placement-probe/route-p/picorv32.p.guide"
+        },
+        "routed_def": {
+          "bytes": 7570850,
+          "sha256": "e63e2164a4e23ec5ba43bc6c9a7a5247f8a48ebb89775a15072bec469fe40236",
+          "path": "runs/placement-probe/route-p/picorv32.drt.p.def"
+        },
+        "drc_report": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "path": "runs/placement-probe/route-p/picorv32.drt.p.drc.rpt"
+        },
+        "antenna_report": {
+          "bytes": 395122,
+          "sha256": "3c600739c6d8d50e3f4b7fc86d349054e98b03eb1f8624675526ce69e87ed72f",
+          "path": "runs/placement-probe/route-p/picorv32.antenna.p.rpt"
+        }
+      },
+      "input_def": {
+        "role": "chain-P TritonCTS post-CTS DEF (byte-copy staged as picorv32.cts.p.def)",
+        "source_path": "tests/designs/picorv32/runs/placement-probe/cts-p/picorv32.cts.p.def",
+        "source_sha256": "2ee48bf52051d5a5a5dba0b63536e051c718e440c4b450f2acfbc58fe279ec75",
+        "source_bytes": 2454808,
+        "path": "runs/placement-probe/route-p/picorv32.cts.p.def",
+        "bytes": 2454808,
+        "sha256": "2ee48bf52051d5a5a5dba0b63536e051c718e440c4b450f2acfbc58fe279ec75",
+        "matches_source": true
+      },
+      "guide_produced": {
+        "path": "runs/placement-probe/route-p/picorv32.p.guide",
+        "bytes": 2155656,
+        "sha256": "274688b4c5f6ca8fc9f2a8f421e4ef191b815edc72ce673a2fe632faaeef05b8"
+      },
+      "legalized_def": {
+        "path": "runs/placement-probe/route-p/picorv32.legalized.def",
+        "bytes": 2454924,
+        "sha256": "ebba8b701afd051f6bdacc1ee4cb8f08b2407d2e89aad628e7fce78ebc19901a"
+      },
+      "dp_markers": {
+        "begin": true,
+        "end": true
+      },
+      "congestion": {
+        "window_found": true,
+        "grt_code_census": {
+          "GRT-0001": 1,
+          "GRT-0002": 1,
+          "GRT-0003": 1,
+          "GRT-0004": 1,
+          "GRT-0014": 1,
+          "GRT-0018": 1,
+          "GRT-0019": 1,
+          "GRT-0020": 1,
+          "GRT-0021": 1,
+          "GRT-0022": 1,
+          "GRT-0023": 1,
+          "GRT-0053": 1,
+          "GRT-0088": 6,
+          "GRT-0096": 1,
+          "GRT-0101": 1,
+          "GRT-0102": 2,
+          "GRT-0111": 1,
+          "GRT-0112": 1,
+          "GRT-0197": 1,
+          "GRT-0198": 1,
+          "GRT-0199": 1,
+          "GRT-0303": 1
+        },
+        "grt_0101_count": 1,
+        "grt_0101_tables": [
+          {
+            "grt_0101_line": "[INFO GRT-0101] Running extra iterations to remove overflow.",
+            "congestion_report_line_index": 38,
+            "excerpt": "Layer         Resource        Demand        Usage (%)    Max H / Max V / Total Overflow\n---------------------------------------------------------------------------------------\nli1                  0             0            0.00%             0 /  0 /  0\nmet1             42825         20483           47.83%             0 /  0 /  0\nmet2             57003         23698           41.57%             0 /  0 /  0\nmet3             38319          4260           11.12%             0 /  0 /  0\nmet4             26190          1045            3.99%             0 /  0 /  0\nmet5              4828            10            0.21%             0 /  0 /  0\n---------------------------------------------------------------------------------------\nTotal           169165         49496           29.26%             0 /  0 /  0",
+            "rows": [
+              {
+                "layer": "li1",
+                "resource": 0,
+                "demand": 0,
+                "usage_pct": 0.0,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met1",
+                "resource": 42825,
+                "demand": 20483,
+                "usage_pct": 47.83,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met2",
+                "resource": 57003,
+                "demand": 23698,
+                "usage_pct": 41.57,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met3",
+                "resource": 38319,
+                "demand": 4260,
+                "usage_pct": 11.12,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met4",
+                "resource": 26190,
+                "demand": 1045,
+                "usage_pct": 3.99,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met5",
+                "resource": 4828,
+                "demand": 10,
+                "usage_pct": 0.21,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "Total",
+                "resource": 169165,
+                "demand": 49496,
+                "usage_pct": 29.26,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              }
+            ],
+            "rows_parsed": 7
+          }
+        ],
+        "congestion_reports": [
+          {
+            "excerpt": "Layer         Resource        Demand        Usage (%)    Max H / Max V / Total Overflow\n---------------------------------------------------------------------------------------\nli1                  0             0            0.00%             0 /  0 /  0\nmet1             42825         20483           47.83%             0 /  0 /  0\nmet2             57003         23698           41.57%             0 /  0 /  0\nmet3             38319          4260           11.12%             0 /  0 /  0\nmet4             26190          1045            3.99%             0 /  0 /  0\nmet5              4828            10            0.21%             0 /  0 /  0\n---------------------------------------------------------------------------------------\nTotal           169165         49496           29.26%             0 /  0 /  0",
+            "rows": [
+              {
+                "layer": "li1",
+                "resource": 0,
+                "demand": 0,
+                "usage_pct": 0.0,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met1",
+                "resource": 42825,
+                "demand": 20483,
+                "usage_pct": 47.83,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met2",
+                "resource": 57003,
+                "demand": 23698,
+                "usage_pct": 41.57,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met3",
+                "resource": 38319,
+                "demand": 4260,
+                "usage_pct": 11.12,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met4",
+                "resource": 26190,
+                "demand": 1045,
+                "usage_pct": 3.99,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met5",
+                "resource": 4828,
+                "demand": 10,
+                "usage_pct": 0.21,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "Total",
+                "resource": 169165,
+                "demand": 49496,
+                "usage_pct": 29.26,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              }
+            ],
+            "rows_parsed": 7,
+            "line_index": 38
+          }
+        ],
+        "overflow_lines": [
+          "[INFO GRT-0101] Running extra iterations to remove overflow.",
+          "Layer         Resource        Demand        Usage (%)    Max H / Max V / Total Overflow"
+        ],
+        "overflow_line_count": 2
+      },
+      "warning_error_census": {
+        "WARNING": {
+          "ODB-0220": 1,
+          "DPL-0037": 1,
+          "DRT-0349": 10,
+          "DRT-0120": 6
+        },
+        "ERROR": {
+          "ANT-0008": 1
+        },
+        "INFO_total": 69
+      },
+      "phase_warnings": {
+        "split_status": "ok",
+        "buckets": {
+          "preamble": {
+            "WARNING": {
+              "ODB-0220": 1,
+              "DPL-0037": 1
+            },
+            "ERROR": {
+              "ANT-0008": 1
+            },
+            "INFO_total": 9
+          },
+          "global_route": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 28
+          },
+          "detailed_route": {
+            "WARNING": {
+              "DRT-0349": 10,
+              "DRT-0120": 6
+            },
+            "ERROR": {},
+            "INFO_total": 30
+          },
+          "check_antennas": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 2
+          },
+          "epilogue": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 0
+          }
+        },
+        "excerpts": [
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[WARNING DPL-0037] Use remove_fillers before detailed placement."
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer via"
+          }
+        ]
+      },
+      "parse_status": "ok",
+      "sub": {
+        "log": "ok",
+        "version": "ok",
+        "surface": "ok",
+        "probe": "ok",
+        "times": "ok",
+        "drc_report": "ok",
+        "antenna": "ok",
+        "routed_def": "ok",
+        "input_def": "ok",
+        "warning_census": "ok",
+        "phase_warnings": "ok",
+        "congestion": "ok",
+        "legalized_def": "ok",
+        "guide_output": "ok"
+      }
+    },
+    "quality": {
+      "ours": {
+        "leg": "ours",
+        "ran": true,
+        "skip_reason": null,
+        "staged_def": {
+          "path": "runs/placement-probe/quality/ours/picorv32.placement.def",
+          "bytes": 1689158,
+          "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+          "source_path": "tests/designs/picorv32/runs/placement-probe/place/picorv32.place.def",
+          "source_sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+          "matches_source": true
+        },
+        "tcl": {
+          "path": "runs/placement-probe/quality/ours/quality.tcl",
+          "sha256": "1b8977537a6f99ee0630cec04b4c23e9ec728074074249cab5fd0f19e38b24df"
+        },
+        "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "container_reexec": {
+          "ran": true,
+          "exit": 0,
+          "runtime_s": 1.788,
+          "log_path": "runs/placement-probe/quality/container_reexec.log"
+        },
+        "version_path": "runs/placement-probe/quality/openroad.version.txt",
+        "def_units_dbu_per_micron": 1000,
+        "stages": {
+          "read_inputs": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 192
+          },
+          "parasitics_placement": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 322
+          },
+          "clock_pins": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 24
+          },
+          "nets_dump": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 113
+          },
+          "insts_dump": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 46
+          },
+          "scalars": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 4
+          }
+        },
+        "last_completed_stage": "scalars",
+        "nets": {
+          "path": "runs/placement-probe/quality/ours/nets.tsv",
+          "bytes": 136802,
+          "sha256": "801f18c3c74598cdc69c5cfd1aa1215514477d18033b71adacf1645287c0db21",
+          "count": 6811,
+          "malformed": 0,
+          "hpwl_total_dbu": 211641849,
+          "clock_nets": 1,
+          "signal_nets": 6810,
+          "parse_status": "ok"
+        },
+        "insts": {
+          "path": "runs/placement-probe/quality/ours/insts.tsv",
+          "bytes": 686145,
+          "sha256": "5c754dcf3cbe240f90cba83d5c3bd67c0641695842d5ae0f545e5fb0c3df5b28",
+          "count": 10205,
+          "malformed": 0,
+          "skipped": 0,
+          "total_tcl": 10205,
+          "parse_status": "ok"
+        },
+        "scalars_path": {
+          "path": "runs/placement-probe/quality/ours/quality_scalars.tcl",
+          "bytes": 304,
+          "sha256": "8314687456aab09f9a828fa0d300cc369f7bcf6149f6e1be3c193a15da77b4d7"
+        },
+        "scalars": {
+          "n_clk_pins": 1597,
+          "signal_nets": 6811,
+          "def_components": 10205,
+          "insts_total": 10205,
+          "insts_skipped": 0,
+          "clock_nets": 1,
+          "core_bbox_rows": 173,
+          "core_bbox_xmin": 5520,
+          "core_bbox_ymin": 10880,
+          "core_bbox_xmax": 476100,
+          "core_bbox_ymax": 481440,
+          "core_bbox_basis": "rows",
+          "die_area_dbu": 237213326025
+        },
+        "scalars_present": [
+          "clock_nets",
+          "core_bbox_basis",
+          "core_bbox_rows",
+          "core_bbox_xmax",
+          "core_bbox_xmin",
+          "core_bbox_ymax",
+          "core_bbox_ymin",
+          "def_components",
+          "die_area_dbu",
+          "insts_skipped",
+          "insts_total",
+          "n_clk_pins",
+          "signal_nets"
+        ],
+        "warning_error_census": {
+          "WARNING": {
+            "ODB-0220": 1
+          },
+          "ERROR": {},
+          "INFO_total": 9
+        },
+        "parse_status": "ok"
+      },
+      "ref": {
+        "leg": "ref",
+        "ran": true,
+        "skip_reason": null,
+        "staged_def": {
+          "path": "runs/placement-probe/quality/ref/picorv32.placement.def",
+          "bytes": 1738906,
+          "sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+          "source_path": "tests/designs/picorv32/picorv32.placed.def",
+          "source_sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+          "matches_source": true
+        },
+        "tcl": {
+          "path": "runs/placement-probe/quality/ref/quality.tcl",
+          "sha256": "39107deca4eab6c66eef2056fc382a9167124873a1d87274fe289e54aeae073c"
+        },
+        "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "container_reexec": {
+          "ran": true,
+          "exit": 0,
+          "runtime_s": 1.788,
+          "log_path": "runs/placement-probe/quality/container_reexec.log"
+        },
+        "version_path": "runs/placement-probe/quality/openroad.version.txt",
+        "def_units_dbu_per_micron": 1000,
+        "stages": {
+          "read_inputs": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 196
+          },
+          "parasitics_placement": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 157
+          },
+          "clock_pins": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 24
+          },
+          "nets_dump": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 113
+          },
+          "insts_dump": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 47
+          },
+          "scalars": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 4
+          }
+        },
+        "last_completed_stage": "scalars",
+        "nets": {
+          "path": "runs/placement-probe/quality/ref/nets.tsv",
+          "bytes": 136888,
+          "sha256": "8ae1036d5caf12aecf7eb3664ce32a7b1d62abb5f63d523760b40d4ea9f48db7",
+          "count": 6811,
+          "malformed": 0,
+          "hpwl_total_dbu": 202260808,
+          "clock_nets": 1,
+          "signal_nets": 6810,
+          "parse_status": "ok"
+        },
+        "insts": {
+          "path": "runs/placement-probe/quality/ref/insts.tsv",
+          "bytes": 687513,
+          "sha256": "532249b8d6382cfd162badfd9cb9ce021bfa8b0f9e3984d8fbbf51ebcd7cb574",
+          "count": 10205,
+          "malformed": 0,
+          "skipped": 0,
+          "total_tcl": 10205,
+          "parse_status": "ok"
+        },
+        "scalars_path": {
+          "path": "runs/placement-probe/quality/ref/quality_scalars.tcl",
+          "bytes": 304,
+          "sha256": "8314687456aab09f9a828fa0d300cc369f7bcf6149f6e1be3c193a15da77b4d7"
+        },
+        "scalars": {
+          "n_clk_pins": 1597,
+          "signal_nets": 6811,
+          "def_components": 10205,
+          "insts_total": 10205,
+          "insts_skipped": 0,
+          "clock_nets": 1,
+          "core_bbox_rows": 173,
+          "core_bbox_xmin": 5520,
+          "core_bbox_ymin": 10880,
+          "core_bbox_xmax": 476100,
+          "core_bbox_ymax": 481440,
+          "core_bbox_basis": "rows",
+          "die_area_dbu": 237213326025
+        },
+        "scalars_present": [
+          "clock_nets",
+          "core_bbox_basis",
+          "core_bbox_rows",
+          "core_bbox_xmax",
+          "core_bbox_xmin",
+          "core_bbox_ymax",
+          "core_bbox_ymin",
+          "def_components",
+          "die_area_dbu",
+          "insts_skipped",
+          "insts_total",
+          "n_clk_pins",
+          "signal_nets"
+        ],
+        "warning_error_census": {
+          "WARNING": {
+            "ODB-0220": 1
+          },
+          "ERROR": {},
+          "INFO_total": 9
+        },
+        "parse_status": "ok"
+      }
+    },
+    "analyze": {
+      "p": {
+        "leg": "p",
+        "ran": true,
+        "skipped_reason": null,
+        "staged_def": {
+          "path": "runs/placement-probe/analyze/p/picorv32.routed.def",
+          "bytes": 7570850,
+          "sha256": "e63e2164a4e23ec5ba43bc6c9a7a5247f8a48ebb89775a15072bec469fe40236",
+          "source_path": "runs/placement-probe/route-p/picorv32.drt.p.def",
+          "source_sha256": "e63e2164a4e23ec5ba43bc6c9a7a5247f8a48ebb89775a15072bec469fe40236",
+          "matches_source": true
+        },
+        "tcl": {
+          "a": {
+            "path": "runs/placement-probe/analyze/p/analyze_a.tcl",
+            "sha256": "20b2331290998613435e47663f44bda94b68aa1c32bc7752371a300fdab1b16d"
+          },
+          "b": {
+            "path": "runs/placement-probe/analyze/p/analyze_b.tcl",
+            "sha256": "c70ab4b13cf2d0c35304396ab11b67f1a19aa97aa8ebe67311d3a8e64393a528"
+          }
+        },
+        "openroad_analysis": {
+          "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/placement-probe/analyze/p/analyze_b.tcl",
+          "exit_code": 0,
+          "runtime_s": 2.9669999999999996,
+          "log_path": "runs/placement-probe/analyze/p/openroad_analysis_b.log",
+          "ok": true,
+          "a": {
+            "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/placement-probe/analyze/p/analyze_a.tcl",
+            "exit_code": 0,
+            "runtime_s": 1.085,
+            "log_path": "runs/placement-probe/analyze/p/openroad_analysis_a.log",
+            "exit_present": true
+          },
+          "b": {
+            "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/placement-probe/analyze/p/analyze_b.tcl",
+            "exit_code": 0,
+            "runtime_s": 1.882,
+            "log_path": "runs/placement-probe/analyze/p/openroad_analysis_b.log",
+            "exit_present": true
+          }
+        },
+        "processes": {
+          "analyze_a": {
+            "exit_present": true,
+            "exit_code": 0,
+            "runtime_s": 1.085,
+            "log_path": "runs/placement-probe/analyze/p/openroad_analysis_a.log"
+          },
+          "analyze_b": {
+            "exit_present": true,
+            "exit_code": 0,
+            "runtime_s": 1.882,
+            "log_path": "runs/placement-probe/analyze/p/openroad_analysis_b.log"
+          }
+        },
+        "runtimes": {
+          "analyze_a_s": 1.085,
+          "analyze_b_s": 1.882,
+          "total_s": 2.9669999999999996
+        },
+        "stages": {
+          "read_inputs": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 260
+          },
+          "parasitics_placement": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 330
+          },
+          "metrics_placement": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 367
+          },
+          "check_placement": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 19
+          },
+          "parasitics_routed": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 970
+          },
+          "metrics_routed": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 517
+          },
+          "instance_census": {
+            "present": true,
+            "completed": true,
+            "elapsed_ms": 34
+          }
+        },
+        "last_completed_stage": "instance_census",
+        "check_placement": {
+          "violations": 0,
+          "violations_parsed": true,
+          "failure_lines": 0,
+          "parse_status": "ok",
+          "violation_lines": [],
+          "check_block_excerpt": null,
+          "tcl_rc": 0,
+          "tcl_error": null
+        },
+        "placement_surface": {
+          "clock_skew": {
+            "wcs_setup": 0.02983857689832322,
+            "wcs_hold": 0.02983857689832322,
+            "setup_table": {
+              "clock": "core_clk",
+              "skew": 0.029839,
+              "source_latency": 0.738835,
+              "target_latency": -0.708997
+            },
+            "hold_table": {
+              "clock": "core_clk",
+              "skew": 0.029839,
+              "source_latency": 0.738835,
+              "target_latency": -0.708997
+            },
+            "parse_status": "ok"
+          },
+          "insertion_latency": {
+            "lat_min": 0.708954,
+            "lat_max": 0.738847,
+            "sink_pins": 1597,
+            "parse_status": "ok"
+          },
+          "wns_tns": {
+            "wns_setup_ns_placement": -1.928946,
+            "tns_setup_ns_placement": -106.38514,
+            "wns_hold_ns_placement": 0.426816,
+            "tns_hold_ns_placement": 0.0,
+            "parse_status": "ok"
+          },
+          "def_census": {
+            "def_components": 10462,
+            "def_signal_nets": 6976,
+            "clock_cell_instances": 240,
+            "clock_net_count": 166,
+            "clock_net_hpwl_dbu": 14290560
+          }
+        },
+        "routed_surface": {
+          "clock_skew": {
+            "wcs_setup": 0.03642791726928649,
+            "wcs_hold": 0.03642791726928649,
+            "setup_table": {
+              "clock": "core_clk",
+              "skew": 0.036428,
+              "source_latency": 0.855168,
+              "target_latency": -0.81874
+            },
+            "hold_table": {
+              "clock": "core_clk",
+              "skew": 0.036428,
+              "source_latency": 0.855168,
+              "target_latency": -0.81874
+            },
+            "parse_status": "ok"
+          },
+          "insertion_latency": {
+            "lat_min": 0.817064,
+            "lat_max": 0.856937,
+            "sink_pins": 1597,
+            "parse_status": "ok"
+          },
+          "wns_tns": {
+            "wns_setup_ns_routed": -3.539179,
+            "tns_setup_ns_routed": -457.980475,
+            "wns_hold_ns_routed": 0.319916,
+            "tns_hold_ns_routed": 0.0,
+            "parse_status": "ok"
+          },
+          "def_census": {
+            "def_components": 10462,
+            "def_signal_nets": 6976,
+            "clock_cell_instances": 240,
+            "clock_net_count": 166,
+            "clock_net_hpwl_dbu": 14290560
+          }
+        },
+        "parasitics": {
+          "placement": {
+            "commands": "set_wire_rc -layer met2; estimate_parasitics -placement"
+          },
+          "routed": {
+            "commands": "define_process_corner -ext_model_index 0 X; extract_parasitics -ext_model_file <rules.openrcx.sky130A.nom.calibre> -lef_res; write_spef <leg>/picorv32.routed.spef; read_spef <leg>/picorv32.routed.spef",
+            "rules_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre"
+          },
+          "spef": {
+            "path": "runs/placement-probe/analyze/p/picorv32.routed.spef",
+            "bytes": 8519909,
+            "sha256": "ee7cf826660705fbd15510b56cf8ab5a286cfb9cc3c4bc890ef6f2cb23206d21"
+          }
+        },
+        "census": {
+          "lines": 240,
+          "malformed": 0,
+          "total": 240,
+          "per_master": {
+            "sky130_fd_sc_hd__bufinv_16": {
+              "count": 13,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__clkbuf_16": {
+              "count": 129,
+              "fanout_min": 5,
+              "fanout_max": 22,
+              "fanout_mean": 14.124
+            },
+            "sky130_fd_sc_hd__clkbuf_4": {
+              "count": 11,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__clkbuf_8": {
+              "count": 56,
+              "fanout_min": 0,
+              "fanout_max": 9,
+              "fanout_mean": 3.5
+            },
+            "sky130_fd_sc_hd__clkinv_2": {
+              "count": 10,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__clkinv_4": {
+              "count": 10,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            },
+            "sky130_fd_sc_hd__clkinvlp_4": {
+              "count": 11,
+              "fanout_min": 0,
+              "fanout_max": 0,
+              "fanout_mean": 0.0
+            }
+          },
+          "tree": {
+            "sky130_fd_sc_hd__clkbuf_16": 129,
+            "sky130_fd_sc_hd__clkbuf_8": 36
+          },
+          "dummy": {
+            "sky130_fd_sc_hd__bufinv_16": 13,
+            "sky130_fd_sc_hd__clkbuf_4": 11,
+            "sky130_fd_sc_hd__clkbuf_8": 20,
+            "sky130_fd_sc_hd__clkinv_2": 10,
+            "sky130_fd_sc_hd__clkinv_4": 10,
+            "sky130_fd_sc_hd__clkinvlp_4": 11
+          },
+          "parse_status": "ok",
+          "clock_cell_instances": 240
+        },
+        "clock_net": {
+          "count": 166,
+          "hpwl_dbu": 14290560,
+          "def_units_dbu_per_micron": 1000,
+          "hpwl_um": 14290.56
+        },
+        "def_stats": {
+          "components": 10462,
+          "signal_nets": 6976,
+          "def_units_dbu_per_micron": 1000
+        },
+        "scalars_present": [
+          "clock_cell_instances",
+          "clock_net_count",
+          "clock_net_hpwl_dbu",
+          "def_components",
+          "def_signal_nets",
+          "lat_max_placement",
+          "lat_max_routed",
+          "lat_min_placement",
+          "lat_min_routed",
+          "sink_pins_placement",
+          "sink_pins_routed",
+          "tns_hold_ns_placement",
+          "tns_hold_ns_routed",
+          "tns_setup_ns_placement",
+          "tns_setup_ns_routed",
+          "wcs_hold_placement",
+          "wcs_hold_routed",
+          "wcs_setup_placement",
+          "wcs_setup_routed",
+          "wns_hold_ns_placement",
+          "wns_hold_ns_routed",
+          "wns_setup_ns_placement",
+          "wns_setup_ns_routed"
+        ],
+        "degraded": null,
+        "ok": true,
+        "parse_status": "ok"
+      }
+    }
+  },
+  "routing": {
+    "p": {
+      "ran": true,
+      "skip_reason": null,
+      "tcl_path": "runs/placement-probe/route-p/route_p.tcl",
+      "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/placement-probe/route-p/route_p.tcl",
+      "exit": 0,
+      "runtime_s": 243.605,
+      "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "container_reexec": {
+        "ran": true,
+        "exit": 0,
+        "runtime_s": 243.987,
+        "log_path": "runs/placement-probe/route-p/container_reexec.log"
+      },
+      "times": {
+        "global_route_s": 1.168,
+        "detailed_route_s": 232.494,
+        "check_antennas_s": 9.339,
+        "total_route_s": 243.001,
+        "detailed_placement_s": 0.027
+      },
+      "phases_completed": [
+        "global_route",
+        "detailed_route",
+        "check_antennas"
+      ],
+      "stage_statuses": {
+        "read_inputs": "completed",
+        "detailed_placement": "completed",
+        "global_route": "completed",
+        "detailed_route": "completed",
+        "check_antennas": "completed",
+        "write_def": "completed"
+      },
+      "surface": {
+        "route": "set_nets_to_route detailed_route detailed_route_set_unidirectional_layer detailed_route_num_drvs detailed_route_run_worker global_route_debug read_global_route_segments detailed_route_worker_debug draw_route_segments design_is_routed detailed_route_debug write_global_route_segments add_sroute_connect global_route detailed_route_set_default_via rdl_route",
+        "antenna": "repair_antennas check_antennas",
+        "guide": "read_guides write_guides",
+        "wire_length": "report_wire_length"
+      },
+      "antenna_probe": "DRT-PROBE check_antennas 1; ANT-0008",
+      "drc_violations": 0,
+      "antenna": {
+        "net_violations": 16,
+        "pin_violations": 16,
+        "violations": 32,
+        "report_lines": 10429
+      },
+      "signal_nets": {
+        "in_def": 6976,
+        "routed": 6909,
+        "unrouted": 67
+      },
+      "def_units_dbu": 1000,
+      "wirelength_um": 351807.41,
+      "vias": {
+        "total": 59247,
+        "per_via_name": {
+          "L1M1_PR_MR": 26871,
+          "M1M2_PR": 30394,
+          "M1M2_PR_MR": 154,
+          "M2M3_PR": 1570,
+          "M3M4_PR": 256,
+          "M4M5_PR": 2
+        },
+        "per_cut_layer": {
+          "mcon": 26871,
+          "via": 30548,
+          "via2": 1570,
+          "via3": 256,
+          "via4": 2
+        },
+        "def_viarule": {
+          "L1M1_PR_MR": 26871,
+          "M1M2_PR": 30394,
+          "M1M2_PR_MR": 154,
+          "M2M3_PR": 1570,
+          "M3M4_PR": 256,
+          "M4M5_PR": 2
+        }
+      },
+      "outputs": {
+        "guide": {
+          "bytes": 2155656,
+          "sha256": "274688b4c5f6ca8fc9f2a8f421e4ef191b815edc72ce673a2fe632faaeef05b8",
+          "path": "runs/placement-probe/route-p/picorv32.p.guide"
+        },
+        "routed_def": {
+          "bytes": 7570850,
+          "sha256": "e63e2164a4e23ec5ba43bc6c9a7a5247f8a48ebb89775a15072bec469fe40236",
+          "path": "runs/placement-probe/route-p/picorv32.drt.p.def"
+        },
+        "drc_report": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "path": "runs/placement-probe/route-p/picorv32.drt.p.drc.rpt"
+        },
+        "antenna_report": {
+          "bytes": 395122,
+          "sha256": "3c600739c6d8d50e3f4b7fc86d349054e98b03eb1f8624675526ce69e87ed72f",
+          "path": "runs/placement-probe/route-p/picorv32.antenna.p.rpt"
+        }
+      },
+      "input_def": {
+        "role": "chain-P TritonCTS post-CTS DEF (byte-copy staged as picorv32.cts.p.def)",
+        "source_path": "tests/designs/picorv32/runs/placement-probe/cts-p/picorv32.cts.p.def",
+        "source_sha256": "2ee48bf52051d5a5a5dba0b63536e051c718e440c4b450f2acfbc58fe279ec75",
+        "source_bytes": 2454808,
+        "path": "runs/placement-probe/route-p/picorv32.cts.p.def",
+        "bytes": 2454808,
+        "sha256": "2ee48bf52051d5a5a5dba0b63536e051c718e440c4b450f2acfbc58fe279ec75",
+        "matches_source": true
+      },
+      "guide_produced": {
+        "path": "runs/placement-probe/route-p/picorv32.p.guide",
+        "bytes": 2155656,
+        "sha256": "274688b4c5f6ca8fc9f2a8f421e4ef191b815edc72ce673a2fe632faaeef05b8"
+      },
+      "legalized_def": {
+        "path": "runs/placement-probe/route-p/picorv32.legalized.def",
+        "bytes": 2454924,
+        "sha256": "ebba8b701afd051f6bdacc1ee4cb8f08b2407d2e89aad628e7fce78ebc19901a"
+      },
+      "dp_markers": {
+        "begin": true,
+        "end": true
+      },
+      "congestion": {
+        "window_found": true,
+        "grt_code_census": {
+          "GRT-0001": 1,
+          "GRT-0002": 1,
+          "GRT-0003": 1,
+          "GRT-0004": 1,
+          "GRT-0014": 1,
+          "GRT-0018": 1,
+          "GRT-0019": 1,
+          "GRT-0020": 1,
+          "GRT-0021": 1,
+          "GRT-0022": 1,
+          "GRT-0023": 1,
+          "GRT-0053": 1,
+          "GRT-0088": 6,
+          "GRT-0096": 1,
+          "GRT-0101": 1,
+          "GRT-0102": 2,
+          "GRT-0111": 1,
+          "GRT-0112": 1,
+          "GRT-0197": 1,
+          "GRT-0198": 1,
+          "GRT-0199": 1,
+          "GRT-0303": 1
+        },
+        "grt_0101_count": 1,
+        "grt_0101_tables": [
+          {
+            "grt_0101_line": "[INFO GRT-0101] Running extra iterations to remove overflow.",
+            "congestion_report_line_index": 38,
+            "excerpt": "Layer         Resource        Demand        Usage (%)    Max H / Max V / Total Overflow\n---------------------------------------------------------------------------------------\nli1                  0             0            0.00%             0 /  0 /  0\nmet1             42825         20483           47.83%             0 /  0 /  0\nmet2             57003         23698           41.57%             0 /  0 /  0\nmet3             38319          4260           11.12%             0 /  0 /  0\nmet4             26190          1045            3.99%             0 /  0 /  0\nmet5              4828            10            0.21%             0 /  0 /  0\n---------------------------------------------------------------------------------------\nTotal           169165         49496           29.26%             0 /  0 /  0",
+            "rows": [
+              {
+                "layer": "li1",
+                "resource": 0,
+                "demand": 0,
+                "usage_pct": 0.0,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met1",
+                "resource": 42825,
+                "demand": 20483,
+                "usage_pct": 47.83,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met2",
+                "resource": 57003,
+                "demand": 23698,
+                "usage_pct": 41.57,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met3",
+                "resource": 38319,
+                "demand": 4260,
+                "usage_pct": 11.12,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met4",
+                "resource": 26190,
+                "demand": 1045,
+                "usage_pct": 3.99,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met5",
+                "resource": 4828,
+                "demand": 10,
+                "usage_pct": 0.21,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "Total",
+                "resource": 169165,
+                "demand": 49496,
+                "usage_pct": 29.26,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              }
+            ],
+            "rows_parsed": 7
+          }
+        ],
+        "congestion_reports": [
+          {
+            "excerpt": "Layer         Resource        Demand        Usage (%)    Max H / Max V / Total Overflow\n---------------------------------------------------------------------------------------\nli1                  0             0            0.00%             0 /  0 /  0\nmet1             42825         20483           47.83%             0 /  0 /  0\nmet2             57003         23698           41.57%             0 /  0 /  0\nmet3             38319          4260           11.12%             0 /  0 /  0\nmet4             26190          1045            3.99%             0 /  0 /  0\nmet5              4828            10            0.21%             0 /  0 /  0\n---------------------------------------------------------------------------------------\nTotal           169165         49496           29.26%             0 /  0 /  0",
+            "rows": [
+              {
+                "layer": "li1",
+                "resource": 0,
+                "demand": 0,
+                "usage_pct": 0.0,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met1",
+                "resource": 42825,
+                "demand": 20483,
+                "usage_pct": 47.83,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met2",
+                "resource": 57003,
+                "demand": 23698,
+                "usage_pct": 41.57,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met3",
+                "resource": 38319,
+                "demand": 4260,
+                "usage_pct": 11.12,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met4",
+                "resource": 26190,
+                "demand": 1045,
+                "usage_pct": 3.99,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "met5",
+                "resource": 4828,
+                "demand": 10,
+                "usage_pct": 0.21,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              },
+              {
+                "layer": "Total",
+                "resource": 169165,
+                "demand": 49496,
+                "usage_pct": 29.26,
+                "max_h": 0,
+                "max_v": 0,
+                "total_overflow": 0
+              }
+            ],
+            "rows_parsed": 7,
+            "line_index": 38
+          }
+        ],
+        "overflow_lines": [
+          "[INFO GRT-0101] Running extra iterations to remove overflow.",
+          "Layer         Resource        Demand        Usage (%)    Max H / Max V / Total Overflow"
+        ],
+        "overflow_line_count": 2
+      },
+      "warning_error_census": {
+        "WARNING": {
+          "ODB-0220": 1,
+          "DPL-0037": 1,
+          "DRT-0349": 10,
+          "DRT-0120": 6
+        },
+        "ERROR": {
+          "ANT-0008": 1
+        },
+        "INFO_total": 69
+      },
+      "phase_warnings": {
+        "split_status": "ok",
+        "buckets": {
+          "preamble": {
+            "WARNING": {
+              "ODB-0220": 1,
+              "DPL-0037": 1
+            },
+            "ERROR": {
+              "ANT-0008": 1
+            },
+            "INFO_total": 9
+          },
+          "global_route": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 28
+          },
+          "detailed_route": {
+            "WARNING": {
+              "DRT-0349": 10,
+              "DRT-0120": 6
+            },
+            "ERROR": {},
+            "INFO_total": 30
+          },
+          "check_antennas": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 2
+          },
+          "epilogue": {
+            "WARNING": {},
+            "ERROR": {},
+            "INFO_total": 0
+          }
+        },
+        "excerpts": [
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later."
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first."
+          },
+          {
+            "phase": "preamble",
+            "stream": "log",
+            "excerpt": "[WARNING DPL-0037] Use remove_fillers before detailed placement."
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon"
+          },
+          {
+            "phase": "detailed_route",
+            "stream": "log",
+            "excerpt": "[WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer via"
+          }
+        ]
+      },
+      "parse_status": "ok",
+      "sub": {
+        "log": "ok",
+        "version": "ok",
+        "surface": "ok",
+        "probe": "ok",
+        "times": "ok",
+        "drc_report": "ok",
+        "antenna": "ok",
+        "routed_def": "ok",
+        "input_def": "ok",
+        "warning_census": "ok",
+        "phase_warnings": "ok",
+        "congestion": "ok",
+        "legalized_def": "ok",
+        "guide_output": "ok"
+      }
+    }
+  },
+  "displacement": {
+    "p": {
+      "ran": true,
+      "reason": null,
+      "completed": true,
+      "exit_code": 0,
+      "runtime_s": 243.605,
+      "log_path": "runs/placement-probe/route-p/openroad_drt.log",
+      "dp_markers": {
+        "begin": true,
+        "end": true
+      },
+      "displacement": {
+        "total_displacement_um": 1156.8,
+        "average_displacement_um": 0.1,
+        "max_displacement_um": 8.2,
+        "original_hpwl_um": 224976.0,
+        "legalized_hpwl_um": 225613.2,
+        "delta_hpwl_percent": 0.0,
+        "parse_status": "ok",
+        "log_excerpt": "DRT-BEFORE detailed_placement\n[WARNING DPL-0037] Use remove_fillers before detailed placement.\nPlacement Analysis\n---------------------------------\ntotal displacement       1156.8 u\naverage displacement        0.1 u\nmax displacement            8.2 u\noriginal HPWL          224976.0 u\nlegalized HPWL         225613.2 u\ndelta HPWL                    0 %"
+      },
+      "check_placement": {
+        "violations": null,
+        "parse_status": "unavailable",
+        "tcl_rc": 0,
+        "tcl_error": null
+      },
+      "legalized_def": {
+        "path": "runs/placement-probe/route-p/picorv32.legalized.def",
+        "bytes": 2454924,
+        "sha256": "ebba8b701afd051f6bdacc1ee4cb8f08b2407d2e89aad628e7fce78ebc19901a"
+      },
+      "input_def": null,
+      "detailed_placement_ms": 27
+    }
+  },
+  "quality": {
+    "per_net_hpwl": {
+      "nets": {
+        "ours": 6811,
+        "ref": 6811,
+        "joined": 6811,
+        "only_in_ours": 0,
+        "only_in_ref": 0,
+        "only_in_ours_examples": [],
+        "only_in_ref_examples": []
+      },
+      "hpwl_total_dbu": {
+        "ours": 211641849,
+        "ref": 202260808
+      },
+      "delta_dbu": 9381041,
+      "delta_percent": 4.6381,
+      "joined": {
+        "hpwl_total_dbu": {
+          "ours": 211641849,
+          "ref": 202260808
+        },
+        "delta_dbu": 9381041,
+        "delta_percent": 4.6381
+      },
+      "clock_signal_split": {
+        "0": {
+          "nets": 6810,
+          "hpwl_ours": 210702359,
+          "hpwl_ref": 201361338,
+          "delta_dbu": 9341021,
+          "delta_percent": 4.6389
+        },
+        "1": {
+          "nets": 1,
+          "hpwl_ours": 939490,
+          "hpwl_ref": 899470,
+          "delta_dbu": 40020,
+          "delta_percent": 4.4493
+        }
+      },
+      "distribution": {
+        "n": 6811,
+        "mean": 1377.337,
+        "min": -214747,
+        "max": 201001,
+        "sum_abs": 49019699,
+        "sum_pos": 29200370,
+        "sum_neg": -19819329,
+        "median": -247,
+        "p90_abs": 15923,
+        "p99_abs": 77813
+      },
+      "concentration": {
+        "top_1pct": {
+          "nets": 68,
+          "share_of_sum_abs": 0.148889
+        },
+        "top_5pct": {
+          "nets": 341,
+          "share_of_sum_abs": 0.395417
+        },
+        "top_10pct": {
+          "nets": 681,
+          "share_of_sum_abs": 0.543348
+        }
+      },
+      "worst_nets": [
+        {
+          "net_name": "pcpi_rs2[11]",
+          "is_clock": 0,
+          "nterms": 8,
+          "hpwl_ours": 252130,
+          "hpwl_ref": 466877,
+          "delta": -214747
+        },
+        {
+          "net_name": "_01935_",
+          "is_clock": 0,
+          "nterms": 2,
+          "hpwl_ours": 209204,
+          "hpwl_ref": 8203,
+          "delta": 201001
+        },
+        {
+          "net_name": "_02814_",
+          "is_clock": 0,
+          "nterms": 33,
+          "hpwl_ours": 755940,
+          "hpwl_ref": 600920,
+          "delta": 155020
+        },
+        {
+          "net_name": "_02641_",
+          "is_clock": 0,
+          "nterms": 33,
+          "hpwl_ours": 755940,
+          "hpwl_ref": 605440,
+          "delta": 150500
+        },
+        {
+          "net_name": "_02782_",
+          "is_clock": 0,
+          "nterms": 33,
+          "hpwl_ours": 797920,
+          "hpwl_ref": 649402,
+          "delta": 148518
+        },
+        {
+          "net_name": "_02777_",
+          "is_clock": 0,
+          "nterms": 33,
+          "hpwl_ours": 760540,
+          "hpwl_ref": 615799,
+          "delta": 144741
+        },
+        {
+          "net_name": "_02815_",
+          "is_clock": 0,
+          "nterms": 33,
+          "hpwl_ours": 752561,
+          "hpwl_ref": 609040,
+          "delta": 143521
+        },
+        {
+          "net_name": "_02779_",
+          "is_clock": 0,
+          "nterms": 33,
+          "hpwl_ours": 776681,
+          "hpwl_ref": 638020,
+          "delta": 138661
+        },
+        {
+          "net_name": "_03529_",
+          "is_clock": 0,
+          "nterms": 2,
+          "hpwl_ours": 163097,
+          "hpwl_ref": 26785,
+          "delta": 136312
+        },
+        {
+          "net_name": "_04453_",
+          "is_clock": 0,
+          "nterms": 2,
+          "hpwl_ours": 148632,
+          "hpwl_ref": 15959,
+          "delta": 132673
+        },
+        {
+          "net_name": "alu_out_q\\[18\\]",
+          "is_clock": 0,
+          "nterms": 2,
+          "hpwl_ours": 139653,
+          "hpwl_ref": 7133,
+          "delta": 132520
+        },
+        {
+          "net_name": "alu_out_q\\[24\\]",
+          "is_clock": 0,
+          "nterms": 2,
+          "hpwl_ours": 135860,
+          "hpwl_ref": 3380,
+          "delta": 132480
+        },
+        {
+          "net_name": "_02783_",
+          "is_clock": 0,
+          "nterms": 33,
+          "hpwl_ours": 774179,
+          "hpwl_ref": 644934,
+          "delta": 129245
+        },
+        {
+          "net_name": "_02649_",
+          "is_clock": 0,
+          "nterms": 32,
+          "hpwl_ours": 267400,
+          "hpwl_ref": 140552,
+          "delta": 126848
+        },
+        {
+          "net_name": "_02784_",
+          "is_clock": 0,
+          "nterms": 33,
+          "hpwl_ours": 768800,
+          "hpwl_ref": 642073,
+          "delta": 126727
+        },
+        {
+          "net_name": "_01550_",
+          "is_clock": 0,
+          "nterms": 55,
+          "hpwl_ours": 553367,
+          "hpwl_ref": 427982,
+          "delta": 125385
+        },
+        {
+          "net_name": "_02790_",
+          "is_clock": 0,
+          "nterms": 33,
+          "hpwl_ours": 855780,
+          "hpwl_ref": 732380,
+          "delta": 123400
+        },
+        {
+          "net_name": "_01891_",
+          "is_clock": 0,
+          "nterms": 3,
+          "hpwl_ours": 217246,
+          "hpwl_ref": 95614,
+          "delta": 121632
+        },
+        {
+          "net_name": "mem_wdata[10]",
+          "is_clock": 0,
+          "nterms": 3,
+          "hpwl_ours": 19667,
+          "hpwl_ref": 140908,
+          "delta": -121241
+        },
+        {
+          "net_name": "_04666_",
+          "is_clock": 0,
+          "nterms": 2,
+          "hpwl_ours": 136637,
+          "hpwl_ref": 15773,
+          "delta": 120864
+        }
+      ],
+      "integrity": {
+        "ref_total_expected_dbu": 202260808,
+        "ref_total_match": true,
+        "ours_total_expected_dbu": 211641849,
+        "ours_total_match": true,
+        "ours_total_note": "expected value holds iff the place stage reproduced the committed place DEF byte-identically \u2014 see place_reproducibility; a mismatch is the drift finding, not an error",
+        "signal_nets_expected": 6811,
+        "signal_nets_match": {
+          "ours": true,
+          "ref": true
+        },
+        "field_mismatches_on_join": {
+          "nterms": 0,
+          "is_clock": 0
+        }
+      }
+    },
+    "bin_density": {
+      "grid": {
+        "nx": 32,
+        "ny": 32
+      },
+      "ours": {
+        "grid": {
+          "nx": 32,
+          "ny": 32,
+          "core_bbox_dbu": [
+            5520,
+            10880,
+            476100,
+            481440
+          ],
+          "core_bbox_basis": "rows"
+        },
+        "utilization": {
+          "max": 0.6131348917103159,
+          "mean": 0.423841,
+          "p95": 0.5212595844704738,
+          "overall": 0.423841
+        },
+        "bins": [
+          0.48132264279942816,
+          0.4585402787901389,
+          0.4537996033427695,
+          0.4267568468575368,
+          0.4659535877137966,
+          0.5149537515750456,
+          0.35493476627170456,
+          0.41532611213759824,
+          0.4921713875657564,
+          0.4590714152526571,
+          0.37537786969075426,
+          0.5079246690285288,
+          0.42307844433520353,
+          0.461252464981721,
+          0.4126139259460162,
+          0.4353058837489193,
+          0.4801473621164093,
+          0.33263833562174044,
+          0.5000028251939496,
+          0.5010085942399946,
+          0.3983523468886139,
+          0.38803473858480386,
+          0.5501387170229237,
+          0.35897479361958196,
+          0.5228812457975239,
+          0.43325479294153524,
+          0.5279778956825386,
+          0.400674656315156,
+          0.2912887969759124,
+          0.45036981788799796,
+          0.45423468321100235,
+          0.4710163352714163,
+          0.4811757327140508,
+          0.50395809672334,
+          0.30156685256442856,
+          0.5056475627051796,
+          0.39348171251956443,
+          0.4270902197435854,
+          0.436119539606394,
+          0.3467078014905723,
+          0.38516434153204626,
+          0.3220947118019652,
+          0.4073703659756242,
+          0.37682436899293137,
+          0.27246170449601365,
+          0.32076122025777065,
+          0.44732990919826643,
+          0.4991326654574836,
+          0.40944970872250386,
+          0.36312782872544197,
+          0.3635572582057758,
+          0.41638838506263454,
+          0.310285401092785,
+          0.4721012097480492,
+          0.4159985082975946,
+          0.3672921646071003,
+          0.3178964735929122,
+          0.38272902434752143,
+          0.5357641302075388,
+          0.39453833505670166,
+          0.40672622175512346,
+          0.39466829397838166,
+          0.4716717802677154,
+          0.5511501364568678,
+          0.425197339797377,
+          0.38469535933641846,
+          0.3209081303431481,
+          0.509416371433899,
+          0.4592070245622362,
+          0.41073799716350523,
+          0.28971798913995445,
+          0.4747229897332452,
+          0.37243966798320705,
+          0.5790517519027681,
+          0.4333564999237198,
+          0.33743551494810126,
+          0.4587662943061041,
+          0.4937873985049074,
+          0.4518615202933681,
+          0.3486967380310658,
+          0.4331361347956537,
+          0.5399058645376006,
+          0.4021268060052322,
+          0.4717169833709084,
+          0.3487136891947632,
+          0.39589442815249265,
+          0.40658496205764527,
+          0.4085173947191475,
+          0.4781640759638149,
+          0.39704710728391507,
+          0.4995055910588262,
+          0.4301527299849135,
+          0.4576757694415721,
+          0.3334576418671142,
+          0.3472954418320818,
+          0.4896061114595518,
+          0.48143000016951165,
+          0.43428316353917695,
+          0.4382101831290718,
+          0.4780454178179332,
+          0.33289825346510044,
+          0.5048847603387973,
+          0.32902208736629773,
+          0.4352154775425332,
+          0.4476915340238107,
+          0.4771526565298708,
+          0.3626136434266212,
+          0.484503811186638,
+          0.41785748591640814,
+          0.3350567016425678,
+          0.4006690059272569,
+          0.45031331400900676,
+          0.4147610733476853,
+          0.4081614202815024,
+          0.4164561897174241,
+          0.4771413557540725,
+          0.45234180326479406,
+          0.42358132885822614,
+          0.4551782979901571,
+          0.37398222387966934,
+          0.4991270150695845,
+          0.4018047338949819,
+          0.431836545578854,
+          0.46342221393498667,
+          0.29440216070833264,
+          0.533458771944694,
+          0.4838653173540364,
+          0.4775933867860029,
+          0.5166884206600784,
+          0.39171314110713706,
+          0.4509292062900118,
+          0.3634272992840959,
+          0.39383203656931043,
+          0.3737392572000068,
+          0.45365834364529123,
+          0.48367320416546594,
+          0.4124331135332441,
+          0.44809836195254804,
+          0.5174399222506625,
+          0.334322151215681,
+          0.5461608439419366,
+          0.3622407178252787,
+          0.4373852264957989,
+          0.4173150486780917,
+          0.48143565055741083,
+          0.4436458562880342,
+          0.4506127845676606,
+          0.33488153961769473,
+          0.3817854095683668,
+          0.4144333508495358,
+          0.4244232366551963,
+          0.35052746371038374,
+          0.44045903751292537,
+          0.3854920640301957,
+          0.4464258471344058,
+          0.39814893292424525,
+          0.40016047101633523,
+          0.45417817933201116,
+          0.42588668712107086,
+          0.5168692330728505,
+          0.46678419473496857,
+          0.4324185355324643,
+          0.4093536521282186,
+          0.4222026342108386,
+          0.483108165375553,
+          0.4293164725758423,
+          0.3092909328225383,
+          0.42166584736042134,
+          0.41226360189627026,
+          0.4102520638041801,
+          0.3923968380429317,
+          0.37732160312805474,
+          0.438961684719656,
+          0.3558896818266574,
+          0.4325032913509512,
+          0.4102633645799784,
+          0.44027822510015313,
+          0.31569847270015083,
+          0.43671283033580266,
+          0.39434622186813123,
+          0.36263059459031866,
+          0.4373626249442024,
+          0.3772311969216687,
+          0.5301419942479051,
+          0.4178687866922064,
+          0.4682250436492465,
+          0.35554500816481055,
+          0.45451720260595885,
+          0.38626051678447726,
+          0.3961599963837517,
+          0.42950293537651363,
+          0.467326631973285,
+          0.5485114053079743,
+          0.47889862639070174,
+          0.37758717135931386,
+          0.5010594477310868,
+          0.4983868142547986,
+          0.41652399437221366,
+          0.37345673780505034,
+          0.4368314884816843,
+          0.4614219766186949,
+          0.3755586821035264,
+          0.45217794201571937,
+          0.45423468321100247,
+          0.3405997321716136,
+          0.4247792110928415,
+          0.3055729775849112,
+          0.3843167833471768,
+          0.3253097825165697,
+          0.4360008814605123,
+          0.41538261601658955,
+          0.4271806259499714,
+          0.4616705936862566,
+          0.44747681928364386,
+          0.3193147209555936,
+          0.46233733945835387,
+          0.44786104566078466,
+          0.37654184959797493,
+          0.36715090490962204,
+          0.37505014719260477,
+          0.3971996677571915,
+          0.3704846337701083,
+          0.5060148379186231,
+          0.3984088507676052,
+          0.5066081286480316,
+          0.3276942462100023,
+          0.36589086840811624,
+          0.33045163550477746,
+          0.4416569197475407,
+          0.4862045779442759,
+          0.5019804609586448,
+          0.2708117912294679,
+          0.4815034552122003,
+          0.3525842049056668,
+          0.5323117432011708,
+          0.4384701009724318,
+          0.41310550969324045,
+          0.4520818854214341,
+          0.4683041490798345,
+          0.4438040671492098,
+          0.46606094508387996,
+          0.4541838297199103,
+          0.4391933506235203,
+          0.43754343735697454,
+          0.4260166460427509,
+          0.3585510145271472,
+          0.4271241220709802,
+          0.47422575559812186,
+          0.3240158436876691,
+          0.4386396126094056,
+          0.497968685550263,
+          0.4787912690206183,
+          0.5178467501793997,
+          0.317235378208714,
+          0.3624384814017483,
+          0.6131348917103159,
+          0.4670384621904293,
+          0.46351262014137273,
+          0.37993208233745246,
+          0.5615355494154673,
+          0.473971488142661,
+          0.32028093728634466,
+          0.35759044858429534,
+          0.41573294006633554,
+          0.4578170291390504,
+          0.3811525661236644,
+          0.33341808915182025,
+          0.3666875731018934,
+          0.3880686409121986,
+          0.326502014363286,
+          0.4789720814333904,
+          0.39706405844761244,
+          0.48860034241350664,
+          0.37879070398182835,
+          0.37850253419897273,
+          0.39262850394679594,
+          0.39941461981365023,
+          0.5220054356731589,
+          0.5268252165511162,
+          0.3783217217862006,
+          0.3731968199616904,
+          0.3992225066250798,
+          0.3833336158527283,
+          0.515496188813362,
+          0.3679476096033993,
+          0.3085620327835506,
+          0.4442843501206358,
+          0.4388938800648664,
+          0.42905655473248233,
+          0.40629679227478965,
+          0.5375214008441679,
+          0.36678928008407774,
+          0.4185637844037994,
+          0.3307567564513304,
+          0.45626882285468895,
+          0.39625040259013783,
+          0.44569129670751906,
+          0.4241068149328452,
+          0.321122845083315,
+          0.5572638561637258,
+          0.45203103193034205,
+          0.49976550890218613,
+          0.5286954949457281,
+          0.3415546477265664,
+          0.45203103193034194,
+          0.44004090880838975,
+          0.39427841721334167,
+          0.3944818311777103,
+          0.38151419094920863,
+          0.38187581577475294,
+          0.3978042592623983,
+          0.42932212296374145,
+          0.4254403064770397,
+          0.4435328485300516,
+          0.5309669508811781,
+          0.3417806632425316,
+          0.47133840738166677,
+          0.42399945756276164,
+          0.43509681939665157,
+          0.48849298504342337,
+          0.4990535600268959,
+          0.5614112408816866,
+          0.2332084597607626,
+          0.5109024234513699,
+          0.41399262059340375,
+          0.4457704021381068,
+          0.39157188140965876,
+          0.327767701252691,
+          0.4704399957057052,
+          0.40347159832522506,
+          0.4610716525689489,
+          0.44631283937642324,
+          0.376022013911255,
+          0.31352872374688523,
+          0.3223828815848208,
+          0.3962560529780369,
+          0.36768204137214017,
+          0.4540425700224321,
+          0.4280112329711435,
+          0.42768351047299397,
+          0.4485108402691845,
+          0.48792794625351027,
+          0.488832008317371,
+          0.3305307409353652,
+          0.33094321925200165,
+          0.4509235559021127,
+          0.4821475994327011,
+          0.4234174676091514,
+          0.46202091773600257,
+          0.38475751360330884,
+          0.4062967922747897,
+          0.5243559970391967,
+          0.40811621717830926,
+          0.4729826702603134,
+          0.48645884539973666,
+          0.5111510405189317,
+          0.3684278925748252,
+          0.5332158052650314,
+          0.3382774227450715,
+          0.47858785505624957,
+          0.3857180795461609,
+          0.38928912469841054,
+          0.41080580181829485,
+          0.41760886884884646,
+          0.41098661423106697,
+          0.39762909723752543,
+          0.4934879279462535,
+          0.482492273094548,
+          0.46009978585029854,
+          0.39957283067482585,
+          0.39584922504929965,
+          0.438215833516971,
+          0.4635295713050701,
+          0.3903457472355477,
+          0.4474146650167534,
+          0.4235474265308313,
+          0.5176207346634347,
+          0.3627436023483012,
+          0.35171404516920085,
+          0.4192361805637957,
+          0.35493476627170456,
+          0.39847665542239474,
+          0.4551161437232666,
+          0.48387661812983457,
+          0.5154735872617655,
+          0.4940021132450742,
+          0.3661733878030727,
+          0.41084535453358867,
+          0.26565298707756285,
+          0.45933698348391616,
+          0.5084727566547443,
+          0.3414811926838777,
+          0.4470134874759152,
+          0.45730849422812875,
+          0.4606761254160098,
+          0.501031195791591,
+          0.40599167132823666,
+          0.301934127777872,
+          0.40855129704654225,
+          0.32848530051588043,
+          0.46023539515987777,
+          0.4187841495318654,
+          0.4123031546115641,
+          0.39565711186072927,
+          0.33793274908322457,
+          0.3866729951011137,
+          0.36921894688070334,
+          0.43376897824035615,
+          0.42689245616711585,
+          0.3773611558433487,
+          0.49318845738759964,
+          0.4562575220788907,
+          0.4471490967854943,
+          0.4701574763107488,
+          0.43392718910153183,
+          0.5230677085981953,
+          0.4406963538046887,
+          0.3493860853547596,
+          0.4357974674961436,
+          0.4651455822442211,
+          0.42103865430361803,
+          0.33032732697099654,
+          0.43035049356138294,
+          0.47287531289023,
+          0.4272145282773663,
+          0.38726628583052225,
+          0.4477254363512055,
+          0.3205804078449986,
+          0.3556580159227931,
+          0.3999570570519666,
+          0.4880522547872912,
+          0.40181603467078014,
+          0.41107702043745303,
+          0.41019555992518886,
+          0.44726775493137605,
+          0.4675300459376536,
+          0.41595330519440155,
+          0.5054441487408111,
+          0.4229428350256245,
+          0.4367523830510964,
+          0.4005616485571734,
+          0.4104724289322462,
+          0.3782595675193102,
+          0.4261748569039265,
+          0.4005107950660813,
+          0.3846445058453263,
+          0.3530023336102024,
+          0.5513535504212363,
+          0.5231976675198752,
+          0.3926850078257872,
+          0.44486068968634696,
+          0.3953745924657728,
+          0.3362376327134858,
+          0.3485328767819911,
+          0.3546522468767481,
+          0.32948541917402624,
+          0.41491928420886093,
+          0.4804185807355675,
+          0.5109758784940586,
+          0.4608682386045802,
+          0.5295826058458913,
+          0.34285988733126527,
+          0.42447409014628856,
+          0.42905090434458326,
+          0.4443465043875262,
+          0.49567462806321655,
+          0.33878595765599306,
+          0.4648574124613655,
+          0.4627780697144859,
+          0.2856158075251866,
+          0.43879217308268215,
+          0.4284180608998809,
+          0.40283875488052256,
+          0.39821673757903475,
+          0.3899106673673148,
+          0.39832974533701737,
+          0.4091671893275473,
+          0.4568903655235932,
+          0.3987987275326451,
+          0.4986071793828647,
+          0.48278609326530264,
+          0.5241582334627273,
+          0.35371993287339176,
+          0.3965385723729934,
+          0.5451663756716899,
+          0.42836155702088946,
+          0.5207284480079557,
+          0.44845998677809235,
+          0.46328660462540755,
+          0.3708462585956526,
+          0.3076523203317908,
+          0.4228524288192384,
+          0.38523779657473484,
+          0.41302640426265264,
+          0.4568960159114923,
+          0.364263556693167,
+          0.4091784901033456,
+          0.3846784081727211,
+          0.38250865921945537,
+          0.3696709779126337,
+          0.40420614875211186,
+          0.43821018312907184,
+          0.3267449810429486,
+          0.45548341893671,
+          0.39792291740828006,
+          0.44325032913509516,
+          0.3880347385848038,
+          0.43530588374891943,
+          0.37211194548505755,
+          0.47188649500788227,
+          0.39039095033874077,
+          0.5077382062278576,
+          0.5590889314551444,
+          0.39795116934777575,
+          0.4220670249012595,
+          0.44101842591493906,
+          0.4649817209951463,
+          0.31652342933342376,
+          0.43936286226049426,
+          0.4014487594573367,
+          0.49200752631668165,
+          0.4001661214042344,
+          0.4286214748642494,
+          0.3563078105311929,
+          0.43944196769108196,
+          0.3306154967538521,
+          0.4306782160595325,
+          0.4176936246673335,
+          0.420298453488832,
+          0.42753094999971747,
+          0.41899321388413313,
+          0.462083072002893,
+          0.47582481537357546,
+          0.3373225071901186,
+          0.4917984619644139,
+          0.507359630238616,
+          0.365664852892151,
+          0.4598229168432413,
+          0.4699427615705818,
+          0.42644607552308467,
+          0.4796444775933868,
+          0.4925838658823929,
+          0.4151283485611287,
+          0.4643432271625448,
+          0.4308590284723045,
+          0.5090038931172625,
+          0.3581498369863091,
+          0.3481712519564468,
+          0.46578407607682265,
+          0.481141830386656,
+          0.47090332751343383,
+          0.357183620655558,
+          0.41440509891004024,
+          0.4178292339769125,
+          0.5035569191825019,
+          0.4474937704473412,
+          0.37682436899293137,
+          0.5234632357511343,
+          0.4169364726888501,
+          0.4531328575706723,
+          0.37151300436774987,
+          0.4942168279852412,
+          0.39384898773300786,
+          0.4234005164454541,
+          0.3855203159696914,
+          0.3777227806688929,
+          0.4265251809536725,
+          0.4793337062589347,
+          0.3921199690358743,
+          0.34479231999276744,
+          0.5079811729075201,
+          0.379344441995943,
+          0.332926505404596,
+          0.4011718904502794,
+          0.4986975855892507,
+          0.5176489866029303,
+          0.4262257103950186,
+          0.5329841393611672,
+          0.44279829810316473,
+          0.5399623684165918,
+          0.43472954418320814,
+          0.30727939473044824,
+          0.4940134140208725,
+          0.3746094169364727,
+          0.39137411783318926,
+          0.39751043909164363,
+          0.409720927341662,
+          0.3690381344679312,
+          0.42944078110962314,
+          0.38131077698484,
+          0.41293034766836745,
+          0.4576023143988835,
+          0.3403963182072449,
+          0.4831138157634522,
+          0.4518502195175699,
+          0.31140417789681263,
+          0.4469230812695291,
+          0.30591200085885895,
+          0.41109397160115047,
+          0.4024036750122895,
+          0.4825883296888331,
+          0.369817887998011,
+          0.3919448070110013,
+          0.39561755914543534,
+          0.40450561931076573,
+          0.4055339899084073,
+          0.386034501268512,
+          0.47842964419507394,
+          0.37836692488939366,
+          0.4358313698235383,
+          0.4669706575356398,
+          0.26812220658948244,
+          0.3840229631764221,
+          0.3861475090264947,
+          0.4194847976313574,
+          0.4751750207651755,
+          0.4687505297238655,
+          0.40814446911780494,
+          0.44864079919086447,
+          0.5003079461405026,
+          0.443419840772069,
+          0.4089411738115821,
+          0.43827798778386134,
+          0.467852118047904,
+          0.3821639855576085,
+          0.4266551398753525,
+          0.39566276224862845,
+          0.457274591900734,
+          0.4475107216110386,
+          0.4291130586114737,
+          0.43944761807898114,
+          0.4166539532938936,
+          0.36756903361415766,
+          0.4507314427135423,
+          0.4840913328700016,
+          0.28486995632250156,
+          0.4439566276224863,
+          0.43980924290452544,
+          0.47876866746902175,
+          0.42796037948005133,
+          0.5486922177207465,
+          0.4327575588064121,
+          0.3835709321444917,
+          0.4779098085083542,
+          0.4620604704512965,
+          0.33845258476994444,
+          0.3850343826103662,
+          0.2993745020595664,
+          0.46667683736488513,
+          0.3855372671333887,
+          0.3726091796201809,
+          0.40393493013295356,
+          0.30660699857045187,
+          0.3745133603421875,
+          0.388390713022449,
+          0.41351233762197775,
+          0.3784629814836788,
+          0.46308319066103887,
+          0.3866955966527102,
+          0.4037710688838789,
+          0.3328756519135039,
+          0.46668813814068333,
+          0.42989846252945263,
+          0.3535504212364179,
+          0.4615858378677696,
+          0.4000192113188571,
+          0.4127608360313936,
+          0.508715723334407,
+          0.3306154967538522,
+          0.4120375863803051,
+          0.36217856355838823,
+          0.5348657185315772,
+          0.5696664576023143,
+          0.3257166104453071,
+          0.4654450528028749,
+          0.4762259929144136,
+          0.47336124624955506,
+          0.3732363726769843,
+          0.5165754129020957,
+          0.3767848162776374,
+          0.4359387271936219,
+          0.43883172579797597,
+          0.42454754518897725,
+          0.499539493386221,
+          0.3987196221020573,
+          0.4496974217280016,
+          0.44569694709541813,
+          0.4449849982201278,
+          0.4594556416297979,
+          0.36884602127936084,
+          0.4500590465535459,
+          0.4583425152136694,
+          0.3773555054554495,
+          0.5441888585651404,
+          0.3966176778035812,
+          0.3689081755462512,
+          0.41376095468953944,
+          0.491193870459207,
+          0.37221365246724186,
+          0.4481887681589341,
+          0.4623825425615468,
+          0.39958413145062416,
+          0.48223800563908714,
+          0.5587103554659026,
+          0.4953525559529662,
+          0.5963927923651959,
+          0.33554828538979203,
+          0.4199989829301782,
+          0.33366105583148276,
+          0.4444425609818114,
+          0.29102887913255243,
+          0.3886449804779098,
+          0.5003079461405026,
+          0.41333717559710476,
+          0.4337689782403562,
+          0.399798846190791,
+          0.4194621960797609,
+          0.4091784901033456,
+          0.3730160075489182,
+          0.42798298103164784,
+          0.37683001938083055,
+          0.43429446431497526,
+          0.43123760446154624,
+          0.44913803332598784,
+          0.3838647523152464,
+          0.3840455647280186,
+          0.4567321546624176,
+          0.38739059436430306,
+          0.40924064437023594,
+          0.3040417224642472,
+          0.4893913967193849,
+          0.41272693370399877,
+          0.41864854022228626,
+          0.43642466055294704,
+          0.4534153769656287,
+          0.4235813288582261,
+          0.39296752722074374,
+          0.4481718169952367,
+          0.3682753321015488,
+          0.4150718446821375,
+          0.47993829776414154,
+          0.42297108696512015,
+          0.41225230112047195,
+          0.4218353589973952,
+          0.391278061238904,
+          0.38205662818752506,
+          0.42757615310291053,
+          0.3862831183360738,
+          0.4413857011283825,
+          0.4965560885754807,
+          0.36637115137954224,
+          0.44719429988868736,
+          0.45507659100797276,
+          0.33887071347448,
+          0.5037433819831731,
+          0.4167726114397754,
+          0.42056967210799023,
+          0.41957520383774344,
+          0.42499957622090756,
+          0.4607100277434045,
+          0.46303233716994674,
+          0.4430186632312308,
+          0.3200379706066821,
+          0.5911887851100978,
+          0.3230439769690189,
+          0.4392046513993186,
+          0.34053192751682404,
+          0.5204402782251001,
+          0.45998677809231603,
+          0.48403482899101025,
+          0.4126591290492092,
+          0.37068804773447694,
+          0.4199989829301782,
+          0.483633651450172,
+          0.35348826696952745,
+          0.4827239389984122,
+          0.3906000146910086,
+          0.4872894524209087,
+          0.4467027161414632,
+          0.39771385305601226,
+          0.4000644144220501,
+          0.442193706597958,
+          0.35130721724046354,
+          0.450720141937744,
+          0.41593070364280516,
+          0.31202007017781774,
+          0.4643319263867465,
+          0.39832409494911825,
+          0.3588617858615994,
+          0.4577774764237565,
+          0.4409845235875443,
+          0.3823447979703806,
+          0.43609128766689836,
+          0.5072070697653395,
+          0.35692370281219804,
+          0.47210120974804914,
+          0.2786714807971567,
+          0.4055791930116002,
+          0.38959424564496353,
+          0.5437029252058154,
+          0.3666875731018934,
+          0.4999463213149583,
+          0.4218353589973951,
+          0.4935048791099509,
+          0.427333186423248,
+          0.45254521722916274,
+          0.46494781866775153,
+          0.35316054447137796,
+          0.4194282937523661,
+          0.3607998689110007,
+          0.3508382350448358,
+          0.41607761372818247,
+          0.38805168974850124,
+          0.4810118714649761,
+          0.35733053074093535,
+          0.38358223292029,
+          0.47374547262669586,
+          0.4719034461715797,
+          0.4136931500347499,
+          0.42848586555467033,
+          0.3950242684160268,
+          0.37401612620706415,
+          0.3886732324174055,
+          0.4760621316653388,
+          0.4153995671802869,
+          0.37834432333779716,
+          0.44183773216031286,
+          0.4262200600071195,
+          0.398923036066426,
+          0.5131738793868199,
+          0.3856502748913713,
+          0.523892665231468,
+          0.4643319263867464,
+          0.49740929714824916,
+          0.4746325835268591,
+          0.3926115527830985,
+          0.408234875324191,
+          0.4793732589742286,
+          0.4208521915029467,
+          0.4473412099740647,
+          0.3446906130105832,
+          0.39952197718373367,
+          0.4840461297668085,
+          0.3870063679871623,
+          0.43623254736437655,
+          0.3646760350098034,
+          0.44562349205272944,
+          0.3964425157787082,
+          0.3830623972335701,
+          0.3089067064453975,
+          0.4287062306827364,
+          0.42163194503302653,
+          0.450934856677911,
+          0.44242537250182223,
+          0.44408093615626715,
+          0.4271749755620723,
+          0.4706095073426791,
+          0.46747919244656144,
+          0.4349555596991733,
+          0.4331813378988467,
+          0.4126421778855119,
+          0.40865300402872656,
+          0.3295136711135219,
+          0.5132529848174078,
+          0.4614276270065939,
+          0.4549748840257884,
+          0.30588939930726244,
+          0.48292735296278094,
+          0.41226925228416933,
+          0.3941315071279643,
+          0.4171794393685127,
+          0.3835031274897021,
+          0.41437119658264543,
+          0.39330655049469143,
+          0.5066250798117291,
+          0.4297459020561762,
+          0.4813904474542177,
+          0.40429655495849787,
+          0.4648687132371637,
+          0.393809435017714,
+          0.5248306296227236,
+          0.5012798128591527,
+          0.42075048452076236,
+          0.4093367009645212,
+          0.4110092157826635,
+          0.4083309319184762,
+          0.2963458941456331,
+          0.43557145198017844,
+          0.4254064041496449,
+          0.35605354307573217,
+          0.35831369823538384,
+          0.42854801982156077,
+          0.33924363907582256,
+          0.5485453076353691,
+          0.4721068601359484,
+          0.47553099520282055,
+          0.560337667180852,
+          0.36826968171364965,
+          0.3949395125975398,
+          0.46776171184151794,
+          0.4399109498867097,
+          0.4835997491227773,
+          0.3369326304250787,
+          0.4771639573056691,
+          0.3934478101921697,
+          0.4071443504596591,
+          0.41304335542635007,
+          0.43205126031902086,
+          0.36621294051836656,
+          0.3900123743494991,
+          0.4534775312325191,
+          0.41966561004412956,
+          0.4287231818464337,
+          0.43355991388808846,
+          0.4896513145627448,
+          0.3612405991671328,
+          0.44510930675390864,
+          0.36549534125517713,
+          0.5066363805875274,
+          0.4824527203792541,
+          0.3986461670593686,
+          0.4176201696246447,
+          0.38358223292029,
+          0.48835172534594495,
+          0.2462439046440538,
+          0.3762141270998254,
+          0.40614423180151316,
+          0.5679713412325758,
+          0.4625181518711259,
+          0.5071788178258437,
+          0.35023364353962894,
+          0.4992230716638697,
+          0.4066301651608383,
+          0.4230614931715062,
+          0.37988687923425946,
+          0.4064324015843688,
+          0.41746195876346914,
+          0.3467643053695636,
+          0.5212595844704738,
+          0.4396227801038541,
+          0.43966798320704714,
+          0.3836839399024743,
+          0.3927245605410812,
+          0.32365421886212487,
+          0.5283508212838811,
+          0.39536329168997447,
+          0.3783951768288893,
+          0.4003525842049057,
+          0.5234236830358404,
+          0.37907887376468397,
+          0.5359279914566135,
+          0.3851756423078445,
+          0.39846535464659655,
+          0.4239034009684765,
+          0.4022172122116184,
+          0.4366280745173156,
+          0.45533085846343346,
+          0.4532628164923522,
+          0.4664225699094244,
+          0.48070675051842304,
+          0.4893518440040909,
+          0.40910503506065693,
+          0.508806129540793,
+          0.42339486605755483,
+          0.28919250306533545,
+          0.379519604020816,
+          0.4681798405460535,
+          0.30651094197616663,
+          0.4823792653365654,
+          0.4414591561710711,
+          0.4387582707552874,
+          0.36280575661519165,
+          0.44497934783222864,
+          0.40212680600523226,
+          0.38080789246181745,
+          0.36938280812977814,
+          0.3710609733358195,
+          0.43307963091666246,
+          0.4578509314664452,
+          0.3906565185699998,
+          0.3520078653399556,
+          0.3985105577497895,
+          0.41154035224518165,
+          0.3949395125975398,
+          0.5115013645686777,
+          0.36085072240209287,
+          0.541018990953729,
+          0.36889687477045296,
+          0.35742093694732147,
+          0.4548562258799066,
+          0.4529689963215975,
+          0.4630944914368371,
+          0.4329722735465789,
+          0.4781414744122183,
+          0.4522118443431141,
+          0.4244345374309947,
+          0.42790952598895915,
+          0.45872674159081017,
+          0.41044417699275054,
+          0.43593872719362187,
+          0.46276111855078844,
+          0.39591702970408915,
+          0.41921922940009826,
+          0.36821882822255747,
+          0.44027822510015313,
+          0.48132264279942805,
+          0.37842342876838486,
+          0.49490052492103587,
+          0.4155069245503703,
+          0.396521621209296,
+          0.43304572858926765,
+          0.49666909633346323,
+          0.3480864961379599,
+          0.3630826256222489,
+          0.4019346928166619,
+          0.4627441673870911,
+          0.41235965849055534,
+          0.43813672808638304,
+          0.3762762813667158,
+          0.460161940117189,
+          0.4552856553602404,
+          0.3594550765910079,
+          0.4748133959396311,
+          0.5424372383164103
+        ],
+        "top_bins": [
+          {
+            "ix": 31,
+            "iy": 7,
+            "util": 0.613135
+          },
+          {
+            "ix": 1,
+            "iy": 22,
+            "util": 0.596393
+          },
+          {
+            "ix": 27,
+            "iy": 23,
+            "util": 0.591189
+          },
+          {
+            "ix": 9,
+            "iy": 2,
+            "util": 0.579052
+          },
+          {
+            "ix": 0,
+            "iy": 21,
+            "util": 0.569666
+          },
+          {
+            "ix": 31,
+            "iy": 28,
+            "util": 0.567971
+          },
+          {
+            "ix": 3,
+            "iy": 8,
+            "util": 0.561536
+          },
+          {
+            "ix": 1,
+            "iy": 10,
+            "util": 0.561411
+          },
+          {
+            "ix": 0,
+            "iy": 28,
+            "util": 0.560338
+          },
+          {
+            "ix": 0,
+            "iy": 16,
+            "util": 0.559089
+          }
+        ],
+        "inst_area_total_dbu2": 93853763200,
+        "core_area_dbu2": 221436124800,
+        "insts_count": 10205,
+        "insts_skipped": 0,
+        "die_area_dbu": 237213326025
+      },
+      "ref": {
+        "grid": {
+          "nx": 32,
+          "ny": 32,
+          "core_bbox_dbu": [
+            5520,
+            10880,
+            476100,
+            481440
+          ],
+          "core_bbox_basis": "rows"
+        },
+        "utilization": {
+          "max": 0.7225772549285508,
+          "mean": 0.423841,
+          "p95": 0.6241305465620216,
+          "overall": 0.423841
+        },
+        "bins": [
+          0.11119963385486414,
+          0.01970855299216291,
+          0.017357991626125134,
+          0.01970855299216291,
+          0.017357991626125134,
+          0.040863605286502916,
+          0.017357991626125134,
+          0.037066544618288046,
+          0.03080026443815368,
+          0.22413393679476096,
+          0.17151752467806916,
+          0.31779476661072786,
+          0.372219302855141,
+          0.5499579046101515,
+          0.35287237468852234,
+          0.41769362466733334,
+          0.4735646602139237,
+          0.38872973629639673,
+          0.5561789816870928,
+          0.614581391012493,
+          0.43178004169986267,
+          0.2668904220274722,
+          0.22015606371377397,
+          0.09932816887879356,
+          0.1925652196023257,
+          0.2643477474728641,
+          0.10161657597794091,
+          0.056955910023223096,
+          0.037066544618288046,
+          0.04900016386124908,
+          0.05749834726153951,
+          0.23505613660377792,
+          0.11011475937823131,
+          0.015007430260087355,
+          0.01627311714949231,
+          0.015007430260087355,
+          0.048446425847134406,
+          0.5012233089801614,
+          0.526164121166918,
+          0.5674797574853514,
+          0.6266675707287307,
+          0.499149616621181,
+          0.634035676549195,
+          0.5209827154634165,
+          0.665723051887512,
+          0.5577328383593534,
+          0.6512128557625482,
+          0.4551217941111657,
+          0.47551969442702247,
+          0.622621892992954,
+          0.5141626972691675,
+          0.5442453624441318,
+          0.4786104566078462,
+          0.560687991230598,
+          0.5402166358720526,
+          0.6103944535792382,
+          0.44796275264296886,
+          0.40954011492888986,
+          0.015007430260087355,
+          0.01627311714949231,
+          0.03128054740957967,
+          0.015007430260087355,
+          0.01627311714949231,
+          0.10884907248882636,
+          0.10776419801219353,
+          0.017357991626125134,
+          0.013922555783454535,
+          0.023528215211974304,
+          0.2932494815769103,
+          0.6939071867283688,
+          0.47061515773057816,
+          0.4962001141378356,
+          0.46551850784556353,
+          0.5474265308313414,
+          0.5344080371117477,
+          0.5078738155374367,
+          0.5786618751377282,
+          0.4273670887506428,
+          0.45394651342814685,
+          0.5118064855152306,
+          0.47278490668384393,
+          0.4191853270727036,
+          0.46382339147582485,
+          0.5670559783929168,
+          0.5085179597579373,
+          0.6333463292255013,
+          0.4443465043875262,
+          0.5660897620621654,
+          0.49452759931969326,
+          0.49014289830996904,
+          0.1530916097390086,
+          0.013922555783454535,
+          0.03128054740957967,
+          0.017357991626125134,
+          0.013922555783454535,
+          0.11119963385486414,
+          0.10993394696545919,
+          0.015188242672859491,
+          0.016092304736720176,
+          0.03722475547946366,
+          0.48983777736341605,
+          0.47831098604919225,
+          0.4461037750241554,
+          0.5965397024505733,
+          0.5028788726346063,
+          0.4591222687437493,
+          0.3971262127145029,
+          0.49245955734861196,
+          0.6307810531192968,
+          0.43640770938924967,
+          0.6222828697190061,
+          0.40096847648591083,
+          0.5999751382932437,
+          0.691115895106199,
+          0.5744692873165743,
+          0.5833629978698038,
+          0.6039078082710378,
+          0.5181349199622554,
+          0.4901711502494646,
+          0.34101221048825003,
+          0.5750682284338821,
+          0.6260121257324315,
+          0.3079800428299403,
+          0.016092304736720176,
+          0.03128054740957967,
+          0.015188242672859491,
+          0.016092304736720176,
+          0.12638787652772365,
+          0.11119963385486414,
+          0.013922555783454535,
+          0.017521852875199882,
+          0.3064713892608728,
+          0.44698523553641956,
+          0.5792947185824308,
+          0.4580317438792173,
+          0.618514060990287,
+          0.5949180411235231,
+          0.5908384610603519,
+          0.5675419117522418,
+          0.5945055628068867,
+          0.4612920176970149,
+          0.5777013091948763,
+          0.4855943360511699,
+          0.579616790692681,
+          0.6199097068013719,
+          0.4180326479412812,
+          0.5430813825369112,
+          0.5107046598749004,
+          0.44093367009645207,
+          0.469558535193441,
+          0.33779713977364545,
+          0.4523870063679872,
+          0.5754807067505184,
+          0.5118799405579193,
+          0.3598167014165522,
+          0.017357991626125134,
+          0.03128054740957967,
+          0.06293402042050186,
+          0.053689985817526376,
+          0.1256646268766351,
+          0.10794501042496565,
+          0.017177179213352996,
+          0.01918306691754389,
+          0.5471892145395781,
+          0.5606258369637076,
+          0.5090264946688591,
+          0.6803632069341561,
+          0.4763955045513875,
+          0.48281434520479827,
+          0.5537041117872743,
+          0.5771927742839545,
+          0.4262144096192203,
+          0.5901660649003554,
+          0.5363178682216534,
+          0.560902705970765,
+          0.6518287480435532,
+          0.44742596579255167,
+          0.42202182179806647,
+          0.5173834183716711,
+          0.43291011927968853,
+          0.3237559258443093,
+          0.46358042479616224,
+          0.42942382994592576,
+          0.3447358161137762,
+          0.4378824606309223,
+          0.512964815034552,
+          0.6257917606043655,
+          0.2761005543030529,
+          0.38229394447928855,
+          0.5322213369947848,
+          0.34202928031009333,
+          0.2129179168149893,
+          0.10866826007605421,
+          0.01645392956226445,
+          0.014826617847315218,
+          0.3235412111041423,
+          0.6703789715163947,
+          0.43648681481983737,
+          0.44228411280434404,
+          0.5333344634109132,
+          0.5112753490527124,
+          0.5070262573525672,
+          0.5541843947587002,
+          0.5588177128359862,
+          0.5049356138298894,
+          0.5810237372795641,
+          0.5203555224066132,
+          0.4574554043135061,
+          0.4077319908011685,
+          0.4377468513213432,
+          0.46902739873092286,
+          0.4431486221529108,
+          0.4953525559529662,
+          0.4937139434622187,
+          0.43106809282457237,
+          0.5587894608964905,
+          0.5835720622220716,
+          0.5941608891450398,
+          0.6075579588538753,
+          0.46670508930438076,
+          0.5128405065007713,
+          0.43288751772809203,
+          0.4454483300278564,
+          0.550500341848468,
+          0.11119963385486412,
+          0.013922555783454535,
+          0.018668881618723127,
+          0.39491691104594334,
+          0.47437831607139824,
+          0.7049028415800743,
+          0.5318879641087361,
+          0.49896880420840883,
+          0.4521383893004255,
+          0.5966979133117489,
+          0.4961662118104408,
+          0.534950474350064,
+          0.5418665491385983,
+          0.524542459839868,
+          0.30032941761451926,
+          0.5116991281451472,
+          0.3478378790703982,
+          0.39647641810610296,
+          0.46676724357127125,
+          0.5140270879595884,
+          0.4981099452477412,
+          0.4314692703654106,
+          0.5089869419535651,
+          0.48005695591002323,
+          0.42016284417925287,
+          0.5016075353573022,
+          0.4231179970504975,
+          0.4141677826182768,
+          0.5139366817532024,
+          0.4500081930624537,
+          0.4658801326711079,
+          0.5774413913515162,
+          0.10921069731437062,
+          0.01591149232394804,
+          0.03793105396685483,
+          0.5338655998734313,
+          0.3695071166635589,
+          0.4877471338407382,
+          0.6000542437238316,
+          0.526813915775318,
+          0.5700280824278586,
+          0.5329728385853689,
+          0.5795998395289838,
+          0.5352894976240119,
+          0.4201119906881608,
+          0.5497657914215811,
+          0.3415828996660621,
+          0.4376281931754615,
+          0.3790901745404822,
+          0.5324191005712542,
+          0.4866227066488115,
+          0.48747026483368083,
+          0.4091784901033456,
+          0.5061956503313952,
+          0.5316675989806701,
+          0.5066815836907204,
+          0.47535583317794766,
+          0.4541555777804146,
+          0.4035281022042163,
+          0.4079580063171336,
+          0.4372044140830268,
+          0.43138451454692367,
+          0.4920979325230677,
+          0.5533933404528222,
+          0.10776419801219356,
+          0.017357991626125134,
+          0.07716734753840851,
+          0.6805044666316342,
+          0.6179998756914662,
+          0.4974771018030388,
+          0.5964153939167923,
+          0.4910130580464349,
+          0.5539357776911384,
+          0.5845043762254278,
+          0.5841201498482871,
+          0.44836393018380716,
+          0.6191864571502834,
+          0.474321812192407,
+          0.4473016572587708,
+          0.4886737974561954,
+          0.5416405336226333,
+          0.38182496228366075,
+          0.44591731222348413,
+          0.39466829397838166,
+          0.43574661400505144,
+          0.3635685589815741,
+          0.5729154306443137,
+          0.4904988727476141,
+          0.4385944095062127,
+          0.4621452262697835,
+          0.3881364455669882,
+          0.38748100057068924,
+          0.4343114154786725,
+          0.44512625791760607,
+          0.3192412659129049,
+          0.4966182428423712,
+          0.11083800902931987,
+          0.014284180608998808,
+          0.0795179089044463,
+          0.4577435740963617,
+          0.45913356951954754,
+          0.4993869329129445,
+          0.4498386814254799,
+          0.6162652066064336,
+          0.5911831347221986,
+          0.5443640205900134,
+          0.5364139248159386,
+          0.5922397572593359,
+          0.5403748467332282,
+          0.37180117415060543,
+          0.42111210934630666,
+          0.4594443408539996,
+          0.4110035653947643,
+          0.4713610089332632,
+          0.5739155493024596,
+          0.463088841048938,
+          0.42437803355200326,
+          0.4651738341837167,
+          0.4505845326281649,
+          0.49574243271800605,
+          0.5352216929692224,
+          0.5013532679018414,
+          0.5027884664282203,
+          0.4651455822442211,
+          0.4128907949530735,
+          0.36839964063532965,
+          0.4090937342848587,
+          0.497703117319004,
+          0.1104763842037756,
+          0.014645805434543082,
+          0.04726549477621639,
+          0.622621892992954,
+          0.6435961328745218,
+          0.6643443572401245,
+          0.5106707575475057,
+          0.48491628950327437,
+          0.5284412274902672,
+          0.6087784426400873,
+          0.3934026070889767,
+          0.549149899140576,
+          0.6204747455912848,
+          0.39399589781838523,
+          0.43092118273919505,
+          0.3986913701625616,
+          0.3793387916080439,
+          0.43395544104102746,
+          0.4417755778934224,
+          0.43661112335361824,
+          0.41424123766096543,
+          0.4433520361172794,
+          0.5901717152882545,
+          0.510117019533391,
+          0.5353120991756084,
+          0.42823724848710865,
+          0.5535402505381994,
+          0.4278869244373626,
+          0.46875052972386555,
+          0.5008786353183147,
+          0.6214127099825404,
+          0.63328982534651,
+          0.10776419801219353,
+          0.017357991626125134,
+          0.013922555783454534,
+          0.37410088202555103,
+          0.6049983331355698,
+          0.5378378225665192,
+          0.5651461472830109,
+          0.5874312771571768,
+          0.7050497516654519,
+          0.5049017115024946,
+          0.4683493521830273,
+          0.6361206696839738,
+          0.5846738878624018,
+          0.44671401691726137,
+          0.5258872521598608,
+          0.3850795857135592,
+          0.4304239486040717,
+          0.48167296684917416,
+          0.4877132315133434,
+          0.4889337152995553,
+          0.5069471519219795,
+          0.44438605710282014,
+          0.511913842885314,
+          0.4641906666892682,
+          0.4483413286322106,
+          0.5239209171709639,
+          0.49903660886319845,
+          0.3767396131744444,
+          0.3954367467326632,
+          0.4500872984930415,
+          0.4075059752852033,
+          0.44299041129173516,
+          0.10957232213991491,
+          0.015549867498403765,
+          0.024579187361212347,
+          0.48603506630730203,
+          0.5911774843342996,
+          0.5433413003802711,
+          0.43691624430017123,
+          0.6016589538871844,
+          0.43214731691330605,
+          0.6692714954881651,
+          0.5809502822368756,
+          0.39672503517366464,
+          0.5145186717068126,
+          0.46334875889229793,
+          0.43899558704705083,
+          0.48281999559269745,
+          0.3571949214313562,
+          0.38640742686985463,
+          0.4707055639369643,
+          0.51920849366309,
+          0.47771204493188457,
+          0.3902440402533634,
+          0.4930415473022223,
+          0.5513422496454382,
+          0.5234123822600422,
+          0.4094327575588065,
+          0.5764582238570679,
+          0.5658354946067048,
+          0.46306058910944237,
+          0.399052994988106,
+          0.47023658174133653,
+          0.5506303007701479,
+          0.11119963385486412,
+          0.013922555783454534,
+          0.0699857045186152,
+          0.6474779493612237,
+          0.5581622678396873,
+          0.5134337972301799,
+          0.5573429615943134,
+          0.5040146006023314,
+          0.5850185615242487,
+          0.6093491318178993,
+          0.5427819119782574,
+          0.5847755948445861,
+          0.4709428802287277,
+          0.4039179789692562,
+          0.4454087773125625,
+          0.41523570593121223,
+          0.46333180772860055,
+          0.4408206623384696,
+          0.5766107843303443,
+          0.3948717079427503,
+          0.5449912136468169,
+          0.45365834364529123,
+          0.5259833087541459,
+          0.46654122805530596,
+          0.5639087123331017,
+          0.536911158951062,
+          0.590538990501698,
+          0.46243339605263906,
+          0.3636137620847671,
+          0.4347069426316117,
+          0.47702269760819077,
+          0.4935444318252448,
+          0.10830663525050996,
+          0.016815554387808723,
+          0.030738110171263256,
+          0.5399058645376005,
+          0.4611564083874358,
+          0.5525796845953476,
+          0.49216008678995815,
+          0.4734573028438402,
+          0.5892676532243939,
+          0.5162081376886523,
+          0.6580837274478893,
+          0.5622531486786568,
+          0.6215596200679177,
+          0.5634623316890703,
+          0.4127043321524022,
+          0.4444369105939123,
+          0.47770639454398545,
+          0.3298922471027636,
+          0.4563705298368733,
+          0.37733290390385305,
+          0.46037100446945683,
+          0.42346267071234445,
+          0.43340735341481196,
+          0.4663604156425339,
+          0.5044214285310686,
+          0.5101509218607858,
+          0.4317969928635601,
+          0.47706790071138383,
+          0.4732764904310682,
+          0.38771831686245267,
+          0.4660609450838801,
+          0.55321252804005,
+          0.10830663525050993,
+          0.016815554387808723,
+          0.014464993021770945,
+          0.3469790201097305,
+          0.5489464851762074,
+          0.5154170833827741,
+          0.7112425768028976,
+          0.48902412150594143,
+          0.4710615383746094,
+          0.5102413280671718,
+          0.5729154306443137,
+          0.5065685759327377,
+          0.5206662937410653,
+          0.48920493391871356,
+          0.5128913599918634,
+          0.4583764175410642,
+          0.45186717068126736,
+          0.5156035461834455,
+          0.5305205702371467,
+          0.4755761983060137,
+          0.34607495804586985,
+          0.38513043920465145,
+          0.514620378688997,
+          0.4281355415049244,
+          0.40339249289463724,
+          0.5558964622921364,
+          0.503037083495782,
+          0.5050260200362755,
+          0.3752931138722674,
+          0.5723786437938965,
+          0.41941134258866875,
+          0.49716068008068753,
+          0.11119963385486414,
+          0.013922555783454535,
+          0.08570508365399285,
+          0.6077105193271519,
+          0.6244243667327761,
+          0.4974375490877449,
+          0.4277626159035818,
+          0.27029760593064717,
+          0.6091118155261359,
+          0.4742822594771131,
+          0.6016533034992851,
+          0.4194056922007696,
+          0.49173630769752347,
+          0.5355607162431701,
+          0.5035456184067038,
+          0.42317450092948883,
+          0.40201944863514877,
+          0.34135688415009685,
+          0.41241616236954665,
+          0.47893252871809655,
+          0.4842947468343702,
+          0.523011204719204,
+          0.4778250526898672,
+          0.42497132428141193,
+          0.4780680193695297,
+          0.4719995027658649,
+          0.543991094988671,
+          0.5486470146175535,
+          0.38944168517168715,
+          0.42888139270760933,
+          0.4706377592821748,
+          0.5574277174128004,
+          0.10957232213991489,
+          0.015549867498403765,
+          0.04881935144847695,
+          0.5889060283988495,
+          0.48836867650964244,
+          0.6438560507178819,
+          0.5551110583741574,
+          0.6053656083490131,
+          0.5701015374705474,
+          0.5583487306403585,
+          0.5269664762485945,
+          0.5308087400200023,
+          0.5084332039394505,
+          0.38818164867018123,
+          0.4115403522451816,
+          0.3926341543346951,
+          0.4745026246051791,
+          0.468897439809243,
+          0.37180117415060543,
+          0.4735985625413185,
+          0.528124805767916,
+          0.5098401505263337,
+          0.5041050068087174,
+          0.51907853474141,
+          0.45799784155182255,
+          0.5271472886613667,
+          0.4783561891523853,
+          0.42542335531334224,
+          0.49781047468908746,
+          0.44478723464365827,
+          0.5451494245079924,
+          0.4288870430955085,
+          0.10776419801219356,
+          0.017357991626125134,
+          0.0191661157538465,
+          0.4909057006763514,
+          0.4384644505845326,
+          0.5772040750597528,
+          0.6790918696568521,
+          0.4697449979941123,
+          0.5664852892151047,
+          0.5596144175297634,
+          0.5009633911368016,
+          0.5444261748569039,
+          0.5300289864899225,
+          0.6071793828646337,
+          0.5207510495595523,
+          0.3819436204295424,
+          0.40496895111849435,
+          0.3863452726029642,
+          0.4235248249792348,
+          0.5323286943648681,
+          0.3927415117047785,
+          0.4076585357584798,
+          0.4462563354974319,
+          0.427598754654507,
+          0.44190553681510236,
+          0.5082071884234853,
+          0.4447476819283644,
+          0.35144847693794173,
+          0.4691856095920985,
+          0.5004887585532747,
+          0.5203781239582097,
+          0.5498505472400681,
+          0.11047638420377556,
+          0.014645805434543082,
+          0.07286740234717114,
+          0.6324818198769346,
+          0.6277750467569598,
+          0.45141513964933694,
+          0.37056373920069613,
+          0.5876403415094447,
+          0.5100718164301979,
+          0.6078348278609327,
+          0.6043993920182621,
+          0.5749156679606056,
+          0.4341306030659005,
+          0.4619757146328095,
+          0.6946643387068523,
+          0.3855090151938931,
+          0.5194684115064501,
+          0.4003243322654101,
+          0.4273105848716514,
+          0.3983466965007148,
+          0.5334135688415009,
+          0.4474372665683499,
+          0.5295656546821939,
+          0.5627560332016792,
+          0.5102074257397771,
+          0.45618971742410114,
+          0.3860345012685121,
+          0.5449686120952204,
+          0.4542007808836077,
+          0.3733776323744625,
+          0.45311590640697486,
+          0.5984890862757728,
+          0.11083800902931985,
+          0.014284180608998808,
+          0.01699636680058086,
+          0.37735550545544955,
+          0.4713723097090615,
+          0.6598918515756106,
+          0.6309336135925732,
+          0.441363099576786,
+          0.589448465637166,
+          0.4350911690087525,
+          0.4948270698783472,
+          0.6612309935077043,
+          0.5380638380824844,
+          0.5045005339616565,
+          0.568649387780471,
+          0.41261957633391527,
+          0.38314715305205704,
+          0.40844959006435794,
+          0.32403279485136655,
+          0.3637098186790523,
+          0.3666028172834065,
+          0.3988552314116364,
+          0.5509241209409026,
+          0.44556698817373813,
+          0.4214285310686579,
+          0.46353522169296923,
+          0.5311138609665553,
+          0.44262878646619097,
+          0.4026692432435487,
+          0.5055515061108945,
+          0.478429644195074,
+          0.654179309409591,
+          0.10776419801219353,
+          0.017357991626125134,
+          0.13380118545138123,
+          0.6467660004859332,
+          0.5648014736211642,
+          0.4964995846964894,
+          0.48446425847134406,
+          0.5314076811373101,
+          0.5605184795936241,
+          0.5139705840805971,
+          0.566021957407376,
+          0.4518502195175699,
+          0.4932901643697839,
+          0.6740347724871312,
+          0.5641347278490669,
+          0.5679317885172818,
+          0.4041157425457258,
+          0.5225478729114755,
+          0.5164850066957096,
+          0.38775786957774655,
+          0.48797314935670333,
+          0.45236440481639056,
+          0.5124901824510254,
+          0.45388435916125647,
+          0.4144503020132332,
+          0.43032789200978644,
+          0.5206719441289644,
+          0.515496188813362,
+          0.44931884573875996,
+          0.33124834019855465,
+          0.5359279914566135,
+          0.4578170291390504,
+          0.10921069731437064,
+          0.01591149232394804,
+          0.01536905508563163,
+          0.344990083569237,
+          0.5388209900609677,
+          0.4779776131631437,
+          0.49637527616270855,
+          0.3980133236146661,
+          0.6460427508348449,
+          0.4286949299069381,
+          0.610388803191339,
+          0.5435673158962363,
+          0.5374196938619837,
+          0.5105690505653213,
+          0.5463699082942044,
+          0.5045118347374548,
+          0.39597918397097964,
+          0.3635233558783811,
+          0.49556727069313306,
+          0.4973640940450562,
+          0.3924024884308308,
+          0.5638239565146147,
+          0.38268947163222755,
+          0.45731979500392705,
+          0.496392227326406,
+          0.46015063934139083,
+          0.47074511665225816,
+          0.483673204165466,
+          0.3658287141412258,
+          0.40280485255312776,
+          0.43286491617649553,
+          0.5948728380203301,
+          0.11119963385486414,
+          0.013922555783454535,
+          0.017357991626125134,
+          0.3441538261601659,
+          0.5277631809423716,
+          0.7225772549285508,
+          0.49284943411365195,
+          0.5902621214946406,
+          0.4491097813864922,
+          0.5209827154634167,
+          0.624633431085044,
+          0.4881200594420807,
+          0.6058289401567418,
+          0.4788082201843156,
+          0.41034247001056623,
+          0.46500432254674284,
+          0.3468603619638488,
+          0.43307398052876334,
+          0.45000254267455464,
+          0.4552348018691483,
+          0.3976064956859289,
+          0.42148503494764916,
+          0.3854807632543974,
+          0.49908746235429063,
+          0.5277462297786742,
+          0.5378265217907209,
+          0.4204397131863103,
+          0.3886054277626159,
+          0.45524045225704746,
+          0.48232841184547315,
+          0.3422213934986637,
+          0.5509354217167008,
+          0.10866826007605421,
+          0.01645392956226445,
+          0.07684527542815814,
+          0.6613440012656868,
+          0.5278535871487577,
+          0.5219432814062686,
+          0.6152029336813972,
+          0.540663016516084,
+          0.5921889037682436,
+          0.6750687934726718,
+          0.5222936054560147,
+          0.5215703558049261,
+          0.6427146723622577,
+          0.4396397312675515,
+          0.5937540612163026,
+          0.5849281553178625,
+          0.5286333406788376,
+          0.5750456268822854,
+          0.3736092982783268,
+          0.44578735330180413,
+          0.6059475983026235,
+          0.4392046513993186,
+          0.5885444035733053,
+          0.4666203334858938,
+          0.39421626294645123,
+          0.3524711971476842,
+          0.5329728385853689,
+          0.46160843941936613,
+          0.49844331813378995,
+          0.47863305815944257,
+          0.45180501641437687,
+          0.6173726826346628,
+          0.10794501042496568,
+          0.017177179213352996,
+          0.014103368196226672,
+          0.414964487312054,
+          0.4824018668881619,
+          0.6658586611970911,
+          0.46750744438605707,
+          0.5966979133117489,
+          0.6098859186683167,
+          0.5669655721865307,
+          0.5935336960882366,
+          0.49969205385949744,
+          0.5112640482769142,
+          0.5374253442498828,
+          0.6084337689782403,
+          0.5211917798156843,
+          0.4912729758897948,
+          0.5018392012611667,
+          0.5018787539764604,
+          0.5641686301764617,
+          0.5490877448736856,
+          0.507975522519621,
+          0.43749258386588236,
+          0.562524367297815,
+          0.5451946276111855,
+          0.3904870069330259,
+          0.4620774216149939,
+          0.3932330954520028,
+          0.46906695144621685,
+          0.5622531486786568,
+          0.5098175489747371,
+          0.4559354499686404,
+          0.11119963385486412,
+          0.013922555783454534,
+          0.017357991626125134,
+          0.14410749297939304,
+          0.652342933342374,
+          0.49415467371835076,
+          0.6086089310031133,
+          0.5261584707790189,
+          0.4199537798269851,
+          0.3731233649190017,
+          0.3337288604862724,
+          0.46043315873634716,
+          0.5392899722565954,
+          0.4672249249911007,
+          0.5292831352872375,
+          0.5150441577814318,
+          0.5626147735042011,
+          0.6407822397007554,
+          0.528695494945728,
+          0.6310127190231608,
+          0.5003927019589894,
+          0.40483334180891517,
+          0.524892783889614,
+          0.531402030749411,
+          0.44366845783963066,
+          0.3697613841190199,
+          0.5286954949457281,
+          0.465139931856322,
+          0.47295441832081775,
+          0.49770311731900396,
+          0.47112369264149984,
+          0.4465332045044892,
+          0.10993394696545919,
+          0.015188242672859491,
+          0.016092304736720176,
+          0.015188242672859491,
+          0.3921821233027647,
+          0.5236327473881082,
+          0.5537436645025681,
+          0.4829895072296714,
+          0.5501387170229237,
+          0.6407257358217642,
+          0.5576367817650681,
+          0.5432508941738851,
+          0.5857192096237407,
+          0.5199034913746828,
+          0.5476355951836094,
+          0.5018448516490657,
+          0.561038315280344,
+          0.4148966826572644,
+          0.44555003701004076,
+          0.45607105927821945,
+          0.41035377078636454,
+          0.5912226874374926,
+          0.5081167822170992,
+          0.3661451358635771,
+          0.4648687132371638,
+          0.4326841037637234,
+          0.4111674266438391,
+          0.06789506099593737,
+          0.24289887500776927,
+          0.13025274185072805,
+          0.13169924115290516,
+          0.14779154588962531,
+          0.10776419801219352,
+          0.017357991626125134,
+          0.013922555783454535,
+          0.017357991626125134,
+          0.6379174930358968,
+          0.5810971923222529,
+          0.5227795388153398,
+          0.40747772334570775,
+          0.6330751106063432,
+          0.5480254719486493,
+          0.6352053068443148,
+          0.6127280637815786,
+          0.5776617564795823,
+          0.6974725814927194,
+          0.5493420123291464,
+          0.5408664304804525,
+          0.5040146006023313,
+          0.6058345905446408,
+          0.5730340887901954,
+          0.5292661841235401,
+          0.5838432808412297,
+          0.5464264121731957,
+          0.5430926833127094,
+          0.4921374852383616,
+          0.6241305465620216,
+          0.5575689771102785,
+          0.5346623045672085,
+          0.08245046022409439,
+          0.03128054740957967,
+          0.017357991626125134,
+          0.013922555783454535,
+          0.14971267777532926,
+          0.11011475937823131,
+          0.015007430260087355,
+          0.01627311714949231,
+          0.015007430260087355,
+          0.3487814938495527,
+          0.5947993829776413,
+          0.3234282033461597,
+          0.3659982257781996,
+          0.5691070692003006,
+          0.4789494798817938,
+          0.31047751428135545,
+          0.37957045751190815,
+          0.48285389792009226,
+          0.4784239938071749,
+          0.4797348837997728,
+          0.5589081190423723,
+          0.5972064482226704,
+          0.48050333655405447,
+          0.46118466032693145,
+          0.5791421581091543,
+          0.6077105193271519,
+          0.5768141982947129,
+          0.44374756327021847,
+          0.6143892778239226,
+          0.5378152210149226,
+          0.6173500810830664,
+          0.5728137236621293,
+          0.08480102159013216,
+          0.03128054740957967,
+          0.08443939676458789,
+          0.01627311714949231,
+          0.17122935489521357,
+          0.11119963385486412,
+          0.05442453624441318,
+          0.02838754880522548,
+          0.0260369874391877,
+          0.060385695477994564,
+          0.2102113810113064,
+          0.1085665530938699,
+          0.037066544618288046,
+          0.05442453624441318,
+          0.038513043920465145,
+          0.09872357737358672,
+          0.5684742257555981,
+          0.5045965905559416,
+          0.47528237813525887,
+          0.5161459834217619,
+          0.48567909186965685,
+          0.48260528085253057,
+          0.6225201860107696,
+          0.6037326462461649,
+          0.47625989524180834,
+          0.5491272975889795,
+          0.5051898812853501,
+          0.5583487306403584,
+          0.5866006701360048,
+          0.570779584018443,
+          0.5095293791918816,
+          0.05424372383164104,
+          0.10975313455268706,
+          0.11788969312743319,
+          0.06545409342351352,
+          0.13325874821306485,
+          0.2650709971239526
+        ],
+        "top_bins": [
+          {
+            "ix": 5,
+            "iy": 24,
+            "util": 0.722577
+          },
+          {
+            "ix": 6,
+            "iy": 16,
+            "util": 0.711243
+          },
+          {
+            "ix": 8,
+            "iy": 12,
+            "util": 0.70505
+          },
+          {
+            "ix": 5,
+            "iy": 7,
+            "util": 0.704903
+          },
+          {
+            "ix": 13,
+            "iy": 29,
+            "util": 0.697473
+          },
+          {
+            "ix": 14,
+            "iy": 20,
+            "util": 0.694664
+          },
+          {
+            "ix": 5,
+            "iy": 2,
+            "util": 0.693907
+          },
+          {
+            "ix": 17,
+            "iy": 3,
+            "util": 0.691116
+          },
+          {
+            "ix": 3,
+            "iy": 9,
+            "util": 0.680504
+          },
+          {
+            "ix": 6,
+            "iy": 5,
+            "util": 0.680363
+          }
+        ],
+        "inst_area_total_dbu2": 93853763200,
+        "core_area_dbu2": 221436124800,
+        "insts_count": 10205,
+        "insts_skipped": 0,
+        "die_area_dbu": 237213326025
+      },
+      "comparison": {
+        "core_bbox_match": true,
+        "core_bbox": {
+          "ours": {
+            "xmin": 5520,
+            "ymin": 10880,
+            "xmax": 476100,
+            "ymax": 481440,
+            "basis": "rows",
+            "core_bbox_rows": 173
+          },
+          "ref": {
+            "xmin": 5520,
+            "ymin": 10880,
+            "xmax": 476100,
+            "ymax": 481440,
+            "basis": "rows",
+            "core_bbox_rows": 173
+          }
+        },
+        "bins_ours_above_ref_max": 0,
+        "max_bin_delta": 0.5790348007390708,
+        "mean_abs_bin_delta": 0.14757,
+        "bins_ours_above_ref": 354,
+        "hotspot_shift": {
+          "top10_overlap": 0,
+          "top10_ours_only": [
+            [
+              0,
+              16
+            ],
+            [
+              0,
+              21
+            ],
+            [
+              0,
+              28
+            ],
+            [
+              1,
+              10
+            ],
+            [
+              1,
+              22
+            ],
+            [
+              3,
+              8
+            ],
+            [
+              9,
+              2
+            ],
+            [
+              27,
+              23
+            ],
+            [
+              31,
+              7
+            ],
+            [
+              31,
+              28
+            ]
+          ],
+          "top10_ref_only": [
+            [
+              3,
+              9
+            ],
+            [
+              5,
+              2
+            ],
+            [
+              5,
+              7
+            ],
+            [
+              5,
+              24
+            ],
+            [
+              6,
+              5
+            ],
+            [
+              6,
+              16
+            ],
+            [
+              8,
+              12
+            ],
+            [
+              13,
+              29
+            ],
+            [
+              14,
+              20
+            ],
+            [
+              17,
+              3
+            ]
+          ]
+        }
+      }
+    },
+    "congestion": {
+      "source": "routing.p.congestion",
+      "window_found": true,
+      "grt_code_census": {
+        "GRT-0001": 1,
+        "GRT-0002": 1,
+        "GRT-0003": 1,
+        "GRT-0004": 1,
+        "GRT-0014": 1,
+        "GRT-0018": 1,
+        "GRT-0019": 1,
+        "GRT-0020": 1,
+        "GRT-0021": 1,
+        "GRT-0022": 1,
+        "GRT-0023": 1,
+        "GRT-0053": 1,
+        "GRT-0088": 6,
+        "GRT-0096": 1,
+        "GRT-0101": 1,
+        "GRT-0102": 2,
+        "GRT-0111": 1,
+        "GRT-0112": 1,
+        "GRT-0197": 1,
+        "GRT-0198": 1,
+        "GRT-0199": 1,
+        "GRT-0303": 1
+      },
+      "grt_0101_table_count": 1,
+      "overflow_line_count": 2
+    }
+  },
+  "analysis": {
+    "p": {
+      "leg": "p",
+      "ran": true,
+      "skipped_reason": null,
+      "staged_def": {
+        "path": "runs/placement-probe/analyze/p/picorv32.routed.def",
+        "bytes": 7570850,
+        "sha256": "e63e2164a4e23ec5ba43bc6c9a7a5247f8a48ebb89775a15072bec469fe40236",
+        "source_path": "runs/placement-probe/route-p/picorv32.drt.p.def",
+        "source_sha256": "e63e2164a4e23ec5ba43bc6c9a7a5247f8a48ebb89775a15072bec469fe40236",
+        "matches_source": true
+      },
+      "tcl": {
+        "a": {
+          "path": "runs/placement-probe/analyze/p/analyze_a.tcl",
+          "sha256": "20b2331290998613435e47663f44bda94b68aa1c32bc7752371a300fdab1b16d"
+        },
+        "b": {
+          "path": "runs/placement-probe/analyze/p/analyze_b.tcl",
+          "sha256": "c70ab4b13cf2d0c35304396ab11b67f1a19aa97aa8ebe67311d3a8e64393a528"
+        }
+      },
+      "openroad_analysis": {
+        "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/placement-probe/analyze/p/analyze_b.tcl",
+        "exit_code": 0,
+        "runtime_s": 2.9669999999999996,
+        "log_path": "runs/placement-probe/analyze/p/openroad_analysis_b.log",
+        "ok": true,
+        "a": {
+          "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/placement-probe/analyze/p/analyze_a.tcl",
+          "exit_code": 0,
+          "runtime_s": 1.085,
+          "log_path": "runs/placement-probe/analyze/p/openroad_analysis_a.log",
+          "exit_present": true
+        },
+        "b": {
+          "command": "openroad -no_init -no_splash /work/tests/designs/picorv32/runs/placement-probe/analyze/p/analyze_b.tcl",
+          "exit_code": 0,
+          "runtime_s": 1.882,
+          "log_path": "runs/placement-probe/analyze/p/openroad_analysis_b.log",
+          "exit_present": true
+        }
+      },
+      "processes": {
+        "analyze_a": {
+          "exit_present": true,
+          "exit_code": 0,
+          "runtime_s": 1.085,
+          "log_path": "runs/placement-probe/analyze/p/openroad_analysis_a.log"
+        },
+        "analyze_b": {
+          "exit_present": true,
+          "exit_code": 0,
+          "runtime_s": 1.882,
+          "log_path": "runs/placement-probe/analyze/p/openroad_analysis_b.log"
+        }
+      },
+      "runtimes": {
+        "analyze_a_s": 1.085,
+        "analyze_b_s": 1.882,
+        "total_s": 2.9669999999999996
+      },
+      "stages": {
+        "read_inputs": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 260
+        },
+        "parasitics_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 330
+        },
+        "metrics_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 367
+        },
+        "check_placement": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 19
+        },
+        "parasitics_routed": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 970
+        },
+        "metrics_routed": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 517
+        },
+        "instance_census": {
+          "present": true,
+          "completed": true,
+          "elapsed_ms": 34
+        }
+      },
+      "last_completed_stage": "instance_census",
+      "check_placement": {
+        "violations": 0,
+        "violations_parsed": true,
+        "failure_lines": 0,
+        "parse_status": "ok",
+        "violation_lines": [],
+        "check_block_excerpt": null,
+        "tcl_rc": 0,
+        "tcl_error": null
+      },
+      "placement_surface": {
+        "clock_skew": {
+          "wcs_setup": 0.02983857689832322,
+          "wcs_hold": 0.02983857689832322,
+          "setup_table": {
+            "clock": "core_clk",
+            "skew": 0.029839,
+            "source_latency": 0.738835,
+            "target_latency": -0.708997
+          },
+          "hold_table": {
+            "clock": "core_clk",
+            "skew": 0.029839,
+            "source_latency": 0.738835,
+            "target_latency": -0.708997
+          },
+          "parse_status": "ok"
+        },
+        "insertion_latency": {
+          "lat_min": 0.708954,
+          "lat_max": 0.738847,
+          "sink_pins": 1597,
+          "parse_status": "ok"
+        },
+        "wns_tns": {
+          "wns_setup_ns_placement": -1.928946,
+          "tns_setup_ns_placement": -106.38514,
+          "wns_hold_ns_placement": 0.426816,
+          "tns_hold_ns_placement": 0.0,
+          "parse_status": "ok"
+        },
+        "def_census": {
+          "def_components": 10462,
+          "def_signal_nets": 6976,
+          "clock_cell_instances": 240,
+          "clock_net_count": 166,
+          "clock_net_hpwl_dbu": 14290560
+        }
+      },
+      "routed_surface": {
+        "clock_skew": {
+          "wcs_setup": 0.03642791726928649,
+          "wcs_hold": 0.03642791726928649,
+          "setup_table": {
+            "clock": "core_clk",
+            "skew": 0.036428,
+            "source_latency": 0.855168,
+            "target_latency": -0.81874
+          },
+          "hold_table": {
+            "clock": "core_clk",
+            "skew": 0.036428,
+            "source_latency": 0.855168,
+            "target_latency": -0.81874
+          },
+          "parse_status": "ok"
+        },
+        "insertion_latency": {
+          "lat_min": 0.817064,
+          "lat_max": 0.856937,
+          "sink_pins": 1597,
+          "parse_status": "ok"
+        },
+        "wns_tns": {
+          "wns_setup_ns_routed": -3.539179,
+          "tns_setup_ns_routed": -457.980475,
+          "wns_hold_ns_routed": 0.319916,
+          "tns_hold_ns_routed": 0.0,
+          "parse_status": "ok"
+        },
+        "def_census": {
+          "def_components": 10462,
+          "def_signal_nets": 6976,
+          "clock_cell_instances": 240,
+          "clock_net_count": 166,
+          "clock_net_hpwl_dbu": 14290560
+        }
+      },
+      "parasitics": {
+        "placement": {
+          "commands": "set_wire_rc -layer met2; estimate_parasitics -placement"
+        },
+        "routed": {
+          "commands": "define_process_corner -ext_model_index 0 X; extract_parasitics -ext_model_file <rules.openrcx.sky130A.nom.calibre> -lef_res; write_spef <leg>/picorv32.routed.spef; read_spef <leg>/picorv32.routed.spef",
+          "rules_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.tech/openlane/rules.openrcx.sky130A.nom.calibre"
+        },
+        "spef": {
+          "path": "runs/placement-probe/analyze/p/picorv32.routed.spef",
+          "bytes": 8519909,
+          "sha256": "ee7cf826660705fbd15510b56cf8ab5a286cfb9cc3c4bc890ef6f2cb23206d21"
+        }
+      },
+      "census": {
+        "lines": 240,
+        "malformed": 0,
+        "total": 240,
+        "per_master": {
+          "sky130_fd_sc_hd__bufinv_16": {
+            "count": 13,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          },
+          "sky130_fd_sc_hd__clkbuf_16": {
+            "count": 129,
+            "fanout_min": 5,
+            "fanout_max": 22,
+            "fanout_mean": 14.124
+          },
+          "sky130_fd_sc_hd__clkbuf_4": {
+            "count": 11,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          },
+          "sky130_fd_sc_hd__clkbuf_8": {
+            "count": 56,
+            "fanout_min": 0,
+            "fanout_max": 9,
+            "fanout_mean": 3.5
+          },
+          "sky130_fd_sc_hd__clkinv_2": {
+            "count": 10,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          },
+          "sky130_fd_sc_hd__clkinv_4": {
+            "count": 10,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          },
+          "sky130_fd_sc_hd__clkinvlp_4": {
+            "count": 11,
+            "fanout_min": 0,
+            "fanout_max": 0,
+            "fanout_mean": 0.0
+          }
+        },
+        "tree": {
+          "sky130_fd_sc_hd__clkbuf_16": 129,
+          "sky130_fd_sc_hd__clkbuf_8": 36
+        },
+        "dummy": {
+          "sky130_fd_sc_hd__bufinv_16": 13,
+          "sky130_fd_sc_hd__clkbuf_4": 11,
+          "sky130_fd_sc_hd__clkbuf_8": 20,
+          "sky130_fd_sc_hd__clkinv_2": 10,
+          "sky130_fd_sc_hd__clkinv_4": 10,
+          "sky130_fd_sc_hd__clkinvlp_4": 11
+        },
+        "parse_status": "ok",
+        "clock_cell_instances": 240
+      },
+      "clock_net": {
+        "count": 166,
+        "hpwl_dbu": 14290560,
+        "def_units_dbu_per_micron": 1000,
+        "hpwl_um": 14290.56
+      },
+      "def_stats": {
+        "components": 10462,
+        "signal_nets": 6976,
+        "def_units_dbu_per_micron": 1000
+      },
+      "scalars_present": [
+        "clock_cell_instances",
+        "clock_net_count",
+        "clock_net_hpwl_dbu",
+        "def_components",
+        "def_signal_nets",
+        "lat_max_placement",
+        "lat_max_routed",
+        "lat_min_placement",
+        "lat_min_routed",
+        "sink_pins_placement",
+        "sink_pins_routed",
+        "tns_hold_ns_placement",
+        "tns_hold_ns_routed",
+        "tns_setup_ns_placement",
+        "tns_setup_ns_routed",
+        "wcs_hold_placement",
+        "wcs_hold_routed",
+        "wcs_setup_placement",
+        "wcs_setup_routed",
+        "wns_hold_ns_placement",
+        "wns_hold_ns_routed",
+        "wns_setup_ns_placement",
+        "wns_setup_ns_routed"
+      ],
+      "degraded": null,
+      "ok": true,
+      "parse_status": "ok"
+    }
+  },
+  "comparison": {
+    "completion_matrix": {
+      "place": "completed",
+      "cts_p": "completed",
+      "route_p": "completed",
+      "quality_ours": "completed",
+      "quality_ref": "completed",
+      "analyze_p": "completed"
+    },
+    "metrics": {
+      "placement_surface": {
+        "worst_clock_skew_setup_ns": {
+          "p": 0.02983857689832322,
+          "refval_committed": -0.032201742184223975,
+          "placement_main_effect": 0.06204,
+          "ablation_residual": 0.004533318293511668,
+          "interaction": -0.057507,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "worst_clock_skew_hold_ns": {
+          "p": 0.02983857689832322,
+          "refval_committed": -0.032201742184223975,
+          "placement_main_effect": 0.06204,
+          "ablation_residual": 0.004533318293511668,
+          "interaction": -0.057507,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "insertion_latency_min_ns": {
+          "p": 0.708954,
+          "refval_committed": 0.764592,
+          "placement_main_effect": -0.055638,
+          "ablation_residual": 0.008178000000000019,
+          "interaction": 0.063816,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "insertion_latency_max_ns": {
+          "p": 0.738847,
+          "refval_committed": 0.79842,
+          "placement_main_effect": -0.059573,
+          "ablation_residual": 0.006315999999999988,
+          "interaction": 0.065889,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "clock_sinks": {
+          "p": 1597,
+          "refval_committed": 1597,
+          "placement_main_effect": 0,
+          "ablation_residual": 0,
+          "interaction": 0,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "wns_setup_ns": {
+          "p": -1.928946,
+          "refval_committed": -1.774954,
+          "placement_main_effect": -0.153992,
+          "ablation_residual": -0.14896700000000007,
+          "interaction": 0.005025,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "tns_setup_ns": {
+          "p": -106.38514,
+          "refval_committed": -95.967091,
+          "placement_main_effect": -10.418049,
+          "ablation_residual": -10.696382999999997,
+          "interaction": -0.278334,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "wns_hold_ns": {
+          "p": 0.426816,
+          "refval_committed": 0.394385,
+          "placement_main_effect": 0.032431,
+          "ablation_residual": -0.0007139999999999924,
+          "interaction": -0.033145,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "tns_hold_ns": {
+          "p": 0.0,
+          "refval_committed": 0.0,
+          "placement_main_effect": 0.0,
+          "ablation_residual": 0.0,
+          "interaction": 0.0,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "def_components": {
+          "p": 10462,
+          "refval_committed": 10458,
+          "placement_main_effect": 4,
+          "ablation_residual": -6,
+          "interaction": -10,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "def_signal_nets": {
+          "p": 6976,
+          "refval_committed": 7008,
+          "placement_main_effect": -32,
+          "ablation_residual": 0,
+          "interaction": 32,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "clock_cell_instances": {
+          "p": 240,
+          "refval_committed": 252,
+          "placement_main_effect": -12,
+          "ablation_residual": -6,
+          "interaction": 6,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "clock_net_count": {
+          "p": 166,
+          "refval_committed": 198,
+          "placement_main_effect": -32,
+          "ablation_residual": 0,
+          "interaction": 32,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "clock_net_hpwl_dbu": {
+          "p": 14290560,
+          "refval_committed": 12792884,
+          "placement_main_effect": 1497676,
+          "ablation_residual": 1055124,
+          "interaction": -442552,
+          "delta_units": "dbu",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "check_placement_violations": {
+          "p": 0,
+          "refval_committed": 0,
+          "placement_main_effect": 0,
+          "ablation_residual": 0,
+          "interaction": 0,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        }
+      },
+      "routed_surface": {
+        "worst_clock_skew_setup_ns": {
+          "p": 0.03642791726928649,
+          "refval_committed": -0.05504002964739649,
+          "placement_main_effect": 0.091468,
+          "ablation_residual": 0.006932565828733209,
+          "interaction": -0.084535,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "worst_clock_skew_hold_ns": {
+          "p": 0.03642791726928649,
+          "refval_committed": -0.05504002964739649,
+          "placement_main_effect": 0.091468,
+          "ablation_residual": 0.006932565828733209,
+          "interaction": -0.084535,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "insertion_latency_min_ns": {
+          "p": 0.817064,
+          "refval_committed": 0.89215,
+          "placement_main_effect": -0.075086,
+          "ablation_residual": 0.016225999999999963,
+          "interaction": 0.091312,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "insertion_latency_max_ns": {
+          "p": 0.856937,
+          "refval_committed": 0.950515,
+          "placement_main_effect": -0.093578,
+          "ablation_residual": 0.009441000000000033,
+          "interaction": 0.103019,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "clock_sinks": {
+          "p": 1597,
+          "refval_committed": 1597,
+          "placement_main_effect": 0,
+          "ablation_residual": 0,
+          "interaction": 0,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "wns_setup_ns": {
+          "p": -3.539179,
+          "refval_committed": -3.352542,
+          "placement_main_effect": -0.186637,
+          "ablation_residual": -0.5686389999999997,
+          "interaction": -0.382002,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "tns_setup_ns": {
+          "p": -457.980475,
+          "refval_committed": -295.598718,
+          "placement_main_effect": -162.381757,
+          "ablation_residual": -131.19995800000007,
+          "interaction": 31.181799,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "wns_hold_ns": {
+          "p": 0.319916,
+          "refval_committed": 0.261301,
+          "placement_main_effect": 0.058615,
+          "ablation_residual": -0.009165000000000034,
+          "interaction": -0.06778,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "tns_hold_ns": {
+          "p": 0.0,
+          "refval_committed": 0.0,
+          "placement_main_effect": 0.0,
+          "ablation_residual": 0.0,
+          "interaction": 0.0,
+          "delta_units": "ns",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "def_components": {
+          "p": 10462,
+          "refval_committed": 10458,
+          "placement_main_effect": 4,
+          "ablation_residual": -6,
+          "interaction": -10,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "def_signal_nets": {
+          "p": 6976,
+          "refval_committed": 7008,
+          "placement_main_effect": -32,
+          "ablation_residual": 0,
+          "interaction": 32,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "clock_cell_instances": {
+          "p": 240,
+          "refval_committed": 252,
+          "placement_main_effect": -12,
+          "ablation_residual": -6,
+          "interaction": 6,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "clock_net_count": {
+          "p": 166,
+          "refval_committed": 198,
+          "placement_main_effect": -32,
+          "ablation_residual": 0,
+          "interaction": 32,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "clock_net_hpwl_dbu": {
+          "p": 14290560,
+          "refval_committed": 12792884,
+          "placement_main_effect": 1497676,
+          "ablation_residual": 1055124,
+          "interaction": -442552,
+          "delta_units": "dbu",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        },
+        "check_placement_violations": {
+          "p": 0,
+          "refval_committed": 0,
+          "placement_main_effect": 0,
+          "ablation_residual": 0,
+          "interaction": 0,
+          "delta_units": "count",
+          "baseline_found": true,
+          "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+        }
+      },
+      "wirelength_um": {
+        "p": 351807.41,
+        "refval_committed": 325997.28,
+        "placement_main_effect": 25810.13,
+        "ablation_residual": 23631.309999999998,
+        "interaction": -2178.82,
+        "delta_units": "um",
+        "baseline_found": true,
+        "caveat": "additivity_assumed: interaction = ablation_residual - placement_main_effect assumes stage effects add. chain-P measures the placement main effect under the OpenROAD downstream tail (TritonCTS + detailed_placement + global_route + detailed_route), not under grus-eda CTS/guides \u2014 cross-tool interaction terms remain unmeasured."
+      }
+    },
+    "skew_shift": {
+      "p": {
+        "placement_wcs_setup": 0.02983857689832322,
+        "routed_wcs_setup": 0.03642791726928649,
+        "shift_ns": 0.006589340370963273
+      },
+      "note": "shift_ns is routed_wcs_setup minus placement_wcs_setup on the chain-P DEF \u2014 isolates the parasitic-surface delta (estimate_parasitics -placement vs OpenRCX)"
+    },
+    "runtimes": {
+      "place": 0.64,
+      "cts_p.read_inputs": 1.258,
+      "cts_p.clock_tree_synthesis": 2.306,
+      "cts_p.repair_clock_nets": 0.07,
+      "cts_p.parasitics_placement": 1.004,
+      "cts_p.report_surface": 0.296,
+      "cts_p.cts_census": 0.025,
+      "cts_p.write_def": 0.046,
+      "cts_p.process": 6.677,
+      "route_p.global_route": 1.168,
+      "route_p.detailed_route": 232.494,
+      "route_p.check_antennas": 9.339,
+      "route_p.total_route": 243.001,
+      "route_p.detailed_placement": 0.027,
+      "route_p.process": 243.605,
+      "quality_ours.read_inputs": 0.192,
+      "quality_ours.parasitics_placement": 0.322,
+      "quality_ours.clock_pins": 0.024,
+      "quality_ours.nets_dump": 0.113,
+      "quality_ours.insts_dump": 0.046,
+      "quality_ours.scalars": 0.004,
+      "quality_ours.process": 0.812,
+      "quality_ref.read_inputs": 0.196,
+      "quality_ref.parasitics_placement": 0.157,
+      "quality_ref.clock_pins": 0.024,
+      "quality_ref.nets_dump": 0.113,
+      "quality_ref.insts_dump": 0.047,
+      "quality_ref.scalars": 0.004,
+      "quality_ref.process": 0.644,
+      "analyze_p.analyze_a": 1.085,
+      "analyze_p.analyze_b": 1.882,
+      "analyze_p.total": 2.9669999999999996
+    }
+  },
+  "place_reproducibility": {
+    "verdict": "identical",
+    "place_def": {
+      "sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+      "committed_sha256": "a6d00d56f7908f49f06feb5b015e92658da8f3daefbdb5f5bfafbd1e684a9a88",
+      "def_identical": true
+    },
+    "stage_reported_hpwl_dbu": {
+      "ours": 211641849,
+      "committed": 211641849,
+      "match": true
+    },
+    "quality_ours_hpwl_dbu": {
+      "ours": 211641849,
+      "committed": 211641849,
+      "match": true
+    },
+    "note": "grus-eda place may or may not be byte-deterministic; drift does not invalidate chain-P \u2014 it measures a grus placement and bounds how literally 'the same placement' the comparison represents"
+  },
+  "tritoncts_acceptance": {
+    "accepted": true,
+    "stages_completed": [
+      "read_inputs",
+      "clock_tree_synthesis",
+      "repair_clock_nets",
+      "parasitics_placement",
+      "report_surface",
+      "cts_census",
+      "write_def"
+    ],
+    "last_completed_stage": "write_def",
+    "openroad_exit": 0,
+    "cts_def": {
+      "path": "runs/placement-probe/cts-p/picorv32.cts.p.def",
+      "bytes": 2454808,
+      "sha256": "2ee48bf52051d5a5a5dba0b63536e051c718e440c4b450f2acfbc58fe279ec75"
+    },
+    "census_parsed": true,
+    "scalars_parsed": true,
+    "evidence": "openroad_cts exit=0; stages_completed=['read_inputs', 'clock_tree_synthesis', 'repair_clock_nets', 'parasitics_placement', 'report_surface', 'cts_census', 'write_def']; last_completed=write_def; cts_def=present; census_parsed=True; scalars=present; last marker: CTS-TIME write_def_ms 46"
+  },
+  "cts_comparison": {
+    "clock": {
+      "ours_p": "core_clk",
+      "reference": "core_clk",
+      "delta": null
+    },
+    "cts_root_buf": {
+      "ours_p": "sky130_fd_sc_hd__clkbuf_16",
+      "reference": "sky130_fd_sc_hd__clkbuf_16",
+      "delta": null
+    },
+    "cts_buf_list": {
+      "ours_p": [
+        "sky130_fd_sc_hd__clkbuf_8",
+        "sky130_fd_sc_hd__clkbuf_4",
+        "sky130_fd_sc_hd__clkbuf_2"
+      ],
+      "reference": [
+        "sky130_fd_sc_hd__clkbuf_8",
+        "sky130_fd_sc_hd__clkbuf_4",
+        "sky130_fd_sc_hd__clkbuf_2"
+      ],
+      "delta": null
+    },
+    "cts_wire_unit": {
+      "ours_p": 20000,
+      "reference": 20000,
+      "delta": 0
+    },
+    "inserted_instances": {
+      "ours_p": 257,
+      "reference": 253,
+      "delta": 4
+    },
+    "tree_buffers": {
+      "ours_p": {
+        "sky130_fd_sc_hd__clkbuf_8": 36,
+        "sky130_fd_sc_hd__clkbuf_16": 129
+      },
+      "reference": {
+        "sky130_fd_sc_hd__clkbuf_8": 68,
+        "sky130_fd_sc_hd__clkbuf_16": 129
+      },
+      "delta": null
+    },
+    "dummy_loads": {
+      "ours_p": {
+        "sky130_fd_sc_hd__bufinv_16": 13,
+        "sky130_fd_sc_hd__clkbuf_4": 11,
+        "sky130_fd_sc_hd__clkbuf_8": 20,
+        "sky130_fd_sc_hd__clkinv_2": 10,
+        "sky130_fd_sc_hd__clkinv_4": 10,
+        "sky130_fd_sc_hd__clkinvlp_4": 11,
+        "sky130_fd_sc_hd__inv_6": 14,
+        "sky130_fd_sc_hd__inv_8": 3
+      },
+      "reference": {
+        "sky130_fd_sc_hd__bufinv_16": 4,
+        "sky130_fd_sc_hd__clkbuf_4": 19,
+        "sky130_fd_sc_hd__clkbuf_8": 15,
+        "sky130_fd_sc_hd__clkinv_2": 11,
+        "sky130_fd_sc_hd__clkinvlp_4": 6,
+        "sky130_fd_sc_hd__inv_6": 1
+      },
+      "delta": null
+    },
+    "clock_subnets": {
+      "ours_p": 165,
+      "reference": 197,
+      "delta": -32
+    },
+    "sinks": {
+      "ours_p": 1597,
+      "reference": 1597,
+      "delta": 0
+    },
+    "tree_depth": {
+      "ours_p": 4,
+      "reference": 4,
+      "delta": 0
+    },
+    "avg_sink_wirelength_um": {
+      "ours_p": 827.98,
+      "reference": 756.54,
+      "delta": 71.44
+    },
+    "clock_net_wirelength_um": {
+      "ours_p": 14273.595,
+      "reference": 12749.174,
+      "delta": 1524.421
+    },
+    "skew_setup_ns": {
+      "ours_p": 0.030823955371697683,
+      "reference": -0.034164505524969524,
+      "delta": 0.064988
+    },
+    "skew_hold_ns": {
+      "ours_p": 0.030823955371697683,
+      "reference": -0.034164505524969524,
+      "delta": 0.064988
+    },
+    "latency_min_ns": {
+      "ours_p": 0.707266,
+      "reference": 0.757265,
+      "delta": -0.049999
+    },
+    "latency_max_ns": {
+      "ours_p": 0.738141,
+      "reference": 0.793474,
+      "delta": -0.055333
+    },
+    "def_components": {
+      "ours_p": 10462,
+      "reference": 10458,
+      "delta": 4
+    },
+    "def_signal_nets": {
+      "ours_p": 6976,
+      "reference": 7008,
+      "delta": -32
+    },
+    "note": "ours_p is the chain-P TritonCTS record on the grus-eda placement; reference is the committed picorv32.cts.reference.json on picorv32.placed.def \u2014 a different placement legitimately produces a different tree; deltas are descriptive, not error metrics"
+  },
+  "congestion_reference": {
+    "grt_0101_present": true,
+    "evidence": "flow_ablation_probe_census.json routing.refval phase_warnings (GRT-0101 presence recorded by the committed probe's overflow-line warning)",
+    "grt_info_total_global_route": 27,
+    "per_layer_table_available": false,
+    "note": "like-for-like limited to presence + this probe's absolute values; per-layer refval numbers would require a re-run (non-goal)"
+  },
+  "driving_baseline": "flow_ablation_probe_census.json @ 2026-12-19T04:00:26Z (chain-refval committed values + decomposition residuals) + flow_integration_probe_census.json @ 2026-12-19T01:47:17Z (place-reproducibility oracles); this run's artifacts.json sha256=9d43beaee68bb877448e26ce1c32d55f93a120a4e622994b7e247830260b7755 \u2014 committed chain-refval / chain-ours values used for baseline terms and interaction arithmetic \u2014 labeled refval_committed / ablation_residual, never merged into this probe's measured fields",
+  "first_blocking_class": "none",
+  "blocking_evidence": "comparison: every stage completed and parsed on chain-P and both quality legs",
+  "blocking_leg": null,
+  "warnings": [
+    "place: lef: skipped 35 statements (VIARULE x25, BUSBITCHARS x2, DIVIDERCHAR x2, VERSION x2, MANUFACTURINGGRID x1, NOWIREEXTENSIONATPIN x1, PROPERTYDEFINITIONS x1, USEMINSPACING x1)",
+    "quality.ours: [WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later.",
+    "route-p:preamble: [ERROR ANT-0008] No detailed or global routing found. Run global_route or detailed_route first.",
+    "route-p:preamble: [WARNING DPL-0037] Use remove_fillers before detailed placement.",
+    "route-p:detailed_route: [WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer mcon",
+    "route-p:detailed_route: [WARNING DRT-0349] LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer via",
+    "route-p.congestion: global_route overflow lines: 2 (first: [INFO GRT-0101] Running extra iterations to remove overflow.)"
+  ],
+  "not_run": [
+    "production_rust_changes",
+    "parameter_or_algorithm_tuning",
+    "existing_harness_or_census_modification (sibling probe + gf180 probes untouched)",
+    "reference_artifact_regeneration (generate_ref.sh, generate_cts_ref.sh, generate_drt_ref.sh, generate_guide_ours_spef.sh never invoked)",
+    "baseline_chain_reruns (committed chain-refval / chain-ours values reused with provenance \u2014 byte-determinism proven by the ablation probe)",
+    "full_factorial_interaction_chains (interaction terms come from subtraction with the additivity caveat only)",
+    "grus_eda_cts_on_grus_placement (already measured as chain-cts-iso)",
+    "native_grus_eda_detailed_routing",
+    "hold_repair",
+    "timing_driven_steps",
+    "multi_corner",
+    "other_designs (aes/ibex/jpeg)",
+    "multi_pdk",
+    "opensta_invocation",
+    "pdk_data_or_large_artifact_commits",
+    "committing_routed_or_post_cts_def_artifacts",
+    "spef_artifact_commits",
+    "input_mutation",
+    "extra_cli_flags"
+  ]
+}
