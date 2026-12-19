@@ -51,6 +51,7 @@ Rules for new entries:
 - 2026-12-18 — pdk-gf180-flow-integration-probe: maximal grus-eda chain place→cts→route→OpenROAD DRT vs pure-OpenROAD reference on gf180mcuD gcd — ours chain routes clean end-to-end (297/297 nets, 0 DRC/antenna, wirelength 9,043.1 µm), reference chain dies at `detailed_route` DRT-0073 — `drt_run` (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-19 — pico-flow-integration-probe: maximal grus-eda chain place→cts→detailed_placement→guide→OpenROAD DRT vs pure-OpenROAD reference on sky130 picorv32 — both chains route end-to-end (6974/7041 and 6941/7008 nets, 0 DRC), `first_blocking_class: none`, ours DP displacement 0.0 µm vs ref 1704.3 µm (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-19 — pico-flow-ablation-probe: per-stage ablation of the picorv32 +20,282.66 µm wirelength gap via three recombined chains — grus guide *reduces* wirelength −4,965.145 µm, grus CTS costs +1,616.495 µm, placement+interaction residual +23,631.31 µm dominates; chain-refval drift 0/65 (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-19 — pico-placement-probe: chain-P (grus `place` → TritonCTS → OpenROAD DP/GR/DRT) on sky130 picorv32 — TritonCTS **accepts** the grus placement (`accepted: true`), place DEF reproduces byte-identically, routed wirelength main effect **+25,810.13 µm** vs committed chain-refval, pre-CTS per-net HPWL **+4.64 %** (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 
