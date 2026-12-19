@@ -160,7 +160,6 @@ compare_guides = congestion.compare_guides
 code_census = drt.code_census
 bucket_excerpts = drt.bucket_excerpts
 LOG_CODES = drt.LOG_CODES
-def_metrics = drt.def_metrics
 resolve_vias = drt.resolve_vias
 signal_nets_in_def = drt.signal_nets_in_def
 DefParseError = drt.DefParseError
@@ -404,6 +403,161 @@ def _parse_guide_file(path: Path) -> dict:
     out = congestion.parse_guide_file(path)
     out["path"] = rel_design(path)
     return out
+
+
+# ---------------------------------------------------------------------------
+# routed-DEF metrics — local copy of emit_drt_probe.{parse_path,
+# def_metrics} with one grammar extension: sky130 OpenROAD write_def
+# emits `NEW <layer> TAPER ( x y ) [<viarule>|( x y )]` (tapered vias
+# and tapered wire segments on the clock nets). The gf180 parser lists
+# TAPER in PATH_KEYWORDS precisely so it fails loudly there; here the
+# token is consumed as a NEW-path attribute — the following point
+# groups carry the geometry, so wirelength/via accounting is unchanged
+# (a via point still contributes 0 length because NEW resets
+# seg_prev). Everything else is verbatim.
+# ---------------------------------------------------------------------------
+
+
+def _parse_path_taper(tokens, net_name: str):
+    length_dbu = 0
+    via_counts = {}
+    last_point = None
+    seg_prev = None
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok == ";":
+            i += 1
+            break
+        if tok == "+":
+            kw = tokens[i + 1] if i + 1 < len(tokens) else ""
+            if kw in ("ROUTED", "COVERED", "FIXED"):
+                if i + 2 >= len(tokens):
+                    drt._def_fail(
+                        f"net {net_name}: +{kw} without layer token")
+                i += 3
+                if i < len(tokens) and re.fullmatch(r"\d+", tokens[i]):
+                    i += 1
+                seg_prev = None
+                continue
+            if kw in ("SHAPE", "MASK"):
+                i += 3
+                continue
+            drt._def_fail(
+                f"net {net_name}: unrecognized +{kw} in routed path: "
+                f"{' '.join(tokens[max(0, i - 4):i + 8])!r}")
+        elif tok == "NEW":
+            if i + 1 >= len(tokens):
+                drt._def_fail(f"net {net_name}: NEW without layer token")
+            i += 2
+            if i < len(tokens) and re.fullmatch(r"\d+", tokens[i]):
+                i += 1
+            seg_prev = None
+        elif tok == "TAPER":
+            # sky130 OpenROAD write_def emits `NEW <layer> TAPER ...`
+            # and `+ ROUTED <layer> TAPER ...` — TAPER is a segment/via
+            # attribute carrying no geometry of its own; the following
+            # point groups carry it, so skipping the bare token keeps
+            # wirelength and via accounting exact.
+            i += 1
+            continue
+        elif tok == "(":
+            j = i + 1
+            coords = []
+            while j < len(tokens) and tokens[j] != ")":
+                coords.append(tokens[j])
+                j += 1
+            if j >= len(tokens) or len(coords) not in (2, 3):
+                drt._def_fail(f"net {net_name}: malformed point at token {i}: "
+                              f"{' '.join(tokens[i:i + 7])!r}")
+            if len(coords) == 3:
+                if coords[2] == "*":
+                    drt._def_fail(
+                        f"net {net_name}: '*' extension coordinate: "
+                        f"{' '.join(coords)!r}")
+                if int(coords[2]) != 0:
+                    drt._def_fail(
+                        f"net {net_name}: nonzero wire-extension value "
+                        f"{coords[2]!r} (tapered wire is unmeasured grammar)")
+            xy = []
+            for axis, t in enumerate(coords[:2]):
+                if t == "*":
+                    if last_point is None:
+                        drt._def_fail(
+                            f"net {net_name}: '*' coordinate with no "
+                            "previous point")
+                    xy.append(last_point[axis])
+                else:
+                    xy.append(int(t))
+            pt = (xy[0], xy[1])
+            if seg_prev is not None:
+                dx, dy = abs(pt[0] - seg_prev[0]), abs(pt[1] - seg_prev[1])
+                if dx and dy:
+                    drt._def_fail(
+                        f"net {net_name}: non-Manhattan segment "
+                        f"{seg_prev} -> {pt} in routed path")
+                length_dbu += dx + dy
+            seg_prev = pt
+            last_point = pt
+            i = j + 1
+        elif tok == "RECT":
+            if (i + 6 >= len(tokens) or tokens[i + 1] != "("
+                    or tokens[i + 6] != ")"):
+                drt._def_fail(
+                    f"net {net_name}: malformed RECT at token {i}: "
+                    f"{' '.join(tokens[i:i + 8])!r}")
+            i += 7
+        elif tok in drt.PATH_KEYWORDS or tok == ")":
+            drt._def_fail(
+                f"net {net_name}: unexpected token {tok!r} in routed path")
+        elif re.fullmatch(r"[A-Za-z_][\w.\[\]/:]*", tok):
+            via_counts[tok] = via_counts.get(tok, 0) + 1
+            i += 1
+        else:
+            drt._def_fail(
+                f"net {net_name}: unrecognized token {tok!r} in routed path")
+    return length_dbu, via_counts
+
+
+def def_metrics_sky130(def_path: Path) -> dict:
+    """drt.def_metrics with the TAPER-aware path parser."""
+    text = def_path.read_text(errors="replace")
+    dbu = drt.def_units(text)
+    def_vias = {}
+    m = re.search(r"^VIAS \d+ ;(.*?)^END VIAS", text, re.M | re.S)
+    if m:
+        for vm in re.finditer(r"^\s+- (\S+)\s+\+ VIARULE (\S+)",
+                              m.group(1), re.M):
+            def_vias[vm.group(1)] = vm.group(2)
+    total_dbu = 0
+    via_counts = {}
+    routed = 0
+    nets_total = 0
+    for entry in drt.nets_entries(text):
+        nets_total += 1
+        net = entry.split()[0]
+        idx = entry.find("+ ROUTED")
+        if idx == -1:
+            continue
+        routed += 1
+        tokens = re.sub(r"([();])", r" \1 ", entry[idx:]).split()
+        if tokens[0] != "+" or tokens[1] != "ROUTED":
+            drt._def_fail(
+                f"net {net}: + ROUTED present but token parse lost it")
+        length, vias = _parse_path_taper(tokens, net)
+        total_dbu += length
+        for name, n in vias.items():
+            via_counts[name] = via_counts.get(name, 0) + n
+    return {
+        "units_dbu": dbu,
+        "nets_total": nets_total,
+        "nets_routed": routed,
+        "wirelength_dbu": total_dbu,
+        "wirelength_um": round(total_dbu / dbu, 3),
+        "vias_per_name": via_counts,
+        "via_count_total": sum(via_counts.values()),
+        "def_vias": def_vias,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1624,7 +1778,7 @@ def parse_routing_leg(leg: str, via_meaning: dict) -> dict:
     def_err = None
     if paths["def"].is_file():
         try:
-            metrics = def_metrics(paths["def"])
+            metrics = def_metrics_sky130(paths["def"])
             resolved = resolve_vias(
                 metrics["vias_per_name"], metrics["def_vias"], via_meaning
             )
@@ -2177,7 +2331,14 @@ def build_cts_comparison() -> dict:
         "clock_subnets": field("clock_subnets"),
         "sinks": field("sinks"),
         "tree_depth": field("tree_depth"),
-        "avg_sink_wirelength_um": field("avg_sink_wirelength_um"),
+        "avg_sink_wirelength_um": {
+            **field("avg_sink_wirelength_um"),
+            "basis": {
+                "ours": "mean sink-to-leaf-buffer-output Manhattan distance (grus-eda cts report)",
+                "ref": "TritonCTS CTS-0101 average sink wire length (picorv32.cts.reference.json)",
+            },
+            "note": "different quantity by definition (docs/e5-cts.md §3); the delta is descriptive, not an error metric",
+        },
         "clock_net_wirelength_um": {
             **field("clock_net_wirelength_um"),
             "basis": {
