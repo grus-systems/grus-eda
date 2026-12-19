@@ -129,6 +129,23 @@ fn cli_parsers_reject_out_of_range_and_nan() {
         ])
         .is_ok()
     );
+    assert!(
+        Cli::try_parse_from([
+            "grus-eda",
+            "place",
+            "--tlef",
+            "a",
+            "--lef",
+            "b",
+            "--def",
+            "c",
+            "--out-def",
+            "d",
+            "--diag-json",
+            "/tmp/x.json"
+        ])
+        .is_ok()
+    );
     // `power` runs on defaults alone; --vcd and --saif stay exclusive.
     assert!(
         Cli::try_parse_from([
@@ -708,6 +725,102 @@ fn cli_end_to_end_gcd_flow_and_validation() {
     );
 
     let _ = std::fs::remove_file(&out_def);
+}
+
+/// `place --diag-json` is opt-in instrumentation: the placed DEF must be
+/// byte-identical with and without the flag, and the JSON carries the
+/// per-net HPWL schema (schema_version 1) at both GP boundaries.
+#[test]
+fn cli_place_diag_json() {
+    let hd = sky130_hd();
+    let tlef = require(hd.join("techlef/sky130_fd_sc_hd__nom.tlef"));
+    let lef = require(hd.join("lef/sky130_fd_sc_hd.lef"));
+    let gcd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/designs/gcd");
+    let floorplan = gcd.join("gcd.floorplan.def");
+    let tag = format!("{}_{:?}", std::process::id(), std::thread::current().id());
+    let out_plain = std::env::temp_dir().join(format!("grus_cli_place_plain_{tag}.def"));
+    let out_diag = std::env::temp_dir().join(format!("grus_cli_place_diag_{tag}.def"));
+    let diag_json = std::env::temp_dir().join(format!("grus_cli_place_diag_{tag}.json"));
+
+    let place_argv = |out: &Path, extra: &[&str]| {
+        let mut argv = vec![
+            "grus-eda",
+            "place",
+            "--tlef",
+            tlef.to_str().unwrap(),
+            "--lef",
+            lef.to_str().unwrap(),
+            "--def",
+            floorplan.to_str().unwrap(),
+            "--out-def",
+            out.to_str().unwrap(),
+        ];
+        argv.extend_from_slice(extra);
+        Cli::try_parse_from(argv).unwrap()
+    };
+
+    run(place_argv(&out_plain, &[])).expect("place without --diag-json must succeed");
+    run(place_argv(
+        &out_diag,
+        &[
+            "--diag-json",
+            diag_json.to_str().unwrap(),
+        ],
+    ))
+    .expect("place with --diag-json must succeed");
+
+    let plain_bytes = std::fs::read(&out_plain).expect("plain DEF reads");
+    let diag_bytes = std::fs::read(&out_diag).expect("diag DEF reads");
+    assert_eq!(
+        plain_bytes, diag_bytes,
+        "--diag-json must not change the placed DEF"
+    );
+
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&diag_json).expect("diag JSON reads"))
+            .expect("diag JSON parses");
+
+    assert_eq!(report["schema_version"].as_u64().unwrap(), 1);
+    assert_eq!(report["wirelength_unit"].as_str().unwrap(), "um");
+    assert_eq!(report["design"].as_str().unwrap(), "gcd");
+    assert_eq!(report["dbu_per_micron"].as_u64().unwrap(), 1000);
+    assert!(report["position_basis"].as_str().unwrap().contains("microns"));
+
+    let solver = &report["solver"];
+    assert!(solver["iterations"].as_u64().unwrap() > 0);
+    assert!(solver["final_overflow"].as_f64().unwrap().is_finite());
+    assert!(solver["final_hpwl_um"].as_f64().unwrap().is_finite());
+
+    let phases = &report["phases"];
+    let cg = &phases["cg_initial_place"];
+    let gp = &phases["global_placement"];
+    let cg_count = cg["net_count"].as_u64().unwrap() as usize;
+    let gp_count = gp["net_count"].as_u64().unwrap() as usize;
+    assert_eq!(cg_count, gp_count);
+    assert_eq!(cg["nets"].as_array().unwrap().len(), cg_count);
+    assert_eq!(gp["nets"].as_array().unwrap().len(), gp_count);
+    assert!(cg_count > 0);
+
+    assert!(cg["total_hpwl_um"].as_f64().unwrap().is_finite());
+    let gp_total = gp["total_hpwl_um"].as_f64().unwrap();
+    let final_hpwl = solver["final_hpwl_um"].as_f64().unwrap();
+    assert!(
+        (gp_total - final_hpwl).abs() < 1e-6,
+        "global_placement.total_hpwl_um ({gp_total}) must equal solver.final_hpwl_um ({final_hpwl})"
+    );
+
+    for phase in [cg, gp] {
+        for (i, net) in phase["nets"].as_array().unwrap().iter().enumerate() {
+            assert_eq!(net["net_id"].as_u64().unwrap(), i as u64);
+            assert!(!net["name"].as_str().unwrap().is_empty());
+            assert!(net["pin_count"].as_u64().is_some());
+            assert!(net["hpwl_um"].as_f64().unwrap().is_finite());
+        }
+    }
+
+    for p in [&out_plain, &out_diag, &diag_json] {
+        let _ = std::fs::remove_file(p);
+    }
 }
 
 /// E7 antenna boundary: an `antenna::check` refusal (here an

@@ -1,7 +1,8 @@
 use crate::design_db::DesignDb;
 use crate::placement::density::DensitySolver;
 use crate::placement::wirelength::{
-    WaWirelengthPrecomp, compute_hpwl_um, compute_wa_wirelength_and_grad,
+    PerNetHpwl, WaWirelengthPrecomp, compute_hpwl_um, compute_per_net_hpwl_um,
+    compute_wa_wirelength_and_grad,
 };
 use crate::tech_db::TechDb;
 
@@ -236,10 +237,45 @@ fn cg_initial_place(
     }
 }
 
+/// Per-net HPWL captured at the two global-placement boundaries. Each
+/// vector is in `PerNetHpwl.net_id` order (0..num_nets).
+#[derive(Clone, Debug, Default)]
+pub struct NesterovNetDiag {
+    /// After `cg_initial_place` returns, before deterministic perturbation.
+    pub cg_initial_place: Vec<PerNetHpwl>,
+    /// On the returned Nesterov solution, pre-legalization.
+    pub global_placement: Vec<PerNetHpwl>,
+}
+
 pub fn run_nesterov_placement(
     design_db: &DesignDb,
     tech_db: &TechDb,
     config: &NesterovConfig,
+) -> NesterovResult {
+    let mut diag = NesterovNetDiag::default();
+    run_nesterov_placement_impl(design_db, tech_db, config, &mut diag, false)
+}
+
+/// `run_nesterov_placement` plus per-net HPWL captures at the
+/// `cg_initial_place` and returned-solution boundaries. The diagnostic
+/// pass is read-only: the returned `NesterovResult` is identical to the
+/// run without collection.
+pub fn run_nesterov_placement_with_diag(
+    design_db: &DesignDb,
+    tech_db: &TechDb,
+    config: &NesterovConfig,
+) -> (NesterovResult, NesterovNetDiag) {
+    let mut diag = NesterovNetDiag::default();
+    let res = run_nesterov_placement_impl(design_db, tech_db, config, &mut diag, true);
+    (res, diag)
+}
+
+fn run_nesterov_placement_impl(
+    design_db: &DesignDb,
+    tech_db: &TechDb,
+    config: &NesterovConfig,
+    diag: &mut NesterovNetDiag,
+    collect_diag: bool,
 ) -> NesterovResult {
     let dbu_per_um = design_db.dbu_per_micron.max(1) as f32;
     let t_init = crate::timing::phase("place.gp.init");
@@ -292,6 +328,10 @@ pub fn run_nesterov_placement(
         60,
     );
     drop(t_init);
+
+    if collect_diag {
+        diag.cg_initial_place = compute_per_net_hpwl_um(design_db, &wl_precomp, &u_x, &u_y);
+    }
 
     // Small deterministic perturbation to movable cells
     for c in 0..num_cells {
@@ -484,6 +524,10 @@ pub fn run_nesterov_placement(
     }
 
     let final_hpwl_um = compute_hpwl_um(design_db, &wl_precomp, &u_x, &u_y);
+
+    if collect_diag {
+        diag.global_placement = compute_per_net_hpwl_um(design_db, &wl_precomp, &u_x, &u_y);
+    }
 
     NesterovResult {
         cell_x_um: u_x,
@@ -753,6 +797,74 @@ mod tests {
         assert_eq!(res.iterations, 3, "3 gradient steps were executed");
         assert_eq!(res.cell_x_um.len(), design_db.num_cells());
         assert!(res.final_overflow.is_finite() && res.final_overflow >= 0.0);
+    }
+
+    #[test]
+    fn test_run_nesterov_placement_with_diag_matches_undagged() {
+        let (design_db, tech_db) = synthetic_design();
+        let config = NesterovConfig {
+            target_density: 0.6,
+            max_iters: 3,
+            stop_overflow: -1.0, // never early-exit; exercises the post-loop path
+            ..NesterovConfig::default()
+        };
+
+        let res = run_nesterov_placement(&design_db, &tech_db, &config);
+        let (res_diag, diag) =
+            run_nesterov_placement_with_diag(&design_db, &tech_db, &config);
+
+        // The diagnostic pass must not perturb the solver.
+        assert_eq!(res.cell_x_um, res_diag.cell_x_um);
+        assert_eq!(res.cell_y_um, res_diag.cell_y_um);
+        assert_eq!(res.iterations, res_diag.iterations);
+        assert_eq!(res.converged, res_diag.converged);
+        assert_eq!(res.initial_overflow, res_diag.initial_overflow);
+        assert_eq!(res.final_overflow, res_diag.final_overflow);
+        assert_eq!(res.initial_hpwl_um, res_diag.initial_hpwl_um);
+        assert_eq!(res.final_hpwl_um, res_diag.final_hpwl_um);
+
+        let num_nets = design_db.num_nets();
+        assert_eq!(diag.cg_initial_place.len(), num_nets);
+        assert_eq!(diag.global_placement.len(), num_nets);
+
+        for phase in [&diag.cg_initial_place, &diag.global_placement] {
+            for (i, n) in phase.iter().enumerate() {
+                assert_eq!(n.net_id, i as u32);
+                assert_eq!(
+                    n.pin_count,
+                    design_db
+                        .net_pins(crate::interner::NetId(n.net_id))
+                        .len()
+                );
+            }
+        }
+        assert_eq!(
+            diag.cg_initial_place
+                .iter()
+                .map(|n| (n.net_id, n.pin_count))
+                .collect::<Vec<_>>(),
+            diag.global_placement
+                .iter()
+                .map(|n| (n.net_id, n.pin_count))
+                .collect::<Vec<_>>(),
+        );
+
+        // The post-GP boundary is exactly the returned solution.
+        let wl_precomp = WaWirelengthPrecomp::new(&design_db, &tech_db);
+        let expected = compute_per_net_hpwl_um(
+            &design_db,
+            &wl_precomp,
+            &res.cell_x_um,
+            &res.cell_y_um,
+        );
+        assert_eq!(diag.global_placement, expected);
+        assert_eq!(
+            diag.global_placement.iter().map(|n| n.hpwl_um).sum::<f64>(),
+            res.final_hpwl_um,
+        );
+
+        // cg_initial_place is pre-perturbation: deliberately not compared
+        // against initial_hpwl_um (post-perturbation).
     }
 
     #[test]

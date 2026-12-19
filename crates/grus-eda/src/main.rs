@@ -259,6 +259,12 @@ struct PlaceArgs {
         help = "Target placement density in (0.0, 1.0]"
     )]
     target_density: f32,
+
+    #[arg(
+        long,
+        help = "Write per-net HPWL diagnostic JSON at the global-placement phase boundaries to this path"
+    )]
+    diag_json: Option<PathBuf>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -812,6 +818,111 @@ struct DrcRuntime {
     assemble: f64,
     check: f64,
     antenna: f64,
+}
+
+/// CLI report artifact for `place --diag-json` — per-net HPWL at the
+/// two global-placement boundaries. The core `PerNetHpwl`/`NesterovNetDiag`
+/// types stay serde-free; this is the serialization surface.
+#[derive(serde::Serialize)]
+struct PlaceDiagReport<'a> {
+    schema_version: u32,
+    design: &'a str,
+    input_def: String,
+    target_density: f32,
+    dbu_per_micron: i32,
+    wirelength_unit: &'static str,
+    position_basis: &'static str,
+    solver: PlaceDiagSolver,
+    phases: PlaceDiagPhases,
+}
+
+#[derive(serde::Serialize)]
+struct PlaceDiagSolver {
+    iterations: usize,
+    converged: bool,
+    initial_overflow: f32,
+    final_overflow: f32,
+    initial_hpwl_um: f64,
+    final_hpwl_um: f64,
+}
+
+#[derive(serde::Serialize)]
+struct PlaceDiagPhases {
+    cg_initial_place: PlaceDiagPhase,
+    global_placement: PlaceDiagPhase,
+}
+
+#[derive(serde::Serialize)]
+struct PlaceDiagPhase {
+    boundary: &'static str,
+    net_count: usize,
+    total_hpwl_um: f64,
+    nets: Vec<PlaceDiagNet>,
+}
+
+#[derive(serde::Serialize)]
+struct PlaceDiagNet {
+    net_id: u32,
+    name: String,
+    pin_count: usize,
+    hpwl_um: f64,
+}
+
+fn build_place_diag_report<'a>(
+    design_db: &'a grus_eda_core::design_db::DesignDb,
+    input_def: &Path,
+    target_density: f32,
+    gp_res: &grus_eda_core::placement::NesterovResult,
+    diag: &grus_eda_core::placement::NesterovNetDiag,
+) -> PlaceDiagReport<'a> {
+    let phase = |boundary: &'static str,
+                 nets: &[grus_eda_core::placement::PerNetHpwl]|
+     -> PlaceDiagPhase {
+        let nets: Vec<PlaceDiagNet> = nets
+            .iter()
+            .map(|n| PlaceDiagNet {
+                net_id: n.net_id,
+                name: design_db.strings
+                    .resolve(design_db.net_names[n.net_id as usize])
+                    .to_string(),
+                pin_count: n.pin_count,
+                hpwl_um: n.hpwl_um,
+            })
+            .collect();
+        PlaceDiagPhase {
+            boundary,
+            net_count: nets.len(),
+            total_hpwl_um: nets.iter().map(|n| n.hpwl_um).sum(),
+            nets,
+        }
+    };
+    PlaceDiagReport {
+        schema_version: 1,
+        design: design_db.design_name.as_str(),
+        input_def: input_def.display().to_string(),
+        target_density,
+        dbu_per_micron: design_db.dbu_per_micron,
+        wirelength_unit: "um",
+        position_basis: "cell lower-left origin + WaWirelengthPrecomp pin offset, microns; primary I/O pins absolute; continuous global-placement coordinates, pre-legalization",
+        solver: PlaceDiagSolver {
+            iterations: gp_res.iterations,
+            converged: gp_res.converged,
+            initial_overflow: gp_res.initial_overflow,
+            final_overflow: gp_res.final_overflow,
+            initial_hpwl_um: gp_res.initial_hpwl_um,
+            final_hpwl_um: gp_res.final_hpwl_um,
+        },
+        phases: PlaceDiagPhases {
+            cg_initial_place: phase(
+                "after cg_initial_place, before deterministic perturbation and Nesterov iterations",
+                &diag.cg_initial_place,
+            ),
+            global_placement: phase(
+                "returned Nesterov solution before legalization",
+                &diag.global_placement,
+            ),
+        },
+    }
 }
 
 fn drc_family_name(f: grus_eda_core::drc::report::Family) -> &'static str {
@@ -2108,8 +2219,20 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ..Default::default()
             };
             let t_gp = std::time::Instant::now();
-            let gp_res =
-                grus_eda_core::placement::run_nesterov_placement(&design_db, &tech_db, &config);
+            let (gp_res, net_diag) = if args.diag_json.is_some() {
+                let (res, diag) =
+                    grus_eda_core::placement::run_nesterov_placement_with_diag(
+                        &design_db, &tech_db, &config,
+                    );
+                (res, Some(diag))
+            } else {
+                (
+                    grus_eda_core::placement::run_nesterov_placement(
+                        &design_db, &tech_db, &config,
+                    ),
+                    None,
+                )
+            };
             let elapsed_gp = t_gp.elapsed().as_secs_f64() * 1000.0;
             if gp_res.converged {
                 println!(
@@ -2169,6 +2292,20 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 elapsed_write,
                 elapsed_gp + elapsed_leg
             );
+            if let Some(path) = &args.diag_json {
+                let diag = net_diag
+                    .as_ref()
+                    .expect("diag collected when --diag-json is set");
+                let report = build_place_diag_report(
+                    &design_db,
+                    &args.def,
+                    args.target_density,
+                    &gp_res,
+                    diag,
+                );
+                std::fs::write(path, serde_json::to_string_pretty(&report)?)?;
+                println!("Wrote placement diagnostic JSON to {:?}", path);
+            }
             if grus_eda_core::timing::enabled() {
                 grus_eda_core::timing::print_report();
             }
