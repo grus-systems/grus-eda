@@ -14,15 +14,15 @@ RePlAce/ePlace-family method (Cheng et al., TCAD 2019) — per the spec in
 
 ## Boundary decisions (recorded choices)
 
-- **Spec-literal spring topology.** Per net, per axis (x/y independently),
-  only the min-boundary pin and the max-boundary pin are linked by one
-  quadratic spring. Interior pins carry **no** quadratic term. This is the
-  literal spec text ("link boundary pin pairs", "interior pins are free",
-  "interior pins carry no quadratic term") and is also the strictest reading
-  of "bound2bound". See `algorithm.md` for the considered-and-rejected
-  fuller variant (Kraftwerk2/OpenROAD link every pin pair involving a
-  boundary pin, interior↔boundary included) and why the literal reading was
-  chosen.
+- **Boundary-involving spring topology (implemented).** The spec-literal
+  reading (one spring between the two extreme pins, interior pins free)
+  was implemented first and measured worse (jpeg legalized +8.9% vs star,
+  picorv32 over bound). Per `algorithm.md`'s fallback clause, emission was
+  upgraded to the fuller Kraftwerk2/OpenROAD predicate: every pin pair
+  involving at least one axis-boundary pin gets a spring, weighted by the
+  *pair's* span. Interior pins couple to the boundary pins — this is what
+  preserves net span structure and fixes the star model's centroid
+  collapse.
 - **New module `placement/b2b.rs`.** The solver is ~250 lines plus tests;
   `nesterov.rs` is already ~880 lines. `b2b.rs` exposes
   `pub(crate) fn b2b_initial_place(...)` with the same in/out contract as
@@ -40,14 +40,15 @@ RePlAce/ePlace-family method (Cheng et al., TCAD 2019) — per the spec in
   description string in `main.rs` is reworded. The phase now measures B2B
   output — that is the intended semantics ("captures whatever positions the
   initial placement produces").
-- **No fanout escape.** OpenROAD's `initialPlaceMaxFanout=200` exists
-  because its pair loop is O(degree²). Boundary-only linking emits at most
-  one spring per net per axis, so assembly is O(total pins) per round and no
-  fanout cap is needed. Nets of any degree ≥ 2 participate.
-- **REG kept.** The existing `REG = 1e-6` diagonal anchor to the entry
-  positions (`u` at function entry = core center for movable cells) is
-  retained per axis so spring-free cells stay put and every connected
-  component stays positive definite.
+- **Fanout escape kept.** OpenROAD's `initialPlaceMaxFanout=200` skips
+  nets at or above 200 pins; the boundary-involving emission is O(degree)
+  per net per axis so the cap is a modeling choice, not a runtime
+  requirement — but measurement showed disabling it worsened jpeg, so
+  `B2B_MAX_FANOUT = 200` is kept (`algorithm.md`).
+- **REG strengthened to 3e-4 (deviation).** The planned `1e-6` anchor is
+  nearly numerical-only; a sweep showed jpeg's legalized gap vs OpenROAD
+  is bistable in REG — `3e-4` measured best (+0.54%) with all designs
+  inside the 5% bound — see `algorithm.md`.
 - **Determinism is a hard requirement.** Springs are stored in flat `Vec`s
   built in net order / pin order; `apply_a`, `diag`, and `b` accumulate in
   that order. No `HashMap`/`HashSet` iteration may influence FP summation
