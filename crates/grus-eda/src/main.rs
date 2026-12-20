@@ -914,7 +914,7 @@ fn build_place_diag_report<'a>(
         },
         phases: PlaceDiagPhases {
             cg_initial_place: phase(
-                "after cg_initial_place, before deterministic perturbation and Nesterov iterations",
+                "after iterative bound2bound initial placement, before deterministic perturbation and Nesterov iterations",
                 &diag.cg_initial_place,
             ),
             global_placement: phase(
