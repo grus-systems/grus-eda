@@ -13,7 +13,7 @@ The chronological verification log is split by month so the index stays readable
 | month | entries | file |
 |---|---:|---|
 | 2026-11 | 169 | [`results/2026-11.md`](results/2026-11.md) |
-| 2026-12 | 100 | [`results/2026-12.md`](results/2026-12.md) |
+| 2026-12 | 104 | [`results/2026-12.md`](results/2026-12.md) |
 
 Rules for new entries:
 
@@ -52,6 +52,8 @@ Rules for new entries:
 - 2026-12-19 — pico-flow-integration-probe: maximal grus-eda chain place→cts→detailed_placement→guide→OpenROAD DRT vs pure-OpenROAD reference on sky130 picorv32 — both chains route end-to-end (6974/7041 and 6941/7008 nets, 0 DRC), `first_blocking_class: none`, ours DP displacement 0.0 µm vs ref 1704.3 µm (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-19 — pico-flow-ablation-probe: per-stage ablation of the picorv32 +20,282.66 µm wirelength gap via three recombined chains — grus guide *reduces* wirelength −4,965.145 µm, grus CTS costs +1,616.495 µm, placement+interaction residual +23,631.31 µm dominates; chain-refval drift 0/65 (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-19 — pico-placement-probe: chain-P (grus `place` → TritonCTS → OpenROAD DP/GR/DRT) on sky130 picorv32 — TritonCTS **accepts** the grus placement (`accepted: true`), place DEF reproduces byte-identically, routed wirelength main effect **+25,810.13 µm** vs committed chain-refval, pre-CTS per-net HPWL **+4.64 %** (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-20 — place-b2b-initial: iterative bound2bound initial placement replaces the star model (v0.18.26) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-20 — place-penalty-regime: RePlAce-style fixed density penalty evaluated and rejected — no factor converges all designs within the 5% HPWL bound, reverted (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 
