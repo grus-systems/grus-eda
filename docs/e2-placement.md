@@ -171,7 +171,7 @@ pub fn l2_dist_f64(ax: &[f32], ay: &[f32], bx: &[f32], by: &[f32]) -> f32 {
 ```
 
 1. **Initialization ($k = 0$)**:
-   - Start all movable cells at the core center $(x_{\text{center}} - 0.5 w_c,\; y_{\text{center}} - 0.5 h_c)$, and run up to 60 iterations of **Jacobi-preconditioned Conjugate Gradient (CG)** solving the regularized star quadratic wirelength minimization problem ($\sum_{|e| \ge 2} \frac{1}{|e| - 1} \sum_{p \in e} ((x_p - \bar{x}_e)^2 + (y_p - \bar{y}_e)^2) + 10^{-6}\|x - x_0\|_2^2$, stopping early when $r^T z < 10^{-12}$), clamping movable cells to `[core_xl, core_xh - w_c] x [core_yl, core_yh - h_c]`. Compared to 15 damped Jacobi barycenter steps, CG propagates I/O anchor geometry across multi-hop combinational paths (reducing `gcd` initial overflow $\tau_0 \approx 0.40$ and lowering `ibex` and `jpeg` legalized HPWL).
+   - Start all movable cells at the core center $(x_{\text{center}} - 0.5 w_c,\; y_{\text{center}} - 0.5 h_c)$, and run **iterative bound2bound (B2B) initial placement** (`placement::b2b`): per net and per axis, mark the strict min/max boundary pins and link every pin pair involving a boundary pin with weight $w = \frac{1}{\deg-1} \big/ \max(|\Delta_{pq}|,\, 1.5\,\mu\text{m})$ (pair-span dependent, `initialPlaceMinDiffLength` floor; nets with $\deg \ge 200$ pins are skipped per `initialPlaceMaxFanout`). Each round assembles the quadratic system — movable-movable pairs become springs, fixed/IO pins fold into the right-hand side — plus a Tikhonov anchor $3\times10^{-4}\|x - x_0\|_2^2$ to the entry positions, solves it with Jacobi-preconditioned CG (warm-started, $\le 100$ iterations, early stop $r^Tz < 10^{-12}$), clamps to `[core_xl, core_xh - w_c] x [core_yl, core_yh - h_c]`, re-marks boundaries and weights, and repeats up to 20 rounds with early exit at relative residual $\le 10^{-5}$ after $\ge 5$ rounds (the RePlAce/ePlace-family method; see `kurena/tasks/place-b2b-initial/design/algorithm.md`). The earlier star-model CG pulled every pin toward its net centroid and collapsed high-fanout nets; B2B couples interior pins to the boundary pins instead, preserving span structure (unit test `test_b2b_preserves_high_fanout_boundary_span`).
    - Add a small deterministic perturbation $\delta x_c = (((c \cdot 73) \bmod 29) as f32 - 14.0) \cdot 0.005 \cdot w_b$, $\delta y_c = (((c \cdot 37) \bmod 29) as f32 - 14.0) \cdot 0.005 \cdot h_b$ (clamped to core bounds) so no two cells start on identical coordinates.
    - Set base wirelength smoothing $\gamma_{\text{base}} = 0.25 \cdot (w_b + h_b)$ and schedule $\gamma(\tau_k) = \gamma_{\text{base}} \cdot 10^{2.0 \cdot (\tau_k - 0.10)}$.
    - Evaluate initial wirelength gradient $\nabla W(x_0)$ and repulsive electric force $F(x_0)$, and set initial penalty multiplier:
@@ -311,8 +311,10 @@ DEF output (the placed DEF is byte-identical with and without the flag). It
 writes one JSON object (`schema_version: 1`) with per-net HPWL at two
 global-placement boundaries:
 
-- `phases.cg_initial_place` — after the star-model `cg_initial_place` solve,
-  before the deterministic perturbation and the Nesterov iterations.
+- `phases.cg_initial_place` — after the iterative bound2bound initial
+  placement (`placement::b2b`), before the deterministic perturbation
+  and the Nesterov iterations. The phase key keeps its historical name
+  for schema compatibility.
 - `phases.global_placement` — the returned Nesterov solution,
   pre-legalization.
 

@@ -1,4 +1,5 @@
 use crate::design_db::DesignDb;
+use crate::placement::b2b::b2b_initial_place;
 use crate::placement::density::DensitySolver;
 use crate::placement::wirelength::{
     PerNetHpwl, WaWirelengthPrecomp, compute_hpwl_um, compute_per_net_hpwl_um,
@@ -58,190 +59,11 @@ pub struct NesterovResult {
     pub final_hpwl_um: f64,
 }
 
-/// Solves the regularized quadratic star-wirelength linear system via Jacobi-preconditioned
-/// Conjugate Gradient so multi-hop interior cells follow I/O anchor geometry before GP begins.
-#[allow(clippy::too_many_arguments)]
-fn cg_initial_place(
-    design_db: &DesignDb,
-    wl_precomp: &WaWirelengthPrecomp,
-    u_x: &mut [f32],
-    u_y: &mut [f32],
-    cell_w: &[f32],
-    cell_h: &[f32],
-    core: (f32, f32, f32, f32),
-    max_iters: usize,
-) {
-    let n = design_db.num_cells();
-    let num_nets = design_db.num_nets();
-    let movable = &wl_precomp.movable_cell_mask;
-    if !movable.iter().any(|&m| m) {
-        return;
-    }
-
-    let mut fixed_b = [vec![0.0f64; n], vec![0.0f64; n]];
-    let mut diag = vec![0.0f64; n];
-    let mut net_w = vec![0.0f64; num_nets];
-
-    for e in 0..num_nets {
-        let s = design_db.net_pin_offsets[e] as usize;
-        let en = design_db.net_pin_offsets[e + 1] as usize;
-        let deg = en - s;
-        if deg < 2 {
-            continue;
-        }
-        let w = 1.0 / ((deg - 1) as f64);
-        net_w[e] = w;
-        let inv_deg = 1.0 / (deg as f64);
-
-        let mut sum_fix_x = 0.0f64;
-        let mut sum_fix_y = 0.0f64;
-        for &p in &design_db.net_pin_ids[s..en] {
-            let pid = p.0 as usize;
-            if let Some(cell) = design_db.pin_cells[pid] {
-                let cid = cell.0 as usize;
-                if movable[cid] {
-                    sum_fix_x += wl_precomp.pin_dx_um[pid] as f64;
-                    sum_fix_y += wl_precomp.pin_dy_um[pid] as f64;
-                } else {
-                    sum_fix_x += u_x[cid] as f64 + wl_precomp.pin_dx_um[pid] as f64;
-                    sum_fix_y += u_y[cid] as f64 + wl_precomp.pin_dy_um[pid] as f64;
-                }
-            } else {
-                sum_fix_x += wl_precomp.pin_dx_um[pid] as f64;
-                sum_fix_y += wl_precomp.pin_dy_um[pid] as f64;
-            }
-        }
-        let bar_fix_x = sum_fix_x * inv_deg;
-        let bar_fix_y = sum_fix_y * inv_deg;
-
-        for &p in &design_db.net_pin_ids[s..en] {
-            let pid = p.0 as usize;
-            if let Some(cell) = design_db.pin_cells[pid] {
-                let cid = cell.0 as usize;
-                if movable[cid] {
-                    diag[cid] += w * (1.0 - inv_deg);
-                    fixed_b[0][cid] += w * (bar_fix_x - wl_precomp.pin_dx_um[pid] as f64);
-                    fixed_b[1][cid] += w * (bar_fix_y - wl_precomp.pin_dy_um[pid] as f64);
-                }
-            }
-        }
-    }
-
-    // Small diagonal anchor keeps unconstrained connected components positive definite.
-    const REG: f64 = 1e-6;
-    for c in 0..n {
-        if movable[c] {
-            diag[c] += REG;
-            fixed_b[0][c] += REG * (u_x[c] as f64);
-            fixed_b[1][c] += REG * (u_y[c] as f64);
-        }
-    }
-
-    let apply_a = |v: &[f64], av: &mut [f64]| {
-        av.fill(0.0);
-        for e in 0..num_nets {
-            let w = net_w[e];
-            if w == 0.0 {
-                continue;
-            }
-            let s = design_db.net_pin_offsets[e] as usize;
-            let en = design_db.net_pin_offsets[e + 1] as usize;
-            let inv_deg = 1.0 / ((en - s) as f64);
-            let mut sum = 0.0f64;
-            for &p in &design_db.net_pin_ids[s..en] {
-                if let Some(cell) = design_db.pin_cells[p.0 as usize] {
-                    let cid = cell.0 as usize;
-                    if movable[cid] {
-                        sum += v[cid];
-                    }
-                }
-            }
-            let bar = sum * inv_deg;
-            for &p in &design_db.net_pin_ids[s..en] {
-                if let Some(cell) = design_db.pin_cells[p.0 as usize] {
-                    let cid = cell.0 as usize;
-                    if movable[cid] {
-                        av[cid] += w * (v[cid] - bar);
-                    }
-                }
-            }
-        }
-        for c in 0..n {
-            if movable[c] {
-                av[c] += REG * v[c];
-            }
-        }
-    };
-
-    let mut x = vec![0.0f64; n];
-    let mut ax = vec![0.0f64; n];
-    let mut r = vec![0.0f64; n];
-    let mut z = vec![0.0f64; n];
-    let mut p_dir = vec![0.0f64; n];
-
-    let axes = [
-        (u_x, &fixed_b[0], cell_w, core.0, core.1),
-        (u_y, &fixed_b[1], cell_h, core.2, core.3),
-    ];
-    for (u_axis, b, sizes, lo, hi) in axes {
-        for c in 0..n {
-            x[c] = u_axis[c] as f64;
-        }
-        apply_a(&x, &mut ax);
-        let mut rz_old = 0.0f64;
-        for c in 0..n {
-            if movable[c] {
-                r[c] = b[c] - ax[c];
-                z[c] = r[c] / diag[c];
-                p_dir[c] = z[c];
-                rz_old += r[c] * z[c];
-            }
-        }
-        for _ in 0..max_iters {
-            if rz_old < 1e-12 {
-                break;
-            }
-            apply_a(&p_dir, &mut ax);
-            let mut pap = 0.0f64;
-            for c in 0..n {
-                if movable[c] {
-                    pap += p_dir[c] * ax[c];
-                }
-            }
-            if pap <= 1e-20 {
-                break;
-            }
-            let alpha = rz_old / pap;
-            let mut rz_new = 0.0f64;
-            for c in 0..n {
-                if movable[c] {
-                    x[c] += alpha * p_dir[c];
-                    r[c] -= alpha * ax[c];
-                    z[c] = r[c] / diag[c];
-                    rz_new += r[c] * z[c];
-                }
-            }
-            let beta = rz_new / rz_old;
-            for c in 0..n {
-                if movable[c] {
-                    p_dir[c] = z[c] + beta * p_dir[c];
-                }
-            }
-            rz_old = rz_new;
-        }
-        for c in 0..n {
-            if movable[c] {
-                u_axis[c] = (x[c] as f32).clamp(lo, hi - sizes[c]);
-            }
-        }
-    }
-}
-
 /// Per-net HPWL captured at the two global-placement boundaries. Each
 /// vector is in `PerNetHpwl.net_id` order (0..num_nets).
 #[derive(Clone, Debug, Default)]
 pub struct NesterovNetDiag {
-    /// After `cg_initial_place` returns, before deterministic perturbation.
+    /// After the initial placement returns, before deterministic perturbation.
     pub cg_initial_place: Vec<PerNetHpwl>,
     /// On the returned Nesterov solution, pre-legalization.
     pub global_placement: Vec<PerNetHpwl>,
@@ -317,7 +139,7 @@ fn run_nesterov_placement_impl(
         }
     }
 
-    cg_initial_place(
+    b2b_initial_place(
         design_db,
         &wl_precomp,
         &mut u_x,
@@ -325,7 +147,6 @@ fn run_nesterov_placement_impl(
         &density_solver.cell_w_um,
         &density_solver.cell_h_um,
         (core_xl, core_xh, core_yl, core_yh),
-        60,
     );
     drop(t_init);
 
