@@ -1538,8 +1538,11 @@ def _parse_cts_scalars(path: Path) -> dict:
 
 def _parse_cts_census(path: Path) -> dict:
     """cts_census.txt lines '<inst> <master> <out_fanout>' — one per
-    instance TritonCTS inserted. out_fanout <= 1 is the Tcl's
-    dummy-load classifier (output net carries no load ITerm)."""
+    instance TritonCTS inserted. out_fanout counts every ITerm on the
+    output net including the driver's, so <= 1 means the output net
+    carries no load — the Tcl's dummy-load classifier. tree_buffers
+    keeps only masters' non-dummy instances; inserted_by_master is the
+    unfiltered per-master census."""
     masters: dict = {}
     dummies: dict = {}
     total = 0
@@ -1556,9 +1559,14 @@ def _parse_cts_census(path: Path) -> dict:
             fan = None
         if fan is not None and fan <= 1:
             dummies[master] = dummies.get(master, 0) + 1
+    tree = {
+        m: masters[m] - dummies.get(m, 0)
+        for m in masters if masters[m] - dummies.get(m, 0) > 0
+    }
     return {
         "total_inserted": total,
-        "tree_buffers": masters,
+        "inserted_by_master": masters,
+        "tree_buffers": tree,
         "dummy_loads": dummies,
         "parse_status": (
             "ok" if total else
