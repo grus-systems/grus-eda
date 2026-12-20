@@ -53,8 +53,12 @@ rank-order smoke test. The picorv32 hot-set criterion is the recorded R9-relaxed
 
 ### E2 — Placement — **PASS**
 
-OpenROAD legality and HPWL within 5% pass on all five public designs. picorv32 is inside the
-bound at +4.88% legalized HPWL versus OpenROAD placement.
+OpenROAD legality and HPWL within 5% pass on all five public designs. Initial
+placement is iterative bound2bound (`placement::b2b`, RePlAce/ePlace-family)
+since 0.18.26, replacing the star model that collapsed high-fanout nets onto
+their centroid. picorv32 is inside the bound at +4.46% legalized HPWL versus
+OpenROAD placement; aes and latchscale improved versus the star-model
+baseline while jpeg sits at +0.54% (see `docs/results/2026-12.md`).
 
 ### E3 — Static timing — **PARTIAL**
 

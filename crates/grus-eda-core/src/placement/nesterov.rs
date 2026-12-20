@@ -1,7 +1,9 @@
 use crate::design_db::DesignDb;
+use crate::placement::b2b::b2b_initial_place;
 use crate::placement::density::DensitySolver;
 use crate::placement::wirelength::{
-    WaWirelengthPrecomp, compute_hpwl_um, compute_wa_wirelength_and_grad,
+    PerNetHpwl, WaWirelengthPrecomp, compute_hpwl_um, compute_per_net_hpwl_um,
+    compute_wa_wirelength_and_grad,
 };
 use crate::tech_db::TechDb;
 
@@ -57,189 +59,45 @@ pub struct NesterovResult {
     pub final_hpwl_um: f64,
 }
 
-/// Solves the regularized quadratic star-wirelength linear system via Jacobi-preconditioned
-/// Conjugate Gradient so multi-hop interior cells follow I/O anchor geometry before GP begins.
-#[allow(clippy::too_many_arguments)]
-fn cg_initial_place(
-    design_db: &DesignDb,
-    wl_precomp: &WaWirelengthPrecomp,
-    u_x: &mut [f32],
-    u_y: &mut [f32],
-    cell_w: &[f32],
-    cell_h: &[f32],
-    core: (f32, f32, f32, f32),
-    max_iters: usize,
-) {
-    let n = design_db.num_cells();
-    let num_nets = design_db.num_nets();
-    let movable = &wl_precomp.movable_cell_mask;
-    if !movable.iter().any(|&m| m) {
-        return;
-    }
-
-    let mut fixed_b = [vec![0.0f64; n], vec![0.0f64; n]];
-    let mut diag = vec![0.0f64; n];
-    let mut net_w = vec![0.0f64; num_nets];
-
-    for e in 0..num_nets {
-        let s = design_db.net_pin_offsets[e] as usize;
-        let en = design_db.net_pin_offsets[e + 1] as usize;
-        let deg = en - s;
-        if deg < 2 {
-            continue;
-        }
-        let w = 1.0 / ((deg - 1) as f64);
-        net_w[e] = w;
-        let inv_deg = 1.0 / (deg as f64);
-
-        let mut sum_fix_x = 0.0f64;
-        let mut sum_fix_y = 0.0f64;
-        for &p in &design_db.net_pin_ids[s..en] {
-            let pid = p.0 as usize;
-            if let Some(cell) = design_db.pin_cells[pid] {
-                let cid = cell.0 as usize;
-                if movable[cid] {
-                    sum_fix_x += wl_precomp.pin_dx_um[pid] as f64;
-                    sum_fix_y += wl_precomp.pin_dy_um[pid] as f64;
-                } else {
-                    sum_fix_x += u_x[cid] as f64 + wl_precomp.pin_dx_um[pid] as f64;
-                    sum_fix_y += u_y[cid] as f64 + wl_precomp.pin_dy_um[pid] as f64;
-                }
-            } else {
-                sum_fix_x += wl_precomp.pin_dx_um[pid] as f64;
-                sum_fix_y += wl_precomp.pin_dy_um[pid] as f64;
-            }
-        }
-        let bar_fix_x = sum_fix_x * inv_deg;
-        let bar_fix_y = sum_fix_y * inv_deg;
-
-        for &p in &design_db.net_pin_ids[s..en] {
-            let pid = p.0 as usize;
-            if let Some(cell) = design_db.pin_cells[pid] {
-                let cid = cell.0 as usize;
-                if movable[cid] {
-                    diag[cid] += w * (1.0 - inv_deg);
-                    fixed_b[0][cid] += w * (bar_fix_x - wl_precomp.pin_dx_um[pid] as f64);
-                    fixed_b[1][cid] += w * (bar_fix_y - wl_precomp.pin_dy_um[pid] as f64);
-                }
-            }
-        }
-    }
-
-    // Small diagonal anchor keeps unconstrained connected components positive definite.
-    const REG: f64 = 1e-6;
-    for c in 0..n {
-        if movable[c] {
-            diag[c] += REG;
-            fixed_b[0][c] += REG * (u_x[c] as f64);
-            fixed_b[1][c] += REG * (u_y[c] as f64);
-        }
-    }
-
-    let apply_a = |v: &[f64], av: &mut [f64]| {
-        av.fill(0.0);
-        for e in 0..num_nets {
-            let w = net_w[e];
-            if w == 0.0 {
-                continue;
-            }
-            let s = design_db.net_pin_offsets[e] as usize;
-            let en = design_db.net_pin_offsets[e + 1] as usize;
-            let inv_deg = 1.0 / ((en - s) as f64);
-            let mut sum = 0.0f64;
-            for &p in &design_db.net_pin_ids[s..en] {
-                if let Some(cell) = design_db.pin_cells[p.0 as usize] {
-                    let cid = cell.0 as usize;
-                    if movable[cid] {
-                        sum += v[cid];
-                    }
-                }
-            }
-            let bar = sum * inv_deg;
-            for &p in &design_db.net_pin_ids[s..en] {
-                if let Some(cell) = design_db.pin_cells[p.0 as usize] {
-                    let cid = cell.0 as usize;
-                    if movable[cid] {
-                        av[cid] += w * (v[cid] - bar);
-                    }
-                }
-            }
-        }
-        for c in 0..n {
-            if movable[c] {
-                av[c] += REG * v[c];
-            }
-        }
-    };
-
-    let mut x = vec![0.0f64; n];
-    let mut ax = vec![0.0f64; n];
-    let mut r = vec![0.0f64; n];
-    let mut z = vec![0.0f64; n];
-    let mut p_dir = vec![0.0f64; n];
-
-    let axes = [
-        (u_x, &fixed_b[0], cell_w, core.0, core.1),
-        (u_y, &fixed_b[1], cell_h, core.2, core.3),
-    ];
-    for (u_axis, b, sizes, lo, hi) in axes {
-        for c in 0..n {
-            x[c] = u_axis[c] as f64;
-        }
-        apply_a(&x, &mut ax);
-        let mut rz_old = 0.0f64;
-        for c in 0..n {
-            if movable[c] {
-                r[c] = b[c] - ax[c];
-                z[c] = r[c] / diag[c];
-                p_dir[c] = z[c];
-                rz_old += r[c] * z[c];
-            }
-        }
-        for _ in 0..max_iters {
-            if rz_old < 1e-12 {
-                break;
-            }
-            apply_a(&p_dir, &mut ax);
-            let mut pap = 0.0f64;
-            for c in 0..n {
-                if movable[c] {
-                    pap += p_dir[c] * ax[c];
-                }
-            }
-            if pap <= 1e-20 {
-                break;
-            }
-            let alpha = rz_old / pap;
-            let mut rz_new = 0.0f64;
-            for c in 0..n {
-                if movable[c] {
-                    x[c] += alpha * p_dir[c];
-                    r[c] -= alpha * ax[c];
-                    z[c] = r[c] / diag[c];
-                    rz_new += r[c] * z[c];
-                }
-            }
-            let beta = rz_new / rz_old;
-            for c in 0..n {
-                if movable[c] {
-                    p_dir[c] = z[c] + beta * p_dir[c];
-                }
-            }
-            rz_old = rz_new;
-        }
-        for c in 0..n {
-            if movable[c] {
-                u_axis[c] = (x[c] as f32).clamp(lo, hi - sizes[c]);
-            }
-        }
-    }
+/// Per-net HPWL captured at the two global-placement boundaries. Each
+/// vector is in `PerNetHpwl.net_id` order (0..num_nets).
+#[derive(Clone, Debug, Default)]
+pub struct NesterovNetDiag {
+    /// After the initial placement returns, before deterministic perturbation.
+    pub cg_initial_place: Vec<PerNetHpwl>,
+    /// On the returned Nesterov solution, pre-legalization.
+    pub global_placement: Vec<PerNetHpwl>,
 }
 
 pub fn run_nesterov_placement(
     design_db: &DesignDb,
     tech_db: &TechDb,
     config: &NesterovConfig,
+) -> NesterovResult {
+    let mut diag = NesterovNetDiag::default();
+    run_nesterov_placement_impl(design_db, tech_db, config, &mut diag, false)
+}
+
+/// `run_nesterov_placement` plus per-net HPWL captures at the
+/// `cg_initial_place` and returned-solution boundaries. The diagnostic
+/// pass is read-only: the returned `NesterovResult` is identical to the
+/// run without collection.
+pub fn run_nesterov_placement_with_diag(
+    design_db: &DesignDb,
+    tech_db: &TechDb,
+    config: &NesterovConfig,
+) -> (NesterovResult, NesterovNetDiag) {
+    let mut diag = NesterovNetDiag::default();
+    let res = run_nesterov_placement_impl(design_db, tech_db, config, &mut diag, true);
+    (res, diag)
+}
+
+fn run_nesterov_placement_impl(
+    design_db: &DesignDb,
+    tech_db: &TechDb,
+    config: &NesterovConfig,
+    diag: &mut NesterovNetDiag,
+    collect_diag: bool,
 ) -> NesterovResult {
     let dbu_per_um = design_db.dbu_per_micron.max(1) as f32;
     let t_init = crate::timing::phase("place.gp.init");
@@ -281,7 +139,7 @@ pub fn run_nesterov_placement(
         }
     }
 
-    cg_initial_place(
+    b2b_initial_place(
         design_db,
         &wl_precomp,
         &mut u_x,
@@ -289,9 +147,12 @@ pub fn run_nesterov_placement(
         &density_solver.cell_w_um,
         &density_solver.cell_h_um,
         (core_xl, core_xh, core_yl, core_yh),
-        60,
     );
     drop(t_init);
+
+    if collect_diag {
+        diag.cg_initial_place = compute_per_net_hpwl_um(design_db, &wl_precomp, &u_x, &u_y);
+    }
 
     // Small deterministic perturbation to movable cells
     for c in 0..num_cells {
@@ -484,6 +345,10 @@ pub fn run_nesterov_placement(
     }
 
     let final_hpwl_um = compute_hpwl_um(design_db, &wl_precomp, &u_x, &u_y);
+
+    if collect_diag {
+        diag.global_placement = compute_per_net_hpwl_um(design_db, &wl_precomp, &u_x, &u_y);
+    }
 
     NesterovResult {
         cell_x_um: u_x,
@@ -753,6 +618,74 @@ mod tests {
         assert_eq!(res.iterations, 3, "3 gradient steps were executed");
         assert_eq!(res.cell_x_um.len(), design_db.num_cells());
         assert!(res.final_overflow.is_finite() && res.final_overflow >= 0.0);
+    }
+
+    #[test]
+    fn test_run_nesterov_placement_with_diag_matches_undagged() {
+        let (design_db, tech_db) = synthetic_design();
+        let config = NesterovConfig {
+            target_density: 0.6,
+            max_iters: 3,
+            stop_overflow: -1.0, // never early-exit; exercises the post-loop path
+            ..NesterovConfig::default()
+        };
+
+        let res = run_nesterov_placement(&design_db, &tech_db, &config);
+        let (res_diag, diag) =
+            run_nesterov_placement_with_diag(&design_db, &tech_db, &config);
+
+        // The diagnostic pass must not perturb the solver.
+        assert_eq!(res.cell_x_um, res_diag.cell_x_um);
+        assert_eq!(res.cell_y_um, res_diag.cell_y_um);
+        assert_eq!(res.iterations, res_diag.iterations);
+        assert_eq!(res.converged, res_diag.converged);
+        assert_eq!(res.initial_overflow, res_diag.initial_overflow);
+        assert_eq!(res.final_overflow, res_diag.final_overflow);
+        assert_eq!(res.initial_hpwl_um, res_diag.initial_hpwl_um);
+        assert_eq!(res.final_hpwl_um, res_diag.final_hpwl_um);
+
+        let num_nets = design_db.num_nets();
+        assert_eq!(diag.cg_initial_place.len(), num_nets);
+        assert_eq!(diag.global_placement.len(), num_nets);
+
+        for phase in [&diag.cg_initial_place, &diag.global_placement] {
+            for (i, n) in phase.iter().enumerate() {
+                assert_eq!(n.net_id, i as u32);
+                assert_eq!(
+                    n.pin_count,
+                    design_db
+                        .net_pins(crate::interner::NetId(n.net_id))
+                        .len()
+                );
+            }
+        }
+        assert_eq!(
+            diag.cg_initial_place
+                .iter()
+                .map(|n| (n.net_id, n.pin_count))
+                .collect::<Vec<_>>(),
+            diag.global_placement
+                .iter()
+                .map(|n| (n.net_id, n.pin_count))
+                .collect::<Vec<_>>(),
+        );
+
+        // The post-GP boundary is exactly the returned solution.
+        let wl_precomp = WaWirelengthPrecomp::new(&design_db, &tech_db);
+        let expected = compute_per_net_hpwl_um(
+            &design_db,
+            &wl_precomp,
+            &res.cell_x_um,
+            &res.cell_y_um,
+        );
+        assert_eq!(diag.global_placement, expected);
+        assert_eq!(
+            diag.global_placement.iter().map(|n| n.hpwl_um).sum::<f64>(),
+            res.final_hpwl_um,
+        );
+
+        // cg_initial_place is pre-perturbation: deliberately not compared
+        // against initial_hpwl_um (post-perturbation).
     }
 
     #[test]

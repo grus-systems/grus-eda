@@ -208,8 +208,74 @@ dense `ecost: Vec<u64>` upgrade (v0.17.4). The merged-base
 Vec-vs-HashMap delta is the Epoch-B measurement in the same
 `docs/results.md` entry.
 
+## Flow composition probe — sky130 picorv32 (v0.18.24, 2026-12-19; release)
+
+Single captured invocation per stage (not median-of-5), from
+`tests/designs/picorv32/flow_integration_probe.sh` — the chain-ours leg
+feeds each stage grus-eda's own upstream output. Host stages on the M4
+arm64 macOS 27.2.0 machine; container stages inside
+`ghcr.io/librelane/librelane:3.0.16` (openroad `dcf36133`). First
+recorded picorv32 `cts` and guide-stage runtimes at this scale.
+
+| stage | engine | runtime |
+|---|---|---|
+| `place --target-density 0.55` (`picorv32.floorplan.def` → place DEF, 10,205 cells) | grus-eda | 684 ms wall (stage-internal 311 ms) |
+| `cts` (place DEF + `picorv32.cts.sdc` → CTS DEF) | grus-eda | 109 ms |
+| `detailed_placement` (post-CTS DEF → legalized DEF) | OpenROAD | 1,563 ms (openroad_dpl) |
+| `route --guide-out` (legalized DEF → guide) | grus-eda | 34 ms |
+| `read_guides` + `detailed_route -output_drc` + `check_antennas` | OpenROAD | 346,941 ms total (DRT 335,780 ms) |
+| same tail on a `global_route` guide (pure-OpenROAD reference chain) | OpenROAD | 354,132 ms total (DRT 343,364 ms) |
+| analysis Tcl pair ×2 processes per leg (both routed DEFs) | OpenROAD | ~3.0–3.3 s per leg |
+
+The two DRT rows are like-for-like OpenROAD runs on different input
+DEFs/guides — a routing-runtime marker, not a grus-eda router number.
+
+## Flow ablation probe — sky130 picorv32 (v0.18.24, 2026-12-19; release)
+
+Single captured invocation per stage (not median-of-5), from
+`tests/designs/picorv32/flow_ablation_probe.sh` — three recombined
+chains that decompose the flow-composition wirelength gap into
+per-stage main effects. Host stages on the M4 arm64 macOS 27.2.0
+machine; container stages inside `ghcr.io/librelane/librelane:3.0.16`
+(openroad `dcf36133`). chain-refval re-runs the committed reference
+chain as a drift oracle (byte-identical routed DEF, 0/65 drift
+findings); chain-guide-iso and chain-cts-iso each swap exactly one
+stage producer on a shared upstream artifact.
+
+| stage | engine | runtime |
+|---|---|---|
+| chain-refval `detailed_placement` + `global_route` + `detailed_route` + `check_antennas` (committed `picorv32.cts.def` → routed DEF) | OpenROAD | 325.638 s process (DP 48 ms, GR 480 ms, DRT 314,169 ms, antennas 9,912 ms) |
+| `route --guide-out` on refval's legalized DEF → `picorv32.guiso.guide` | grus-eda | 334 ms |
+| route-guide-iso `read_guides` + `detailed_route` + `check_antennas` on the grus guide | OpenROAD | 476.615 s process (read_guides 140 ms, DRT 465,579 ms, antennas 10,365 ms) |
+| `cts` on committed `picorv32.placed.def` → `picorv32.cts.grus.def` | grus-eda | 606 ms |
+| route-cts-iso `detailed_placement` + `global_route` + `detailed_route` + `check_antennas` on the grus CTS DEF | OpenROAD | 243.676 s process (DP 21 ms, GR 244 ms, DRT 233,620 ms, antennas 9,322 ms) |
+| analysis Tcl pair ×2 processes per leg (all three routed DEFs) | OpenROAD | ~2.7 s per leg |
+
+The route-guide-iso DRT row is ~48 % slower than chain-refval's on the
+same legalized DEF — the grus-eda guide routes 4,965 µm *shorter*
+(321,032.135 vs 325,997.28 µm wirelength) but costs OpenROAD DRT
+wall time; both are measurements, not router claims.
+
+## Placement probe — sky130 picorv32 (v0.18.24, 2026-12-19; release)
+
+Single captured invocation per stage (not median-of-5), from
+`tests/designs/picorv32/placement_probe.sh` — chain-P feeds the
+grus-eda `place` output through the OpenROAD downstream tail
+(TritonCTS → detailed_placement → global_route → detailed_route),
+plus two pre-CTS placement-quality legs. Host stages on the M4 arm64
+macOS 27.2.0 machine; container stages inside
+`ghcr.io/librelane/librelane:3.0.16` (openroad `dcf36133`).
+
+| stage | engine | runtime |
+|---|---|---|
+| `place --target-density 0.55` (`picorv32.floorplan.def` → place DEF, 10,205 cells) | grus-eda | 640 ms wall (byte-identical to the committed oracle DEF) |
+| `cts-p`: TritonCTS + repair + placement parasitics + census on the grus place DEF | OpenROAD/TritonCTS | 6.677 s process (CTS 2,306 ms, read_inputs 1,258 ms, parasitics 1,004 ms) |
+| `route-p`: `detailed_placement` + `global_route` + `detailed_route` + `check_antennas` on the chain-P post-CTS DEF | OpenROAD | 243.605 s process (DP 27 ms, GR 1,168 ms, DRT 232,494 ms, antennas 9,339 ms) |
+| `quality` ours/ref legs: per-net HPWL + inst bbox dumps on both pre-CTS placements | OpenROAD | 0.812 s / 0.644 s |
+| `analyze` leg p: dual-surface Tcl pair (2 processes) on the routed DEF | OpenROAD | 2.967 s total |
+
 ## Source
 
-`docs/results.md` — entries current through 2026-12-01. Discrepancies or
+`docs/results.md` — entries current through 2026-12-19. Discrepancies or
 updated numbers should be fixed there first; this document is a digest, not
 a record of its own.
