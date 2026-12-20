@@ -1607,7 +1607,7 @@ def chains_ref() -> dict:
         ),
     }
     return {
-        "tritoncts": tritoncts,
+        "cts_generation": tritoncts,
         "cts_scalars": scalars,
         "cts_census": census,
         "composition": {
@@ -2430,7 +2430,7 @@ def build_cts_comparison() -> dict:
             out["reason"] = (
                 "reference_measured_unavailable — the in-probe "
                 "TritonCTS leg did not produce this scalar (see "
-                "chains.ref.tritoncts)"
+                "chains.ref.cts_generation)"
             )
         return out
 
@@ -3082,7 +3082,7 @@ def build_completion_matrix(chains: dict, routing: dict,
             status = "not_run"
         matrix[f"chain-ours.{key}"] = status
 
-    tr = ((chains.get("ref") or {}).get("tritoncts")) or {}
+    tr = ((chains.get("ref") or {}).get("cts_generation")) or {}
     if tr.get("completed"):
         matrix["chain-ref.tritoncts"] = "completed"
     elif tr.get("ran"):
@@ -3138,7 +3138,7 @@ def build_runtimes(chains: dict, routing: dict, analysis: dict) -> dict:
                 out[chain][f"{prefix}.{stage}"] = times[key]
         out[chain][f"{prefix}.process"] = leg.get("runtime_s")
         if leg_key == "ref":
-            tr = ((chains.get("ref") or {}).get("tritoncts")) or {}
+            tr = ((chains.get("ref") or {}).get("cts_generation")) or {}
             out[chain]["chain-ref.tritoncts"] = tr.get("runtime_s")
             dp_ms = (leg.get("times_ms") or {}).get("detailed_placement_ms")
             if dp_ms is not None:
@@ -3432,7 +3432,7 @@ def first_blocking_class(artifacts: dict, comparison) -> dict:
 
     # 6b. tritoncts — the reference chain's CTS leg is generated
     # in-probe; without jpeg.cts.def the openroad_drt leg cannot run.
-    tr = ((chains.get("ref") or {}).get("tritoncts")) or {}
+    tr = ((chains.get("ref") or {}).get("cts_generation")) or {}
     if tr.get("ran") and not tr.get("completed"):
         return _hit(
             "tritoncts", "ref",
@@ -3612,6 +3612,7 @@ def cmd_compare() -> int:
 
     payload = {
         "probe": "jpeg-flow-probe",
+        "design": "jpeg",
         "parse_status": "ok",
         "generated_at": iso_now(),
         "inputs": comparison_inputs(),
@@ -3991,6 +3992,7 @@ def cmd_census() -> int:
 
     census = {
         "probe": "jpeg-flow-probe",
+        "design": "jpeg",
         "generated_at": iso_now(),
         "environment": build_environment(),
         "inputs": artifacts,
