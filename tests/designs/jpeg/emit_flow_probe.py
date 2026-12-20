@@ -3914,6 +3914,15 @@ def build_warnings(chains: dict, routing: dict, analysis: dict,
                     if leg.get("log_path") else None)
             add(prefix, f"openroad_drt exit={leg.get('exit')}"
                        + (f"; log tail: {tail}" if tail else ""))
+        # Nonzero DRC/antenna counts are measurements, surfaced as
+        # warnings — jpeg routes with antenna violations on both legs.
+        if leg.get("drc_violations") not in (None, 0):
+            add(prefix, f"drc_violations={leg.get('drc_violations')}")
+        ant = leg.get("antenna") or {}
+        if ant.get("violations") not in (None, 0):
+            add(prefix, "antenna violations="
+                f"{ant.get('violations')} (net={ant.get('net_violations')} "
+                f"pin={ant.get('pin_violations')})")
         # -allow_congestion residual overflow is evidence, not a block.
         times = leg.get("times") or {}
         if leg_key == "ref" and times.get("global_route_s") is not None:
