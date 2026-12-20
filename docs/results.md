@@ -54,6 +54,7 @@ Rules for new entries:
 - 2026-12-19 — pico-placement-probe: chain-P (grus `place` → TritonCTS → OpenROAD DP/GR/DRT) on sky130 picorv32 — TritonCTS **accepts** the grus placement (`accepted: true`), place DEF reproduces byte-identically, routed wirelength main effect **+25,810.13 µm** vs committed chain-refval, pre-CTS per-net HPWL **+4.64 %** (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-20 — place-b2b-initial: iterative bound2bound initial placement replaces the star model (v0.18.26) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-20 — place-penalty-regime: RePlAce-style fixed density penalty evaluated and rejected — no factor converges all designs within the 5% HPWL bound, reverted (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-20 — jpeg-flow-probe: maximal grus-eda chain place→cts→detailed_placement→guide→OpenROAD DRT vs pure-OpenROAD reference on sky130 jpeg — both chains route end-to-end at 61,569 cells, `first_blocking_class: none` (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 

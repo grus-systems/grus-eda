@@ -274,8 +274,37 @@ macOS 27.2.0 machine; container stages inside
 | `quality` ours/ref legs: per-net HPWL + inst bbox dumps on both pre-CTS placements | OpenROAD | 0.812 s / 0.644 s |
 | `analyze` leg p: dual-surface Tcl pair (2 processes) on the routed DEF | OpenROAD | 2.967 s total |
 
+## Flow composition probe — sky130 jpeg (v0.18.26, 2026-12-20; release)
+
+Single captured invocation per stage (not median-of-5), from
+`tests/designs/jpeg/flow_probe.sh` — the chain-ours leg feeds each
+stage grus-eda's own upstream output (place → cts → container
+detailed_placement → route --guide-out → OpenROAD read_guides +
+detailed_route); chain-ref runs the committed `flow_probe_cts_ref.tcl`
+TritonCTS leg then the pure-OpenROAD DP/GR/DRT tail. Host stages on
+the M4 arm64 macOS 27.2.0 machine; container stages inside
+`ghcr.io/librelane/librelane:3.0.16` (openroad `dcf36133`).
+61,569-cell scale — ~6x picorv32; first jpeg `cts`, DP, and guide
+runtimes at this size.
+
+| stage | engine | runtime |
+|---|---|---|
+| `place --target-density 0.6` (`jpeg.floorplan.def` → place DEF, 61,569 cells) | grus-eda | 3,362 ms wall (stage-internal 2,970.8 ms; GP converged 267 iters) |
+| `cts` (place DEF + `jpeg.cts.sdc` → CTS DEF) | grus-eda | 812 ms |
+| `detailed_placement` (post-CTS DEF → legalized DEF) | OpenROAD | 823 ms (openroad_dpl) |
+| `route --guide-out` (legalized DEF → guide) | grus-eda | 155 ms |
+| `read_guides` + `detailed_route -output_drc` + `check_antennas` | OpenROAD | 2,281,629 ms process (read_guides 546 ms, DRT 1,942,955 ms, antennas 333,780 ms) |
+| TritonCTS `flow_probe_cts_ref.tcl` on `jpeg.placed.def` → `jpeg.cts.def` | OpenROAD/TritonCTS | 8,512 ms process |
+| chain-ref `detailed_placement` + `global_route` + `detailed_route` + `check_antennas` | OpenROAD | 1,856,461 ms process (DP 266 ms, GR 6,372 ms, DRT 1,486,443 ms, antennas 357,068 ms) |
+| analysis Tcl pair ×2 processes per leg (both routed DEFs) | OpenROAD | ~4.4–12 s per process |
+
+The two DRT rows are like-for-like OpenROAD runs on different
+input DEFs/guides — a routing-runtime marker, not a grus-eda router
+number. The two `detailed_placement` rows likewise differ in input
+(the grus-eda post-CTS DEF vs the TritonCTS post-CTS DEF).
+
 ## Source
 
-`docs/results.md` — entries current through 2026-12-19. Discrepancies or
+`docs/results.md` — entries current through 2026-12-20. Discrepancies or
 updated numbers should be fixed there first; this document is a digest, not
 a record of its own.
