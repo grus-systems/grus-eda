@@ -88,10 +88,12 @@ or lumped.
 
 ### E5 — Clock-tree synthesis — **PARTIAL**
 
-Insertion delay and skew pass on gcd and picorv32 after clock-tree balancing. Per-endpoint
-propagated STA is still outside the strict bound on part of the endpoint set; the residual is
-the named tree-shape latency-level shift plus a smaller engine axis on picorv32 resetn-launched
-paths.
+Insertion delay and skew pass on gcd and picorv32 after clock-tree balancing and
+wire-severity drive-strength sizing (v0.18.27 — jpeg arrival stdev 16.69 → 13.35 ps,
+slope 0.298 → 0.173 ps/µm; picorv32 spread 42.2 → 35.3 ps, inside the reference's own
+36.2 ps). Per-endpoint propagated STA is still outside the strict bound on part of the
+endpoint set; the residual is the named tree-shape latency-level shift (~17 ps mean on
+picorv32, was ~28 ps) plus a smaller engine axis on picorv32 resetn-launched paths.
 
 ### E6 — Detailed routing — **FAIL(named)**
 
@@ -132,7 +134,10 @@ example surface match their documented OpenSTA goldens.
    divergence, including the live-versus-dead treatment of detour branches.
 3. **E3 jpeg**: decide whether the OpenSTA #582 out-of-table class is a permanent documented
    exclusion or whether a bounded model-extension experiment is justified.
-4. **E5 latency level**: the remaining tree-shape level shift needs construction-time sizing
-   or uniform level padding; sibling dummy equalization is self-limiting.
+4. **E5 latency level**: construction-time *drive-strength* sizing shipped in v0.18.27
+   (wire-severity gate admits `root_buf` for long segments; uniform strong leaf drive —
+   bought ~11 ps of the picorv32 level shift, 28 → 17 ps mean). The remaining level shift
+   is a different operator — uniform level padding or topology work; sibling dummy
+   equalization is self-limiting.
 5. **N7 activity model**: the large-SCC combinational probability/sensitivity model and the
    per-pin versus per-net activity-override difference remain open.
