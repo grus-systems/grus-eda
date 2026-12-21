@@ -433,12 +433,21 @@ def measure_inputs() -> list:
     return records
 
 
+# Groups whose absence/mismatch fails the verdict. drift_baseline
+# entries are stamped for the post-run drift comparisons only —
+# their absence degrades those sections to null+reason, never the
+# verdict (harness.md).
+GATING_GROUPS = frozenset(
+    {"pdk", "committed", "committed_oracle", "provenance_input"})
+
+
 def artifacts_verdict(records: list) -> str:
-    if any(not r["present"] for r in records):
+    gated = [r for r in records if r["group"] in GATING_GROUPS]
+    if any(not r["present"] for r in gated):
         return "missing"
-    if any(r.get("oracle_unresolved") for r in records):
+    if any(r.get("oracle_unresolved") for r in gated):
         return "missing"
-    if any(r["match"] is False for r in records):
+    if any(r["match"] is False for r in gated):
         return "mismatch"
     return "ok"
 
@@ -1158,7 +1167,8 @@ def build_analysis_leg(design: str, engine: str) -> dict:
         "topology": None,
         "scalars": {},
         "scalars_present": [],
-        "pin_net_accessor": {"get_nets": None, "getNet": None},
+        "pin_net_accessor": {"db_lookup_hit": None,
+                             "db_lookup_miss": None, "method": None},
         "warning_error_census": None,
         "coded_lines": 0,
         "warning_excerpts": [],
@@ -2310,6 +2320,32 @@ def cmd_compare() -> int:
 # ---------------------------------------------------------------------------
 
 
+# Statistical/topological conventions behind the committed numbers —
+# kept in the census itself so the record is self-describing.
+CENSUS_METHODS = {
+    "arrival_stats": (
+        "population over the leg's own sink set (never pooled); "
+        "spread = max - min (same quantity as lat_spread); stdev = "
+        "population standard deviation (statistics.pstdev); "
+        "p50/p90/p99 = linear-interpolation percentiles (sorted "
+        "values, rank q*(n-1), interpolate floor/ceil — the numpy "
+        "'linear' default)"
+    ),
+    "per_level": (
+        "BFS levels reconstructed from clk_cells.tsv + "
+        "sink_arrivals.tsv; arrival_per_level[].level is the driving "
+        "cell's own BFS level (level 0 = sinks on the root buffer's "
+        "output net) while level_loads sink/dummy rows use "
+        "level(driver)+1 — the two tables' level fields are not "
+        "directly comparable"
+    ),
+    "dummy_classifier": (
+        "out_nets == ['-'] or all out_fanouts <= 1 "
+        "(reference fanout <= 1 convention)"
+    ),
+}
+
+
 def _stage_summary_ours(design: str) -> dict:
     st = _ours_stage_record(design)
     rep = ((st.get("metrics") or {}).get("report") or {})
@@ -2396,6 +2432,7 @@ def cmd_census() -> int:
         "generated_at": iso_now(),
         "container_image": IMAGE,
         "environment": build_environment(),
+        "methods": CENSUS_METHODS,
         "inputs": {
             "verdict": artifacts.get("verdict"),
             "files": artifacts.get("files") or [],

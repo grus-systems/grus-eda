@@ -1,12 +1,17 @@
 {
   "probe": "jpeg-cts-probe",
-  "generated_at": "2026-12-21T01:55:07Z",
+  "generated_at": "2026-12-21T02:04:04Z",
   "container_image": "ghcr.io/librelane/librelane:3.0.16",
   "environment": {
     "host": "Darwin 27.2.0 arm64",
     "python": "3.15.3",
     "grus_eda_version": "grus-eda 0.18.26",
     "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+  },
+  "methods": {
+    "arrival_stats": "population over the leg's own sink set (never pooled); spread = max - min (same quantity as lat_spread); stdev = population standard deviation (statistics.pstdev); p50/p90/p99 = linear-interpolation percentiles (sorted values, rank q*(n-1), interpolate floor/ceil \u2014 the numpy 'linear' default)",
+    "per_level": "BFS levels reconstructed from clk_cells.tsv + sink_arrivals.tsv; arrival_per_level[].level is the driving cell's own BFS level (level 0 = sinks on the root buffer's output net) while level_loads sink/dummy rows use level(driver)+1 \u2014 the two tables' level fields are not directly comparable",
+    "dummy_classifier": "out_nets == ['-'] or all out_fanouts <= 1 (reference fanout <= 1 convention)"
   },
   "inputs": {
     "verdict": "ok",
