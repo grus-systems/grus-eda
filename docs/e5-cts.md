@@ -123,6 +123,25 @@ spread 42.2 → 35.3 ps (now inside the reference's 36.2 ps). §2.8's
 balancing pass still runs but finds no weaker buffers to retarget on
 these trees.
 
+**Insertion-latency cost** (`cts-latency-preserve`, measured — no code
+change): uniform strong drive is not free. A 2×2 leaf×trunk strength
+factorial on the committed probes decomposed the +21 ps (jpeg) / +25 ps
+(picorv32) `lat_min` move toward the reference: strong *trunk* buffers
+are nearly latency-free (+7.1 / −1.7 ps vs all-weak) while strong
+*leaf* inputs — `clkbuf_16` `rise_capacitance` 7.894 fF vs `clkbuf_8`
+4.157 fF — load every trunk output they hang from, and the penalty is
+non-additive: leaf-strong with weak trunk is the worst configuration
+measured (+49.7 / +28.0 ps) because `clkbuf_8` outputs cannot absorb
+7.9 fF leaf inputs, while strong trunk drive re-absorbs most of it.
+Jpeg's variance win needs *both* levels strong (stdev is trunk-driven,
+slope leaf-driven); picorv32's latency recovery needs leaf weak. No
+level-uniform geometry gate separates the two designs' leaf groups —
+tau and every µm statistic overlap (best separation ~0.28 still mixes
+both leaf levels, and mixed leaf is the measured failure mode) — so
+the tradeoff is intrinsic on the committed designs and v0.18.27's rule
+stands. Full experiment table: `docs/results/2026-12.md`,
+cts-latency-preserve entry.
+
 ### 2.6 Pin-and-place legalization
 
 `legalize_inserted_only` temporarily marks every non-inserted
@@ -360,7 +379,13 @@ green both times.
   construction has needs a different operator (uniform level padding
   cannot move slack fields: same-clock launch/capture shift together).
   Spread is bounded; absolute pin latencies are not fully, and they feed
-  `PICORV32_CTS`'s abs floors.
+  `PICORV32_CTS`'s abs floors. The level shift's drive-strength side is
+  now priced (`cts-latency-preserve`): uniform `clkbuf_16` leaf drive
+  costs ~25 ps of picorv32 `lat_min` via 7.9 fF leaf inputs loading
+  trunk outputs, and no level-uniform geometry gate separates jpeg's
+  leaf groups from picorv32's — strength-selective refinement is
+  measured closed; uniform level padding or topology work remains the
+  only open operator (results entry 2026-12-21).
 - `avg_sink_wirelength_um` is a recorded proxy, not TritonCTS's `CTS-0101`
   quantity (see schema table).
 - Inserted buffers seed `Unplaced` and legalize into free gaps;
@@ -433,7 +458,10 @@ and `slack_abs_ns`/`slew_abs_ns`/`tns_abs_ns` 0.073 → 0.074 /
 0.017 → 0.019 / 2.6 → 2.9 under `cts-drive-strength` (uniform strong
 drive shifted per-pin latencies *and* edge rates — same tree-shape
 residual class); every other re-pin went down or held (lineage in the
-`cts/mod.rs` comments).
+`cts/mod.rs` comments). `cts-latency-preserve` measured the
+insertion-latency side of the §2.5 tradeoff and shipped no code
+change, so this e2e surface — ours DEFs, floors, and the table above —
+is untouched.
 
 The reference-setup axis also records a convention gap worth knowing
 before comparing skews: the golden's `skew_setup`/`skew_hold` scalars
