@@ -1,0 +1,4105 @@
+{
+  "probe": "jpeg-cts-variance-probe",
+  "generated_at": "2026-12-21T03:14:38Z",
+  "container_image": "ghcr.io/librelane/librelane:3.0.16",
+  "environment": {
+    "host": "Darwin 27.2.0 arm64",
+    "python": "3.15.3",
+    "grus_eda_version": "grus-eda 0.18.26",
+    "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+  },
+  "methods": {
+    "arrival_stats": "population over the leg's own sink set (never pooled); spread = max - min (same quantity as lat_spread); stdev = population standard deviation; p50/p90/p99 = linear-interpolation percentiles (rank q*(n-1))",
+    "per_level": "BFS levels reconstructed from clk_cells.tsv + sink_arrivals.tsv; arrival_per_level[].level is the driving cell's own BFS level while level_loads sink/dummy rows use level(driver)+1 \u2014 the two tables' level fields are not directly comparable",
+    "dummy_classifier": "out_nets == ['-'] or all out_fanouts <= 1 (reference fanout <= 1 convention)",
+    "wire_segment": "post-CTS DEFs carry NO routed geometry on clock nets (verified: clknet_* entries are pin lists; NEW/ROUTED statements belong to placer FOLLOWPIN shapes on signal nets). Segment length is therefore the placement-surface pin-point model: Manhattan distance between resolved LEF pin points \u2014 driver output pin -> each load pin \u2014 the same estimate class estimate_parasitics -placement consumes. edge_um pools every resolved driver->load edge on the level's nets; star_um = sum of a net's load distances; hpwl_um = bbox HPWL over all resolved pin points incl. the driver. Level = the driving cell's BFS level (arrival_per_level convention).",
+    "slope_evidence": "classified sinks = arrivals rows whose net has a resolved clk* driver at a BFS level. y = arrival - mean(arrivals of classified sinks) in ns; pin_level x = that sink's driver->sink edge length in um (one sample per sink); leaf_net x = the net's star_um (and a second row-set on the mean driver->sink edge um), y = mean dev of the net's sinks. OLS slope + Pearson r + Spearman rho; slope_ps_per_um = slope_ns_per_um * 1000.",
+    "variance_decomposition": "nested ANOVA over the uniform-depth tree (requires a single sink-driver BFS level B \u2014 all four legs qualify). Parent of a cell = the clk* cell driving its input net; multi-parent cells take the BFS-min-level parent and are counted as anomalies. SS_total = SS_within_leaf + sum_{k=1..B} SS_between_k holds EXACTLY (telescoping; ss_sum_check verifies |diff| <= 1e-9*SS_total per leg). SS_within_leaf = sum over leaf drivers d of sum_{i under d} (a_i - M_d)^2; SS_between_k = sum over level-k ancestor cells g of n_g (M_g - M_parent(g))^2 where M_g = mean arrival of sinks under g and M_parent is the level-(k-1) ancestor's mean (level-1 parents are the root whose mean is the grand mean).",
+    "residual_structure": "within_leaf residuals r_i = a_i - M_driver(i); leaf_means e_d = M_d - M per leaf driver. Spatial test per population: positions = resolved LEF pin points (sink pins for within_leaf, driver pin point of the leaf net for leaf_means); between_share = between-cell SS share over an 8x8 grid of the point bbox; perm_p = (1 + #{200 fixed-seed value permutations with stat >= observed}) / 201, random.Random(20261221); nn_corr = Pearson r(v_i, mean of 4 nearest neighbors' values), brute-force O(n^2). corr_fanout = Pearson r(r_i, log1p(n_loads of the sink's leaf net)).",
+    "node_arrivals": "node_pins.tsv: one row per signal pin of every clk* instance (inst, port, iotype, DEF net, arrival_max_rise); arrival resolved via sta::find_instance + get_pins -of + port_name match (verified on the pinned image: all_instances does not exist in this OpenSTA); '-' marks unresolved pins, counted never fatal. node_arrival_levels groups each cell's worst OUTPUT-pin arrival by BFS level."
+  },
+  "inputs": {
+    "verdict": "ok",
+    "files": [
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "present": true,
+        "bytes": 12841637,
+        "sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd.lef",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "present": true,
+        "bytes": 1415362,
+        "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd__nom.tlef",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "present": true,
+        "bytes": 18167,
+        "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "committed",
+        "key": "jpeg.sdc",
+        "logical_path": "tests/designs/jpeg/jpeg.sdc",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/jpeg/jpeg.sdc",
+        "container_path": "/work/tests/designs/jpeg/jpeg.sdc",
+        "present": true,
+        "bytes": 234,
+        "sha256": "7e968b71c0542163c784bc531cafaa49a2d130bb9fcb9392304fb661a15b11e1",
+        "expected_sha256": "7e968b71c0542163c784bc531cafaa49a2d130bb9fcb9392304fb661a15b11e1",
+        "oracle_source": "tests/designs/jpeg/flow_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "committed",
+        "key": "picorv32.sdc",
+        "logical_path": "tests/designs/picorv32/picorv32.sdc",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/picorv32.sdc",
+        "container_path": "/work/tests/designs/picorv32/picorv32.sdc",
+        "present": true,
+        "bytes": 234,
+        "sha256": "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1",
+        "expected_sha256": "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1",
+        "oracle_source": "authoring-time pin; picorv32.sdc is git-tracked (emit_placement_probe.py::PINNED_SDC_SHA256)",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "provenance_input",
+        "key": "jpeg.placed.def",
+        "logical_path": "tests/designs/jpeg/jpeg.placed.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/jpeg/jpeg.placed.def",
+        "container_path": "/work/tests/designs/jpeg/jpeg.placed.def",
+        "present": true,
+        "bytes": 9842843,
+        "sha256": "290ff163998697aa6974e92cbab6c9a597cbd390b63ebba19a21d9d250717dae",
+        "expected_sha256": "290ff163998697aa6974e92cbab6c9a597cbd390b63ebba19a21d9d250717dae",
+        "oracle_source": "tests/designs/jpeg/flow_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": {
+          "components": 61569,
+          "nets": 46568,
+          "special_nets": 2,
+          "pins": 49
+        },
+        "actual": {
+          "components": 61569,
+          "nets": 46568,
+          "special_nets": 2,
+          "pins": 49,
+          "units_dbu_per_micron": 1000
+        },
+        "match": true
+      },
+      {
+        "group": "provenance_input",
+        "key": "picorv32.placed.def",
+        "logical_path": "tests/designs/picorv32/picorv32.placed.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/picorv32.placed.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.placed.def",
+        "present": true,
+        "bytes": 1738906,
+        "sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+        "expected_sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+        "oracle_source": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": {
+          "components": 10205,
+          "nets": 6811,
+          "special_nets": 2,
+          "pins": 411
+        },
+        "actual": {
+          "components": 10205,
+          "nets": 6811,
+          "special_nets": 2,
+          "pins": 411,
+          "units_dbu_per_micron": 1000
+        },
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "jpeg.reference.json",
+        "logical_path": "tests/designs/jpeg/jpeg.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/jpeg/jpeg.reference.json",
+        "container_path": "/work/tests/designs/jpeg/jpeg.reference.json",
+        "present": true,
+        "bytes": 1539,
+        "sha256": "7755d82350ecb36c2d39894a7588a92400cc54679f9a19f1067fe483983527a3",
+        "expected_sha256": "7755d82350ecb36c2d39894a7588a92400cc54679f9a19f1067fe483983527a3",
+        "oracle_source": "tests/designs/jpeg/flow_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "picorv32.reference.json",
+        "logical_path": "tests/designs/picorv32/picorv32.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/picorv32.reference.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.reference.json",
+        "present": true,
+        "bytes": 1534,
+        "sha256": "0d4033589ad228c4cc6e192fa74e7cf79056bfd898ec3b34d5ff527db078dde7",
+        "expected_sha256": "0d4033589ad228c4cc6e192fa74e7cf79056bfd898ec3b34d5ff527db078dde7",
+        "oracle_source": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "picorv32.cts.reference.json",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/picorv32.cts.reference.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.reference.json",
+        "present": true,
+        "bytes": 991,
+        "sha256": "85cb7fa2005fdc9d89d22d3271f16659cb2fa2197b2bd581365811d22c2ab6ec",
+        "expected_sha256": "85cb7fa2005fdc9d89d22d3271f16659cb2fa2197b2bd581365811d22c2ab6ec",
+        "oracle_source": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "flow_probe_census.json",
+        "logical_path": "tests/designs/jpeg/flow_probe_census.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/jpeg/flow_probe_census.json",
+        "container_path": "/work/tests/designs/jpeg/flow_probe_census.json",
+        "present": true,
+        "bytes": 117155,
+        "sha256": "d08b9a653cc2d3c5eb7f61ad241bd08df3d504c32b0f4d615fde142f40ba20cd",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "committed_oracle",
+        "key": "flow_ablation_probe_census.json",
+        "logical_path": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/flow_ablation_probe_census.json",
+        "container_path": "/work/tests/designs/picorv32/flow_ablation_probe_census.json",
+        "present": true,
+        "bytes": 163081,
+        "sha256": "2c639b0f065dc44b7ca95f4eead89e91a7b921b700e38cb829335d723975e12b",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "committed_oracle",
+        "key": "flow_integration_probe_census.json",
+        "logical_path": "tests/designs/picorv32/flow_integration_probe_census.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/flow_integration_probe_census.json",
+        "container_path": "/work/tests/designs/picorv32/flow_integration_probe_census.json",
+        "present": true,
+        "bytes": 110367,
+        "sha256": "b329f91b630449437d788f8df02811183bd4a933fb75f03c9bc1a0c195cfe98f",
+        "expected_sha256": "b329f91b630449437d788f8df02811183bd4a933fb75f03c9bc1a0c195cfe98f",
+        "oracle_source": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "cts_probe_census.json",
+        "logical_path": "tests/designs/jpeg/cts_probe_census.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/jpeg/cts_probe_census.json",
+        "container_path": "/work/tests/designs/jpeg/cts_probe_census.json",
+        "present": true,
+        "bytes": 41835,
+        "sha256": "dca28d9ea94334decfaf368376f14943635138723e0c29eaadbae6247aef19f8",
+        "expected_sha256": "dca28d9ea94334decfaf368376f14943635138723e0c29eaadbae6247aef19f8",
+        "oracle_source": "authoring-time pin; cts_probe_census.json is git-tracked and is this probe's oracle provider",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "drift_baseline",
+        "key": "picorv32.cts.def",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/picorv32.cts.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.def",
+        "present": true,
+        "bytes": 2506664,
+        "sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "drift_baseline",
+        "key": "picorv32.cts.ours.def",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.ours.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/picorv32.cts.ours.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.ours.def",
+        "present": true,
+        "bytes": 1478078,
+        "sha256": "b59ef94b45b05bd75aa12009441ccbe0a1306a3cf145798fa6ef5f2a2f274476",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "drift_baseline",
+        "key": "picorv32.cts.ours.report.json",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.ours.report.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/picorv32.cts.ours.report.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.ours.report.json",
+        "present": true,
+        "bytes": 610,
+        "sha256": "14b36ac65449e94ec0ca97717cedff1b2f0ea5a841d38e862ddd28550f52df2e",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      }
+    ]
+  },
+  "designs": {
+    "jpeg": {
+      "comparison": {
+        "legs_ok": {
+          "ours": true,
+          "ref": true
+        },
+        "metrics": {
+          "wcs_setup": {
+            "ours": 0.06828915404222778,
+            "ref": -0.047685079456998784,
+            "delta_ours_minus_ref": 0.115974
+          },
+          "wcs_hold": {
+            "ours": 0.06828915404222778,
+            "ref": -0.047685079456998784,
+            "delta_ours_minus_ref": 0.115974
+          },
+          "lat_min": {
+            "ours": 0.989181,
+            "ref": 1.213513,
+            "delta_ours_minus_ref": -0.224332
+          },
+          "lat_max": {
+            "ours": 1.060335,
+            "ref": 1.269902,
+            "delta_ours_minus_ref": -0.209567
+          },
+          "lat_spread": {
+            "ours": 0.07115400000000005,
+            "ref": 0.05638900000000002,
+            "delta_ours_minus_ref": 0.014765
+          },
+          "sink_pins": {
+            "ours": 4375,
+            "ref": 4375,
+            "delta_ours_minus_ref": 0
+          },
+          "wns_setup_ns": {
+            "ours": -60.160419,
+            "ref": -59.929862,
+            "delta_ours_minus_ref": -0.230557
+          },
+          "tns_setup_ns": {
+            "ours": -120646.418283,
+            "ref": -120091.058974,
+            "delta_ours_minus_ref": -555.359309
+          },
+          "wns_hold_ns": {
+            "ours": -0.401657,
+            "ref": -0.594455,
+            "delta_ours_minus_ref": 0.192798
+          },
+          "tns_hold_ns": {
+            "ours": -22.875617,
+            "ref": -37.829019,
+            "delta_ours_minus_ref": 14.953402
+          },
+          "clock_net_hpwl_dbu": {
+            "ours": 56085429,
+            "ref": 54209727,
+            "delta_ours_minus_ref": 1875702
+          },
+          "clock_net_count": {
+            "ours": 629,
+            "ref": 608,
+            "delta_ours_minus_ref": 21
+          },
+          "clock_cell_instances": {
+            "ours": 628,
+            "ref": 1040,
+            "delta_ours_minus_ref": -412
+          },
+          "def_components": {
+            "ours": 62197,
+            "ref": 62609,
+            "delta_ours_minus_ref": -412
+          },
+          "def_signal_nets": {
+            "ours": 47196,
+            "ref": 47175,
+            "delta_ours_minus_ref": 21
+          }
+        },
+        "arrival": {
+          "ours": {
+            "count": 4375,
+            "min": 0.989181,
+            "max": 1.060335,
+            "spread": 0.071154,
+            "mean": 1.020986,
+            "stdev": 0.016689,
+            "p50": 1.020667,
+            "p90": 1.046148,
+            "p99": 1.055439
+          },
+          "ref": {
+            "count": 4375,
+            "min": 1.213513,
+            "max": 1.269902,
+            "spread": 0.056389,
+            "mean": 1.2394,
+            "stdev": 0.009138,
+            "p50": 1.23779,
+            "p90": 1.250482,
+            "p99": 1.265677
+          },
+          "delta_ours_minus_ref": {
+            "min": -0.224332,
+            "max": -0.209567,
+            "spread": 0.014765,
+            "mean": -0.218414,
+            "stdev": 0.007551,
+            "p50": -0.217123,
+            "p90": -0.204334,
+            "p99": -0.210238
+          }
+        },
+        "engine_mix": {
+          "ours": {
+            "tree": {
+              "sky130_fd_sc_hd__clkbuf_16": 19,
+              "sky130_fd_sc_hd__clkbuf_8": 609
+            },
+            "dummy": {},
+            "total": 628,
+            "dummy_cells": 0,
+            "tree_cells": 628
+          },
+          "ref": {
+            "tree": {
+              "sky130_fd_sc_hd__clkbuf_16": 513,
+              "sky130_fd_sc_hd__clkbuf_8": 94
+            },
+            "dummy": {
+              "sky130_fd_sc_hd__bufinv_16": 78,
+              "sky130_fd_sc_hd__clkbuf_4": 41,
+              "sky130_fd_sc_hd__clkbuf_8": 52,
+              "sky130_fd_sc_hd__clkinv_2": 81,
+              "sky130_fd_sc_hd__clkinv_4": 40,
+              "sky130_fd_sc_hd__clkinv_8": 6,
+              "sky130_fd_sc_hd__clkinvlp_4": 61,
+              "sky130_fd_sc_hd__inv_12": 5,
+              "sky130_fd_sc_hd__inv_16": 1,
+              "sky130_fd_sc_hd__inv_4": 1,
+              "sky130_fd_sc_hd__inv_6": 51,
+              "sky130_fd_sc_hd__inv_8": 16
+            },
+            "total": 1040,
+            "dummy_cells": 433,
+            "tree_cells": 607
+          }
+        },
+        "measurement_deltas": {
+          "legs_ok": {
+            "ours": true,
+            "ref": true
+          },
+          "edge_stdev_um": {
+            "ours": 31.554701,
+            "ref": 24.771088,
+            "delta_ours_minus_ref": 6.783613,
+            "ratio_ours_over_ref": 1.2738520407339395
+          },
+          "star_stdev_um": {
+            "ours": 197.78069,
+            "ref": 163.825175,
+            "delta_ours_minus_ref": 33.955515,
+            "ratio_ours_over_ref": 1.2072667708122393
+          },
+          "hpwl_stdev_um": {
+            "ours": 90.152431,
+            "ref": 53.335223,
+            "delta_ours_minus_ref": 36.817208,
+            "ratio_ours_over_ref": 1.6902981918721893
+          },
+          "slope_pin_ps_per_um": {
+            "ours": 0.29848223242802036,
+            "ref": 0.06222975406331961,
+            "delta_ours_minus_ref": 0.236252,
+            "ratio_ours_over_ref": 4.796455279645018
+          },
+          "pearson_pin": {
+            "ours": 0.22913558968614034,
+            "ref": 0.12896294012870543,
+            "delta_ours_minus_ref": 0.100173,
+            "ratio_ours_over_ref": 1.77675531790344
+          },
+          "slope_leaf_star_ps_per_um": {
+            "ours": 0.08248153935235253,
+            "ref": 0.024996237152801453,
+            "delta_ours_minus_ref": 0.057485,
+            "ratio_ours_over_ref": 3.2997582335350986
+          },
+          "within_leaf_share": {
+            "ours": 1.3774776168937664e-05,
+            "ref": 0.00036586880404812603,
+            "delta_ours_minus_ref": -0.000352,
+            "ratio_ours_over_ref": 0.03764949625802407
+          },
+          "total_variance_ns2": {
+            "ours": 0.00027852044347539593,
+            "ref": 8.349492085982635e-05,
+            "delta_ours_minus_ref": 0.000195,
+            "ratio_ours_over_ref": 3.335777082093221
+          },
+          "residual_within_perm_p": {
+            "ours": 0.8706467661691543,
+            "ref": 0.004975124378109453,
+            "delta_ours_minus_ref": 0.865672,
+            "ratio_ours_over_ref": 175.0
+          },
+          "residual_within_between_share": {
+            "ours": 0.011901016337427713,
+            "ref": 0.0450543648138607,
+            "delta_ours_minus_ref": -0.033153,
+            "ratio_ours_over_ref": 0.26414791078724603
+          },
+          "residual_within_nn_corr": {
+            "ours": 0.4482630147926952,
+            "ref": 0.781427637858786,
+            "delta_ours_minus_ref": -0.333165,
+            "ratio_ours_over_ref": 0.5736462252870842
+          },
+          "residual_leaf_perm_p": {
+            "ours": 0.004975124378109453,
+            "ref": 0.004975124378109453,
+            "delta_ours_minus_ref": 0.0,
+            "ratio_ours_over_ref": 1.0
+          },
+          "between_level_share": {
+            "1": {
+              "ours": 0.0021039148107169794,
+              "ref": 0.13393110184591375,
+              "delta_ours_minus_ref": -0.131827
+            },
+            "2": {
+              "ours": 0.6083683183520661,
+              "ref": 0.010443491442913986,
+              "delta_ours_minus_ref": 0.597925
+            },
+            "3": {
+              "ours": 0.3646638762693382,
+              "ref": 0.22032374414491648,
+              "delta_ours_minus_ref": 0.14434
+            },
+            "4": {
+              "ours": 0.02485011579170947,
+              "ref": 0.09713293284304302,
+              "delta_ours_minus_ref": -0.072283
+            },
+            "5": {
+              "ours": null,
+              "ref": 0.48689027360310183,
+              "delta_ours_minus_ref": null
+            },
+            "6": {
+              "ours": null,
+              "ref": 0.05091258731605305,
+              "delta_ours_minus_ref": null
+            }
+          }
+        },
+        "geometry": {
+          "ours_ok": true,
+          "ref_ok": true
+        }
+      },
+      "measurement": {
+        "ours": {
+          "leg": "measurement/jpeg/ours",
+          "design": "jpeg",
+          "engine": "ours",
+          "ok": true,
+          "reason": null,
+          "wire_segments": {
+            "per_level": [
+              {
+                "level": 0,
+                "nets": 1,
+                "loads": 2,
+                "total_star_um": 500.54,
+                "star_um": {
+                  "count": 1,
+                  "min": 500.54,
+                  "max": 500.54,
+                  "spread": 0.0,
+                  "mean": 500.54,
+                  "stdev": 0.0,
+                  "p50": 500.54,
+                  "p90": 500.54,
+                  "p99": 500.54
+                },
+                "hpwl_um": {
+                  "count": 1,
+                  "min": 500.54,
+                  "max": 500.54,
+                  "spread": 0.0,
+                  "mean": 500.54,
+                  "stdev": 0.0,
+                  "p50": 500.54,
+                  "p90": 500.54,
+                  "p99": 500.54
+                },
+                "edge_um": {
+                  "count": 2,
+                  "min": 241.739,
+                  "max": 258.801,
+                  "spread": 17.062,
+                  "mean": 250.27,
+                  "stdev": 8.531,
+                  "p50": 250.27,
+                  "p90": 257.0948,
+                  "p99": 258.63038
+                }
+              },
+              {
+                "level": 1,
+                "nets": 2,
+                "loads": 9,
+                "total_star_um": 3161.19,
+                "star_um": {
+                  "count": 2,
+                  "min": 1403.25,
+                  "max": 1757.94,
+                  "spread": 354.69,
+                  "mean": 1580.595,
+                  "stdev": 177.345,
+                  "p50": 1580.595,
+                  "p90": 1722.471,
+                  "p99": 1754.3931
+                },
+                "hpwl_um": {
+                  "count": 2,
+                  "min": 756.21,
+                  "max": 963.06,
+                  "spread": 206.85,
+                  "mean": 859.635,
+                  "stdev": 103.425,
+                  "p50": 859.635,
+                  "p90": 942.375,
+                  "p99": 960.9915
+                },
+                "edge_um": {
+                  "count": 9,
+                  "min": 55.17,
+                  "max": 452.79,
+                  "spread": 397.62,
+                  "mean": 351.243333,
+                  "stdev": 115.056173,
+                  "p50": 390.57,
+                  "p90": 452.574,
+                  "p99": 452.7684
+                }
+              },
+              {
+                "level": 2,
+                "nets": 9,
+                "loads": 69,
+                "total_star_um": 11547.079,
+                "star_um": {
+                  "count": 9,
+                  "min": 797.96,
+                  "max": 1692.28,
+                  "spread": 894.32,
+                  "mean": 1283.008778,
+                  "stdev": 282.015906,
+                  "p50": 1336.395,
+                  "p90": 1574.576,
+                  "p99": 1680.5096
+                },
+                "hpwl_um": {
+                  "count": 9,
+                  "min": 347.84,
+                  "max": 669.235,
+                  "spread": 321.395,
+                  "mean": 562.432222,
+                  "stdev": 92.98005,
+                  "p50": 598.12,
+                  "p90": 642.263,
+                  "p99": 666.5378
+                },
+                "edge_um": {
+                  "count": 69,
+                  "min": 29.795,
+                  "max": 359.32,
+                  "spread": 329.525,
+                  "mean": 167.348971,
+                  "stdev": 82.175832,
+                  "p50": 146.875,
+                  "p90": 277.768,
+                  "p99": 339.29808
+                }
+              },
+              {
+                "level": 3,
+                "nets": 69,
+                "loads": 547,
+                "total_star_um": 32183.408,
+                "star_um": {
+                  "count": 69,
+                  "min": 249.344,
+                  "max": 789.028,
+                  "spread": 539.684,
+                  "mean": 466.426203,
+                  "stdev": 123.225413,
+                  "p50": 475.36,
+                  "p90": 634.3424,
+                  "p99": 725.66696
+                },
+                "hpwl_um": {
+                  "count": 69,
+                  "min": 95.74,
+                  "max": 307.34,
+                  "spread": 211.6,
+                  "mean": 191.58742,
+                  "stdev": 52.974293,
+                  "p50": 194.18,
+                  "p90": 259.74,
+                  "p99": 290.8568
+                },
+                "edge_um": {
+                  "count": 547,
+                  "min": 2.55,
+                  "max": 165.546,
+                  "spread": 162.996,
+                  "mean": 58.836212,
+                  "stdev": 30.076444,
+                  "p50": 54.73,
+                  "p90": 103.0244,
+                  "p99": 136.7792
+                }
+              },
+              {
+                "level": 4,
+                "nets": 547,
+                "loads": 4375,
+                "total_star_um": 86889.994,
+                "star_um": {
+                  "count": 547,
+                  "min": 79.022,
+                  "max": 575.524,
+                  "spread": 496.502,
+                  "mean": 158.848252,
+                  "stdev": 68.630857,
+                  "p50": 142.974,
+                  "p90": 224.7152,
+                  "p99": 414.76076
+                },
+                "hpwl_um": {
+                  "count": 547,
+                  "min": 28.36,
+                  "max": 192.06,
+                  "spread": 163.7,
+                  "mean": 63.287642,
+                  "stdev": 25.295081,
+                  "p50": 57.18,
+                  "p90": 92.504,
+                  "p99": 160.6932
+                },
+                "edge_um": {
+                  "count": 4375,
+                  "min": 2.337,
+                  "max": 116.143,
+                  "spread": 113.806,
+                  "mean": 19.86057,
+                  "stdev": 12.811577,
+                  "p50": 17.203,
+                  "p90": 34.081,
+                  "p99": 69.0946
+                }
+              }
+            ],
+            "totals": {
+              "nets": 628,
+              "loads": 5002,
+              "total_star_um": 134282.211,
+              "star_um": {
+                "count": 628,
+                "min": 79.022,
+                "max": 1757.94,
+                "spread": 1678.918,
+                "mean": 213.825177,
+                "stdev": 197.78069,
+                "p50": 149.975,
+                "p90": 402.0418,
+                "p99": 1305.84315
+              },
+              "hpwl_um": {
+                "count": 628,
+                "min": 28.36,
+                "max": 963.06,
+                "spread": 934.7,
+                "mean": 87.770019,
+                "stdev": 90.152431,
+                "p50": 59.94,
+                "p90": 160.932,
+                "p99": 580.3918
+              },
+              "edge_um": {
+                "count": 5002,
+                "min": 2.337,
+                "max": 452.79,
+                "spread": 450.453,
+                "mean": 26.845704,
+                "stdev": 31.554701,
+                "p50": 18.93,
+                "p90": 51.2576,
+                "p99": 142.06035
+              }
+            }
+          },
+          "slope_evidence": {
+            "pin_level": {
+              "n": 4375,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 19.86057005714286,
+              "y_mean": 4.362224867041472e-17,
+              "x_stdev": 12.811577393487523,
+              "y_stdev": 0.016688931765556355,
+              "slope_ns_per_um": 0.00029848223242802033,
+              "slope_ps_per_um": 0.29848223242802036,
+              "pearson_r": 0.22913558968614034,
+              "spearman_rho": 0.20335056341242816
+            },
+            "leaf_net_star": {
+              "n": 547,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 158.84825228519196,
+              "y_mean": -2.249639592539299e-06,
+              "x_stdev": 68.63085689872295,
+              "y_stdev": 0.016687573276848798,
+              "slope_ns_per_um": 8.248153935235253e-05,
+              "slope_ps_per_um": 0.08248153935235253,
+              "pearson_r": 0.3392212055141098,
+              "spearman_rho": 0.3752042343452663,
+              "x_definition": "net star_um"
+            },
+            "leaf_net_mean_edge": {
+              "n": 547,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 19.86020736484722,
+              "y_mean": -2.249639592539299e-06,
+              "x_stdev": 8.577529726995795,
+              "y_stdev": 0.016687573276848798,
+              "slope_ns_per_um": 0.0006594979461322949,
+              "slope_ps_per_um": 0.6594979461322948,
+              "pearson_r": 0.3389865706651534,
+              "spearman_rho": 0.374385253177269,
+              "x_definition": "mean driver->sink edge um over the net's sink loads"
+            },
+            "classified_sinks": 4375,
+            "excluded": {
+              "net_dash": 0,
+              "no_driver": 0,
+              "driver_unreached": 0
+            },
+            "edge_missing": 0,
+            "net_unresolved": 0,
+            "matched_sinks": 4375
+          },
+          "variance_decomposition": {
+            "status": "ok",
+            "method": "nested ANOVA over the uniform-depth tree: SS_total = SS_within_leaf + sum_k SS_between_k (telescoping, exact); groups = ancestor cells per BFS level; SS_k = sum_g n_g(M_g - M_parent(g))^2",
+            "n_sinks": 4375,
+            "driver_level_B": 4,
+            "total_variance_ns2": 0.00027852044347539593,
+            "within_leaf_share": 1.3774776168937664e-05,
+            "between_level": {
+              "1": {
+                "ss_ns2": 0.002563676876754642,
+                "share": 0.0021039148107169794
+              },
+              "2": {
+                "ss_ns2": 0.7413131854791174,
+                "share": 0.6083683183520661
+              },
+              "3": {
+                "ss_ns2": 0.4443527573537193,
+                "share": 0.3646638762693382
+              },
+              "4": {
+                "ss_ns2": 0.030280535559408142,
+                "share": 0.02485011579170947
+              }
+            },
+            "ss_ns2": {
+              "total": 1.218526940204857,
+              "within_leaf": 1.6784935857142396e-05,
+              "between_1": 0.002563676876754642,
+              "between_2": 0.7413131854791174,
+              "between_3": 0.4443527573537193,
+              "between_4": 0.030280535559408142
+            },
+            "ss_sum_check": {
+              "diff_ns2": -4.440892098500626e-16,
+              "ok": true
+            },
+            "excluded": {
+              "driver_level_mismatch": 0,
+              "incomplete_chain": 0
+            },
+            "parent_anomalies": 0,
+            "node_arrival_per_level": {
+              "status": "ok",
+              "cells_with_output_arrival": 628,
+              "per_level": [
+                {
+                  "min": 0.232356,
+                  "max": 0.232356,
+                  "spread": 0.0,
+                  "mean": 0.232356,
+                  "stdev": 0.0,
+                  "p50": 0.232356,
+                  "p90": 0.232356,
+                  "p99": 0.232356,
+                  "level": 0,
+                  "cells": 1
+                },
+                {
+                  "min": 0.434783,
+                  "max": 0.445603,
+                  "spread": 0.01082,
+                  "mean": 0.440193,
+                  "stdev": 0.00541,
+                  "p50": 0.440193,
+                  "p90": 0.444521,
+                  "p99": 0.445495,
+                  "level": 1,
+                  "cells": 2
+                },
+                {
+                  "min": 0.651046,
+                  "max": 0.679187,
+                  "spread": 0.028141,
+                  "mean": 0.66528,
+                  "stdev": 0.008297,
+                  "p50": 0.664265,
+                  "p90": 0.675597,
+                  "p99": 0.678828,
+                  "level": 2,
+                  "cells": 9
+                },
+                {
+                  "min": 0.841746,
+                  "max": 0.893838,
+                  "spread": 0.052092,
+                  "mean": 0.865176,
+                  "stdev": 0.013915,
+                  "p50": 0.865692,
+                  "p90": 0.886715,
+                  "p99": 0.892907,
+                  "level": 3,
+                  "cells": 69
+                },
+                {
+                  "min": 0.989171,
+                  "max": 1.059766,
+                  "spread": 0.070595,
+                  "mean": 1.020843,
+                  "stdev": 0.016661,
+                  "p50": 1.020507,
+                  "p90": 1.04594,
+                  "p99": 1.054608,
+                  "level": 4,
+                  "cells": 547
+                }
+              ],
+              "unreached_cells": 0
+            },
+            "parent_anomaly_sample": []
+          },
+          "residual_structure": {
+            "ok": true,
+            "reason": null,
+            "classified_sinks": 4375,
+            "excluded": {
+              "net_dash": 0,
+              "no_driver": 0,
+              "driver_unreached": 0
+            },
+            "within_leaf": {
+              "n": 4375,
+              "residual_stdev": 6.193994484455755e-05,
+              "residual_mean": -7.359192620372467e-19,
+              "positions_missing": 0,
+              "spatial": {
+                "n": 4375,
+                "grid": "8x8",
+                "between_share": 0.011901016337427713,
+                "perm_p": 0.8706467661691543,
+                "nn_corr": 0.4482630147926952,
+                "permutations": 200,
+                "seed": 20261221,
+                "method": "between_share = sum_c n_c(mean_c - grand_mean)^2 / sum_i(v_i - grand_mean)^2 over an 8x8 grid of the point bbox; perm_p = (1 + #{200 value-permutations with stat >= observed}) / 201, random.Random(20261221); nn_corr = Pearson r(v_i, mean of 4 nearest neighbors' values), brute-force O(n^2)"
+              }
+            },
+            "leaf_means": {
+              "n_leaf": 547,
+              "positions_missing": 0,
+              "spatial": {
+                "n": 547,
+                "grid": "8x8",
+                "between_share": 0.6464304952523912,
+                "perm_p": 0.004975124378109453,
+                "nn_corr": 0.8710114993726903,
+                "permutations": 200,
+                "seed": 20261221,
+                "method": "between_share = sum_c n_c(mean_c - grand_mean)^2 / sum_i(v_i - grand_mean)^2 over an 8x8 grid of the point bbox; perm_p = (1 + #{200 value-permutations with stat >= observed}) / 201, random.Random(20261221); nn_corr = Pearson r(v_i, mean of 4 nearest neighbors' values), brute-force O(n^2)"
+              }
+            },
+            "by_leaf_master": {
+              "sky130_fd_sc_hd__clkbuf_8": {
+                "n_sinks": 4375,
+                "residual_mean": -7.359192620372467e-19,
+                "residual_stdev": 6.193994484455755e-05
+              }
+            },
+            "by_level": {
+              "4": {
+                "n_sinks": 4375,
+                "residual_mean": -7.359192620372467e-19,
+                "residual_stdev": 6.193994484455755e-05
+              }
+            },
+            "corr_fanout": {
+              "pearson_r": -4.769577407976046e-16,
+              "n": 4375,
+              "excluded_no_fanout": 0,
+              "x_definition": "log1p(net n_loads) \u2014 resolved loads on the sink's leaf net"
+            }
+          },
+          "node_arrival_levels": {
+            "status": "ok",
+            "cells_with_output_arrival": 628,
+            "per_level": [
+              {
+                "min": 0.232356,
+                "max": 0.232356,
+                "spread": 0.0,
+                "mean": 0.232356,
+                "stdev": 0.0,
+                "p50": 0.232356,
+                "p90": 0.232356,
+                "p99": 0.232356,
+                "level": 0,
+                "cells": 1
+              },
+              {
+                "min": 0.434783,
+                "max": 0.445603,
+                "spread": 0.01082,
+                "mean": 0.440193,
+                "stdev": 0.00541,
+                "p50": 0.440193,
+                "p90": 0.444521,
+                "p99": 0.445495,
+                "level": 1,
+                "cells": 2
+              },
+              {
+                "min": 0.651046,
+                "max": 0.679187,
+                "spread": 0.028141,
+                "mean": 0.66528,
+                "stdev": 0.008297,
+                "p50": 0.664265,
+                "p90": 0.675597,
+                "p99": 0.678828,
+                "level": 2,
+                "cells": 9
+              },
+              {
+                "min": 0.841746,
+                "max": 0.893838,
+                "spread": 0.052092,
+                "mean": 0.865176,
+                "stdev": 0.013915,
+                "p50": 0.865692,
+                "p90": 0.886715,
+                "p99": 0.892907,
+                "level": 3,
+                "cells": 69
+              },
+              {
+                "min": 0.989171,
+                "max": 1.059766,
+                "spread": 0.070595,
+                "mean": 1.020843,
+                "stdev": 0.016661,
+                "p50": 1.020507,
+                "p90": 1.04594,
+                "p99": 1.054608,
+                "level": 4,
+                "cells": 547
+              }
+            ],
+            "unreached_cells": 0
+          }
+        },
+        "ref": {
+          "leg": "measurement/jpeg/ref",
+          "design": "jpeg",
+          "engine": "ref",
+          "ok": true,
+          "reason": null,
+          "wire_segments": {
+            "per_level": [
+              {
+                "level": 0,
+                "nets": 1,
+                "loads": 2,
+                "total_star_um": 342.949,
+                "star_um": {
+                  "count": 1,
+                  "min": 342.949,
+                  "max": 342.949,
+                  "spread": 0.0,
+                  "mean": 342.949,
+                  "stdev": 0.0,
+                  "p50": 342.949,
+                  "p90": 342.949,
+                  "p99": 342.949
+                },
+                "hpwl_um": {
+                  "count": 1,
+                  "min": 336.518,
+                  "max": 336.518,
+                  "spread": 0.0,
+                  "mean": 336.518,
+                  "stdev": 0.0,
+                  "p50": 336.518,
+                  "p90": 336.518,
+                  "p99": 336.518
+                },
+                "edge_um": {
+                  "count": 2,
+                  "min": 171.185,
+                  "max": 171.764,
+                  "spread": 0.579,
+                  "mean": 171.4745,
+                  "stdev": 0.2895,
+                  "p50": 171.4745,
+                  "p90": 171.7061,
+                  "p99": 171.75821
+                }
+              },
+              {
+                "level": 1,
+                "nets": 2,
+                "loads": 4,
+                "total_star_um": 761.6,
+                "star_um": {
+                  "count": 2,
+                  "min": 380.286,
+                  "max": 381.314,
+                  "spread": 1.028,
+                  "mean": 380.8,
+                  "stdev": 0.514,
+                  "p50": 380.8,
+                  "p90": 381.2112,
+                  "p99": 381.30372
+                },
+                "hpwl_um": {
+                  "count": 2,
+                  "min": 312.543,
+                  "max": 313.057,
+                  "spread": 0.514,
+                  "mean": 312.8,
+                  "stdev": 0.257,
+                  "p50": 312.8,
+                  "p90": 313.0056,
+                  "p99": 313.05186
+                },
+                "edge_um": {
+                  "count": 4,
+                  "min": 187.375,
+                  "max": 193.425,
+                  "spread": 6.05,
+                  "mean": 190.4,
+                  "stdev": 2.779905,
+                  "p50": 190.4,
+                  "p90": 193.2708,
+                  "p99": 193.40958
+                }
+              },
+              {
+                "level": 2,
+                "nets": 4,
+                "loads": 8,
+                "total_star_um": 1242.983,
+                "star_um": {
+                  "count": 4,
+                  "min": 269.288,
+                  "max": 363.129,
+                  "spread": 93.841,
+                  "mean": 310.74575,
+                  "stdev": 37.974126,
+                  "p50": 305.283,
+                  "p90": 353.2623,
+                  "p99": 362.14233
+                },
+                "hpwl_um": {
+                  "count": 4,
+                  "min": 187.375,
+                  "max": 233.164,
+                  "spread": 45.789,
+                  "mean": 211.89775,
+                  "stdev": 17.998312,
+                  "p50": 213.526,
+                  "p90": 230.5372,
+                  "p99": 232.90132
+                },
+                "edge_um": {
+                  "count": 8,
+                  "min": 92.951,
+                  "max": 193.425,
+                  "spread": 100.474,
+                  "mean": 155.372875,
+                  "stdev": 35.191719,
+                  "p50": 161.7885,
+                  "p90": 193.0659,
+                  "p99": 193.38909
+                }
+              },
+              {
+                "level": 3,
+                "nets": 8,
+                "loads": 16,
+                "total_star_um": 2744.329,
+                "star_um": {
+                  "count": 8,
+                  "min": 296.704,
+                  "max": 354.115,
+                  "spread": 57.411,
+                  "mean": 343.041125,
+                  "stdev": 19.530631,
+                  "p50": 353.086,
+                  "p90": 354.1136,
+                  "p99": 354.11486
+                },
+                "hpwl_um": {
+                  "count": 8,
+                  "min": 270.752,
+                  "max": 287.969,
+                  "spread": 17.217,
+                  "mean": 282.46525,
+                  "stdev": 6.171421,
+                  "p50": 285.251,
+                  "p90": 287.7856,
+                  "p99": 287.95066
+                },
+                "edge_um": {
+                  "count": 16,
+                  "min": 122.415,
+                  "max": 179.825,
+                  "spread": 57.41,
+                  "mean": 171.520563,
+                  "stdev": 14.778333,
+                  "p50": 174.2895,
+                  "p90": 179.824,
+                  "p99": 179.82485
+                }
+              },
+              {
+                "level": 4,
+                "nets": 16,
+                "loads": 64,
+                "total_star_um": 7284.977,
+                "star_um": {
+                  "count": 16,
+                  "min": 410.723,
+                  "max": 491.849,
+                  "spread": 81.126,
+                  "mean": 455.311062,
+                  "stdev": 24.097823,
+                  "p50": 462.119,
+                  "p90": 482.5245,
+                  "p99": 490.48805
+                },
+                "hpwl_um": {
+                  "count": 16,
+                  "min": 229.667,
+                  "max": 321.443,
+                  "spread": 91.776,
+                  "mean": 272.339375,
+                  "stdev": 24.12366,
+                  "p50": 274.7165,
+                  "p90": 301.9725,
+                  "p99": 320.477
+                },
+                "edge_um": {
+                  "count": 64,
+                  "min": 59.033,
+                  "max": 139.026,
+                  "spread": 79.993,
+                  "mean": 113.827766,
+                  "stdev": 22.524613,
+                  "p50": 116.8515,
+                  "p90": 138.8704,
+                  "p99": 139.026
+                }
+              },
+              {
+                "level": 5,
+                "nets": 64,
+                "loads": 512,
+                "total_star_um": 25675.206,
+                "star_um": {
+                  "count": 64,
+                  "min": 297.577,
+                  "max": 523.679,
+                  "spread": 226.102,
+                  "mean": 401.175094,
+                  "stdev": 44.382491,
+                  "p50": 394.441,
+                  "p90": 458.0444,
+                  "p99": 498.8444
+                },
+                "hpwl_um": {
+                  "count": 64,
+                  "min": 108.772,
+                  "max": 170.443,
+                  "spread": 61.671,
+                  "mean": 141.053094,
+                  "stdev": 13.451543,
+                  "p50": 140.332,
+                  "p90": 159.0186,
+                  "p99": 169.22836
+                },
+                "edge_um": {
+                  "count": 512,
+                  "min": 1.796,
+                  "max": 71.001,
+                  "spread": 69.205,
+                  "mean": 50.146887,
+                  "stdev": 16.225273,
+                  "p50": 52.025,
+                  "p90": 70.535,
+                  "p99": 71.001
+                }
+              },
+              {
+                "level": 6,
+                "nets": 512,
+                "loads": 4808,
+                "total_star_um": 116605.38,
+                "star_um": {
+                  "count": 512,
+                  "min": 36.42,
+                  "max": 1992.569,
+                  "spread": 1956.149,
+                  "mean": 227.744883,
+                  "stdev": 163.239182,
+                  "p50": 192.6015,
+                  "p90": 374.1159,
+                  "p99": 863.59414
+                },
+                "hpwl_um": {
+                  "count": 512,
+                  "min": 26.6,
+                  "max": 195.18,
+                  "spread": 168.58,
+                  "mean": 69.835969,
+                  "stdev": 23.582975,
+                  "p50": 66.585,
+                  "p90": 101.972,
+                  "p99": 141.52942
+                },
+                "edge_um": {
+                  "count": 4808,
+                  "min": 0.189,
+                  "max": 175.265,
+                  "spread": 175.076,
+                  "mean": 24.252367,
+                  "stdev": 19.061697,
+                  "p50": 20.001,
+                  "p90": 47.6611,
+                  "p99": 91.46115
+                }
+              }
+            ],
+            "totals": {
+              "nets": 607,
+              "loads": 5414,
+              "total_star_um": 154657.424,
+              "star_um": {
+                "count": 607,
+                "min": 36.42,
+                "max": 1992.569,
+                "spread": 1956.149,
+                "mean": 254.789825,
+                "stdev": 163.825175,
+                "p50": 213.108,
+                "p90": 441.7936,
+                "p99": 809.92892
+              },
+              "hpwl_um": {
+                "count": 607,
+                "min": 26.6,
+                "max": 336.518,
+                "spread": 309.918,
+                "mean": 87.661079,
+                "stdev": 53.335223,
+                "p50": 69.985,
+                "p90": 144.2262,
+                "p99": 287.95442
+              },
+              "edge_um": {
+                "count": 5414,
+                "min": 0.189,
+                "max": 193.425,
+                "spread": 193.236,
+                "mean": 28.566203,
+                "stdev": 24.771088,
+                "p50": 22.0105,
+                "p90": 59.6178,
+                "p99": 132.975
+              }
+            }
+          },
+          "slope_evidence": {
+            "pin_level": {
+              "n": 4375,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 26.1664624,
+              "y_mean": 1.572329568131993e-16,
+              "x_stdev": 18.93637606376266,
+              "y_stdev": 0.009137555518836882,
+              "slope_ns_per_um": 6.222975406331962e-05,
+              "slope_ps_per_um": 0.06222975406331961,
+              "pearson_r": 0.12896294012870543,
+              "spearman_rho": 0.09435215968079436
+            },
+            "leaf_net_star": {
+              "n": 512,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 227.7448828125,
+              "y_mean": -0.0022016873320379474,
+              "x_stdev": 163.23918153278666,
+              "y_stdev": 0.008381840344114742,
+              "slope_ns_per_um": 2.4996237152801455e-05,
+              "slope_ps_per_um": 0.024996237152801453,
+              "pearson_r": 0.4868101904479422,
+              "spearman_rho": 0.4869529703253568,
+              "x_definition": "net star_um"
+            },
+            "leaf_net_mean_edge": {
+              "n": 512,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 26.55459261630255,
+              "y_mean": -0.0022016873320379474,
+              "x_stdev": 14.052905543705084,
+              "y_stdev": 0.008381840344114742,
+              "slope_ns_per_um": 6.80947027083312e-05,
+              "slope_ps_per_um": 0.06809470270833119,
+              "pearson_r": 0.1141668638270781,
+              "spearman_rho": 0.1417915865577185,
+              "x_definition": "mean driver->sink edge um over the net's sink loads"
+            },
+            "classified_sinks": 4375,
+            "excluded": {
+              "net_dash": 0,
+              "no_driver": 0,
+              "driver_unreached": 0
+            },
+            "edge_missing": 0,
+            "net_unresolved": 0,
+            "matched_sinks": 4375
+          },
+          "variance_decomposition": {
+            "status": "ok",
+            "method": "nested ANOVA over the uniform-depth tree: SS_total = SS_within_leaf + sum_k SS_between_k (telescoping, exact); groups = ancestor cells per BFS level; SS_k = sum_g n_g(M_g - M_parent(g))^2",
+            "n_sinks": 4375,
+            "driver_level_B": 6,
+            "total_variance_ns2": 8.349492085982635e-05,
+            "within_leaf_share": 0.00036586880404812603,
+            "between_level": {
+              "1": {
+                "ss_ns2": 0.04892372952816086,
+                "share": 0.13393110184591375
+              },
+              "2": {
+                "ss_ns2": 0.0038149059004278993,
+                "share": 0.010443491442913986
+              },
+              "3": {
+                "ss_ns2": 0.08048212191652689,
+                "share": 0.22032374414491648
+              },
+              "4": {
+                "ss_ns2": 0.035481716115180584,
+                "share": 0.09713293284304302
+              },
+              "5": {
+                "ss_ns2": 0.17785628377085708,
+                "share": 0.48689027360310183
+              },
+              "6": {
+                "ss_ns2": 0.01859787321316246,
+                "share": 0.05091258731605305
+              }
+            },
+            "ss_ns2": {
+              "total": 0.3652902787617403,
+              "within_leaf": 0.0001336483174209645,
+              "between_1": 0.04892372952816086,
+              "between_2": 0.0038149059004278993,
+              "between_3": 0.08048212191652689,
+              "between_4": 0.035481716115180584,
+              "between_5": 0.17785628377085708,
+              "between_6": 0.01859787321316246
+            },
+            "ss_sum_check": {
+              "diff_ns2": -3.552713678800501e-15,
+              "ok": true
+            },
+            "excluded": {
+              "driver_level_mismatch": 0,
+              "incomplete_chain": 0
+            },
+            "parent_anomalies": 0,
+            "node_arrival_per_level": {
+              "status": "ok",
+              "cells_with_output_arrival": 607,
+              "per_level": [
+                {
+                  "min": 0.220801,
+                  "max": 0.220801,
+                  "spread": 0.0,
+                  "mean": 0.220801,
+                  "stdev": 0.0,
+                  "p50": 0.220801,
+                  "p90": 0.220801,
+                  "p99": 0.220801,
+                  "level": 0,
+                  "cells": 1
+                },
+                {
+                  "min": 0.373635,
+                  "max": 0.373686,
+                  "spread": 5.1e-05,
+                  "mean": 0.373661,
+                  "stdev": 2.6e-05,
+                  "p50": 0.373661,
+                  "p90": 0.373681,
+                  "p99": 0.373685,
+                  "level": 1,
+                  "cells": 2
+                },
+                {
+                  "min": 0.521151,
+                  "max": 0.525337,
+                  "spread": 0.004186,
+                  "mean": 0.523447,
+                  "stdev": 0.00162,
+                  "p50": 0.52365,
+                  "p90": 0.525097,
+                  "p99": 0.525313,
+                  "level": 2,
+                  "cells": 4
+                },
+                {
+                  "min": 0.669704,
+                  "max": 0.678634,
+                  "spread": 0.00893,
+                  "mean": 0.674691,
+                  "stdev": 0.003219,
+                  "p50": 0.675115,
+                  "p90": 0.67834,
+                  "p99": 0.678605,
+                  "level": 3,
+                  "cells": 8
+                },
+                {
+                  "min": 0.837688,
+                  "max": 0.853987,
+                  "spread": 0.016299,
+                  "mean": 0.846174,
+                  "stdev": 0.004615,
+                  "p50": 0.847189,
+                  "p90": 0.851465,
+                  "p99": 0.853635,
+                  "level": 4,
+                  "cells": 16
+                },
+                {
+                  "min": 1.053927,
+                  "max": 1.078282,
+                  "spread": 0.024355,
+                  "mean": 1.066691,
+                  "stdev": 0.005789,
+                  "p50": 1.06768,
+                  "p90": 1.074263,
+                  "p99": 1.077784,
+                  "level": 5,
+                  "cells": 64
+                },
+                {
+                  "min": 1.213495,
+                  "max": 1.267598,
+                  "spread": 0.054103,
+                  "mean": 1.236913,
+                  "stdev": 0.008305,
+                  "p50": 1.23628,
+                  "p90": 1.247525,
+                  "p99": 1.261188,
+                  "level": 6,
+                  "cells": 512
+                }
+              ],
+              "unreached_cells": 0
+            },
+            "parent_anomaly_sample": []
+          },
+          "residual_structure": {
+            "ok": true,
+            "reason": null,
+            "classified_sinks": 4375,
+            "excluded": {
+              "net_dash": 0,
+              "no_driver": 0,
+              "driver_unreached": 0
+            },
+            "within_leaf": {
+              "n": 4375,
+              "residual_stdev": 0.0001747803960376494,
+              "residual_mean": 2.1316282072803004e-18,
+              "positions_missing": 0,
+              "spatial": {
+                "n": 4375,
+                "grid": "8x8",
+                "between_share": 0.0450543648138607,
+                "perm_p": 0.004975124378109453,
+                "nn_corr": 0.781427637858786,
+                "permutations": 200,
+                "seed": 20261221,
+                "method": "between_share = sum_c n_c(mean_c - grand_mean)^2 / sum_i(v_i - grand_mean)^2 over an 8x8 grid of the point bbox; perm_p = (1 + #{200 value-permutations with stat >= observed}) / 201, random.Random(20261221); nn_corr = Pearson r(v_i, mean of 4 nearest neighbors' values), brute-force O(n^2)"
+              }
+            },
+            "leaf_means": {
+              "n_leaf": 512,
+              "positions_missing": 0,
+              "spatial": {
+                "n": 512,
+                "grid": "8x8",
+                "between_share": 0.7537951324949025,
+                "perm_p": 0.004975124378109453,
+                "nn_corr": 0.9360423108491399,
+                "permutations": 200,
+                "seed": 20261221,
+                "method": "between_share = sum_c n_c(mean_c - grand_mean)^2 / sum_i(v_i - grand_mean)^2 over an 8x8 grid of the point bbox; perm_p = (1 + #{200 value-permutations with stat >= observed}) / 201, random.Random(20261221); nn_corr = Pearson r(v_i, mean of 4 nearest neighbors' values), brute-force O(n^2)"
+              }
+            },
+            "by_leaf_master": {
+              "sky130_fd_sc_hd__clkbuf_16": {
+                "n_sinks": 4375,
+                "residual_mean": 2.1316282072803004e-18,
+                "residual_stdev": 0.0001747803960376494
+              }
+            },
+            "by_level": {
+              "6": {
+                "n_sinks": 4375,
+                "residual_mean": 2.1316282072803004e-18,
+                "residual_stdev": 0.0001747803960376494
+              }
+            },
+            "corr_fanout": {
+              "pearson_r": -1.474209058917853e-14,
+              "n": 4375,
+              "excluded_no_fanout": 0,
+              "x_definition": "log1p(net n_loads) \u2014 resolved loads on the sink's leaf net"
+            }
+          },
+          "node_arrival_levels": {
+            "status": "ok",
+            "cells_with_output_arrival": 607,
+            "per_level": [
+              {
+                "min": 0.220801,
+                "max": 0.220801,
+                "spread": 0.0,
+                "mean": 0.220801,
+                "stdev": 0.0,
+                "p50": 0.220801,
+                "p90": 0.220801,
+                "p99": 0.220801,
+                "level": 0,
+                "cells": 1
+              },
+              {
+                "min": 0.373635,
+                "max": 0.373686,
+                "spread": 5.1e-05,
+                "mean": 0.373661,
+                "stdev": 2.6e-05,
+                "p50": 0.373661,
+                "p90": 0.373681,
+                "p99": 0.373685,
+                "level": 1,
+                "cells": 2
+              },
+              {
+                "min": 0.521151,
+                "max": 0.525337,
+                "spread": 0.004186,
+                "mean": 0.523447,
+                "stdev": 0.00162,
+                "p50": 0.52365,
+                "p90": 0.525097,
+                "p99": 0.525313,
+                "level": 2,
+                "cells": 4
+              },
+              {
+                "min": 0.669704,
+                "max": 0.678634,
+                "spread": 0.00893,
+                "mean": 0.674691,
+                "stdev": 0.003219,
+                "p50": 0.675115,
+                "p90": 0.67834,
+                "p99": 0.678605,
+                "level": 3,
+                "cells": 8
+              },
+              {
+                "min": 0.837688,
+                "max": 0.853987,
+                "spread": 0.016299,
+                "mean": 0.846174,
+                "stdev": 0.004615,
+                "p50": 0.847189,
+                "p90": 0.851465,
+                "p99": 0.853635,
+                "level": 4,
+                "cells": 16
+              },
+              {
+                "min": 1.053927,
+                "max": 1.078282,
+                "spread": 0.024355,
+                "mean": 1.066691,
+                "stdev": 0.005789,
+                "p50": 1.06768,
+                "p90": 1.074263,
+                "p99": 1.077784,
+                "level": 5,
+                "cells": 64
+              },
+              {
+                "min": 1.213495,
+                "max": 1.267598,
+                "spread": 0.054103,
+                "mean": 1.236913,
+                "stdev": 0.008305,
+                "p50": 1.23628,
+                "p90": 1.247525,
+                "p99": 1.261188,
+                "level": 6,
+                "cells": 512
+              }
+            ],
+            "unreached_cells": 0
+          }
+        }
+      },
+      "stage_summaries": {
+        "ours_cts": {
+          "exit": 0,
+          "runtime_ms": 1769,
+          "completed": true,
+          "sinks": 4375,
+          "tree_depth": 5,
+          "inserted": 628,
+          "first_error": null,
+          "failure_class": null
+        },
+        "ref_cts": {
+          "exit": 0,
+          "runtime_s": 8.802,
+          "sinks": 4375,
+          "inserted": 1040,
+          "first_error": null
+        },
+        "analysis_ours": {
+          "ok": true,
+          "runtime_s": 5.968,
+          "wcs_setup": 0.06828915404222778,
+          "wcs_hold": 0.06828915404222778,
+          "lat_min": 0.989181,
+          "lat_max": 1.060335
+        },
+        "analysis_ref": {
+          "ok": true,
+          "runtime_s": 8.902,
+          "wcs_setup": -0.047685079456998784,
+          "wcs_hold": -0.047685079456998784,
+          "lat_min": 1.213513,
+          "lat_max": 1.269902
+        },
+        "geometry_ours": {
+          "ok": true,
+          "reason": null,
+          "resolved_nets": 628,
+          "measurable_nets": 628,
+          "edges": 5002,
+          "sink_points_resolved": 4375
+        },
+        "geometry_ref": {
+          "ok": true,
+          "reason": null,
+          "resolved_nets": 607,
+          "measurable_nets": 607,
+          "edges": 5414,
+          "sink_points_resolved": 4375
+        }
+      },
+      "arrival_stats": {
+        "ours": {
+          "count": 4375,
+          "min": 0.989181,
+          "max": 1.060335,
+          "spread": 0.071154,
+          "mean": 1.020986,
+          "stdev": 0.016689,
+          "p50": 1.020667,
+          "p90": 1.046148,
+          "p99": 1.055439
+        },
+        "ref": {
+          "count": 4375,
+          "min": 1.213513,
+          "max": 1.269902,
+          "spread": 0.056389,
+          "mean": 1.2394,
+          "stdev": 0.009138,
+          "p50": 1.23779,
+          "p90": 1.250482,
+          "p99": 1.265677
+        }
+      },
+      "arrival_per_level": {
+        "ours": [
+          {
+            "min": 0.989181,
+            "max": 1.060335,
+            "spread": 0.071154,
+            "mean": 1.020986,
+            "stdev": 0.016689,
+            "p50": 1.020667,
+            "p90": 1.046148,
+            "p99": 1.055439,
+            "level": 4,
+            "sinks": 4375
+          }
+        ],
+        "ref": [
+          {
+            "min": 1.213513,
+            "max": 1.269902,
+            "spread": 0.056389,
+            "mean": 1.2394,
+            "stdev": 0.009138,
+            "p50": 1.23779,
+            "p90": 1.250482,
+            "p99": 1.265677,
+            "level": 6,
+            "sinks": 4375
+          }
+        ]
+      },
+      "level_loads": {
+        "ours": [
+          {
+            "level": 0,
+            "buffers": 1,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 1,
+            "buffers": 2,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 6,
+            "fanout_mean": 5.5
+          },
+          {
+            "level": 2,
+            "buffers": 9,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 8,
+            "fanout_max": 9,
+            "fanout_mean": 8.667
+          },
+          {
+            "level": 3,
+            "buffers": 69,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 8,
+            "fanout_max": 9,
+            "fanout_mean": 8.928
+          },
+          {
+            "level": 4,
+            "buffers": 547,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 8,
+            "fanout_max": 9,
+            "fanout_mean": 8.998
+          },
+          {
+            "level": 5,
+            "buffers": 0,
+            "sinks": 4375,
+            "dummies": 0,
+            "fanout_min": null,
+            "fanout_max": null,
+            "fanout_mean": null
+          }
+        ],
+        "ref": [
+          {
+            "level": 0,
+            "buffers": 1,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 1,
+            "buffers": 2,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 2,
+            "buffers": 4,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 3,
+            "buffers": 8,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 4,
+            "buffers": 16,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 5,
+            "fanout_mean": 5.0
+          },
+          {
+            "level": 5,
+            "buffers": 64,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 9,
+            "fanout_max": 9,
+            "fanout_mean": 9.0
+          },
+          {
+            "level": 6,
+            "buffers": 512,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 31,
+            "fanout_mean": 10.391
+          },
+          {
+            "level": 7,
+            "buffers": 0,
+            "sinks": 4375,
+            "dummies": 433,
+            "fanout_min": null,
+            "fanout_max": null,
+            "fanout_mean": null
+          }
+        ]
+      }
+    },
+    "picorv32": {
+      "comparison": {
+        "legs_ok": {
+          "ours": true,
+          "ref": true
+        },
+        "metrics": {
+          "wcs_setup": {
+            "ours": -0.04201611399947975,
+            "ref": -0.034164505524969524,
+            "delta_ours_minus_ref": -0.007852
+          },
+          "wcs_hold": {
+            "ours": -0.04201611399947975,
+            "ref": -0.034164505524969524,
+            "delta_ours_minus_ref": -0.007852
+          },
+          "lat_min": {
+            "ours": 0.724697,
+            "ref": 0.757265,
+            "delta_ours_minus_ref": -0.032568
+          },
+          "lat_max": {
+            "ours": 0.766919,
+            "ref": 0.793474,
+            "delta_ours_minus_ref": -0.026555
+          },
+          "lat_spread": {
+            "ours": 0.04222199999999998,
+            "ref": 0.03620900000000005,
+            "delta_ours_minus_ref": 0.006013
+          },
+          "sink_pins": {
+            "ours": 1597,
+            "ref": 1597,
+            "delta_ours_minus_ref": 0
+          },
+          "wns_setup_ns": {
+            "ours": -1.784209,
+            "ref": -1.779235,
+            "delta_ours_minus_ref": -0.004974
+          },
+          "tns_setup_ns": {
+            "ours": -95.883055,
+            "ref": -96.036078,
+            "delta_ours_minus_ref": 0.153023
+          },
+          "wns_hold_ns": {
+            "ours": 0.426558,
+            "ref": 0.401982,
+            "delta_ours_minus_ref": 0.024576
+          },
+          "tns_hold_ns": {
+            "ours": 0.0,
+            "ref": 0.0,
+            "delta_ours_minus_ref": 0.0
+          },
+          "clock_net_hpwl_dbu": {
+            "ours": 16258054,
+            "ref": 12749174,
+            "delta_ours_minus_ref": 3508880
+          },
+          "clock_net_count": {
+            "ours": 231,
+            "ref": 198,
+            "delta_ours_minus_ref": 33
+          },
+          "clock_cell_instances": {
+            "ours": 236,
+            "ref": 253,
+            "delta_ours_minus_ref": -17
+          },
+          "def_components": {
+            "ours": 10441,
+            "ref": 10458,
+            "delta_ours_minus_ref": -17
+          },
+          "def_signal_nets": {
+            "ours": 7041,
+            "ref": 7008,
+            "delta_ours_minus_ref": 33
+          }
+        },
+        "arrival": {
+          "ours": {
+            "count": 1597,
+            "min": 0.724697,
+            "max": 0.766919,
+            "spread": 0.042222,
+            "mean": 0.751731,
+            "stdev": 0.010009,
+            "p50": 0.754794,
+            "p90": 0.763304,
+            "p99": 0.766222
+          },
+          "ref": {
+            "count": 1597,
+            "min": 0.757265,
+            "max": 0.793474,
+            "spread": 0.036209,
+            "mean": 0.780073,
+            "stdev": 0.006687,
+            "p50": 0.780417,
+            "p90": 0.788795,
+            "p99": 0.793261
+          },
+          "delta_ours_minus_ref": {
+            "min": -0.032568,
+            "max": -0.026555,
+            "spread": 0.006013,
+            "mean": -0.028342,
+            "stdev": 0.003322,
+            "p50": -0.025623,
+            "p90": -0.025491,
+            "p99": -0.027039
+          }
+        },
+        "engine_mix": {
+          "ours": {
+            "tree": {
+              "sky130_fd_sc_hd__clkbuf_16": 4,
+              "sky130_fd_sc_hd__clkbuf_8": 226
+            },
+            "dummy": {
+              "sky130_fd_sc_hd__clkbuf_1": 3,
+              "sky130_fd_sc_hd__clkbuf_16": 3
+            },
+            "total": 236,
+            "dummy_cells": 6,
+            "tree_cells": 230
+          },
+          "ref": {
+            "tree": {
+              "sky130_fd_sc_hd__clkbuf_16": 129,
+              "sky130_fd_sc_hd__clkbuf_8": 68
+            },
+            "dummy": {
+              "sky130_fd_sc_hd__bufinv_16": 4,
+              "sky130_fd_sc_hd__clkbuf_4": 19,
+              "sky130_fd_sc_hd__clkbuf_8": 15,
+              "sky130_fd_sc_hd__clkinv_2": 11,
+              "sky130_fd_sc_hd__clkinvlp_4": 6,
+              "sky130_fd_sc_hd__inv_6": 1
+            },
+            "total": 253,
+            "dummy_cells": 56,
+            "tree_cells": 197
+          }
+        },
+        "measurement_deltas": {
+          "legs_ok": {
+            "ours": true,
+            "ref": true
+          },
+          "edge_stdev_um": {
+            "ours": 19.217532,
+            "ref": 21.764421,
+            "delta_ours_minus_ref": -2.546889,
+            "ratio_ours_over_ref": 0.882979243968861
+          },
+          "star_stdev_um": {
+            "ours": 111.694053,
+            "ref": 250.750264,
+            "delta_ours_minus_ref": -139.056211,
+            "ratio_ours_over_ref": 0.4454394233459312
+          },
+          "hpwl_stdev_um": {
+            "ours": 51.821717,
+            "ref": 45.081714,
+            "delta_ours_minus_ref": 6.740003,
+            "ratio_ours_over_ref": 1.1495063608273635
+          },
+          "slope_pin_ps_per_um": {
+            "ours": -0.016301915238377804,
+            "ref": 0.0071598515606890855,
+            "delta_ours_minus_ref": -0.023462,
+            "ratio_ours_over_ref": -2.2768510073425126
+          },
+          "pearson_pin": {
+            "ours": -0.012765787610674593,
+            "ref": 0.011634467045888133,
+            "delta_ours_minus_ref": -0.0244,
+            "ratio_ours_over_ref": -1.0972387098028948
+          },
+          "slope_leaf_star_ps_per_um": {
+            "ours": -0.01391424960457578,
+            "ref": 0.04905638857478473,
+            "delta_ours_minus_ref": -0.062971,
+            "ratio_ours_over_ref": -0.28363787080176106
+          },
+          "within_leaf_share": {
+            "ours": 2.1036539329833038e-05,
+            "ref": 0.0002534919016066282,
+            "delta_ours_minus_ref": -0.000232,
+            "ratio_ours_over_ref": 0.08298702718510428
+          },
+          "total_variance_ns2": {
+            "ours": 0.00010017440361810128,
+            "ref": 4.471824578316573e-05,
+            "delta_ours_minus_ref": 5.5e-05,
+            "ratio_ours_over_ref": 2.240123731682966
+          },
+          "residual_within_perm_p": {
+            "ours": 0.8208955223880597,
+            "ref": 0.024875621890547265,
+            "delta_ours_minus_ref": 0.79602,
+            "ratio_ours_over_ref": 33.0
+          },
+          "residual_within_between_share": {
+            "ours": 0.033618322652325755,
+            "ref": 0.055219366502277004,
+            "delta_ours_minus_ref": -0.021601,
+            "ratio_ours_over_ref": 0.6088139865012664
+          },
+          "residual_within_nn_corr": {
+            "ours": 0.47554486795518053,
+            "ref": 0.7773281434829842,
+            "delta_ours_minus_ref": -0.301783,
+            "ratio_ours_over_ref": 0.6117684943509192
+          },
+          "residual_leaf_perm_p": {
+            "ours": 0.004975124378109453,
+            "ref": 0.004975124378109453,
+            "delta_ours_minus_ref": 0.0,
+            "ratio_ours_over_ref": 1.0
+          },
+          "between_level_share": {
+            "1": {
+              "ours": 0.6906690978936478,
+              "ref": 0.45386322044485505,
+              "delta_ours_minus_ref": 0.236806
+            },
+            "2": {
+              "ours": 0.29305514266535293,
+              "ref": 0.5333843560791189,
+              "delta_ours_minus_ref": -0.240329
+            },
+            "3": {
+              "ours": 0.01625472290166526,
+              "ref": 0.012498931574418597,
+              "delta_ours_minus_ref": 0.003756
+            }
+          }
+        },
+        "geometry": {
+          "ours_ok": true,
+          "ref_ok": true
+        }
+      },
+      "measurement": {
+        "ours": {
+          "leg": "measurement/picorv32/ours",
+          "design": "picorv32",
+          "engine": "ours",
+          "ok": true,
+          "reason": null,
+          "wire_segments": {
+            "per_level": [
+              {
+                "level": 0,
+                "nets": 1,
+                "loads": 4,
+                "total_star_um": 847.79,
+                "star_um": {
+                  "count": 1,
+                  "min": 847.79,
+                  "max": 847.79,
+                  "spread": 0.0,
+                  "mean": 847.79,
+                  "stdev": 0.0,
+                  "p50": 847.79,
+                  "p90": 847.79,
+                  "p99": 847.79
+                },
+                "hpwl_um": {
+                  "count": 1,
+                  "min": 450.395,
+                  "max": 450.395,
+                  "spread": 0.0,
+                  "mean": 450.395,
+                  "stdev": 0.0,
+                  "p50": 450.395,
+                  "p90": 450.395,
+                  "p99": 450.395
+                },
+                "edge_um": {
+                  "count": 4,
+                  "min": 192.139,
+                  "max": 233.674,
+                  "spread": 41.535,
+                  "mean": 211.9475,
+                  "stdev": 15.559807,
+                  "p50": 210.9885,
+                  "p90": 229.0126,
+                  "p99": 233.20786
+                }
+              },
+              {
+                "level": 1,
+                "nets": 4,
+                "loads": 28,
+                "total_star_um": 2657.993,
+                "star_um": {
+                  "count": 4,
+                  "min": 521.415,
+                  "max": 909.6,
+                  "spread": 388.185,
+                  "mean": 664.49825,
+                  "stdev": 150.711738,
+                  "p50": 613.489,
+                  "p90": 835.9227,
+                  "p99": 902.23227
+                },
+                "hpwl_um": {
+                  "count": 4,
+                  "min": 248.14,
+                  "max": 376.9,
+                  "spread": 128.76,
+                  "mean": 299.79,
+                  "stdev": 48.924206,
+                  "p50": 287.06,
+                  "p90": 355.3,
+                  "p99": 374.74
+                },
+                "edge_um": {
+                  "count": 28,
+                  "min": 3.251,
+                  "max": 192.445,
+                  "spread": 189.194,
+                  "mean": 94.928321,
+                  "stdev": 47.523105,
+                  "p50": 97.21,
+                  "p90": 145.4504,
+                  "p99": 186.4321
+                }
+              },
+              {
+                "level": 2,
+                "nets": 25,
+                "loads": 200,
+                "total_star_um": 8917.798,
+                "star_um": {
+                  "count": 25,
+                  "min": 268.69,
+                  "max": 496.048,
+                  "spread": 227.358,
+                  "mean": 356.71192,
+                  "stdev": 52.447866,
+                  "p50": 349.544,
+                  "p90": 415.1512,
+                  "p99": 492.11392
+                },
+                "hpwl_um": {
+                  "count": 25,
+                  "min": 115.2,
+                  "max": 232.64,
+                  "spread": 117.44,
+                  "mean": 148.088,
+                  "stdev": 23.844823,
+                  "p50": 148.26,
+                  "p90": 170.492,
+                  "p99": 219.3536
+                },
+                "edge_um": {
+                  "count": 200,
+                  "min": 2.549,
+                  "max": 95.986,
+                  "spread": 93.437,
+                  "mean": 44.58899,
+                  "stdev": 19.303435,
+                  "p50": 42.4655,
+                  "p90": 71.0727,
+                  "p99": 91.08045
+                }
+              },
+              {
+                "level": 3,
+                "nets": 200,
+                "loads": 1600,
+                "total_star_um": 26741.073,
+                "star_um": {
+                  "count": 200,
+                  "min": 87.566,
+                  "max": 244.374,
+                  "spread": 156.808,
+                  "mean": 133.705365,
+                  "stdev": 26.19778,
+                  "p50": 129.465,
+                  "p90": 163.8956,
+                  "p99": 227.82106
+                },
+                "hpwl_um": {
+                  "count": 200,
+                  "min": 32.72,
+                  "max": 116.88,
+                  "spread": 84.16,
+                  "mean": 52.232505,
+                  "stdev": 10.671376,
+                  "p50": 50.32,
+                  "p90": 64.982,
+                  "p99": 85.4678
+                },
+                "edge_um": {
+                  "count": 1600,
+                  "min": 2.337,
+                  "max": 55.303,
+                  "spread": 52.966,
+                  "mean": 16.713171,
+                  "stdev": 7.848122,
+                  "p50": 16.027,
+                  "p90": 26.9909,
+                  "p99": 37.2496
+                }
+              }
+            ],
+            "totals": {
+              "nets": 230,
+              "loads": 1832,
+              "total_star_um": 39164.654,
+              "star_um": {
+                "count": 230,
+                "min": 87.566,
+                "max": 909.6,
+                "spread": 822.034,
+                "mean": 170.281104,
+                "stdev": 111.694053,
+                "p50": 134.544,
+                "p90": 322.3742,
+                "p99": 634.7074
+              },
+              "hpwl_um": {
+                "count": 230,
+                "min": 32.72,
+                "max": 450.395,
+                "spread": 417.675,
+                "mean": 68.68807,
+                "stdev": 51.821717,
+                "p50": 51.81,
+                "p90": 129.596,
+                "p99": 294.5528
+              },
+              "edge_um": {
+                "count": 1832,
+                "min": 2.337,
+                "max": 233.674,
+                "spread": 231.337,
+                "mean": 21.378086,
+                "stdev": 19.217532,
+                "p50": 17.0825,
+                "p90": 35.7297,
+                "p99": 95.64624
+              }
+            }
+          },
+          "slope_evidence": {
+            "pin_level": {
+              "n": 1597,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 16.736059486537258,
+              "y_mean": -7.508083071979769e-17,
+              "x_stdev": 7.837677090178668,
+              "y_stdev": 0.010008716382139184,
+              "slope_ns_per_um": -1.6301915238377804e-05,
+              "slope_ps_per_um": -0.016301915238377804,
+              "pearson_r": -0.012765787610674593,
+              "spearman_rho": 0.002111333557309077
+            },
+            "leaf_net_star": {
+              "n": 200,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 133.705365,
+              "y_mean": -4.0737527395866496e-06,
+              "x_stdev": 26.19777964965304,
+              "y_stdev": 0.010012753363452165,
+              "slope_ns_per_um": -1.391424960457578e-05,
+              "slope_ps_per_um": -0.01391424960457578,
+              "pearson_r": -0.03640581485423399,
+              "spearman_rho": 0.0010950273756843922,
+              "x_definition": "net star_um"
+            },
+            "leaf_net_mean_edge": {
+              "n": 200,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 16.72936375,
+              "y_mean": -4.0737527395866496e-06,
+              "x_stdev": 3.2552294479345028,
+              "y_stdev": 0.010012753363452165,
+              "slope_ns_per_um": -0.00011446789174889956,
+              "slope_ps_per_um": -0.11446789174889957,
+              "pearson_r": -0.037214464247576975,
+              "spearman_rho": 0.0023250581264531614,
+              "x_definition": "mean driver->sink edge um over the net's sink loads"
+            },
+            "classified_sinks": 1597,
+            "excluded": {
+              "net_dash": 0,
+              "no_driver": 0,
+              "driver_unreached": 0
+            },
+            "edge_missing": 0,
+            "net_unresolved": 0,
+            "matched_sinks": 1597
+          },
+          "variance_decomposition": {
+            "status": "ok",
+            "method": "nested ANOVA over the uniform-depth tree: SS_total = SS_within_leaf + sum_k SS_between_k (telescoping, exact); groups = ancestor cells per BFS level; SS_k = sum_g n_g(M_g - M_parent(g))^2",
+            "n_sinks": 1597,
+            "driver_level_B": 3,
+            "total_variance_ns2": 0.00010017440361810128,
+            "within_leaf_share": 2.1036539329833038e-05,
+            "between_level": {
+              "1": {
+                "ss_ns2": 0.11049222187138025,
+                "share": 0.6906690978936478
+              },
+              "2": {
+                "ss_ns2": 0.04688252875751975,
+                "share": 0.29305514266535293
+              },
+              "3": {
+                "ss_ns2": 0.0026004065547249404,
+                "share": 0.01625472290166526
+              }
+            },
+            "ss_ns2": {
+              "total": 0.15997852257810774,
+              "within_leaf": 3.3653944821429462e-06,
+              "between_1": 0.11049222187138025,
+              "between_2": 0.04688252875751975,
+              "between_3": 0.0026004065547249404
+            },
+            "ss_sum_check": {
+              "diff_ns2": -6.661338147750939e-16,
+              "ok": true
+            },
+            "excluded": {
+              "driver_level_mismatch": 0,
+              "incomplete_chain": 0
+            },
+            "parent_anomalies": 0,
+            "node_arrival_per_level": {
+              "status": "ok",
+              "cells_with_output_arrival": 230,
+              "per_level": [
+                {
+                  "min": 0.215055,
+                  "max": 0.215055,
+                  "spread": 0.0,
+                  "mean": 0.215055,
+                  "stdev": 0.0,
+                  "p50": 0.215055,
+                  "p90": 0.215055,
+                  "p99": 0.215055,
+                  "level": 0,
+                  "cells": 1
+                },
+                {
+                  "min": 0.399378,
+                  "max": 0.416678,
+                  "spread": 0.0173,
+                  "mean": 0.409539,
+                  "stdev": 0.007321,
+                  "p50": 0.41105,
+                  "p90": 0.416571,
+                  "p99": 0.416667,
+                  "level": 1,
+                  "cells": 4
+                },
+                {
+                  "min": 0.580412,
+                  "max": 0.612038,
+                  "spread": 0.031626,
+                  "mean": 0.599258,
+                  "stdev": 0.010216,
+                  "p50": 0.598696,
+                  "p90": 0.61071,
+                  "p99": 0.611912,
+                  "level": 2,
+                  "cells": 25
+                },
+                {
+                  "min": 0.724656,
+                  "max": 0.766709,
+                  "spread": 0.042053,
+                  "mean": 0.751618,
+                  "stdev": 0.010008,
+                  "p50": 0.754729,
+                  "p90": 0.763175,
+                  "p99": 0.766066,
+                  "level": 3,
+                  "cells": 200
+                }
+              ],
+              "unreached_cells": 0
+            },
+            "parent_anomaly_sample": []
+          },
+          "residual_structure": {
+            "ok": true,
+            "reason": null,
+            "classified_sinks": 1597,
+            "excluded": {
+              "net_dash": 0,
+              "no_driver": 0,
+              "driver_unreached": 0
+            },
+            "within_leaf": {
+              "n": 1597,
+              "residual_stdev": 4.590558551586895e-05,
+              "residual_mean": 2.3636557819195567e-18,
+              "positions_missing": 0,
+              "spatial": {
+                "n": 1597,
+                "grid": "8x8",
+                "between_share": 0.033618322652325755,
+                "perm_p": 0.8208955223880597,
+                "nn_corr": 0.47554486795518053,
+                "permutations": 200,
+                "seed": 20261221,
+                "method": "between_share = sum_c n_c(mean_c - grand_mean)^2 / sum_i(v_i - grand_mean)^2 over an 8x8 grid of the point bbox; perm_p = (1 + #{200 value-permutations with stat >= observed}) / 201, random.Random(20261221); nn_corr = Pearson r(v_i, mean of 4 nearest neighbors' values), brute-force O(n^2)"
+              }
+            },
+            "leaf_means": {
+              "n_leaf": 200,
+              "positions_missing": 0,
+              "spatial": {
+                "n": 200,
+                "grid": "8x8",
+                "between_share": 0.7838502206123638,
+                "perm_p": 0.004975124378109453,
+                "nn_corr": 0.8673196540333505,
+                "permutations": 200,
+                "seed": 20261221,
+                "method": "between_share = sum_c n_c(mean_c - grand_mean)^2 / sum_i(v_i - grand_mean)^2 over an 8x8 grid of the point bbox; perm_p = (1 + #{200 value-permutations with stat >= observed}) / 201, random.Random(20261221); nn_corr = Pearson r(v_i, mean of 4 nearest neighbors' values), brute-force O(n^2)"
+              }
+            },
+            "by_leaf_master": {
+              "sky130_fd_sc_hd__clkbuf_8": {
+                "n_sinks": 1597,
+                "residual_mean": 2.3636557819195567e-18,
+                "residual_stdev": 4.590558551586895e-05
+              }
+            },
+            "by_level": {
+              "3": {
+                "n_sinks": 1597,
+                "residual_mean": 2.3636557819195567e-18,
+                "residual_stdev": 4.590558551586895e-05
+              }
+            },
+            "corr_fanout": {
+              "pearson_r": null,
+              "n": 1597,
+              "excluded_no_fanout": 0,
+              "x_definition": "log1p(net n_loads) \u2014 resolved loads on the sink's leaf net"
+            }
+          },
+          "node_arrival_levels": {
+            "status": "ok",
+            "cells_with_output_arrival": 230,
+            "per_level": [
+              {
+                "min": 0.215055,
+                "max": 0.215055,
+                "spread": 0.0,
+                "mean": 0.215055,
+                "stdev": 0.0,
+                "p50": 0.215055,
+                "p90": 0.215055,
+                "p99": 0.215055,
+                "level": 0,
+                "cells": 1
+              },
+              {
+                "min": 0.399378,
+                "max": 0.416678,
+                "spread": 0.0173,
+                "mean": 0.409539,
+                "stdev": 0.007321,
+                "p50": 0.41105,
+                "p90": 0.416571,
+                "p99": 0.416667,
+                "level": 1,
+                "cells": 4
+              },
+              {
+                "min": 0.580412,
+                "max": 0.612038,
+                "spread": 0.031626,
+                "mean": 0.599258,
+                "stdev": 0.010216,
+                "p50": 0.598696,
+                "p90": 0.61071,
+                "p99": 0.611912,
+                "level": 2,
+                "cells": 25
+              },
+              {
+                "min": 0.724656,
+                "max": 0.766709,
+                "spread": 0.042053,
+                "mean": 0.751618,
+                "stdev": 0.010008,
+                "p50": 0.754729,
+                "p90": 0.763175,
+                "p99": 0.766066,
+                "level": 3,
+                "cells": 200
+              }
+            ],
+            "unreached_cells": 0
+          }
+        },
+        "ref": {
+          "leg": "measurement/picorv32/ref",
+          "design": "picorv32",
+          "engine": "ref",
+          "ok": true,
+          "reason": null,
+          "wire_segments": {
+            "per_level": [
+              {
+                "level": 0,
+                "nets": 1,
+                "loads": 4,
+                "total_star_um": 642.304,
+                "star_um": {
+                  "count": 1,
+                  "min": 642.304,
+                  "max": 642.304,
+                  "spread": 0.0,
+                  "mean": 642.304,
+                  "stdev": 0.0,
+                  "p50": 642.304,
+                  "p90": 642.304,
+                  "p99": 642.304
+                },
+                "hpwl_um": {
+                  "count": 1,
+                  "min": 321.238,
+                  "max": 321.238,
+                  "spread": 0.0,
+                  "mean": 321.238,
+                  "stdev": 0.0,
+                  "p50": 321.238,
+                  "p90": 321.238,
+                  "p99": 321.238
+                },
+                "edge_um": {
+                  "count": 4,
+                  "min": 138.652,
+                  "max": 182.414,
+                  "spread": 43.762,
+                  "mean": 160.576,
+                  "stdev": 21.5516,
+                  "p50": 160.619,
+                  "p90": 182.2406,
+                  "p99": 182.39666
+                }
+              },
+              {
+                "level": 1,
+                "nets": 4,
+                "loads": 64,
+                "total_star_um": 6854.474,
+                "star_um": {
+                  "count": 4,
+                  "min": 1661.046,
+                  "max": 1784.618,
+                  "spread": 123.572,
+                  "mean": 1713.6185,
+                  "stdev": 46.078895,
+                  "p50": 1704.405,
+                  "p90": 1765.3844,
+                  "p99": 1782.69464
+                },
+                "hpwl_um": {
+                  "count": 4,
+                  "min": 296.792,
+                  "max": 329.29,
+                  "spread": 32.498,
+                  "mean": 314.1225,
+                  "stdev": 11.615428,
+                  "p50": 315.204,
+                  "p90": 325.6228,
+                  "p99": 328.92328
+                },
+                "edge_um": {
+                  "count": 64,
+                  "min": 11.572,
+                  "max": 192.348,
+                  "spread": 180.776,
+                  "mean": 107.101156,
+                  "stdev": 44.746277,
+                  "p50": 114.792,
+                  "p90": 157.4308,
+                  "p99": 188.4924
+                }
+              },
+              {
+                "level": 2,
+                "nets": 64,
+                "loads": 128,
+                "total_star_um": 2590.148,
+                "star_um": {
+                  "count": 64,
+                  "min": 21.555,
+                  "max": 57.402,
+                  "spread": 35.847,
+                  "mean": 40.471063,
+                  "stdev": 6.927829,
+                  "p50": 40.526,
+                  "p90": 48.4989,
+                  "p99": 55.75707
+                },
+                "hpwl_um": {
+                  "count": 64,
+                  "min": 17.362,
+                  "max": 40.08,
+                  "spread": 22.718,
+                  "mean": 32.098906,
+                  "stdev": 4.103038,
+                  "p50": 31.868,
+                  "p90": 36.8363,
+                  "p99": 39.97605
+                },
+                "edge_um": {
+                  "count": 128,
+                  "min": 3.0,
+                  "max": 30.201,
+                  "spread": 27.201,
+                  "mean": 20.235531,
+                  "stdev": 7.265512,
+                  "p50": 20.4995,
+                  "p90": 29.7363,
+                  "p99": 30.20073
+                }
+              },
+              {
+                "level": 3,
+                "nets": 128,
+                "loads": 1653,
+                "total_star_um": 34148.505,
+                "star_um": {
+                  "count": 128,
+                  "min": 63.589,
+                  "max": 682.34,
+                  "spread": 618.751,
+                  "mean": 266.785195,
+                  "stdev": 85.428942,
+                  "p50": 266.3535,
+                  "p90": 364.9077,
+                  "p99": 508.40928
+                },
+                "hpwl_um": {
+                  "count": 128,
+                  "min": 24.256,
+                  "max": 96.658,
+                  "spread": 72.402,
+                  "mean": 67.749078,
+                  "stdev": 11.138415,
+                  "p50": 67.68,
+                  "p90": 81.11,
+                  "p99": 95.4042
+                },
+                "edge_um": {
+                  "count": 1653,
+                  "min": 0.242,
+                  "max": 65.887,
+                  "spread": 65.645,
+                  "mean": 20.658503,
+                  "stdev": 11.0614,
+                  "p50": 19.345,
+                  "p90": 35.1866,
+                  "p99": 51.6946
+                }
+              }
+            ],
+            "totals": {
+              "nets": 197,
+              "loads": 1849,
+              "total_star_um": 44235.431,
+              "star_um": {
+                "count": 197,
+                "min": 21.555,
+                "max": 1784.618,
+                "spread": 1763.063,
+                "mean": 224.545335,
+                "stdev": 250.750264,
+                "p50": 216.036,
+                "p90": 361.6844,
+                "p99": 1689.59208
+              },
+              "hpwl_um": {
+                "count": 197,
+                "min": 17.362,
+                "max": 329.29,
+                "spread": 311.928,
+                "mean": 62.456548,
+                "stdev": 45.081714,
+                "p50": 63.08,
+                "p90": 79.68,
+                "p99": 317.23288
+              },
+              "edge_um": {
+                "count": 1849,
+                "min": 0.242,
+                "max": 192.348,
+                "spread": 192.106,
+                "mean": 23.923976,
+                "stdev": 21.764421,
+                "p50": 19.903,
+                "p90": 37.2194,
+                "p99": 141.05112
+              }
+            }
+          },
+          "slope_evidence": {
+            "pin_level": {
+              "n": 1597,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 21.19714402003757,
+              "y_mean": -1.5294243294773604e-17,
+              "x_stdev": 10.866379155643855,
+              "y_stdev": 0.006687170237339986,
+              "slope_ns_per_um": 7.159851560689085e-06,
+              "slope_ps_per_um": 0.0071598515606890855,
+              "pearson_r": 0.011634467045888133,
+              "spearman_rho": 0.022169993462764027
+            },
+            "leaf_net_star": {
+              "n": 128,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 266.7851953125,
+              "y_mean": -0.001354659858780388,
+              "x_stdev": 85.42894183243926,
+              "y_stdev": 0.007143007178455097,
+              "slope_ns_per_um": 4.9056388574784734e-05,
+              "slope_ps_per_um": 0.04905638857478473,
+              "pearson_r": 0.5867046275279294,
+              "spearman_rho": 0.5688175242629555,
+              "x_definition": "net star_um"
+            },
+            "leaf_net_mean_edge": {
+              "n": 128,
+              "x_unit": "um",
+              "y_unit": "ns",
+              "x_mean": 21.1130746989369,
+              "y_mean": -0.001354659858780388,
+              "x_stdev": 4.324038701047876,
+              "y_stdev": 0.007143007178455097,
+              "slope_ns_per_um": -2.6757408072214493e-05,
+              "slope_ps_per_um": -0.02675740807221449,
+              "pearson_r": -0.016197669294378356,
+              "spearman_rho": -0.01359641091375206,
+              "x_definition": "mean driver->sink edge um over the net's sink loads"
+            },
+            "classified_sinks": 1597,
+            "excluded": {
+              "net_dash": 0,
+              "no_driver": 0,
+              "driver_unreached": 0
+            },
+            "edge_missing": 0,
+            "net_unresolved": 0,
+            "matched_sinks": 1597
+          },
+          "variance_decomposition": {
+            "status": "ok",
+            "method": "nested ANOVA over the uniform-depth tree: SS_total = SS_within_leaf + sum_k SS_between_k (telescoping, exact); groups = ancestor cells per BFS level; SS_k = sum_g n_g(M_g - M_parent(g))^2",
+            "n_sinks": 1597,
+            "driver_level_B": 3,
+            "total_variance_ns2": 4.471824578316573e-05,
+            "within_leaf_share": 0.0002534919016066282,
+            "between_level": {
+              "1": {
+                "ss_ns2": 0.03241265936893608,
+                "share": 0.45386322044485505
+              },
+              "2": {
+                "ss_ns2": 0.038091664333070485,
+                "share": 0.5333843560791189
+              },
+              "3": {
+                "ss_ns2": 0.0008926116797923989,
+                "share": 0.012498931574418597
+              }
+            },
+            "ss_ns2": {
+              "total": 0.07141503851571568,
+              "within_leaf": 1.8103133916659364e-05,
+              "between_1": 0.03241265936893608,
+              "between_2": 0.038091664333070485,
+              "between_3": 0.0008926116797923989
+            },
+            "ss_sum_check": {
+              "diff_ns2": -5.551115123125783e-17,
+              "ok": true
+            },
+            "excluded": {
+              "driver_level_mismatch": 0,
+              "incomplete_chain": 0
+            },
+            "parent_anomalies": 0,
+            "node_arrival_per_level": {
+              "status": "ok",
+              "cells_with_output_arrival": 197,
+              "per_level": [
+                {
+                  "min": 0.198221,
+                  "max": 0.198221,
+                  "spread": 0.0,
+                  "mean": 0.198221,
+                  "stdev": 0.0,
+                  "p50": 0.198221,
+                  "p90": 0.198221,
+                  "p99": 0.198221,
+                  "level": 0,
+                  "cells": 1
+                },
+                {
+                  "min": 0.45028,
+                  "max": 0.456789,
+                  "spread": 0.006509,
+                  "mean": 0.453163,
+                  "stdev": 0.002526,
+                  "p50": 0.452793,
+                  "p90": 0.456003,
+                  "p99": 0.45671,
+                  "level": 1,
+                  "cells": 4
+                },
+                {
+                  "min": 0.631578,
+                  "max": 0.646838,
+                  "spread": 0.01526,
+                  "mean": 0.638852,
+                  "stdev": 0.003907,
+                  "p50": 0.638691,
+                  "p90": 0.644401,
+                  "p99": 0.646392,
+                  "level": 2,
+                  "cells": 64
+                },
+                {
+                  "min": 0.757249,
+                  "max": 0.793166,
+                  "spread": 0.035917,
+                  "mean": 0.778511,
+                  "stdev": 0.007128,
+                  "p50": 0.779122,
+                  "p90": 0.7867,
+                  "p99": 0.791614,
+                  "level": 3,
+                  "cells": 128
+                }
+              ],
+              "unreached_cells": 0
+            },
+            "parent_anomaly_sample": []
+          },
+          "residual_structure": {
+            "ok": true,
+            "reason": null,
+            "classified_sinks": 1597,
+            "excluded": {
+              "net_dash": 0,
+              "no_driver": 0,
+              "driver_unreached": 0
+            },
+            "within_leaf": {
+              "n": 1597,
+              "residual_stdev": 0.00010646930618768615,
+              "residual_mean": -3.5454836728793355e-18,
+              "positions_missing": 0,
+              "spatial": {
+                "n": 1597,
+                "grid": "8x8",
+                "between_share": 0.055219366502277004,
+                "perm_p": 0.024875621890547265,
+                "nn_corr": 0.7773281434829842,
+                "permutations": 200,
+                "seed": 20261221,
+                "method": "between_share = sum_c n_c(mean_c - grand_mean)^2 / sum_i(v_i - grand_mean)^2 over an 8x8 grid of the point bbox; perm_p = (1 + #{200 value-permutations with stat >= observed}) / 201, random.Random(20261221); nn_corr = Pearson r(v_i, mean of 4 nearest neighbors' values), brute-force O(n^2)"
+              }
+            },
+            "leaf_means": {
+              "n_leaf": 128,
+              "positions_missing": 0,
+              "spatial": {
+                "n": 128,
+                "grid": "8x8",
+                "between_share": 0.9182089457555951,
+                "perm_p": 0.004975124378109453,
+                "nn_corr": 0.8485687193668304,
+                "permutations": 200,
+                "seed": 20261221,
+                "method": "between_share = sum_c n_c(mean_c - grand_mean)^2 / sum_i(v_i - grand_mean)^2 over an 8x8 grid of the point bbox; perm_p = (1 + #{200 value-permutations with stat >= observed}) / 201, random.Random(20261221); nn_corr = Pearson r(v_i, mean of 4 nearest neighbors' values), brute-force O(n^2)"
+              }
+            },
+            "by_leaf_master": {
+              "sky130_fd_sc_hd__clkbuf_16": {
+                "n_sinks": 1597,
+                "residual_mean": -3.5454836728793355e-18,
+                "residual_stdev": 0.00010646930618768615
+              }
+            },
+            "by_level": {
+              "3": {
+                "n_sinks": 1597,
+                "residual_mean": -3.5454836728793355e-18,
+                "residual_stdev": 0.00010646930618768615
+              }
+            },
+            "corr_fanout": {
+              "pearson_r": 3.490159405614966e-14,
+              "n": 1597,
+              "excluded_no_fanout": 0,
+              "x_definition": "log1p(net n_loads) \u2014 resolved loads on the sink's leaf net"
+            }
+          },
+          "node_arrival_levels": {
+            "status": "ok",
+            "cells_with_output_arrival": 197,
+            "per_level": [
+              {
+                "min": 0.198221,
+                "max": 0.198221,
+                "spread": 0.0,
+                "mean": 0.198221,
+                "stdev": 0.0,
+                "p50": 0.198221,
+                "p90": 0.198221,
+                "p99": 0.198221,
+                "level": 0,
+                "cells": 1
+              },
+              {
+                "min": 0.45028,
+                "max": 0.456789,
+                "spread": 0.006509,
+                "mean": 0.453163,
+                "stdev": 0.002526,
+                "p50": 0.452793,
+                "p90": 0.456003,
+                "p99": 0.45671,
+                "level": 1,
+                "cells": 4
+              },
+              {
+                "min": 0.631578,
+                "max": 0.646838,
+                "spread": 0.01526,
+                "mean": 0.638852,
+                "stdev": 0.003907,
+                "p50": 0.638691,
+                "p90": 0.644401,
+                "p99": 0.646392,
+                "level": 2,
+                "cells": 64
+              },
+              {
+                "min": 0.757249,
+                "max": 0.793166,
+                "spread": 0.035917,
+                "mean": 0.778511,
+                "stdev": 0.007128,
+                "p50": 0.779122,
+                "p90": 0.7867,
+                "p99": 0.791614,
+                "level": 3,
+                "cells": 128
+              }
+            ],
+            "unreached_cells": 0
+          }
+        }
+      },
+      "stage_summaries": {
+        "ours_cts": {
+          "exit": 0,
+          "runtime_ms": 140,
+          "completed": true,
+          "sinks": 1597,
+          "tree_depth": 4,
+          "inserted": 236,
+          "first_error": null,
+          "failure_class": null
+        },
+        "ref_cts": {
+          "exit": 0,
+          "runtime_s": 3.463,
+          "sinks": 1597,
+          "inserted": 253,
+          "first_error": null
+        },
+        "analysis_ours": {
+          "ok": true,
+          "runtime_s": 1.008,
+          "wcs_setup": -0.04201611399947975,
+          "wcs_hold": -0.04201611399947975,
+          "lat_min": 0.724697,
+          "lat_max": 0.766919
+        },
+        "analysis_ref": {
+          "ok": true,
+          "runtime_s": 1.141,
+          "wcs_setup": -0.034164505524969524,
+          "wcs_hold": -0.034164505524969524,
+          "lat_min": 0.757265,
+          "lat_max": 0.793474
+        },
+        "geometry_ours": {
+          "ok": true,
+          "reason": null,
+          "resolved_nets": 230,
+          "measurable_nets": 230,
+          "edges": 1832,
+          "sink_points_resolved": 1597
+        },
+        "geometry_ref": {
+          "ok": true,
+          "reason": null,
+          "resolved_nets": 197,
+          "measurable_nets": 197,
+          "edges": 1849,
+          "sink_points_resolved": 1597
+        }
+      },
+      "arrival_stats": {
+        "ours": {
+          "count": 1597,
+          "min": 0.724697,
+          "max": 0.766919,
+          "spread": 0.042222,
+          "mean": 0.751731,
+          "stdev": 0.010009,
+          "p50": 0.754794,
+          "p90": 0.763304,
+          "p99": 0.766222
+        },
+        "ref": {
+          "count": 1597,
+          "min": 0.757265,
+          "max": 0.793474,
+          "spread": 0.036209,
+          "mean": 0.780073,
+          "stdev": 0.006687,
+          "p50": 0.780417,
+          "p90": 0.788795,
+          "p99": 0.793261
+        }
+      },
+      "arrival_per_level": {
+        "ours": [
+          {
+            "min": 0.724697,
+            "max": 0.766919,
+            "spread": 0.042222,
+            "mean": 0.751731,
+            "stdev": 0.010009,
+            "p50": 0.754794,
+            "p90": 0.763304,
+            "p99": 0.766222,
+            "level": 3,
+            "sinks": 1597
+          }
+        ],
+        "ref": [
+          {
+            "min": 0.757265,
+            "max": 0.793474,
+            "spread": 0.036209,
+            "mean": 0.780073,
+            "stdev": 0.006687,
+            "p50": 0.780417,
+            "p90": 0.788795,
+            "p99": 0.793261,
+            "level": 3,
+            "sinks": 1597
+          }
+        ]
+      },
+      "level_loads": {
+        "ours": [
+          {
+            "level": 0,
+            "buffers": 1,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 5,
+            "fanout_mean": 5.0
+          },
+          {
+            "level": 1,
+            "buffers": 4,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 8,
+            "fanout_max": 8,
+            "fanout_mean": 8.0
+          },
+          {
+            "level": 2,
+            "buffers": 25,
+            "sinks": 0,
+            "dummies": 3,
+            "fanout_min": 9,
+            "fanout_max": 9,
+            "fanout_mean": 9.0
+          },
+          {
+            "level": 3,
+            "buffers": 200,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 9,
+            "fanout_max": 9,
+            "fanout_mean": 9.0
+          },
+          {
+            "level": 4,
+            "buffers": 0,
+            "sinks": 1597,
+            "dummies": 3,
+            "fanout_min": null,
+            "fanout_max": null,
+            "fanout_mean": null
+          }
+        ],
+        "ref": [
+          {
+            "level": 0,
+            "buffers": 1,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 5,
+            "fanout_mean": 5.0
+          },
+          {
+            "level": 1,
+            "buffers": 4,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 17,
+            "fanout_max": 17,
+            "fanout_mean": 17.0
+          },
+          {
+            "level": 2,
+            "buffers": 64,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 3,
+            "buffers": 128,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 7,
+            "fanout_max": 21,
+            "fanout_mean": 13.914
+          },
+          {
+            "level": 4,
+            "buffers": 0,
+            "sinks": 1597,
+            "dummies": 56,
+            "fanout_min": null,
+            "fanout_max": null,
+            "fanout_mean": null
+          }
+        ]
+      }
+    }
+  },
+  "cross_design": {
+    "per_design": {
+      "jpeg": {
+        "slope_pin_ps_per_um": {
+          "ours": 0.29848223242802036,
+          "ref": 0.06222975406331961,
+          "ratio_ours_over_ref": 4.796455279645018
+        },
+        "edge_stdev_um": {
+          "ours": 31.554701,
+          "ref": 24.771088,
+          "ratio_ours_over_ref": 1.2738520407339395
+        },
+        "star_stdev_um": {
+          "ours": 197.78069,
+          "ref": 163.825175,
+          "ratio_ours_over_ref": 1.2072667708122393
+        },
+        "decomposition_top_share": {
+          "ours": {
+            "level": "2",
+            "share": 0.6083683183520661
+          },
+          "ref": {
+            "level": "5",
+            "share": 0.48689027360310183
+          }
+        },
+        "residual_within_perm_p": {
+          "ours": 0.8706467661691543,
+          "ref": 0.004975124378109453
+        },
+        "measurement_ok": {
+          "ours": true,
+          "ref": true
+        }
+      },
+      "picorv32": {
+        "slope_pin_ps_per_um": {
+          "ours": -0.016301915238377804,
+          "ref": 0.0071598515606890855,
+          "ratio_ours_over_ref": -2.2768510073425126
+        },
+        "edge_stdev_um": {
+          "ours": 19.217532,
+          "ref": 21.764421,
+          "ratio_ours_over_ref": 0.882979243968861
+        },
+        "star_stdev_um": {
+          "ours": 111.694053,
+          "ref": 250.750264,
+          "ratio_ours_over_ref": 0.4454394233459312
+        },
+        "decomposition_top_share": {
+          "ours": {
+            "level": "1",
+            "share": 0.6906690978936478
+          },
+          "ref": {
+            "level": "2",
+            "share": 0.5333843560791189
+          }
+        },
+        "residual_within_perm_p": {
+          "ours": 0.8208955223880597,
+          "ref": 0.024875621890547265
+        },
+        "measurement_ok": {
+          "ours": true,
+          "ref": true
+        }
+      }
+    },
+    "verdict_hint": "inverts: both the ours/ref slope ratio and the ours/ref wire-stdev ratio flip ordering between jpeg (slope 4.8, wire 1.27) and picorv32 (slope -2.28, wire 0.883)"
+  },
+  "drift": {
+    "ours_jpeg": {
+      "status": "no_baseline",
+      "fresh_def_sha256": "f441b222cdb10dd0e84c17395a6c80e1eb80f8fdf79bfe1a94a3169b00d64068",
+      "sibling_census": {
+        "oracle_sha256": "f441b222cdb10dd0e84c17395a6c80e1eb80f8fdf79bfe1a94a3169b00d64068",
+        "oracle_source": "cts_probe_census.json drift.ours_jpeg.fresh_def_sha256",
+        "identical": true
+      },
+      "note": "the flow probe's ours leg consumed grus-eda's own place DEF \u2014 a different input; genuinely new measurement, nothing to drift against"
+    },
+    "ours_picorv32": {
+      "fresh_def_sha256": "afe5f8ca9dba0db6ca784569a4b8a46dbc8e84d7908c1dc5b8caa34ea2467e91",
+      "stale_def_sha256": "b59ef94b45b05bd75aa12009441ccbe0a1306a3cf145798fa6ef5f2a2f274476",
+      "stale_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/picorv32.cts.ours.def",
+      "identical": false,
+      "sibling_census": {
+        "oracle_sha256": "afe5f8ca9dba0db6ca784569a4b8a46dbc8e84d7908c1dc5b8caa34ea2467e91",
+        "oracle_source": "cts_probe_census.json drift.ours_picorv32.fresh_def_sha256",
+        "identical": true
+      },
+      "note": "stale picorv32.cts.ours.def was generated 2026-11-23 under picorv32.cts.sdc by generate_cts_ours.sh, before repair_clock_levels and later CTS work \u2014 informational only, never an oracle",
+      "expected_cause_if_different": "repair_clock_levels dummy pass postdates the stale artifact"
+    },
+    "ref_jpeg": {
+      "fresh_def_sha256": "7ef405eb6ec750363ec7fafa0bc99e74af263d47b38d9a6f1388595ea94fb111",
+      "recorded_def_sha256": "7ef405eb6ec750363ec7fafa0bc99e74af263d47b38d9a6f1388595ea94fb111",
+      "recorded_source": "tests/designs/jpeg/flow_probe_census.json",
+      "identical": true,
+      "sibling_census": {
+        "oracle_sha256": "7ef405eb6ec750363ec7fafa0bc99e74af263d47b38d9a6f1388595ea94fb111",
+        "oracle_source": "cts_probe_census.json drift.ref_jpeg.fresh_def_sha256",
+        "identical": true
+      },
+      "scalar_recheck": {
+        "def_components": {
+          "fresh": 62609,
+          "recorded": 62609,
+          "delta": 0
+        },
+        "def_signal_nets": {
+          "fresh": 47175,
+          "recorded": 47175,
+          "delta": 0
+        },
+        "wcs_setup": {
+          "fresh": -0.047685079456998784,
+          "recorded": -0.047685079456998784,
+          "delta": 0.0
+        },
+        "wcs_hold": {
+          "fresh": -0.047685079456998784,
+          "recorded": -0.047685079456998784,
+          "delta": 0.0
+        },
+        "lat_min": {
+          "fresh": 1.213513,
+          "recorded": 1.213513,
+          "delta": 0.0
+        },
+        "lat_max": {
+          "fresh": 1.269902,
+          "recorded": 1.269902,
+          "delta": 0.0
+        },
+        "sink_pins": {
+          "fresh": 4375,
+          "recorded": 4375,
+          "delta": 0
+        },
+        "clock_net_hpwl_dbu": {
+          "fresh": 54209727,
+          "recorded": 54209727,
+          "delta": 0
+        },
+        "clock_net_count": {
+          "fresh": 608,
+          "recorded": 608,
+          "delta": 0
+        }
+      },
+      "note": "flow_probe_census.json chains.ref.cts_generation recorded the in-probe TritonCTS DEF on the same jpeg.placed.def + jpeg.sdc inputs and recipe \u2014 reference_measured drift check, not an oracle gate"
+    },
+    "ref_picorv32": {
+      "fresh_def_sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+      "committed_def_sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+      "committed_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-variance-probe/tests/designs/picorv32/picorv32.cts.def",
+      "identical": true,
+      "sibling_census": {
+        "oracle_sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "oracle_source": "cts_probe_census.json drift.ref_picorv32.fresh_def_sha256",
+        "identical": true
+      },
+      "field_recheck_vs_picorv32_cts_reference_json": {
+        "inserted_instances": {
+          "fresh": 253,
+          "committed": 253
+        },
+        "tree_depth": {
+          "fresh": 4,
+          "committed": 4
+        },
+        "skew_setup_ns": {
+          "fresh": -0.034165,
+          "committed": -0.034164505524969524
+        },
+        "latency_max_ns": {
+          "fresh": 0.793474,
+          "committed": 0.793474
+        },
+        "latency_min_ns": {
+          "fresh": 0.757265,
+          "committed": 0.757265
+        },
+        "def_components": {
+          "fresh": 10458,
+          "committed": 10458
+        },
+        "def_signal_nets": {
+          "fresh": 7008,
+          "committed": 7008
+        },
+        "sinks": {
+          "fresh": 1597,
+          "committed": 1597
+        }
+      },
+      "note": "generate_cts_ref.sh claims byte-reproduction of picorv32.cts.def \u2014 a diff is a finding, not noise"
+    }
+  },
+  "determinism": {
+    "reference_measured": true,
+    "legs": {
+      "jpeg.ours": {
+        "fresh_def_sha256": "f441b222cdb10dd0e84c17395a6c80e1eb80f8fdf79bfe1a94a3169b00d64068",
+        "oracle_sha256": "f441b222cdb10dd0e84c17395a6c80e1eb80f8fdf79bfe1a94a3169b00d64068",
+        "oracle_source": "cts_probe_census.json drift.ours_jpeg.fresh_def_sha256",
+        "identical": true
+      },
+      "jpeg.ref": {
+        "fresh_def_sha256": "7ef405eb6ec750363ec7fafa0bc99e74af263d47b38d9a6f1388595ea94fb111",
+        "oracle_sha256": "7ef405eb6ec750363ec7fafa0bc99e74af263d47b38d9a6f1388595ea94fb111",
+        "oracle_source": "cts_probe_census.json drift.ref_jpeg.fresh_def_sha256",
+        "identical": true
+      },
+      "picorv32.ours": {
+        "fresh_def_sha256": "afe5f8ca9dba0db6ca784569a4b8a46dbc8e84d7908c1dc5b8caa34ea2467e91",
+        "oracle_sha256": "afe5f8ca9dba0db6ca784569a4b8a46dbc8e84d7908c1dc5b8caa34ea2467e91",
+        "oracle_source": "cts_probe_census.json drift.ours_picorv32.fresh_def_sha256",
+        "identical": true
+      },
+      "picorv32.ref": {
+        "fresh_def_sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "oracle_sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "oracle_source": "cts_probe_census.json drift.ref_picorv32.fresh_def_sha256",
+        "identical": true
+      }
+    },
+    "note": "the committed ref Tcls and the ours argv are the identical recipes the sibling probe ran; identical fresh sha256 while crates/ is untouched is expected \u2014 a diff is a finding, not noise"
+  },
+  "surface_identity": {
+    "jpeg.ours": {
+      "ok": true,
+      "checks": {
+        "arrival_stats": {
+          "match": true,
+          "mismatches": []
+        },
+        "arrival_per_level": {
+          "match": true,
+          "mismatches": []
+        },
+        "level_loads": {
+          "match": true,
+          "mismatches": []
+        },
+        "engine_mix": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wcs_setup": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wcs_hold": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_min": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_max": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_spread": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.sink_pins": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wns_setup_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.tns_setup_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wns_hold_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.tns_hold_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_net_hpwl_dbu": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_net_count": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_cell_instances": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.def_components": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.def_signal_nets": {
+          "match": true,
+          "mismatches": []
+        }
+      },
+      "all_match": true
+    },
+    "jpeg.ref": {
+      "ok": true,
+      "checks": {
+        "arrival_stats": {
+          "match": true,
+          "mismatches": []
+        },
+        "arrival_per_level": {
+          "match": true,
+          "mismatches": []
+        },
+        "level_loads": {
+          "match": true,
+          "mismatches": []
+        },
+        "engine_mix": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wcs_setup": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wcs_hold": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_min": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_max": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_spread": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.sink_pins": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wns_setup_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.tns_setup_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wns_hold_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.tns_hold_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_net_hpwl_dbu": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_net_count": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_cell_instances": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.def_components": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.def_signal_nets": {
+          "match": true,
+          "mismatches": []
+        }
+      },
+      "all_match": true
+    },
+    "picorv32.ours": {
+      "ok": true,
+      "checks": {
+        "arrival_stats": {
+          "match": true,
+          "mismatches": []
+        },
+        "arrival_per_level": {
+          "match": true,
+          "mismatches": []
+        },
+        "level_loads": {
+          "match": true,
+          "mismatches": []
+        },
+        "engine_mix": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wcs_setup": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wcs_hold": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_min": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_max": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_spread": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.sink_pins": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wns_setup_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.tns_setup_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wns_hold_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.tns_hold_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_net_hpwl_dbu": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_net_count": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_cell_instances": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.def_components": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.def_signal_nets": {
+          "match": true,
+          "mismatches": []
+        }
+      },
+      "all_match": true
+    },
+    "picorv32.ref": {
+      "ok": true,
+      "checks": {
+        "arrival_stats": {
+          "match": true,
+          "mismatches": []
+        },
+        "arrival_per_level": {
+          "match": true,
+          "mismatches": []
+        },
+        "level_loads": {
+          "match": true,
+          "mismatches": []
+        },
+        "engine_mix": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wcs_setup": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wcs_hold": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_min": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_max": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.lat_spread": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.sink_pins": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wns_setup_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.tns_setup_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.wns_hold_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.tns_hold_ns": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_net_hpwl_dbu": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_net_count": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.clock_cell_instances": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.def_components": {
+          "match": true,
+          "mismatches": []
+        },
+        "metrics.def_signal_nets": {
+          "match": true,
+          "mismatches": []
+        }
+      },
+      "all_match": true
+    }
+  },
+  "reference_recheck": {
+    "jpeg.ref": {
+      "in_cts": {
+        "wcs_setup": -0.047685079456998784,
+        "wcs_hold": -0.047685079456998784,
+        "lat_min": 1.213513,
+        "lat_max": 1.269902,
+        "sink_pins": 4375
+      },
+      "analysis": {
+        "wcs_setup": -0.047685079456998784,
+        "wcs_hold": -0.047685079456998784,
+        "lat_min": 1.213513,
+        "lat_max": 1.269902,
+        "sink_pins": 4375
+      },
+      "delta": {
+        "wcs_setup": 0.0,
+        "wcs_hold": 0.0,
+        "lat_min": 0.0,
+        "lat_max": 0.0,
+        "sink_pins": 0
+      },
+      "note": "same DEF, two processes \u2014 in-CTS scalars vs the analysis-only placement-parasitics surface; expected class is ~1 ps process-dependent STA deltas. estimate_parasitics -placement is propagation-state sensitive (measured: unpropagated-clock estimation under-annotates clock-tree nets by ~0.28 ns latency on jpeg ref), so the analyze Tcl propagates the clock BEFORE parasitics \u2014 this recheck is the guard that the ordering reproduces the in-CTS surface"
+    },
+    "jpeg.ours": {
+      "status": "no_in_cts_oracle",
+      "note": "grus-eda cts emits no OpenROAD-STA in-CTS surface; the ours comparison is analysis-leg vs analysis-leg only"
+    },
+    "picorv32.ref": {
+      "in_cts": {
+        "wcs_setup": -0.034164505524969524,
+        "wcs_hold": -0.034164505524969524,
+        "lat_min": 0.757265,
+        "lat_max": 0.793474,
+        "sink_pins": 1597
+      },
+      "analysis": {
+        "wcs_setup": -0.034164505524969524,
+        "wcs_hold": -0.034164505524969524,
+        "lat_min": 0.757265,
+        "lat_max": 0.793474,
+        "sink_pins": 1597
+      },
+      "delta": {
+        "wcs_setup": 0.0,
+        "wcs_hold": 0.0,
+        "lat_min": 0.0,
+        "lat_max": 0.0,
+        "sink_pins": 0
+      },
+      "note": "same DEF, two processes \u2014 in-CTS scalars vs the analysis-only placement-parasitics surface; expected class is ~1 ps process-dependent STA deltas. estimate_parasitics -placement is propagation-state sensitive (measured: unpropagated-clock estimation under-annotates clock-tree nets by ~0.28 ns latency on jpeg ref), so the analyze Tcl propagates the clock BEFORE parasitics \u2014 this recheck is the guard that the ordering reproduces the in-CTS surface"
+    },
+    "picorv32.ours": {
+      "status": "no_in_cts_oracle",
+      "note": "grus-eda cts emits no OpenROAD-STA in-CTS surface; the ours comparison is analysis-leg vs analysis-leg only"
+    }
+  },
+  "tcl_inheritance": {
+    "jpeg": {
+      "ours": "cts_variance_probe_ref.tcl",
+      "sibling": "cts_probe_ref.tcl",
+      "ours_sha256": "48064494869b59475b833792b9de8e0feb9b7bff4d04ca45417cc867b0b3a000",
+      "sibling_sha256": "5020378a6b9d604d66952afcfea421ac6ef76848a72e18212972df1a53cfccd7",
+      "body_identical": true,
+      "differing_lines": [],
+      "normalization": "strip full-line #-comments; cts-variance-probe->cts-probe, cts_variance_probe->cts_probe"
+    },
+    "picorv32": {
+      "ours": "cts_variance_probe_ref_picorv32.tcl",
+      "sibling": "cts_probe_ref_picorv32.tcl",
+      "ours_sha256": "c8c17547b23b796012641407f0d92edb3065942fc7ba42afc8e69b79c21e728f",
+      "sibling_sha256": "a4f829c60034a522730d05310a6124c57bd2ff06c5bc67a85c52cc1438320717",
+      "body_identical": true,
+      "differing_lines": [],
+      "normalization": "strip full-line #-comments; cts-variance-probe->cts-probe, cts_variance_probe->cts_probe"
+    }
+  },
+  "first_blocking_class": "placement_illegal",
+  "first_blocking_evidence": "jpeg/ref check_placement violations=1040 failure_lines=2 parse_status=ok; check block excerpt: [WARNING DPL-0006] Site aligned check failed (1040).\n clkbuf_0_clk\n clkbuf_1_0_0_clk\n clkbuf_1_1_0_clk\n clkbuf_2_0_0_clk\n clkbuf_2_1_0_clk\n clkbuf_2_2_0_clk\n clkbuf_2_3_0_clk\n clkbuf_3_0_0_clk\n clkbuf_3_1_0_clk\n clkbuf_3_2_0_clk\n clkbuf_3_3_0_clk\n clkbuf_3_4_0_clk\n clkbuf_3_5_0_clk\n clkbuf_3_6_0_clk",
+  "warnings": [
+    "drift: ours_picorv32: fresh vs recorded artifact differs (informational)"
+  ],
+  "not_run": [
+    "production_rust_changes",
+    "production_cargo_manifest_changes",
+    "cts_algorithm_or_parameter_tuning",
+    "retargeting_or_ablation_experiments",
+    "existing_probe_harness_or_census_modification (jpeg flow/cts probes, picorv32 probes, gf180 probes unmodified)",
+    "reference_artifact_regeneration (generate_ref.sh / generate_cts_ref.sh / generate_cts_ours.sh / generate_drt_ref.sh / generate_guide_ref.sh and friends never invoked)",
+    "detailed_routing_of_any_kind",
+    "clock_net_wire_extraction (post-CTS DEFs carry no routed geometry on clock nets \u2014 the pin-point placement-surface model is used instead; documented in methods.wire_segment)",
+    "hold_time_repair",
+    "timing_driven_steps",
+    "multi_corner",
+    "aes_ibex_latchscale",
+    "other_pdks",
+    "opensta_invocation",
+    "pdk_data_or_large_artifact_commits",
+    "committed_post_cts_defs_or_spefs",
+    "input_mutation",
+    "extra_cli_flag_overrides (--root-buf/--buf-list/--wire-layer/--max-loads/--dummy-cells stay at defaults)",
+    "other_probe_census_subcommands",
+    "harness_imposed_timeouts"
+  ]
+}
