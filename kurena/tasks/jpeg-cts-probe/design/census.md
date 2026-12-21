@@ -180,6 +180,21 @@ max BFS level + 1 within ±1 (BFS counts buffer levels;
 report depth convention may count sink hops — record
 both, never force equality).
 
+**The two level-numbered tables use different
+conventions — do not compare their `level` fields
+directly.** `level_loads` places each sink at
+`level(driver) + 1` (it "hangs below" its driving
+cell), while `arrival_per_level[].level` is the
+*driving cell's own* BFS level (level 0 = sinks on the
+root buffer's output net). The same sink population
+therefore appears one level lower in
+`arrival_per_level` than in `level_loads` — e.g. the
+measured jpeg ours tree shows arrival level 4 and a
+`level_loads` sink row at level 5. `level_loads` is
+the table for "how many buffers/sinks/dummies sit at
+each depth"; `arrival_per_level` is the table for
+"arrival stats of sinks driven from each depth".
+
 `buffer_mix` per leg: `{master: count}` over `clk_cells`
 split into `tree` (out_fanouts > 1 or has out_nets) vs
 `dummy` classes, plus `{tree: {…}, dummy: {…}}` — the
@@ -289,6 +304,13 @@ Written by `census` after a real run; committed
   "not_run": [ … ]
 }
 ```
+
+Every committed input in `inputs.files[]` carries
+non-null `expected_sha256` + `match`: `jpeg.sdc` via
+the flow-census oracle, `picorv32.sdc` via the
+authoring-time pin (harness.md) — the acceptance
+"sha256 verification of every committed input" is
+mechanically checkable from this section alone.
 
 Per-level tables and full skew-report tables stay in
 `runs/cts-probe/compare/comparison.json` (large); the

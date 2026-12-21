@@ -89,6 +89,30 @@ existing harness or census.
   `picorv32.cts.sdc` by `generate_cts_ours.sh`) — a diff
   would disprove the insensitivity claim and is recorded as
   a finding either way (see `engines.md`).
+- **Which SDC each leg consumed (census-verified).** The
+  committed `cts_probe_census.json` `inputs.files[]`
+  records exactly two SDC inputs, both group `committed`:
+  `jpeg.sdc` (sha256 `7e968b71c0542163…`, oracle-matched
+  vs `flow_probe_census.json`) and `picorv32.sdc` (sha256
+  `9aec84e01c4fecbf…`, authoring-time pin — harness.md).
+  Every leg — both engines, both designs, CTS generation
+  and all four analysis processes — consumed the plain
+  `<design>.sdc`; no `.cts.sdc` variant is an input of
+  this probe. The two `.cts.sdc` names mean different
+  things and neither is consumed here:
+  `jpeg.cts.sdc` exists only as the *flow* probe's
+  gitignored derived run artifact
+  (`runs/flow-probe/derived/jpeg.cts.sdc`, written by
+  `emit_flow_probe.py::_derive_cts_sdc` = `jpeg.sdc` +
+  `set_propagated_clock`, never committed, never created
+  by this probe); `picorv32.cts.sdc` is a committed file
+  (`tests/designs/picorv32/`, sha256 `8cec2422f81224fb…`)
+  consumed by picorv32's own probes
+  (`flow_ablation`/`flow_integration`/`placement`) and by
+  `generate_cts_ours.sh`. Any text claiming a `.cts.sdc`
+  leg input for this probe is wrong — the results
+  shard's Inputs paragraph carried exactly that error
+  and is corrected in the review pass (steps.md).
 - **Two committed Tcl scripts, not one.** Acceptance requires
   "exactly one committed Tcl script per design". The spec's
   Files list names `cts_probe_ref.tcl` "or equivalent
@@ -220,7 +244,8 @@ existing harness or census.
 1. `artifacts` (host) — hash-pin inputs for **both**
    designs: 3 sky130 PDK files (stamped), committed
    `jpeg.sdc`/`picorv32.sdc` (jpeg.sdc oracle-matched vs
-   `flow_probe_census.json`; both stamped), gitignored
+   `flow_probe_census.json`; picorv32.sdc authoring-time
+   sha256 pin), gitignored
    `jpeg.placed.def`/`picorv32.placed.def` (sha256-oracle
    vs the committed sibling censuses + DEF header
    content-check vs `jpeg.reference.json`/
@@ -292,6 +317,45 @@ timeout.
 | Q5 | Is the clkbuf_8-dominant mix a driver of the skew surface? | `comparison.engine_mix` — buffer-mix census next to the skew/latency deltas; **correlation only, no retargeting experiments** (spec non-goal) |
 | Q6 | Does the answer flip between designs? | `cross_design` census block — jpeg vs picorv32 deltas side by side; interpreted in the results shard |
 
+## Review corrections (2026-12-21, post-measurement)
+
+The human review rejected the first pass on
+documentation/pinning grounds only — **the measurement
+itself was accepted and must not be re-run**. All
+measured numbers in `cts_probe_census.json` and the
+results shard stay unchanged; the corrections are:
+
+1. **Inputs paragraph (medium).** The results shard's
+   `**Inputs.**` paragraph claimed the picorv32 legs
+   consumed `picorv32.cts.sdc` and that `jpeg.cts.sdc`
+   was a derived probe product recorded with its
+   sha256 — both false per the census `inputs.files[]`
+   (see the spec-premise bullet above). Rewritten to
+   state the per-leg SDC consumption and the true
+   nature of both `.cts.sdc` names.
+2. **`picorv32.sdc` pin (medium).** It was stamped-only
+   (`expected_sha256`/`match` null in the census). Now
+   pinned by an authoring-time sha256 constant in
+   `emit_cts_probe.py` — the
+   `emit_placement_probe.py::PINNED_SDC_SHA256` pattern
+   for the same file (same committed value, git-
+   verifiable, no extra census dependency).
+   `artifacts` + `census` re-run refreshes the committed
+   census entry; `expected_sha256` and `match` become
+   non-null. No measurement leg re-runs.
+3. **Topology level-count wording (low).** The results
+   entry's "8 buffer levels" for jpeg ref is wrong:
+   `level_loads` shows buffer levels 0–6 (7 levels,
+   607 buffers) with sinks+dummies at level 7 —
+   corrected to "7 buffer levels". `census.md` now
+   spells out the two level conventions
+   (`arrival_per_level` uses the *driving cell's* BFS
+   level; `level_loads` sink rows use driver+1).
+4. **Unused bindings (low).** `PROBE_TIMEOUT_S` and
+   `reexec_block` in `emit_cts_probe.py` were bound but
+   never referenced — removed together with the stale
+   comment that claimed otherwise.
+
 ## Files
 
 - `tests/designs/jpeg/cts_probe.sh` — committed phase
@@ -322,7 +386,10 @@ timeout.
   run)
 - `docs/results/2026-12.md` — one dated verification
   entry in the established format (divergent/unexpected
-  values logged with root cause — they are the deliverable)
+  values logged with root cause — they are the deliverable);
+  the review pass corrects its `**Inputs.**` paragraph
+  (per-leg SDC consumption + `.cts.sdc` truth) and the
+  jpeg-ref level count, numbers unchanged
 - `docs/results.md` — one index line under the dated
   entries (established convention for every measurement)
 - `kurena/tasks/jpeg-cts-probe/design/` — these documents

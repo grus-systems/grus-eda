@@ -99,10 +99,21 @@ picorv32}`:
 | group | entries | oracle |
 |---|---|---|
 | `pdk` | 3 sky130_fd_sc_hd files | stamped |
-| `committed` | `jpeg.sdc`, `picorv32.sdc` | stamped; `jpeg.sdc` additionally oracle-matched vs `flow_probe_census.json` `inputs.files[]` sha256 `7e968b71c0542163…` |
+| `committed` | `jpeg.sdc`, `picorv32.sdc` | `jpeg.sdc` oracle-matched vs `flow_probe_census.json` `inputs.files[]` sha256 `7e968b71c0542163…`; `picorv32.sdc` authoring-time sha256 pin — `PINNED_PICO_SDC_SHA256` = `9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1`, the same committed value as `tests/designs/picorv32/emit_placement_probe.py::PINNED_SDC_SHA256` (the file is git-tracked — verify via git; mirrors that probe's pin for the same file rather than adding another census dependency) |
 | `committed_oracle` | `jpeg.reference.json`, `picorv32.reference.json`, `picorv32.cts.reference.json`, `flow_probe_census.json`, `flow_ablation_probe_census.json`, `flow_integration_probe_census.json` | presence-checked; their recorded sha256s serve as oracles for the DEF/SDC inputs they cover (the ablation probe's "single source of truth" precedent) |
 | `provenance_input` | `jpeg.placed.def`, `picorv32.placed.def` | gitignored, seeded; sha256-oracle vs the committed sibling censuses (`290ff163…` jpeg via `flow_probe_census.json`; `538df08e…` picorv32 via `flow_ablation_probe_census.json` group `cts_input`) + DEF header content-check vs `<d>.reference.json` |
 | `drift_baseline` | `picorv32.cts.def` (present in worktrees), `picorv32.cts.ours.def`, `picorv32.cts.ours.report.json` | stamped only — **informational, never gating**: byte/hash drift checks after the run, not stage inputs |
+
+The `picorv32.sdc` pin follows the
+`emit_placement_probe.py` authoring-time pattern: a
+module constant in `emit_cts_probe.py` returned by
+`expected_sha256()` for `("committed", "picorv32.sdc")`
+with `oracle_resolved: true` and an
+`oracle_source` naming the pin — so the census
+`inputs.files[]` entry carries non-null
+`expected_sha256`/`match` (acceptance: sha256
+verification of *every* committed input). A mismatch
+fails the `artifacts` verdict like any oracle miss.
 
 Consumed-group guard: every stage consumes `pdk` +
 `committed` + `provenance_input` for its design;

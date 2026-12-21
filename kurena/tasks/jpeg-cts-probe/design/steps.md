@@ -14,7 +14,8 @@ step A (ref recipe).
 Confirm in the worktree: `jpeg.placed.def`,
 `picorv32.placed.def`, `picorv32.cts.def`,
 `picorv32.cts.ours.{def,report.json}` present (gitignored
-but seeded); committed `jpeg.sdc`, `picorv32.sdc`,
+but seeded); committed `jpeg.sdc`, `picorv32.sdc`
+(sha256 == `PINNED_PICO_SDC_SHA256`, `9aec84e0…`),
 `jpeg.reference.json`, `picorv32.reference.json`,
 `picorv32.cts.reference.json`, `flow_probe_census.json`,
 `flow_ablation_probe_census.json`,
@@ -94,6 +95,12 @@ jpeg-flow-bound ones locally):
   `flow_ablation_probe_census.json` `inputs.files[]`
   group `cts_input`. Oracle resolution failure →
   `missing`, never skip.
+- `expected_sha256`: census-oracle table as above plus
+  the `picorv32.sdc` authoring-time pin
+  (`PINNED_PICO_SDC_SHA256`, harness.md) — returns
+  `(pin, oracle_source, True)` for
+  `("committed", "picorv32.sdc")` so the census entry
+  carries non-null `expected_sha256`/`match`.
 - `measure_inputs`, `artifacts_verdict`,
   `chain_inputs_reason`-equivalent guards.
 - Imports (verify pure before use — same rule as
@@ -229,3 +236,64 @@ phase). Then:
       touched; `git status` shows only spec `## Files`.
 - [ ] `not_run` lists every spec non-goal.
 - [ ] Census < 1 MB; TSVs/DEFs only under `runs/`.
+
+## Step 10 — Review-correction pass (post-measurement)
+
+The first implement/verify/review cycle completed: the
+probe ran end-to-end, `cts_probe_census.json` and the
+results entry are committed, and the human review
+accepted the measurement but rejected the design on
+three medium + two low documentation/pinning issues.
+**No measurement leg re-runs** — `ours`, `ref`,
+`analyze`, `compare` outputs under `runs/cts-probe/`
+are untouched. Ordered corrections:
+
+1. `emit_cts_probe.py` — add
+   `PINNED_PICO_SDC_SHA256 =
+   "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1"`
+   (verify `shasum -a 256
+   tests/designs/picorv32/picorv32.sdc` matches; it is
+   the same value as
+   `tests/designs/picorv32/emit_placement_probe.py::
+   PINNED_SDC_SHA256`) and return it from
+   `expected_sha256()` for `("committed",
+   "picorv32.sdc")` with `oracle_resolved: true` and an
+   `oracle_source` naming the authoring-time pin.
+2. `emit_cts_probe.py` — delete the unused
+   `PROBE_TIMEOUT_S = placement.PROBE_TIMEOUT_S`
+   binding (and its stale comment — the constant is
+   never referenced in this module, unlike
+   `emit_flow_probe.py` where it appears in
+   failure-class strings) and the unused
+   `reexec_block = flow.reexec_block` binding.
+3. Re-run only the cheap projection subcommands:
+   `python3 emit_cts_probe.py artifacts` then
+   `python3 emit_cts_probe.py census` (comparison.json
+   is reused from `runs/`; `generated_at` refreshes).
+   The committed census changes only in the
+   `picorv32.sdc` `inputs.files[]` entry
+   (`expected_sha256`/`oracle_source`/
+   `oracle_resolved`/`match` become non-null/true) and
+   timestamps — **every measured number identical**;
+   `git diff` the census to prove it.
+4. `docs/results/2026-12.md` — rewrite the
+   `**Inputs.**` paragraph: every leg consumed the
+   plain committed `<design>.sdc` (jpeg legs
+   `jpeg.sdc` oracle-matched vs `flow_probe_census.
+   json`; picorv32 legs `picorv32.sdc` authoring-time
+   pinned); `jpeg.cts.sdc` is not an input of this
+   probe (it is the flow probe's gitignored derived
+   run artifact `runs/flow-probe/derived/
+   jpeg.cts.sdc`); `picorv32.cts.sdc` is a committed
+   input of picorv32's own probes, not this one.
+5. `docs/results/2026-12.md` — fix the topology
+   level-count wording: jpeg ref has **7 buffer
+   levels** (BFS levels 0–6, 607 buffers) with
+   sinks+dummies at level 7, not "8 buffer levels"
+   (census `level_loads.ref`). All other numbers in
+   the entry stay byte-identical.
+6. Commit `emit_cts_probe.py`, `cts_probe_census.
+   json`, `docs/results/2026-12.md` with explicit
+   paths (design docs are committed separately by the
+   pipeline); message records that the measurement is
+   unchanged and only pinning/docs corrections landed.
