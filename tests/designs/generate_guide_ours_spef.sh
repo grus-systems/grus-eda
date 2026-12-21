@@ -15,6 +15,12 @@
 # committed). generate_ref.sh step 9c consumes both outputs of this script;
 # run this first.
 #
+# The script also emits <design>.guide.model.caps.txt: the same estimator
+# run on the committed route guide (<design>.guide, the OpenROAD golden's
+# input) with caps extracted by guide_caps.py. That file is the committed
+# golden for the guide-parasitics cap-model unit tests; its SPEF stays
+# under runs/ (gitignored) as a regenerable intermediate.
+#
 # Usage: generate_guide_ours_spef.sh <design>   (designs: gcd, picorv32)
 set -euo pipefail
 
@@ -59,4 +65,13 @@ mkdir -p "$(dirname "${GUIDE_OUT}")"
     --parasitics guide --guide "${GUIDE_OUT}" \
     --spef-out "${D}/${DESIGN}.guide.ours.spef"
 
-echo "wrote ${GUIDE_OUT} and ${D}/${DESIGN}.guide.ours.spef"
+MODEL_SPEF="${D}/runs/guide-check/${DESIGN}.guide.model.spef"
+"${GRUS}" sta \
+    --lib "${PDK_LIB}" --tlef "${PDK_TLEF}" --lef "${PDK_LEF}" \
+    --def "${D}/${DESIGN}.placed.def" --sdc "${D}/${DESIGN}.sdc" \
+    --parasitics guide --guide "${D}/${DESIGN}.guide" \
+    --spef-out "${MODEL_SPEF}"
+python3 "${SCRIPT_DIR}/guide_caps.py" extract "${MODEL_SPEF}" \
+    "${D}/${DESIGN}.guide.model.caps.txt"
+
+echo "wrote ${GUIDE_OUT}, ${D}/${DESIGN}.guide.ours.spef and ${D}/${DESIGN}.guide.model.caps.txt"
