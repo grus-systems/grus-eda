@@ -143,28 +143,97 @@ fn partition(loads: &[(PinId, (i32, i32))], max_loads: usize) -> Vec<Vec<(PinId,
     out
 }
 
-/// Picks the tree buffer for one group: the first macro in
-/// `cfg.buf_list` (ordered strongest → weakest) whose output-pin
-/// Liberty `max_cap` covers the estimated load — sink pin `cap_nom`s
-/// plus `c_pf_per_um` of the sizing layer over the group's bbox half
-/// perimeter. Falls back to the strongest entry when nothing covers
-/// the load or no `max_cap` is declared; an unmapped sink contributes
-/// 0 capacitance (still counted in `sinks`).
-fn pick_buffer(
+/// Mean per-branch Elmore delay (ns) of the wire segment one group
+/// would drive — `pick_buffer`'s wire-severity term. `members` carries
+/// `(x_dbu, y_dbu, pin cap pF)` per member; the centroid uses the
+/// identical `(Σ as i64 / n as i64) as i32` expression `run_cts` seeds
+/// buffers at, so severity is measured about the position the buffer
+/// will occupy. Branch `i` sees wire resistance `r′·d_i` charging its
+/// own distributed cap `c′·d_i` (half-effective at the far end) plus
+/// the member's pin cap — the standard uniform-RC Elmore term; the
+/// mean (not max) is the typical per-load delay because `partition`
+/// groups are spatially coherent. Units: `kΩ/µm · µm · pF = ns`.
+pub(super) fn group_wire_tau_ns(
+    members: &[(i32, i32, f32)],
+    rc: WireRc,
+    dbu_per_micron: i32,
+) -> f32 {
+    let n = members.len();
+    if n == 0 {
+        return 0.0;
+    }
+    let cx = (members.iter().map(|m| m.0 as i64).sum::<i64>() / n as i64) as i32;
+    let cy = (members.iter().map(|m| m.1 as i64).sum::<i64>() / n as i64) as i32;
+    let dbu = dbu_per_micron.max(1) as f32;
+    members
+        .iter()
+        .map(|&(x, y, c_pf)| {
+            let d_um = ((cx - x).abs() + (cy - y).abs()) as f32 / dbu;
+            rc.r_kohm_per_um * d_um * (rc.c_pf_per_um * d_um * 0.5 + c_pf)
+        })
+        .sum::<f32>()
+        / n as f32
+}
+
+/// Mean-branch Elmore severity (ns) above which `root_buf` joins the
+/// trunk-level candidate ladder — 0.15 ps, calibrated on the
+/// construction-time severity histograms of the committed designs
+/// (docs/results/2026-12.md, cts-drive-strength): every genuine trunk
+/// group on the committed designs clears it (jpeg levels 1–3 at
+/// 0.245–7.5 ps, picorv32 levels 1–2 at 0.288–1.46 ps) while wire RC
+/// is still small enough that weaker drive would pass segment
+/// resistance into arrival variance.
+const TRUNK_UPGRADE_TAU_NS: f32 = 0.00015;
+
+/// Leaf-level floor (ns) — 0.01 ps. Leaf segments drive sink pins
+/// directly over ~10–30 µm edges whose delay is driver-R·C_load
+/// dominated: wire resistance is negligible at that scale, so strong
+/// drive is justified whenever the segment carries a real wire load.
+/// The floor is deliberately minimal — it admits every leaf group on
+/// the committed designs (jpeg min 0.018 ps, picorv32 0.021 ps, gcd
+/// 0.031 ps) while still excluding degenerate zero-wire groups; the
+/// wire-severity discrimination lives at trunk level where wire
+/// resistance is comparable to driver resistance. Mixed leaf
+/// strengths measurably hurt: at a mid-range threshold the
+/// clkbuf_16/clkbuf_8 split on one level raised within-level
+/// imbalance enough for the level-repair pass to over-insert dummies
+/// (jpeg variance probe, cts-drive-strength).
+const LEAF_UPGRADE_TAU_NS: f32 = 0.00001;
+
+/// Picks the tree buffer for one group. Capacitance coverage is
+/// unchanged: sink pin `cap_nom`s plus `c_pf_per_um` of the sizing
+/// layer over the group's bbox half perimeter must fit the candidate's
+/// output-pin Liberty `max_cap`. When the group's mean branch wire
+/// delay (`group_wire_tau_ns`) exceeds `upgrade_tau_ns`, `root_buf`
+/// joins the candidate ladder at the strong end so a long segment
+/// gets `clkbuf_16`-class drive instead of passing wire RC into
+/// arrival-time variance; otherwise the ladder is `buf_list` alone
+/// (strongest → weakest). First covering candidate wins; the fallback
+/// is the strongest *admitted* entry. An unmapped sink contributes 0
+/// capacitance (still counted in `sinks`). Returns the resolved
+/// `MacroId` — every candidate name is pre-validated by `run_cts`
+/// before any group is sized.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn pick_buffer(
     group: &[(PinId, (i32, i32))],
     db: &DesignDb,
     tech: &TechDb,
     lib: &LibDb,
     buf_list: &[String],
-    c_pf_per_um: f32,
-) -> String {
+    root_buf: &str,
+    rc: WireRc,
+    upgrade_tau_ns: f32,
+) -> MacroId {
     let mut c_est = 0.0f32;
+    let mut members = Vec::with_capacity(group.len());
     let (mut min_x, mut max_x) = (i32::MAX, i32::MIN);
     let (mut min_y, mut max_y) = (i32::MAX, i32::MIN);
     for &(p, (x, y)) in group {
-        if let Some(lp) = db.pin_lib_pins[p.0 as usize] {
-            c_est += lib.pins[lp.0 as usize].cap_nom;
-        }
+        let cap_pf = db.pin_lib_pins[p.0 as usize]
+            .map(|lp| lib.pins[lp.0 as usize].cap_nom)
+            .unwrap_or(0.0);
+        c_est += cap_pf;
+        members.push((x, y, cap_pf));
         min_x = min_x.min(x);
         max_x = max_x.max(x);
         min_y = min_y.min(y);
@@ -172,10 +241,25 @@ fn pick_buffer(
     }
     let half_perim_um =
         ((max_x - min_x) + (max_y - min_y)) as f32 / tech.dbu_per_micron.max(1) as f32;
-    c_est += c_pf_per_um * half_perim_um;
+    c_est += rc.c_pf_per_um * half_perim_um;
+
+    let tau_wire_ns = group_wire_tau_ns(&members, rc, tech.dbu_per_micron);
+
+    // Candidate ladder: `root_buf` admitted at the strong end only when
+    // wire severity clears the threshold. Dedup by name, first
+    // occurrence wins, so a config repeating `root_buf` inside
+    // `buf_list` cannot double-evaluate or reorder.
+    let mut names: Vec<&str> = Vec::with_capacity(buf_list.len() + 1);
+    if tau_wire_ns > upgrade_tau_ns {
+        names.push(root_buf);
+    }
     for name in buf_list {
-        let max_cap = lib
-            .strings
+        if !names.contains(&name.as_str()) {
+            names.push(name);
+        }
+    }
+    let max_cap = |name: &str| {
+        lib.strings
             .get(name)
             .and_then(|s| lib.cell_by_name.get(&s))
             .and_then(|&lcid| {
@@ -183,12 +267,21 @@ fn pick_buffer(
                     .iter()
                     .find(|p| p.dir == PinDir::Output)
                     .and_then(|p| p.max_cap)
-            });
-        if max_cap.is_some_and(|mc| mc >= c_est) {
-            return name.clone();
-        }
-    }
-    buf_list[0].clone()
+            })
+    };
+    let picked = names
+        .iter()
+        .copied()
+        .find(|&name| max_cap(name).is_some_and(|mc| mc >= c_est))
+        .unwrap_or(names[0]);
+    let sym = tech
+        .strings
+        .get(picked)
+        .unwrap_or_else(|| panic!("cts: buffer macro `{picked}` not in the tech DB"));
+    *tech
+        .macro_by_name
+        .get(&sym)
+        .unwrap_or_else(|| panic!("cts: buffer macro `{picked}` not in the tech DB"))
 }
 
 /// The buffer cell's single non-power `Input` and `Output` pins —
@@ -1142,10 +1235,8 @@ pub fn run_cts(
         macro_ids.push(macro_id);
     }
     let root_macro = *macro_ids.last().unwrap();
-    let tree_macros = &macro_ids[..macro_ids.len() - 1];
-    let wire_c = WireRc::from_layer(tech, &cfg.wire_layer)
-        .with_context(|| format!("cts: sizing wire layer `{}`", cfg.wire_layer))?
-        .c_pf_per_um;
+    let wire_rc = WireRc::from_layer(tech, &cfg.wire_layer)
+        .with_context(|| format!("cts: sizing wire layer `{}`", cfg.wire_layer))?;
 
     let roots = clock_roots(db, sdc)?;
 
@@ -1191,19 +1282,24 @@ pub fn run_cts(
             let is_top = groups.len() == 1;
             let mut buf_ins = Vec::with_capacity(groups.len());
             for g in &groups {
-                let macro_name = if is_top {
-                    cfg.root_buf.clone()
-                } else {
-                    pick_buffer(g, db, tech, lib, &cfg.buf_list, wire_c)
-                };
                 let macro_id = if is_top {
                     root_macro
                 } else {
-                    tree_macros[cfg
-                        .buf_list
-                        .iter()
-                        .position(|n| n == &macro_name)
-                        .expect("pick_buffer returns a buf_list entry")]
+                    let upgrade_tau_ns = if level == 0 {
+                        LEAF_UPGRADE_TAU_NS
+                    } else {
+                        TRUNK_UPGRADE_TAU_NS
+                    };
+                    pick_buffer(
+                        g,
+                        db,
+                        tech,
+                        lib,
+                        &cfg.buf_list,
+                        &cfg.root_buf,
+                        wire_rc,
+                        upgrade_tau_ns,
+                    )
                 };
                 let cell_name = format!("clkbuf_{ctr}_{root_name}");
                 let net_name = format!("clknet_{ctr}_{root_name}");

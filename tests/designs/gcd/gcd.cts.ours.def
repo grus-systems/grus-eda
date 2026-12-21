@@ -432,11 +432,11 @@ COMPONENTS 390 ;
     - _411_ sky130_fd_sc_hd__dfxtp_2 + PLACED ( 8740 51680 ) FS ;
     - _412_ sky130_fd_sc_hd__dfxtp_2 + PLACED ( 11960 40800 ) FS ;
     - _413_ sky130_fd_sc_hd__dfxtp_2 + PLACED ( 16560 51680 ) FS ;
-    - clkbuf_0_clk sky130_fd_sc_hd__clkbuf_8 + PLACED ( 25300 29920 ) FS ;
-    - clkbuf_1_clk sky130_fd_sc_hd__clkbuf_8 + PLACED ( 57500 24480 ) FS ;
-    - clkbuf_2_clk sky130_fd_sc_hd__clkbuf_8 + PLACED ( 13340 65280 ) N ;
-    - clkbuf_3_clk sky130_fd_sc_hd__clkbuf_8 + PLACED ( 38640 68000 ) FS ;
-    - clkbuf_4_clk sky130_fd_sc_hd__clkbuf_8 + PLACED ( 57500 68000 ) FS ;
+    - clkbuf_0_clk sky130_fd_sc_hd__clkbuf_16 + PLACED ( 9200 27200 ) N ;
+    - clkbuf_1_clk sky130_fd_sc_hd__clkbuf_16 + PLACED ( 58880 16320 ) N ;
+    - clkbuf_2_clk sky130_fd_sc_hd__clkbuf_16 + PLACED ( 9200 59840 ) N ;
+    - clkbuf_3_clk sky130_fd_sc_hd__clkbuf_16 + PLACED ( 38640 68000 ) FS ;
+    - clkbuf_4_clk sky130_fd_sc_hd__clkbuf_16 + PLACED ( 58880 76160 ) N ;
     - clkbuf_5_clk sky130_fd_sc_hd__clkbuf_16 + PLACED ( 41400 51680 ) FS ;
 END COMPONENTS
 PINS 54 ;

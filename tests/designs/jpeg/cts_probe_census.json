@@ -1,0 +1,1245 @@
+{
+  "probe": "jpeg-cts-probe",
+  "generated_at": "2026-12-21T02:04:04Z",
+  "container_image": "ghcr.io/librelane/librelane:3.0.16",
+  "environment": {
+    "host": "Darwin 27.2.0 arm64",
+    "python": "3.15.3",
+    "grus_eda_version": "grus-eda 0.18.26",
+    "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+  },
+  "methods": {
+    "arrival_stats": "population over the leg's own sink set (never pooled); spread = max - min (same quantity as lat_spread); stdev = population standard deviation (statistics.pstdev); p50/p90/p99 = linear-interpolation percentiles (sorted values, rank q*(n-1), interpolate floor/ceil \u2014 the numpy 'linear' default)",
+    "per_level": "BFS levels reconstructed from clk_cells.tsv + sink_arrivals.tsv; arrival_per_level[].level is the driving cell's own BFS level (level 0 = sinks on the root buffer's output net) while level_loads sink/dummy rows use level(driver)+1 \u2014 the two tables' level fields are not directly comparable",
+    "dummy_classifier": "out_nets == ['-'] or all out_fanouts <= 1 (reference fanout <= 1 convention)"
+  },
+  "inputs": {
+    "verdict": "ok",
+    "files": [
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "present": true,
+        "bytes": 12841637,
+        "sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd.lef",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "present": true,
+        "bytes": 1415362,
+        "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "pdk",
+        "key": "sky130_fd_sc_hd__nom.tlef",
+        "logical_path": "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "host_path": "/Users/q0tzly/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "container_path": "/pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "present": true,
+        "bytes": 18167,
+        "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "committed",
+        "key": "jpeg.sdc",
+        "logical_path": "tests/designs/jpeg/jpeg.sdc",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/jpeg/jpeg.sdc",
+        "container_path": "/work/tests/designs/jpeg/jpeg.sdc",
+        "present": true,
+        "bytes": 234,
+        "sha256": "7e968b71c0542163c784bc531cafaa49a2d130bb9fcb9392304fb661a15b11e1",
+        "expected_sha256": "7e968b71c0542163c784bc531cafaa49a2d130bb9fcb9392304fb661a15b11e1",
+        "oracle_source": "tests/designs/jpeg/flow_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "committed",
+        "key": "picorv32.sdc",
+        "logical_path": "tests/designs/picorv32/picorv32.sdc",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/picorv32.sdc",
+        "container_path": "/work/tests/designs/picorv32/picorv32.sdc",
+        "present": true,
+        "bytes": 234,
+        "sha256": "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1",
+        "expected_sha256": "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1",
+        "oracle_source": "authoring-time pin; picorv32.sdc is git-tracked (emit_placement_probe.py::PINNED_SDC_SHA256)",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "provenance_input",
+        "key": "jpeg.placed.def",
+        "logical_path": "tests/designs/jpeg/jpeg.placed.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/jpeg/jpeg.placed.def",
+        "container_path": "/work/tests/designs/jpeg/jpeg.placed.def",
+        "present": true,
+        "bytes": 9842843,
+        "sha256": "290ff163998697aa6974e92cbab6c9a597cbd390b63ebba19a21d9d250717dae",
+        "expected_sha256": "290ff163998697aa6974e92cbab6c9a597cbd390b63ebba19a21d9d250717dae",
+        "oracle_source": "tests/designs/jpeg/flow_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": {
+          "components": 61569,
+          "nets": 46568,
+          "special_nets": 2,
+          "pins": 49
+        },
+        "actual": {
+          "components": 61569,
+          "nets": 46568,
+          "special_nets": 2,
+          "pins": 49,
+          "units_dbu_per_micron": 1000
+        },
+        "match": true
+      },
+      {
+        "group": "provenance_input",
+        "key": "picorv32.placed.def",
+        "logical_path": "tests/designs/picorv32/picorv32.placed.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/picorv32.placed.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.placed.def",
+        "present": true,
+        "bytes": 1738906,
+        "sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+        "expected_sha256": "538df08e67d287c859e20887be17aa15a005051f2681e4b08b52c22d159da9a9",
+        "oracle_source": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": {
+          "components": 10205,
+          "nets": 6811,
+          "special_nets": 2,
+          "pins": 411
+        },
+        "actual": {
+          "components": 10205,
+          "nets": 6811,
+          "special_nets": 2,
+          "pins": 411,
+          "units_dbu_per_micron": 1000
+        },
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "jpeg.reference.json",
+        "logical_path": "tests/designs/jpeg/jpeg.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/jpeg/jpeg.reference.json",
+        "container_path": "/work/tests/designs/jpeg/jpeg.reference.json",
+        "present": true,
+        "bytes": 1539,
+        "sha256": "7755d82350ecb36c2d39894a7588a92400cc54679f9a19f1067fe483983527a3",
+        "expected_sha256": "7755d82350ecb36c2d39894a7588a92400cc54679f9a19f1067fe483983527a3",
+        "oracle_source": "tests/designs/jpeg/flow_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "picorv32.reference.json",
+        "logical_path": "tests/designs/picorv32/picorv32.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/picorv32.reference.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.reference.json",
+        "present": true,
+        "bytes": 1534,
+        "sha256": "0d4033589ad228c4cc6e192fa74e7cf79056bfd898ec3b34d5ff527db078dde7",
+        "expected_sha256": "0d4033589ad228c4cc6e192fa74e7cf79056bfd898ec3b34d5ff527db078dde7",
+        "oracle_source": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "picorv32.cts.reference.json",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.reference.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/picorv32.cts.reference.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.reference.json",
+        "present": true,
+        "bytes": 991,
+        "sha256": "85cb7fa2005fdc9d89d22d3271f16659cb2fa2197b2bd581365811d22c2ab6ec",
+        "expected_sha256": "85cb7fa2005fdc9d89d22d3271f16659cb2fa2197b2bd581365811d22c2ab6ec",
+        "oracle_source": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "committed_oracle",
+        "key": "flow_probe_census.json",
+        "logical_path": "tests/designs/jpeg/flow_probe_census.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/jpeg/flow_probe_census.json",
+        "container_path": "/work/tests/designs/jpeg/flow_probe_census.json",
+        "present": true,
+        "bytes": 117155,
+        "sha256": "d08b9a653cc2d3c5eb7f61ad241bd08df3d504c32b0f4d615fde142f40ba20cd",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "committed_oracle",
+        "key": "flow_ablation_probe_census.json",
+        "logical_path": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/flow_ablation_probe_census.json",
+        "container_path": "/work/tests/designs/picorv32/flow_ablation_probe_census.json",
+        "present": true,
+        "bytes": 163081,
+        "sha256": "2c639b0f065dc44b7ca95f4eead89e91a7b921b700e38cb829335d723975e12b",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "committed_oracle",
+        "key": "flow_integration_probe_census.json",
+        "logical_path": "tests/designs/picorv32/flow_integration_probe_census.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/flow_integration_probe_census.json",
+        "container_path": "/work/tests/designs/picorv32/flow_integration_probe_census.json",
+        "present": true,
+        "bytes": 110367,
+        "sha256": "b329f91b630449437d788f8df02811183bd4a933fb75f03c9bc1a0c195cfe98f",
+        "expected_sha256": "b329f91b630449437d788f8df02811183bd4a933fb75f03c9bc1a0c195cfe98f",
+        "oracle_source": "tests/designs/picorv32/flow_ablation_probe_census.json",
+        "oracle_resolved": true,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": true
+      },
+      {
+        "group": "drift_baseline",
+        "key": "picorv32.cts.def",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/picorv32.cts.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.def",
+        "present": true,
+        "bytes": 2506664,
+        "sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "drift_baseline",
+        "key": "picorv32.cts.ours.def",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.ours.def",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/picorv32.cts.ours.def",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.ours.def",
+        "present": true,
+        "bytes": 1478078,
+        "sha256": "b59ef94b45b05bd75aa12009441ccbe0a1306a3cf145798fa6ef5f2a2f274476",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      },
+      {
+        "group": "drift_baseline",
+        "key": "picorv32.cts.ours.report.json",
+        "logical_path": "tests/designs/picorv32/picorv32.cts.ours.report.json",
+        "host_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/picorv32.cts.ours.report.json",
+        "container_path": "/work/tests/designs/picorv32/picorv32.cts.ours.report.json",
+        "present": true,
+        "bytes": 610,
+        "sha256": "14b36ac65449e94ec0ca97717cedff1b2f0ea5a841d38e862ddd28550f52df2e",
+        "expected_sha256": null,
+        "oracle_source": null,
+        "oracle_resolved": null,
+        "oracle_unresolved": false,
+        "expected": null,
+        "actual": null,
+        "match": null
+      }
+    ]
+  },
+  "designs": {
+    "jpeg": {
+      "comparison": {
+        "legs_ok": {
+          "ours": true,
+          "ref": true
+        },
+        "metrics": {
+          "wcs_setup": {
+            "ours": 0.06828915404222778,
+            "ref": -0.047685079456998784,
+            "delta_ours_minus_ref": 0.115974
+          },
+          "wcs_hold": {
+            "ours": 0.06828915404222778,
+            "ref": -0.047685079456998784,
+            "delta_ours_minus_ref": 0.115974
+          },
+          "lat_min": {
+            "ours": 0.989181,
+            "ref": 1.213513,
+            "delta_ours_minus_ref": -0.224332
+          },
+          "lat_max": {
+            "ours": 1.060335,
+            "ref": 1.269902,
+            "delta_ours_minus_ref": -0.209567
+          },
+          "lat_spread": {
+            "ours": 0.07115400000000005,
+            "ref": 0.05638900000000002,
+            "delta_ours_minus_ref": 0.014765
+          },
+          "sink_pins": {
+            "ours": 4375,
+            "ref": 4375,
+            "delta_ours_minus_ref": 0
+          },
+          "wns_setup_ns": {
+            "ours": -60.160419,
+            "ref": -59.929862,
+            "delta_ours_minus_ref": -0.230557
+          },
+          "tns_setup_ns": {
+            "ours": -120646.418283,
+            "ref": -120091.058974,
+            "delta_ours_minus_ref": -555.359309
+          },
+          "wns_hold_ns": {
+            "ours": -0.401657,
+            "ref": -0.594455,
+            "delta_ours_minus_ref": 0.192798
+          },
+          "tns_hold_ns": {
+            "ours": -22.875617,
+            "ref": -37.829019,
+            "delta_ours_minus_ref": 14.953402
+          },
+          "clock_net_hpwl_dbu": {
+            "ours": 56085429,
+            "ref": 54209727,
+            "delta_ours_minus_ref": 1875702
+          },
+          "clock_net_count": {
+            "ours": 629,
+            "ref": 608,
+            "delta_ours_minus_ref": 21
+          },
+          "clock_cell_instances": {
+            "ours": 628,
+            "ref": 1040,
+            "delta_ours_minus_ref": -412
+          },
+          "def_components": {
+            "ours": 62197,
+            "ref": 62609,
+            "delta_ours_minus_ref": -412
+          },
+          "def_signal_nets": {
+            "ours": 47196,
+            "ref": 47175,
+            "delta_ours_minus_ref": 21
+          }
+        },
+        "arrival": {
+          "ours": {
+            "count": 4375,
+            "min": 0.989181,
+            "max": 1.060335,
+            "spread": 0.071154,
+            "mean": 1.020986,
+            "stdev": 0.016689,
+            "p50": 1.020667,
+            "p90": 1.046148,
+            "p99": 1.055439
+          },
+          "ref": {
+            "count": 4375,
+            "min": 1.213513,
+            "max": 1.269902,
+            "spread": 0.056389,
+            "mean": 1.2394,
+            "stdev": 0.009138,
+            "p50": 1.23779,
+            "p90": 1.250482,
+            "p99": 1.265677
+          },
+          "delta_ours_minus_ref": {
+            "min": -0.224332,
+            "max": -0.209567,
+            "spread": 0.014765,
+            "mean": -0.218414,
+            "stdev": 0.007551,
+            "p50": -0.217123,
+            "p90": -0.204334,
+            "p99": -0.210238
+          }
+        },
+        "engine_mix": {
+          "ours": {
+            "tree": {
+              "sky130_fd_sc_hd__clkbuf_16": 19,
+              "sky130_fd_sc_hd__clkbuf_8": 609
+            },
+            "dummy": {},
+            "total": 628,
+            "dummy_cells": 0,
+            "tree_cells": 628
+          },
+          "ref": {
+            "tree": {
+              "sky130_fd_sc_hd__clkbuf_16": 513,
+              "sky130_fd_sc_hd__clkbuf_8": 94
+            },
+            "dummy": {
+              "sky130_fd_sc_hd__bufinv_16": 78,
+              "sky130_fd_sc_hd__clkbuf_4": 41,
+              "sky130_fd_sc_hd__clkbuf_8": 52,
+              "sky130_fd_sc_hd__clkinv_2": 81,
+              "sky130_fd_sc_hd__clkinv_4": 40,
+              "sky130_fd_sc_hd__clkinv_8": 6,
+              "sky130_fd_sc_hd__clkinvlp_4": 61,
+              "sky130_fd_sc_hd__inv_12": 5,
+              "sky130_fd_sc_hd__inv_16": 1,
+              "sky130_fd_sc_hd__inv_4": 1,
+              "sky130_fd_sc_hd__inv_6": 51,
+              "sky130_fd_sc_hd__inv_8": 16
+            },
+            "total": 1040,
+            "dummy_cells": 433,
+            "tree_cells": 607
+          }
+        }
+      },
+      "stage_summaries": {
+        "ours_cts": {
+          "exit": 0,
+          "runtime_ms": 1020,
+          "completed": true,
+          "sinks": 4375,
+          "tree_depth": 5,
+          "inserted": 628,
+          "first_error": null,
+          "failure_class": null
+        },
+        "ref_cts": {
+          "exit": 0,
+          "runtime_s": 5.81,
+          "sinks": 4375,
+          "inserted": 1040,
+          "first_error": null
+        },
+        "analysis_ours": {
+          "ok": true,
+          "runtime_s": 2.808,
+          "wcs_setup": 0.06828915404222778,
+          "wcs_hold": 0.06828915404222778,
+          "lat_min": 0.989181,
+          "lat_max": 1.060335
+        },
+        "analysis_ref": {
+          "ok": true,
+          "runtime_s": 3.086,
+          "wcs_setup": -0.047685079456998784,
+          "wcs_hold": -0.047685079456998784,
+          "lat_min": 1.213513,
+          "lat_max": 1.269902
+        }
+      },
+      "balance_evidence": "report_fields_only",
+      "arrival_stats": {
+        "ours": {
+          "count": 4375,
+          "min": 0.989181,
+          "max": 1.060335,
+          "spread": 0.071154,
+          "mean": 1.020986,
+          "stdev": 0.016689,
+          "p50": 1.020667,
+          "p90": 1.046148,
+          "p99": 1.055439
+        },
+        "ref": {
+          "count": 4375,
+          "min": 1.213513,
+          "max": 1.269902,
+          "spread": 0.056389,
+          "mean": 1.2394,
+          "stdev": 0.009138,
+          "p50": 1.23779,
+          "p90": 1.250482,
+          "p99": 1.265677
+        }
+      },
+      "arrival_per_level": {
+        "ours": [
+          {
+            "min": 0.989181,
+            "max": 1.060335,
+            "spread": 0.071154,
+            "mean": 1.020986,
+            "stdev": 0.016689,
+            "p50": 1.020667,
+            "p90": 1.046148,
+            "p99": 1.055439,
+            "level": 4,
+            "sinks": 4375
+          }
+        ],
+        "ref": [
+          {
+            "min": 1.213513,
+            "max": 1.269902,
+            "spread": 0.056389,
+            "mean": 1.2394,
+            "stdev": 0.009138,
+            "p50": 1.23779,
+            "p90": 1.250482,
+            "p99": 1.265677,
+            "level": 6,
+            "sinks": 4375
+          }
+        ]
+      },
+      "level_loads": {
+        "ours": [
+          {
+            "level": 0,
+            "buffers": 1,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 1,
+            "buffers": 2,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 6,
+            "fanout_mean": 5.5
+          },
+          {
+            "level": 2,
+            "buffers": 9,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 8,
+            "fanout_max": 9,
+            "fanout_mean": 8.667
+          },
+          {
+            "level": 3,
+            "buffers": 69,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 8,
+            "fanout_max": 9,
+            "fanout_mean": 8.928
+          },
+          {
+            "level": 4,
+            "buffers": 547,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 8,
+            "fanout_max": 9,
+            "fanout_mean": 8.998
+          },
+          {
+            "level": 5,
+            "buffers": 0,
+            "sinks": 4375,
+            "dummies": 0,
+            "fanout_min": null,
+            "fanout_max": null,
+            "fanout_mean": null
+          }
+        ],
+        "ref": [
+          {
+            "level": 0,
+            "buffers": 1,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 1,
+            "buffers": 2,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 2,
+            "buffers": 4,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 3,
+            "buffers": 8,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 4,
+            "buffers": 16,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 5,
+            "fanout_mean": 5.0
+          },
+          {
+            "level": 5,
+            "buffers": 64,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 9,
+            "fanout_max": 9,
+            "fanout_mean": 9.0
+          },
+          {
+            "level": 6,
+            "buffers": 512,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 31,
+            "fanout_mean": 10.391
+          },
+          {
+            "level": 7,
+            "buffers": 0,
+            "sinks": 4375,
+            "dummies": 433,
+            "fanout_min": null,
+            "fanout_max": null,
+            "fanout_mean": null
+          }
+        ]
+      }
+    },
+    "picorv32": {
+      "comparison": {
+        "legs_ok": {
+          "ours": true,
+          "ref": true
+        },
+        "metrics": {
+          "wcs_setup": {
+            "ours": -0.04201611399947975,
+            "ref": -0.034164505524969524,
+            "delta_ours_minus_ref": -0.007852
+          },
+          "wcs_hold": {
+            "ours": -0.04201611399947975,
+            "ref": -0.034164505524969524,
+            "delta_ours_minus_ref": -0.007852
+          },
+          "lat_min": {
+            "ours": 0.724697,
+            "ref": 0.757265,
+            "delta_ours_minus_ref": -0.032568
+          },
+          "lat_max": {
+            "ours": 0.766919,
+            "ref": 0.793474,
+            "delta_ours_minus_ref": -0.026555
+          },
+          "lat_spread": {
+            "ours": 0.04222199999999998,
+            "ref": 0.03620900000000005,
+            "delta_ours_minus_ref": 0.006013
+          },
+          "sink_pins": {
+            "ours": 1597,
+            "ref": 1597,
+            "delta_ours_minus_ref": 0
+          },
+          "wns_setup_ns": {
+            "ours": -1.784209,
+            "ref": -1.779235,
+            "delta_ours_minus_ref": -0.004974
+          },
+          "tns_setup_ns": {
+            "ours": -95.883055,
+            "ref": -96.036078,
+            "delta_ours_minus_ref": 0.153023
+          },
+          "wns_hold_ns": {
+            "ours": 0.426558,
+            "ref": 0.401982,
+            "delta_ours_minus_ref": 0.024576
+          },
+          "tns_hold_ns": {
+            "ours": 0.0,
+            "ref": 0.0,
+            "delta_ours_minus_ref": 0.0
+          },
+          "clock_net_hpwl_dbu": {
+            "ours": 16258054,
+            "ref": 12749174,
+            "delta_ours_minus_ref": 3508880
+          },
+          "clock_net_count": {
+            "ours": 231,
+            "ref": 198,
+            "delta_ours_minus_ref": 33
+          },
+          "clock_cell_instances": {
+            "ours": 236,
+            "ref": 253,
+            "delta_ours_minus_ref": -17
+          },
+          "def_components": {
+            "ours": 10441,
+            "ref": 10458,
+            "delta_ours_minus_ref": -17
+          },
+          "def_signal_nets": {
+            "ours": 7041,
+            "ref": 7008,
+            "delta_ours_minus_ref": 33
+          }
+        },
+        "arrival": {
+          "ours": {
+            "count": 1597,
+            "min": 0.724697,
+            "max": 0.766919,
+            "spread": 0.042222,
+            "mean": 0.751731,
+            "stdev": 0.010009,
+            "p50": 0.754794,
+            "p90": 0.763304,
+            "p99": 0.766222
+          },
+          "ref": {
+            "count": 1597,
+            "min": 0.757265,
+            "max": 0.793474,
+            "spread": 0.036209,
+            "mean": 0.780073,
+            "stdev": 0.006687,
+            "p50": 0.780417,
+            "p90": 0.788795,
+            "p99": 0.793261
+          },
+          "delta_ours_minus_ref": {
+            "min": -0.032568,
+            "max": -0.026555,
+            "spread": 0.006013,
+            "mean": -0.028342,
+            "stdev": 0.003322,
+            "p50": -0.025623,
+            "p90": -0.025491,
+            "p99": -0.027039
+          }
+        },
+        "engine_mix": {
+          "ours": {
+            "tree": {
+              "sky130_fd_sc_hd__clkbuf_16": 4,
+              "sky130_fd_sc_hd__clkbuf_8": 226
+            },
+            "dummy": {
+              "sky130_fd_sc_hd__clkbuf_1": 3,
+              "sky130_fd_sc_hd__clkbuf_16": 3
+            },
+            "total": 236,
+            "dummy_cells": 6,
+            "tree_cells": 230
+          },
+          "ref": {
+            "tree": {
+              "sky130_fd_sc_hd__clkbuf_16": 129,
+              "sky130_fd_sc_hd__clkbuf_8": 68
+            },
+            "dummy": {
+              "sky130_fd_sc_hd__bufinv_16": 4,
+              "sky130_fd_sc_hd__clkbuf_4": 19,
+              "sky130_fd_sc_hd__clkbuf_8": 15,
+              "sky130_fd_sc_hd__clkinv_2": 11,
+              "sky130_fd_sc_hd__clkinvlp_4": 6,
+              "sky130_fd_sc_hd__inv_6": 1
+            },
+            "total": 253,
+            "dummy_cells": 56,
+            "tree_cells": 197
+          }
+        }
+      },
+      "stage_summaries": {
+        "ours_cts": {
+          "exit": 0,
+          "runtime_ms": 98,
+          "completed": true,
+          "sinks": 1597,
+          "tree_depth": 4,
+          "inserted": 236,
+          "first_error": null,
+          "failure_class": null
+        },
+        "ref_cts": {
+          "exit": 0,
+          "runtime_s": 2.525,
+          "sinks": 1597,
+          "inserted": 253,
+          "first_error": null
+        },
+        "analysis_ours": {
+          "ok": true,
+          "runtime_s": 0.695,
+          "wcs_setup": -0.04201611399947975,
+          "wcs_hold": -0.04201611399947975,
+          "lat_min": 0.724697,
+          "lat_max": 0.766919
+        },
+        "analysis_ref": {
+          "ok": true,
+          "runtime_s": 0.741,
+          "wcs_setup": -0.034164505524969524,
+          "wcs_hold": -0.034164505524969524,
+          "lat_min": 0.757265,
+          "lat_max": 0.793474
+        }
+      },
+      "balance_evidence": "report_fields_only",
+      "arrival_stats": {
+        "ours": {
+          "count": 1597,
+          "min": 0.724697,
+          "max": 0.766919,
+          "spread": 0.042222,
+          "mean": 0.751731,
+          "stdev": 0.010009,
+          "p50": 0.754794,
+          "p90": 0.763304,
+          "p99": 0.766222
+        },
+        "ref": {
+          "count": 1597,
+          "min": 0.757265,
+          "max": 0.793474,
+          "spread": 0.036209,
+          "mean": 0.780073,
+          "stdev": 0.006687,
+          "p50": 0.780417,
+          "p90": 0.788795,
+          "p99": 0.793261
+        }
+      },
+      "arrival_per_level": {
+        "ours": [
+          {
+            "min": 0.724697,
+            "max": 0.766919,
+            "spread": 0.042222,
+            "mean": 0.751731,
+            "stdev": 0.010009,
+            "p50": 0.754794,
+            "p90": 0.763304,
+            "p99": 0.766222,
+            "level": 3,
+            "sinks": 1597
+          }
+        ],
+        "ref": [
+          {
+            "min": 0.757265,
+            "max": 0.793474,
+            "spread": 0.036209,
+            "mean": 0.780073,
+            "stdev": 0.006687,
+            "p50": 0.780417,
+            "p90": 0.788795,
+            "p99": 0.793261,
+            "level": 3,
+            "sinks": 1597
+          }
+        ]
+      },
+      "level_loads": {
+        "ours": [
+          {
+            "level": 0,
+            "buffers": 1,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 5,
+            "fanout_mean": 5.0
+          },
+          {
+            "level": 1,
+            "buffers": 4,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 8,
+            "fanout_max": 8,
+            "fanout_mean": 8.0
+          },
+          {
+            "level": 2,
+            "buffers": 25,
+            "sinks": 0,
+            "dummies": 3,
+            "fanout_min": 9,
+            "fanout_max": 9,
+            "fanout_mean": 9.0
+          },
+          {
+            "level": 3,
+            "buffers": 200,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 9,
+            "fanout_max": 9,
+            "fanout_mean": 9.0
+          },
+          {
+            "level": 4,
+            "buffers": 0,
+            "sinks": 1597,
+            "dummies": 3,
+            "fanout_min": null,
+            "fanout_max": null,
+            "fanout_mean": null
+          }
+        ],
+        "ref": [
+          {
+            "level": 0,
+            "buffers": 1,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 5,
+            "fanout_max": 5,
+            "fanout_mean": 5.0
+          },
+          {
+            "level": 1,
+            "buffers": 4,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 17,
+            "fanout_max": 17,
+            "fanout_mean": 17.0
+          },
+          {
+            "level": 2,
+            "buffers": 64,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 3,
+            "fanout_max": 3,
+            "fanout_mean": 3.0
+          },
+          {
+            "level": 3,
+            "buffers": 128,
+            "sinks": 0,
+            "dummies": 0,
+            "fanout_min": 7,
+            "fanout_max": 21,
+            "fanout_mean": 13.914
+          },
+          {
+            "level": 4,
+            "buffers": 0,
+            "sinks": 1597,
+            "dummies": 56,
+            "fanout_min": null,
+            "fanout_max": null,
+            "fanout_mean": null
+          }
+        ]
+      }
+    }
+  },
+  "cross_design": {
+    "per_design": {
+      "jpeg": {
+        "wcs_setup_delta": 0.115974,
+        "lat_spread_delta": 0.014765,
+        "legs_ok": {
+          "ours": true,
+          "ref": true
+        }
+      },
+      "picorv32": {
+        "wcs_setup_delta": -0.007852,
+        "lat_spread_delta": 0.006013,
+        "legs_ok": {
+          "ours": true,
+          "ref": true
+        }
+      }
+    },
+    "verdict_hint": "sign_flip: ours-minus-ref wcs_setup delta is positive on jpeg (0.115974) and negative on picorv32 (-0.007852) \u2014 the answer flips between designs"
+  },
+  "drift": {
+    "ours_jpeg": {
+      "status": "no_baseline",
+      "fresh_def_sha256": "f441b222cdb10dd0e84c17395a6c80e1eb80f8fdf79bfe1a94a3169b00d64068",
+      "note": "the flow probe's ours leg consumed grus-eda's own place DEF \u2014 a different input; genuinely new measurement, nothing to drift against"
+    },
+    "ours_picorv32": {
+      "fresh_def_sha256": "afe5f8ca9dba0db6ca784569a4b8a46dbc8e84d7908c1dc5b8caa34ea2467e91",
+      "stale_def_sha256": "b59ef94b45b05bd75aa12009441ccbe0a1306a3cf145798fa6ef5f2a2f274476",
+      "stale_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/picorv32.cts.ours.def",
+      "identical": false,
+      "note": "stale picorv32.cts.ours.def was generated 2026-11-23 under picorv32.cts.sdc by generate_cts_ours.sh, before repair_clock_levels and later CTS work \u2014 informational only, never an oracle",
+      "expected_cause_if_different": "repair_clock_levels dummy pass postdates the stale artifact"
+    },
+    "ref_jpeg": {
+      "fresh_def_sha256": "7ef405eb6ec750363ec7fafa0bc99e74af263d47b38d9a6f1388595ea94fb111",
+      "recorded_def_sha256": "7ef405eb6ec750363ec7fafa0bc99e74af263d47b38d9a6f1388595ea94fb111",
+      "recorded_source": "tests/designs/jpeg/flow_probe_census.json",
+      "identical": true,
+      "scalar_recheck": {
+        "def_components": {
+          "fresh": 62609,
+          "recorded": 62609,
+          "delta": 0
+        },
+        "def_signal_nets": {
+          "fresh": 47175,
+          "recorded": 47175,
+          "delta": 0
+        },
+        "wcs_setup": {
+          "fresh": -0.047685079456998784,
+          "recorded": -0.047685079456998784,
+          "delta": 0.0
+        },
+        "wcs_hold": {
+          "fresh": -0.047685079456998784,
+          "recorded": -0.047685079456998784,
+          "delta": 0.0
+        },
+        "lat_min": {
+          "fresh": 1.213513,
+          "recorded": 1.213513,
+          "delta": 0.0
+        },
+        "lat_max": {
+          "fresh": 1.269902,
+          "recorded": 1.269902,
+          "delta": 0.0
+        },
+        "sink_pins": {
+          "fresh": 4375,
+          "recorded": 4375,
+          "delta": 0
+        },
+        "clock_net_hpwl_dbu": {
+          "fresh": 54209727,
+          "recorded": 54209727,
+          "delta": 0
+        },
+        "clock_net_count": {
+          "fresh": 608,
+          "recorded": 608,
+          "delta": 0
+        }
+      },
+      "note": "flow_probe_census.json chains.ref.cts_generation recorded the in-probe TritonCTS DEF on the same jpeg.placed.def + jpeg.sdc inputs and recipe \u2014 reference_measured drift check, not an oracle gate"
+    },
+    "ref_picorv32": {
+      "fresh_def_sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+      "committed_def_sha256": "59556c0c7a4da5e4276a24c2ebd9d398bb0760babc9288218d05e1d84e6449e7",
+      "committed_path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-cts-probe/tests/designs/picorv32/picorv32.cts.def",
+      "identical": true,
+      "field_recheck_vs_picorv32_cts_reference_json": {
+        "inserted_instances": {
+          "fresh": 253,
+          "committed": 253
+        },
+        "tree_depth": {
+          "fresh": 4,
+          "committed": 4
+        },
+        "skew_setup_ns": {
+          "fresh": -0.034165,
+          "committed": -0.034164505524969524
+        },
+        "latency_max_ns": {
+          "fresh": 0.793474,
+          "committed": 0.793474
+        },
+        "latency_min_ns": {
+          "fresh": 0.757265,
+          "committed": 0.757265
+        },
+        "def_components": {
+          "fresh": 10458,
+          "committed": 10458
+        },
+        "def_signal_nets": {
+          "fresh": 7008,
+          "committed": 7008
+        },
+        "sinks": {
+          "fresh": 1597,
+          "committed": 1597
+        }
+      },
+      "note": "generate_cts_ref.sh claims byte-reproduction of picorv32.cts.def \u2014 a diff is a finding, not noise"
+    }
+  },
+  "reference_recheck": {
+    "jpeg.ref": {
+      "in_cts": {
+        "wcs_setup": -0.047685079456998784,
+        "wcs_hold": -0.047685079456998784,
+        "lat_min": 1.213513,
+        "lat_max": 1.269902,
+        "sink_pins": 4375
+      },
+      "analysis": {
+        "wcs_setup": -0.047685079456998784,
+        "wcs_hold": -0.047685079456998784,
+        "lat_min": 1.213513,
+        "lat_max": 1.269902,
+        "sink_pins": 4375
+      },
+      "delta": {
+        "wcs_setup": 0.0,
+        "wcs_hold": 0.0,
+        "lat_min": 0.0,
+        "lat_max": 0.0,
+        "sink_pins": 0
+      },
+      "note": "same DEF, two processes \u2014 in-CTS scalars vs the analysis-only placement-parasitics surface; expected class is ~1 ps process-dependent STA deltas. estimate_parasitics -placement is propagation-state sensitive (measured: unpropagated-clock estimation under-annotates clock-tree nets by ~0.28 ns latency on jpeg ref), so the analyze Tcl propagates the clock BEFORE parasitics \u2014 this recheck is the guard that the ordering reproduces the in-CTS surface"
+    },
+    "jpeg.ours": {
+      "status": "no_in_cts_oracle",
+      "note": "grus-eda cts emits no OpenROAD-STA in-CTS surface; the ours comparison is analysis-leg vs analysis-leg only"
+    },
+    "picorv32.ref": {
+      "in_cts": {
+        "wcs_setup": -0.034164505524969524,
+        "wcs_hold": -0.034164505524969524,
+        "lat_min": 0.757265,
+        "lat_max": 0.793474,
+        "sink_pins": 1597
+      },
+      "analysis": {
+        "wcs_setup": -0.034164505524969524,
+        "wcs_hold": -0.034164505524969524,
+        "lat_min": 0.757265,
+        "lat_max": 0.793474,
+        "sink_pins": 1597
+      },
+      "delta": {
+        "wcs_setup": 0.0,
+        "wcs_hold": 0.0,
+        "lat_min": 0.0,
+        "lat_max": 0.0,
+        "sink_pins": 0
+      },
+      "note": "same DEF, two processes \u2014 in-CTS scalars vs the analysis-only placement-parasitics surface; expected class is ~1 ps process-dependent STA deltas. estimate_parasitics -placement is propagation-state sensitive (measured: unpropagated-clock estimation under-annotates clock-tree nets by ~0.28 ns latency on jpeg ref), so the analyze Tcl propagates the clock BEFORE parasitics \u2014 this recheck is the guard that the ordering reproduces the in-CTS surface"
+    },
+    "picorv32.ours": {
+      "status": "no_in_cts_oracle",
+      "note": "grus-eda cts emits no OpenROAD-STA in-CTS surface; the ours comparison is analysis-leg vs analysis-leg only"
+    }
+  },
+  "first_blocking_class": "placement_illegal",
+  "first_blocking_evidence": "jpeg/ref check_placement violations=1040 failure_lines=2 parse_status=ok; check block excerpt: [WARNING DPL-0006] Site aligned check failed (1040).\n clkbuf_0_clk\n clkbuf_1_0_0_clk\n clkbuf_1_1_0_clk\n clkbuf_2_0_0_clk\n clkbuf_2_1_0_clk\n clkbuf_2_2_0_clk\n clkbuf_2_3_0_clk\n clkbuf_3_0_0_clk\n clkbuf_3_1_0_clk\n clkbuf_3_2_0_clk\n clkbuf_3_3_0_clk\n clkbuf_3_4_0_clk\n clkbuf_3_5_0_clk\n clkbuf_3_6_0_clk",
+  "warnings": [
+    "drift: ours_picorv32: fresh vs recorded artifact differs (informational)"
+  ],
+  "not_run": [
+    "production_rust_changes",
+    "production_cargo_manifest_changes",
+    "cts_algorithm_or_parameter_tuning",
+    "retargeting_or_ablation_experiments",
+    "existing_probe_harness_or_census_modification (jpeg flow probe, picorv32 probes, gf180 probes unmodified)",
+    "reference_artifact_regeneration (generate_ref.sh / generate_cts_ref.sh / generate_cts_ours.sh / generate_drt_ref.sh / generate_guide_ref.sh and friends never invoked)",
+    "detailed_routing_of_any_kind",
+    "hold_time_repair",
+    "timing_driven_steps",
+    "multi_corner",
+    "aes_ibex_latchscale",
+    "other_pdks",
+    "opensta_invocation",
+    "pdk_data_or_large_artifact_commits",
+    "committed_post_cts_defs_or_spefs",
+    "input_mutation",
+    "extra_cli_flag_overrides (--root-buf/--buf-list/--wire-layer/--max-loads/--dummy-cells stay at defaults)",
+    "other_probe_census_subcommands",
+    "harness_imposed_timeouts"
+  ]
+}
