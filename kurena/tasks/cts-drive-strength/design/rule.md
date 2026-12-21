@@ -185,3 +185,21 @@ pub(super) fn pick_buffer(
 - **Depth/level-conditioned rules** (e.g., "upgrade only non-leaf") →
   spec requires geometry-driven selection; level is a proxy the
   geometry already explains.
+
+## Implementation note (post-measurement correction)
+
+The single `WIRE_UPGRADE_TAU_NS` threshold sketched above was replaced
+by two level-aware thresholds after the probe iteration record
+(docs/results/2026-12.md, cts-drive-strength): a uniform mid-range
+threshold produced *mixed* leaf strengths (jpeg leaf level split
+clkbuf_16/clkbuf_8) which measurably hurt — stdev regressed below
+baseline and dummy repair over-inserted. The shipped rule keeps the
+severity gate but dispatches on construction level: leaf groups take a
+minimal 0.01 ps floor (`LEAF_UPGRADE_TAU_NS` — admits every leaf group
+with real wire load, giving uniform strong drive) and trunk groups keep
+the calibrated 0.15 ps discrimination (`TRUNK_UPGRADE_TAU_NS`). `level`
+is already tracked in `run_cts`'s construction loop; `pick_buffer`
+takes the resolved threshold as a parameter, staying level-agnostic and
+threshold-explicit in tests. Everything else in this document — the
+severity formula, candidacy, dedup, `MacroId` return — shipped as
+written.
