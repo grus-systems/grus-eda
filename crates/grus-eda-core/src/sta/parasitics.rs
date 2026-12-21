@@ -2752,11 +2752,11 @@ mod tests {
         for line in text.lines() {
             let s = line.trim();
             if in_name_map {
-                if let Some((num, name)) = s.strip_prefix('*').and_then(|t| t.split_once(' ')) {
-                    if let Ok(num) = num.parse::<u32>() {
-                        name_map.insert(num, name.trim().to_string());
-                        continue;
-                    }
+                if let Some((num, name)) = s.strip_prefix('*').and_then(|t| t.split_once(' '))
+                    && let Ok(num) = num.parse::<u32>()
+                {
+                    name_map.insert(num, name.trim().to_string());
+                    continue;
                 }
                 in_name_map = false;
             }
