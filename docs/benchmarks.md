@@ -306,7 +306,7 @@ number. The two `detailed_placement` rows likewise differ in input
 ## jpeg-cts-probe (2026-12-21)
 
 `tests/designs/jpeg/cts_probe.sh` — `grus-eda cts` on the committed
-`jpeg.placed.def`/`picorv32.placed.def` + `.cts.sdc` vs TritonCTS
+`jpeg.placed.def`/`picorv32.placed.def` + plain `.sdc` vs TritonCTS
 (`cts_probe_ref*.tcl`) on the identical inputs, then one identical
 `estimate_parasitics -placement` analysis Tcl per post-CTS DEF.
 Host stages on the M4 arm64 macOS 27.2.0 machine; container stages
@@ -314,8 +314,8 @@ inside `ghcr.io/librelane/librelane:3.0.16` (openroad `dcf36133`).
 
 | stage | engine | runtime |
 |---|---|---|
-| `cts` (`jpeg.placed.def` + `jpeg.cts.sdc` → CTS DEF, 61,569 cells, 4,375 sinks) | grus-eda | 1,020 ms |
-| `cts` (`picorv32.placed.def` + `picorv32.cts.sdc` → CTS DEF, 1,597 sinks) | grus-eda | 98 ms |
+| `cts` (`jpeg.placed.def` + `jpeg.sdc` → CTS DEF, 61,569 cells, 4,375 sinks) | grus-eda | 1,020 ms |
+| `cts` (`picorv32.placed.def` + `picorv32.sdc` → CTS DEF, 1,597 sinks) | grus-eda | 98 ms |
 | TritonCTS `cts_probe_ref.tcl` on `jpeg.placed.def` → `jpeg.cts.def` | OpenROAD/TritonCTS | 5,810 ms process |
 | TritonCTS `cts_probe_ref_picorv32.tcl` on `picorv32.placed.def` → `picorv32.cts.def` | OpenROAD/TritonCTS | 2,525 ms process |
 | analysis Tcl per post-CTS DEF (×4 legs) | OpenROAD | 0.695–3.086 s per leg |
