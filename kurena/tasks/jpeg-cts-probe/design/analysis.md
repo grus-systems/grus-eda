@@ -83,7 +83,17 @@ bracketed `ANALYZE-BEFORE <stage>` /
    because* of the ordering below: with a plain `.sdc`
    the clock is unpropagated at `read_sdc`, so
    `set_propagated_clock` must precede **every** skew /
-   arrival / slack query. The flow probe could call
+   arrival / slack query — **and `estimate_parasitics`
+   itself**. Implementer correction (measured
+   2026-12-21): `estimate_parasitics -placement` is
+   propagation-state sensitive — run under an
+   unpropagated clock it under-annotates the
+   clock-tree nets (jpeg ref leg: lat 0.934–0.975 ns /
+   wcs −0.036 vs the in-CTS 1.214–1.270 ns / −0.0477 on
+   byte-identical DEF; propagate-first reproduces the
+   in-CTS scalars bit-for-bit). The call therefore sits
+   at the end of `read_inputs`, before
+   `parasitics_placement`. The flow probe could call
    `report_clock_skew`/`worst_clock_skew` *before* its
    `set_propagated_clock` (mid-metrics) precisely because
    its SDC was already propagated — that ordering is
@@ -94,22 +104,24 @@ bracketed `ANALYZE-BEFORE <stage>` /
 2. **`parasitics_placement`** — `set_wire_rc -layer
    met2` + `estimate_parasitics -placement` (no SPEF).
    The spec's "`estimate_parasitics` placement surface".
+   Runs **after** `set_propagated_clock` (see above) so
+   the estimated parasitics cover the propagated clock
+   tree — the same state the in-CTS processes measured.
 3. **`metrics`** — the scored surface, in this order:
    ```
-   set_propagated_clock [get_clocks core_clk]
    report_clock_skew -setup -digits 6
    report_clock_skew -hold  -digits 6
    set wcs_setup [worst_clock_skew -setup]
    set wcs_hold  [worst_clock_skew -hold]
    ```
-   `set_propagated_clock` is issued **before** the skew
-   reports — mandatory: with a plain `.sdc` the clock is
-   not yet propagated, and `report_clock_skew`/
+   The clock is already propagated (end of
+   `read_inputs`), and `report_clock_skew`/
    `worst_clock_skew`/`arrival_*` are only meaningful
    under propagation. This reproduces exactly the
    propagated state the in-CTS processes had (TritonCTS
-   propagates internally; `read_sdc` of a `.cts.sdc`
-   propagated it in the sibling probes). Both clocks are
+   propagates internally and leaves the clock
+   propagated; `read_sdc` of a `.cts.sdc` propagated it
+   in the sibling probes). Both clocks are
    `core_clk` — the token is design-independent.
 
    Then the latency sweep, **extended** to dump every
