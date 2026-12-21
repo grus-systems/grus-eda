@@ -1668,7 +1668,13 @@ def build_reference_recheck() -> dict:
         entry["note"] = (
             "same DEF, two processes — in-CTS scalars vs the "
             "analysis-only placement-parasitics surface; expected "
-            "class is ~1 ps process-dependent STA deltas"
+            "class is ~1 ps process-dependent STA deltas. "
+            "estimate_parasitics -placement is propagation-state "
+            "sensitive (measured: unpropagated-clock estimation "
+            "under-annotates clock-tree nets by ~0.28 ns latency on "
+            "jpeg ref), so the analyze Tcl propagates the clock "
+            "BEFORE parasitics — this recheck is the guard that the "
+            "ordering reproduces the in-CTS surface"
         )
         out[f"{d}.ref"] = entry
         out[f"{d}.ours"] = {
@@ -2263,6 +2269,23 @@ def build_warnings(comparison: dict) -> list:
         if isinstance(v, dict) and v.get("identical") is False:
             add("drift", f"{k}: fresh vs recorded artifact differs "
                          f"(informational)")
+    # reference_recheck: in-CTS vs analysis-surface deltas on the same
+    # DEF. Expected class is ~1 ps; the propagation-ordering fix makes
+    # this the guard that the analyze surface reproduces the in-CTS
+    # surface — anything past 10 ps is a finding, not noise.
+    for k, v in (comparison.get("reference_recheck") or {}).items():
+        deltas = (v or {}).get("delta") or {}
+        for field, dv in deltas.items():
+            if dv is None:
+                continue
+            if field == "sink_pins":
+                if dv != 0:
+                    add("recheck", f"{k}.{field}: in-CTS vs analysis "
+                                   f"delta {dv} (expected 0)")
+            elif isinstance(dv, (int, float)) and abs(dv) > 0.01:
+                add("recheck", f"{k}.{field}: in-CTS vs analysis "
+                               f"delta {dv} ns exceeds the ~1 ps "
+                               f"expected class")
     return warns
 
 
@@ -2349,6 +2372,16 @@ def cmd_census() -> int:
             "arrival_stats": {
                 "ours": arr_o.get("stats"),
                 "ref": arr_r.get("stats"),
+            },
+            # Per-level breakdowns are small (5-8 rows/leg) and are the
+            # Q2/Q4 evidence — committed here, not only in runs/.
+            "arrival_per_level": {
+                "ours": arr_o.get("per_level"),
+                "ref": arr_r.get("per_level"),
+            },
+            "level_loads": {
+                "ours": ((an.get("ours") or {}).get("level_loads")),
+                "ref": ((an.get("ref") or {}).get("level_loads")),
             },
         }
 
