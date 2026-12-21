@@ -13,7 +13,7 @@ The chronological verification log is split by month so the index stays readable
 | month | entries | file |
 |---|---:|---|
 | 2026-11 | 169 | [`results/2026-11.md`](results/2026-11.md) |
-| 2026-12 | 108 | [`results/2026-12.md`](results/2026-12.md) |
+| 2026-12 | 109 | [`results/2026-12.md`](results/2026-12.md) |
 
 Rules for new entries:
 
@@ -58,6 +58,7 @@ Rules for new entries:
 - 2026-12-21 — jpeg-cts-probe: grus-eda `cts` vs TritonCTS on identical committed inputs (sky130 jpeg + picorv32) scored on one `estimate_parasitics -placement` surface — ours builds shallower uniform-fanout trees with ~zero dummy loads and loses the arrival-spread comparison on both designs; skew delta sign-flips (+0.116 jpeg / −0.008 picorv32); `estimate_parasitics` proven propagation-state sensitive (in-CTS recheck delta=0.0 after fix); `first_blocking_class: placement_illegal` on ref legs only (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-21 — jpeg-cts-variance-probe: WHERE clock arrival variance enters — wire geometry vs buffering, ours vs TritonCTS on identical inputs (sky130 jpeg + picorv32 control) — jpeg wire↔arrival coupling (edge stdev 1.27×, pin slope 4.8×) is design-specific and inverts on the control; all four DEFs byte-identical to sibling oracles, `first_blocking_class: placement_illegal` on ref legs only (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-21 — cts-drive-strength: wire-severity interior buffer sizing ships (v0.18.27) — jpeg stdev 16.69→13.35 ps, slope 0.298→0.173 ps/µm; picorv32 spread 42.2→35.3 ps inside ref's own 36.2 ps; mixed leaf strengths measured harmful, uniform strong leaf drive is the keeper ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-21 — cts-latency-preserve: insertion-latency/drive-strength tradeoff measured via 2×2 strength factorial + threshold scan on both probes — jpeg win needs leaf+trunk strong, picorv32 latency needs leaf weak, no level-uniform gate separates the leaf distributions; no dominating configuration, production code unchanged (negative result) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 
