@@ -122,8 +122,19 @@ model specification, not consumed as data.
   two censuses disagree on a shared file's hash. A stale/corrupt
   upstream artifact is a finding, not something to route around.
 
-`extract`, `compare`, and `census` write `skipped.txt` and
-refuse when the verdict ≠ `ok`.
+`extract` writes `skipped.txt` and refuses when the verdict ≠
+`ok` — unverified bytes are never parsed. `compare` and `census`
+always run as degrade-never-fail projections: `compare` records
+`artifacts_verdict` in its payload and reports
+`first_blocking_class: artifact_acquisition` (the taxonomy's
+first class is reachable only this way — a refused compare
+would make it dead code), consuming `extract/` products only
+when the verdict is `ok` so a stale extract tree cannot leak
+into a bad-verdict comparison. `census` refuses (skipped.txt +
+nonzero exit, committed census untouched) when `comparison.json`
+is absent/unparsable or was produced under a different artifacts
+verdict — it never invents `first_blocking_class` without a
+fresh comparison.
 
 ## Copy mechanics
 

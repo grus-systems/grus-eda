@@ -163,6 +163,11 @@ Write them test-first against the staged files (step 2 output)
   `guide_optimism_probe_census.json` per census.md schema
   (compact — per-scope stat blocks only; per-net JSONL stays
   in `runs/`). Size-check < 1 MB.
+- Refuse (`compare/skipped.txt` + exit 1, committed census
+  untouched) when `comparison.json` is absent/unparsable or its
+  recorded `artifacts_verdict` differs from the current one —
+  `first_blocking_class` is never invented without a fresh
+  comparison.
 - `first_blocking_class` ordered first-match per census.md.
 - **Verify step**: run `census`; `python3 -m json.tool` the
   output; confirm every acceptance-required field present

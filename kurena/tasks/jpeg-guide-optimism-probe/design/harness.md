@@ -66,15 +66,23 @@ runs/guide-optimism-probe/
 - `compare`/`comparison` (host) → `emit compare`: joins the
   extract products into `compare/per_net.<chain>.jsonl` +
   `compare/comparison.json`. Missing/broken extract products
-  become `null` + reason per chain, never exceptions.
+  become `null` + reason per chain, never exceptions; a verdict
+  ≠ `ok` yields `first_blocking_class: artifact_acquisition`
+  with the extract tree ignored (stale products are never
+  consumed under a bad verdict).
 - `census` (host) → `emit census`: projects `comparison.json`
-  into committed `guide_optimism_probe_census.json`.
+  into committed `guide_optimism_probe_census.json`; refuses
+  with `compare/skipped.txt` + nonzero exit when the comparison
+  is absent, unparsable, or carries a different artifacts
+  verdict than the current one.
 
-`all` = artifacts → extract → compare → census. Each phase
+`all` = artifacts → extract → compare → census. Only `extract`
 re-validates the `artifacts.json` verdict before running (the
-`skip_unless_artifacts_ok` discipline): verdict ≠ `ok` →
-`skipped.txt` in the phase dir, nonzero exit, no stale
-comparison.
+`skip_unless_artifacts_ok` discipline — it is the phase that
+parses unverified bytes): verdict ≠ `ok` → `extract/skipped.txt`,
+nonzero exit, and `compare/` is invalidated so no stale
+comparison survives. `compare`/`census` are pure projections —
+they always run and record the verdict as evidence.
 
 ## Capture invalidation
 

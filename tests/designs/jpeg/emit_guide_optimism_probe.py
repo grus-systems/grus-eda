@@ -570,8 +570,8 @@ def artifacts_block() -> dict | None:
 # match; `+ USE`/`+ NONDEFAULTRULE`-style attributes are not in the
 # set.
 STMT_KEYWORDS = {
-    "ROUTED", "NEW", "FIXED", "COVER", "SHAPE", "FOLLOWPIN",
-    "STRIPE", "VIRTUAL", "ANTENNA", "END",
+    "ROUTED", "NEW", "FIXED", "COVER", "COVERED", "SHAPE", "MASK",
+    "FOLLOWPIN", "STRIPE", "VIRTUAL", "ANTENNA", "END",
 }
 # Bare non-NEW statement keywords — metrics.md §1.2's exact
 # other_statements list (expected 0 in both files; any nonzero
@@ -880,9 +880,12 @@ def parse_routed_def(def_path: Path, chain: str,
                "other_statements": 0, "third_coord_points": 0}
         via_names_total = {}
         clock_nets = 0
+        nets_routed = 0
         for entry in nets_entries(text):
             raw_name = entry.split()[0]
             name = unescape_guide_name(raw_name)
+            if "+ ROUTED" in entry:
+                nets_routed += 1
             decl_text, stmt_text = _split_decl_stmt(entry)
             fanout, insts = _decl_pins(decl_text)
             is_clock = any(i in clock_cells for i in insts)
@@ -935,7 +938,7 @@ def parse_routed_def(def_path: Path, chain: str,
                     "via_count_total": tot["via_count"],
                     "vias_per_name": via_names_total,
                     "nets_total": rec["nets_parsed"],
-                    "nets_routed": rec["nets_parsed"],
+                    "nets_routed": nets_routed,
                 },
             }
         except Exception as e:
@@ -1108,8 +1111,12 @@ def parse_guide(path: Path, chain: str, grid: dict,
         tw = grid["step_x_dbu"]
         th = grid["step_y_dbu"]
         nets = []
-        for raw_name, key, boxes in parsed.get("nets") or []:
-            name = unescape_guide_name(key)
+        for _raw_name, key, boxes in parsed.get("nets") or []:
+            # parse_guide_file already returns key =
+            # unescape_guide_name(name) — the canonical join key;
+            # a second unescape would corrupt names containing
+            # literal backslash sequences.
+            name = key
             implied, err = guide_net_implied(
                 boxes, tw, th, layer_rank, rank_names)
             if err is not None:
@@ -2446,12 +2453,20 @@ def build_environment(artifacts: dict) -> dict:
 def cmd_compare() -> int:
     CMP_DIR.mkdir(parents=True, exist_ok=True)
     artifacts = artifacts_block() or {"verdict": "missing"}
-    extract_meta = read_json(EXTRACT_JSON)
+    # Stale extract products must never leak into a comparison made
+    # under a bad artifacts verdict: extract/ is only consumed when
+    # the verdict is ok (extract itself refuses otherwise, and its
+    # invalidate clears the dir — this guard covers direct `emit
+    # compare` invocations and verdict changes between phases).
+    extract_meta = (read_json(EXTRACT_JSON)
+                    if artifacts.get("verdict") == "ok" else None)
     if not isinstance(extract_meta, dict):
+        why = ("artifacts verdict != ok — staged extract products "
+               "not consumed"
+               if artifacts.get("verdict") != "ok"
+               else "extract.json absent — extract phase not run")
         extract_meta = {"sources": {}, "selfchecks": None,
-                        "warnings": ["extract.json absent — extract "
-                                     "phase not run"],
-                        "tlef": None}
+                        "warnings": [why], "tlef": None}
 
     chains = {}
     chain_status = {}
@@ -2502,9 +2517,32 @@ def cmd_compare() -> int:
 # ---------------------------------------------------------------------------
 
 
+def _census_skip(reason: str) -> int:
+    """Refuse to emit a census without a fresh comparison —
+    skipped.txt evidence under compare/, nonzero exit."""
+    CMP_DIR.mkdir(parents=True, exist_ok=True)
+    (CMP_DIR / "skipped.txt").write_text(f"skipped: {reason}\n")
+    print(f"census: skipped ({reason})")
+    return 1
+
+
 def cmd_census() -> int:
+    # The committed census is a projection of comparison.json —
+    # never invent first_blocking_class without one. Require the
+    # file to exist, parse, and carry the CURRENT artifacts
+    # verdict (a comparison made under an older verdict is stale
+    # evidence, not a census input).
+    verdict_now = artifacts_verdict_now()
     comp = read_json(COMPARISON_JSON)
-    comparison = comp if isinstance(comp, dict) else {}
+    if not isinstance(comp, dict) or not comp:
+        return _census_skip("comparison.json absent or unparsable "
+                            "— run compare first")
+    if comp.get("artifacts_verdict") != verdict_now:
+        return _census_skip(
+            f"comparison.json stale: recorded artifacts_verdict="
+            f"{comp.get('artifacts_verdict')} current={verdict_now} "
+            "— re-run compare")
+    comparison = comp
     artifacts_full = artifacts_block() or {}
 
     chains_out = {}
@@ -2604,9 +2642,11 @@ def cmd_census() -> int:
 def _phase_skips() -> list:
     """Phases skipped by the artifacts verdict — verbatim evidence."""
     skips = []
-    text = read_text(EXTRACT_DIR / "skipped.txt").strip()
-    if text:
-        skips.append(f"extract: {text.splitlines()[0][:200]}")
+    for directory, tag in ((EXTRACT_DIR, "extract"),
+                           (CMP_DIR, "compare/census")):
+        text = read_text(directory / "skipped.txt").strip()
+        if text:
+            skips.append(f"{tag}: {text.splitlines()[0][:200]}")
     return skips
 
 
