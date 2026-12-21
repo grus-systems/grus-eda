@@ -1,0 +1,1481 @@
+{
+  "probe": "jpeg-guide-accuracy-probe",
+  "generated_at": "2026-12-21T08:33:32Z",
+  "container_image": "ghcr.io/librelane/librelane:3.0.16",
+  "environment": {
+    "openroad_version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+    "grus_eda_version": "grus-eda 0.18.27",
+    "python": "3.15.3",
+    "platform": "Darwin 27.2.0 arm64"
+  },
+  "methods": {
+    "endpoint_error": "estimate - routed, paired by pin name (get_full_name output); signed {n,min,max,median,p90} + abs {n,median,p90,max}; percentiles = linear interpolation rank q*(n-1)",
+    "worst_metric": "max_slack_ns argmax |err| per metric block",
+    "wns_tns_delta": "estimate scalars - routed scalars (unqualified surface keys)",
+    "guide_coverage": "guide net counts differ by engine (source censuses' guides.*.nets); clock-net parasitic modeling may differ between the grus-SPEF and OpenROAD-guide paths \u2014 exposed via surface lat_*/wcs_*/sink_pins scalars, recorded not corrected"
+  },
+  "inputs": {
+    "verdict": "ok",
+    "committed_files": [
+      {
+        "key": "jpeg.sdc",
+        "sha256": "7e968b71c0542163c784bc531cafaa49a2d130bb9fcb9392304fb661a15b11e1",
+        "oracle": "inputs.files[key=jpeg.sdc].sha256",
+        "match": true
+      },
+      {
+        "key": "flow_probe_census.json",
+        "sha256": "d08b9a653cc2d3c5eb7f61ad241bd08df3d504c32b0f4d615fde142f40ba20cd",
+        "oracle": null,
+        "match": true
+      },
+      {
+        "key": "flow_ablation_probe_census.json",
+        "sha256": "2c639b0f065dc44b7ca95f4eead89e91a7b921b700e38cb829335d723975e12b",
+        "oracle": null,
+        "match": true
+      },
+      {
+        "key": "picorv32.cts.sdc",
+        "sha256": "8cec2422f81224fbdfff3c137a070d1c867e7be4543565cd9c0358cb5226081b",
+        "oracle": "inputs.files[key=picorv32.cts.sdc].sha256",
+        "match": true
+      },
+      {
+        "key": "jpeg.reference.json",
+        "sha256": "7755d82350ecb36c2d39894a7588a92400cc54679f9a19f1067fe483983527a3",
+        "oracle": null,
+        "match": null
+      },
+      {
+        "key": "jpeg.sta.reference.json",
+        "sha256": "90555e792df7f416d08935871ca1ffc53ba9c0eed82f4570491c438b661df2c1",
+        "oracle": null,
+        "match": null
+      },
+      {
+        "key": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+        "oracle": null,
+        "match": null
+      },
+      {
+        "key": "sky130_fd_sc_hd.lef",
+        "sha256": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+        "oracle": null,
+        "match": null
+      },
+      {
+        "key": "sky130_fd_sc_hd__nom.tlef",
+        "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+        "oracle": null,
+        "match": null
+      },
+      {
+        "key": "rules.openrcx.sky130A.nom.calibre",
+        "sha256": "0b0678968a3d8665ee1ac882df2b0eb31e3896ac05130b9de6bd67ef2027c757",
+        "oracle": null,
+        "match": null
+      }
+    ],
+    "upstream": {
+      "jpeg": {
+        "source_root": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-flow-probe",
+        "files": [
+          {
+            "staged": "ours/jpeg.cts.legalized.def",
+            "upstream": "chain-ours/dp/jpeg.cts.legalized.def",
+            "sha256": "76ed768baf93dc92ae1c39841e8277a4ff4dce5505265e50f406bfe0de518c32",
+            "match": true
+          },
+          {
+            "staged": "ours/jpeg.ours.guide",
+            "upstream": "chain-ours/route/jpeg.ours.guide",
+            "sha256": "b71c2eea7862294a885226afb5c5670cd7c0e7b888a7ccaf58346cdb54cfa7c6",
+            "match": true
+          },
+          {
+            "staged": "ours/jpeg.drt.ours.def",
+            "upstream": "route-ours/jpeg.drt.ours.def",
+            "sha256": "d0d7b0dd4d521b1ccd86c217f99318f26c9df1c9610f6fd7fd171dca61811d6a",
+            "match": true
+          },
+          {
+            "staged": "ref/jpeg.cts.legalized.def",
+            "upstream": "chain-ref/jpeg.cts.legalized.def",
+            "sha256": "ad9abd5bb930d201f87bf1b57d09bd0dd09acb119e52a213e1ffc4e8fadcf998",
+            "match": true
+          },
+          {
+            "staged": "ref/jpeg.ref.guide",
+            "upstream": "chain-ref/jpeg.ref.guide",
+            "sha256": "f423142052e7adbf1dfd1b43e4bdf71d10b1b3e07e62fa86af0e40f1743d936c",
+            "match": true
+          },
+          {
+            "staged": "ref/jpeg.drt.ref.def",
+            "upstream": "chain-ref/jpeg.drt.ref.def",
+            "sha256": "eb797f204d4bef331e0520ac258ae6023e268973956cacfca13faca8e5d5f928",
+            "match": true
+          }
+        ]
+      },
+      "picorv32": {
+        "source_root": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/pico-flow-ablation-probe",
+        "files": [
+          {
+            "staged": "legalized.def",
+            "upstream": "chain-refval/picorv32.legalized.def",
+            "sha256": "b35736a2c61dd6d29dd7a514788fde07acf955426451a156dffd7107865a5b2a",
+            "match": true
+          },
+          {
+            "staged": "refval/picorv32.refval.guide",
+            "upstream": "chain-refval/picorv32.refval.guide",
+            "sha256": "9d61a22881f66d55594242468db619c358809ab4436dc19900263a0a30ef5313",
+            "match": true
+          },
+          {
+            "staged": "refval/picorv32.drt.refval.def",
+            "upstream": "chain-refval/picorv32.drt.refval.def",
+            "sha256": "64d76b6d4ad9a4d4d168826d3dee7183246acc21bb34eb37fe96f0701b630bbf",
+            "match": true
+          },
+          {
+            "staged": "guide_iso/picorv32.guiso.guide",
+            "upstream": "chain-guide-iso/guide/picorv32.guiso.guide",
+            "sha256": "734aff397870928c7c788b07c9476d6fa3d0dd8c5a11acb446d9e79c10e256f9",
+            "match": true
+          },
+          {
+            "staged": "guide_iso/picorv32.drt.guiso.def",
+            "upstream": "route-guide-iso/picorv32.drt.guiso.def",
+            "sha256": "fd3e0df0cc90ab23fcbdebf28bb55d7835b2819b3d4fa09a23c243e253df6a04",
+            "match": true
+          }
+        ]
+      }
+    },
+    "derived": {
+      "jpeg.cts.sdc": {
+        "sha256": "adb137385d39b618938d56156ed846d7acbedbebdd1958bfa085fdcf8cbecb42",
+        "match": true
+      }
+    }
+  },
+  "guide_spef": {
+    "jpeg.ours": {
+      "design": "jpeg",
+      "chain": "ours",
+      "guide_engine": "grus",
+      "ran": true,
+      "completed": true,
+      "inputs": {
+        "def": {
+          "path": "runs/guide-accuracy-probe/upstream/jpeg/ours/jpeg.cts.legalized.def",
+          "present": true,
+          "sha256": "76ed768baf93dc92ae1c39841e8277a4ff4dce5505265e50f406bfe0de518c32"
+        },
+        "guide": {
+          "path": "runs/guide-accuracy-probe/upstream/jpeg/ours/jpeg.ours.guide",
+          "present": true,
+          "sha256": "b71c2eea7862294a885226afb5c5670cd7c0e7b888a7ccaf58346cdb54cfa7c6"
+        },
+        "sdc": {
+          "path": "runs/guide-accuracy-probe/derived/jpeg.cts.sdc",
+          "present": true,
+          "sha256": "adb137385d39b618938d56156ed846d7acbedbebdd1958bfa085fdcf8cbecb42"
+        }
+      },
+      "argv": [
+        "grus-eda",
+        "sta",
+        "--lib",
+        "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "--tlef",
+        "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "--lef",
+        "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "--def",
+        "tests/designs/jpeg/runs/guide-accuracy-probe/upstream/jpeg/ours/jpeg.cts.legalized.def",
+        "--sdc",
+        "tests/designs/jpeg/runs/guide-accuracy-probe/derived/jpeg.cts.sdc",
+        "--parasitics",
+        "guide",
+        "--guide",
+        "tests/designs/jpeg/runs/guide-accuracy-probe/upstream/jpeg/ours/jpeg.ours.guide",
+        "--spef-out",
+        "tests/designs/jpeg/runs/guide-accuracy-probe/spef/jpeg.ours.guide.spef"
+      ],
+      "exit_code": 0,
+      "runtime_s": 2.245,
+      "stdout_log": "runs/guide-accuracy-probe/guide-spef/jpeg.ours.stdout.log",
+      "stderr_log": "runs/guide-accuracy-probe/guide-spef/jpeg.ours.stderr.log",
+      "spef": {
+        "path": "runs/guide-accuracy-probe/spef/jpeg.ours.guide.spef",
+        "bytes": 61208890,
+        "sha256": "fa2566c4f832e27fe694a4abb147f3bc81e499d4a20be7e4ed4805af902a5e4c"
+      },
+      "skipped_summary": {
+        "line": "skipped: 132/146794 arcs (0.09%), 1/13218 endpoints (0.01%)",
+        "arcs_skipped": 132,
+        "arcs_total": 146794,
+        "endpoints_skipped": 1,
+        "endpoints_total": 13218,
+        "categories": [
+          "recognized_check_arcs[Clear=64, MinPulseWidth=66, Preset=2]",
+          "unmapped_cells=14283",
+          "unreached_endpoints=1"
+        ],
+        "endpoint_details": 1
+      },
+      "first_error": null
+    },
+    "picorv32.guide_iso": {
+      "design": "picorv32",
+      "chain": "guide_iso",
+      "guide_engine": "grus",
+      "ran": true,
+      "completed": true,
+      "inputs": {
+        "def": {
+          "path": "runs/guide-accuracy-probe/upstream/picorv32/legalized.def",
+          "present": true,
+          "sha256": "b35736a2c61dd6d29dd7a514788fde07acf955426451a156dffd7107865a5b2a"
+        },
+        "guide": {
+          "path": "runs/guide-accuracy-probe/upstream/picorv32/guide_iso/picorv32.guiso.guide",
+          "present": true,
+          "sha256": "734aff397870928c7c788b07c9476d6fa3d0dd8c5a11acb446d9e79c10e256f9"
+        },
+        "sdc": {
+          "path": "/Users/q0tzly/dev/github.com/grus-systems/grus-eda/.kurena/wt/jpeg-guide-accuracy-probe/tests/designs/picorv32/picorv32.cts.sdc",
+          "present": true,
+          "sha256": "8cec2422f81224fbdfff3c137a070d1c867e7be4543565cd9c0358cb5226081b"
+        }
+      },
+      "argv": [
+        "grus-eda",
+        "sta",
+        "--lib",
+        "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "--tlef",
+        "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "--lef",
+        "pdk/ciel/sky130/versions/8afc8346a57fe1ab7934ba5a6056ea8b43078e71/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+        "--def",
+        "tests/designs/jpeg/runs/guide-accuracy-probe/upstream/picorv32/legalized.def",
+        "--sdc",
+        "tests/designs/picorv32/picorv32.cts.sdc",
+        "--parasitics",
+        "guide",
+        "--guide",
+        "tests/designs/jpeg/runs/guide-accuracy-probe/upstream/picorv32/guide_iso/picorv32.guiso.guide",
+        "--spef-out",
+        "tests/designs/jpeg/runs/guide-accuracy-probe/spef/picorv32.guide_iso.guide.spef"
+      ],
+      "exit_code": 0,
+      "runtime_s": 0.273,
+      "stdout_log": "runs/guide-accuracy-probe/guide-spef/picorv32.guide_iso.stdout.log",
+      "stderr_log": "runs/guide-accuracy-probe/guide-spef/picorv32.guide_iso.stderr.log",
+      "spef": {
+        "path": "runs/guide-accuracy-probe/spef/picorv32.guide_iso.guide.spef",
+        "bytes": 9414681,
+        "sha256": "00462c025661e861348bf4755fa75a16a5475c96d1506e2195dfe8255201b201"
+      },
+      "skipped_summary": {
+        "line": "skipped: 0/25906 arcs (0.00%), 106/5098 endpoints (2.08%)",
+        "arcs_skipped": 0,
+        "arcs_total": 25906,
+        "endpoints_skipped": 106,
+        "endpoints_total": 5098,
+        "categories": [
+          "unmapped_cells=3150",
+          "unreached_endpoints=106"
+        ],
+        "endpoint_details": 106
+      },
+      "first_error": null
+    }
+  },
+  "designs": {
+    "jpeg": {
+      "chains": {
+        "ours": {
+          "guide_engine": "grus",
+          "surfaces": {
+            "guide": {
+              "ok": true,
+              "parse_status": "ok",
+              "runtime_s": 13.016,
+              "stage_times": {
+                "read_inputs_ms": 2747,
+                "parasitics_ms": 3025,
+                "metrics_ms": 6271,
+                "endpoints_ms": 287
+              },
+              "wns_setup_ns": -249.201385,
+              "tns_setup_ns": -570035.439274,
+              "wns_hold_ns": -0.440977,
+              "tns_hold_ns": -22.048575,
+              "wcs_setup": 0.15478396780175502,
+              "wcs_hold": 0.15478396780175502,
+              "lat_min": 1.015805,
+              "lat_max": 1.185339,
+              "sink_pins": 4375,
+              "endpoint_count": 4467,
+              "spef_sha256": "fa2566c4f832e27fe694a4abb147f3bc81e499d4a20be7e4ed4805af902a5e4c"
+            },
+            "routed": {
+              "ok": true,
+              "parse_status": "ok",
+              "runtime_s": 21.28,
+              "stage_times": {
+                "read_inputs_ms": 851,
+                "parasitics_ms": 11767,
+                "metrics_ms": 7488,
+                "endpoints_ms": 768
+              },
+              "wns_setup_ns": -421.545378,
+              "tns_setup_ns": -972011.736145,
+              "wns_hold_ns": -0.592917,
+              "tns_hold_ns": -34.500254,
+              "wcs_setup": 0.18237700754696326,
+              "wcs_hold": 0.18237700754696326,
+              "lat_min": 1.180013,
+              "lat_max": 1.389048,
+              "sink_pins": 4375,
+              "endpoint_count": 4467,
+              "spef_sha256": "279870adaa242c81e096928367e24583d38f28a8746d50d6859afe9df87ac6a9"
+            }
+          },
+          "guide_vs_routed": {
+            "ok": true,
+            "pins": {
+              "estimate_rows": 4467,
+              "routed_rows": 4467,
+              "paired": 4467,
+              "estimate_only": 0,
+              "routed_only": 0
+            },
+            "wns_tns_deltas": {
+              "wcs_setup": -0.027593,
+              "wcs_hold": -0.027593,
+              "lat_min": -0.164208,
+              "lat_max": -0.203709,
+              "sink_pins": 0,
+              "wns_setup_ns": 172.343993,
+              "tns_setup_ns": 401976.296871,
+              "wns_hold_ns": 0.15194,
+              "tns_hold_ns": 12.451679
+            },
+            "max_arr_ns": {
+              "n": 4467,
+              "signed": {
+                "n": 4467,
+                "min": -172.611129,
+                "max": -0.00043,
+                "median": -41.676367,
+                "p90": -9.856886
+              },
+              "abs": {
+                "n": 4467,
+                "median": 41.676367,
+                "p90": 172.154767,
+                "max": 172.611129
+              },
+              "worst": {
+                "pin": "_84864_/D",
+                "estimate": 255.000124,
+                "routed": 427.611253,
+                "err": -172.611129
+              },
+              "missing_value": 0
+            },
+            "max_slack_ns": {
+              "n": 4467,
+              "signed": {
+                "n": 4467,
+                "min": -0.1984,
+                "max": 172.466547,
+                "median": 41.549684,
+                "p90": 171.941155
+              },
+              "abs": {
+                "n": 4467,
+                "median": 41.549684,
+                "p90": 171.941155,
+                "max": 172.466547
+              },
+              "worst": {
+                "pin": "_85793_/D",
+                "estimate": -249.006469,
+                "routed": -421.473016,
+                "err": 172.466547
+              },
+              "missing_value": 0
+            },
+            "min_arr_ns": {
+              "n": 4467,
+              "signed": {
+                "n": 4467,
+                "min": -0.544799,
+                "max": 0.007922,
+                "median": -0.201492,
+                "p90": -0.152634
+              },
+              "abs": {
+                "n": 4467,
+                "median": 0.201492,
+                "p90": 0.268386,
+                "max": 0.544799
+              },
+              "worst": {
+                "pin": "_88689_/D",
+                "estimate": 2.090806,
+                "routed": 2.635605,
+                "err": -0.544799
+              },
+              "missing_value": 0
+            },
+            "min_slack_ns": {
+              "n": 4467,
+              "signed": {
+                "n": 4467,
+                "min": -0.41003,
+                "max": 0.247775,
+                "median": 0.000295,
+                "p90": 0.010712
+              },
+              "abs": {
+                "n": 4467,
+                "median": 0.006044,
+                "p90": 0.042976,
+                "max": 0.41003
+              },
+              "worst": {
+                "pin": "_88689_/D",
+                "estimate": 1.10892,
+                "routed": 1.51895,
+                "err": -0.41003
+              },
+              "missing_value": 0
+            }
+          }
+        },
+        "ref": {
+          "guide_engine": "openroad",
+          "surfaces": {
+            "guide": {
+              "ok": true,
+              "parse_status": "ok",
+              "runtime_s": 9.874,
+              "stage_times": {
+                "read_inputs_ms": 926,
+                "parasitics_ms": 4029,
+                "metrics_ms": 4170,
+                "endpoints_ms": 278
+              },
+              "wns_setup_ns": -72.400335,
+              "tns_setup_ns": -80999.338496,
+              "wns_hold_ns": -0.451964,
+              "tns_hold_ns": -25.540953,
+              "wcs_setup": -0.15439461257600726,
+              "wcs_hold": -0.15439461257600726,
+              "lat_min": 0.960093,
+              "lat_max": 1.119877,
+              "sink_pins": 4375,
+              "endpoint_count": 4467,
+              "spef_sha256": "e3c692af0a8951cb66db1ebb4d0fa389272bc7c81332c6b80da43d8218518690"
+            },
+            "routed": {
+              "ok": true,
+              "parse_status": "ok",
+              "runtime_s": 20.261,
+              "stage_times": {
+                "read_inputs_ms": 989,
+                "parasitics_ms": 8511,
+                "metrics_ms": 9247,
+                "endpoints_ms": 611
+              },
+              "wns_setup_ns": -412.264609,
+              "tns_setup_ns": -961308.33653,
+              "wns_hold_ns": -0.811759,
+              "tns_hold_ns": -53.745404,
+              "wcs_setup": 0.11226608849210504,
+              "wcs_hold": 0.11226608849210504,
+              "lat_min": 1.39498,
+              "lat_max": 1.516099,
+              "sink_pins": 4375,
+              "endpoint_count": 4467,
+              "spef_sha256": "4555cd188c5788fe828a9f1bf4f019d447b58854d3fe7efa23de25c566e1fb25"
+            }
+          },
+          "guide_vs_routed": {
+            "ok": true,
+            "pins": {
+              "estimate_rows": 4467,
+              "routed_rows": 4467,
+              "paired": 4467,
+              "estimate_only": 0,
+              "routed_only": 0
+            },
+            "wns_tns_deltas": {
+              "wcs_setup": -0.266661,
+              "wcs_hold": -0.266661,
+              "lat_min": -0.434887,
+              "lat_max": -0.396222,
+              "sink_pins": 0,
+              "wns_setup_ns": 339.864274,
+              "tns_setup_ns": 880308.998034,
+              "wns_hold_ns": 0.359795,
+              "tns_hold_ns": 28.204451
+            },
+            "max_arr_ns": {
+              "n": 4467,
+              "signed": {
+                "n": 4467,
+                "min": -371.413101,
+                "max": -0.002153,
+                "median": -68.092962,
+                "p90": -32.552874
+              },
+              "abs": {
+                "n": 4467,
+                "median": 68.092962,
+                "p90": 367.963028,
+                "max": 371.413101
+              },
+              "worst": {
+                "pin": "_88444_/D",
+                "estimate": 17.851239,
+                "routed": 389.26434,
+                "err": -371.413101
+              },
+              "missing_value": 0
+            },
+            "max_slack_ns": {
+              "n": 4467,
+              "signed": {
+                "n": 4467,
+                "min": -0.463493,
+                "max": 371.646385,
+                "median": 67.8218,
+                "p90": 367.666638
+              },
+              "abs": {
+                "n": 4467,
+                "median": 67.8218,
+                "p90": 367.666638,
+                "max": 371.646385
+              },
+              "worst": {
+                "pin": "_88444_/D",
+                "estimate": -11.938388,
+                "routed": -383.584773,
+                "err": 371.646385
+              },
+              "missing_value": 0
+            },
+            "min_arr_ns": {
+              "n": 4467,
+              "signed": {
+                "n": 4467,
+                "min": -1.503068,
+                "max": 0.010299,
+                "median": -0.729996,
+                "p90": -0.382715
+              },
+              "abs": {
+                "n": 4467,
+                "median": 0.729996,
+                "p90": 0.844953,
+                "max": 1.503068
+              },
+              "worst": {
+                "pin": "_88369_/D",
+                "estimate": 1.316285,
+                "routed": 2.819353,
+                "err": -1.503068
+              },
+              "missing_value": 0
+            },
+            "min_slack_ns": {
+              "n": 4467,
+              "signed": {
+                "n": 4467,
+                "min": -1.111975,
+                "max": 0.503462,
+                "median": -0.318444,
+                "p90": -3.1e-05
+              },
+              "abs": {
+                "n": 4467,
+                "median": 0.322268,
+                "p90": 0.448987,
+                "max": 1.111975
+              },
+              "worst": {
+                "pin": "_88369_/D",
+                "estimate": 0.293024,
+                "routed": 1.404999,
+                "err": -1.111975
+              },
+              "missing_value": 0
+            }
+          }
+        }
+      },
+      "cross_prediction": {
+        "ours_guide_vs_ref_routed": {
+          "ok": true,
+          "pins": {
+            "estimate_rows": 4467,
+            "routed_rows": 4467,
+            "paired": 4467,
+            "estimate_only": 0,
+            "routed_only": 0
+          },
+          "wns_tns_deltas": {
+            "wcs_setup": 0.042518,
+            "wcs_hold": 0.042518,
+            "lat_min": -0.379175,
+            "lat_max": -0.33076,
+            "sink_pins": 0,
+            "wns_setup_ns": 163.063224,
+            "tns_setup_ns": 391272.897256,
+            "wns_hold_ns": 0.370782,
+            "tns_hold_ns": 31.696829
+          },
+          "max_slack_ns": {
+            "n": 4467,
+            "signed": {
+              "n": 4467,
+              "min": -9.048101,
+              "max": 165.22245,
+              "median": 48.679753,
+              "p90": 162.384906
+            },
+            "abs": {
+              "n": 4467,
+              "median": 48.679753,
+              "p90": 162.384906,
+              "max": 165.22245
+            },
+            "worst": {
+              "pin": "_87196_/D",
+              "estimate": -247.00109,
+              "routed": -412.22354,
+              "err": 165.22245
+            },
+            "missing_value": 0
+          }
+        },
+        "ref_guide_vs_ours_routed": {
+          "ok": true,
+          "pins": {
+            "estimate_rows": 4467,
+            "routed_rows": 4467,
+            "paired": 4467,
+            "estimate_only": 0,
+            "routed_only": 0
+          },
+          "wns_tns_deltas": {
+            "wcs_setup": -0.336772,
+            "wcs_hold": -0.336772,
+            "lat_min": -0.21992,
+            "lat_max": -0.269171,
+            "sink_pins": 0,
+            "wns_setup_ns": 349.145043,
+            "tns_setup_ns": 891012.397649,
+            "wns_hold_ns": 0.140953,
+            "tns_hold_ns": 8.959301
+          },
+          "max_slack_ns": {
+            "n": 4467,
+            "signed": {
+              "n": 4467,
+              "min": -0.272942,
+              "max": 391.390854,
+              "median": 82.871784,
+              "p90": 388.705138
+            },
+            "abs": {
+              "n": 4467,
+              "median": 82.871784,
+              "p90": 388.705138,
+              "max": 391.390854
+            },
+            "worst": {
+              "pin": "_85899_/D",
+              "estimate": -12.748614,
+              "routed": -404.139468,
+              "err": 391.390854
+            },
+            "missing_value": 0
+          }
+        }
+      },
+      "guide_overlap_context": {
+        "ours_vs_ref_box_weighted_overlap": 0.031973,
+        "layer_aware_weighted_overlap": 0.020361,
+        "source": "flow_probe_census.json#guides.comparison.ours_vs_ref"
+      },
+      "sdc": {
+        "path": "runs/guide-accuracy-probe/derived/jpeg.cts.sdc",
+        "sha256": "adb137385d39b618938d56156ed846d7acbedbebdd1958bfa085fdcf8cbecb42"
+      }
+    },
+    "picorv32": {
+      "chains": {
+        "refval": {
+          "guide_engine": "openroad",
+          "surfaces": {
+            "guide": {
+              "ok": true,
+              "parse_status": "ok",
+              "runtime_s": 2.704,
+              "stage_times": {
+                "read_inputs_ms": 592,
+                "parasitics_ms": 654,
+                "metrics_ms": 604,
+                "endpoints_ms": 41
+              },
+              "wns_setup_ns": -0.112946,
+              "tns_setup_ns": -0.487626,
+              "wns_hold_ns": 0.43131,
+              "tns_hold_ns": 0.0,
+              "wcs_setup": 0.034602932609793566,
+              "wcs_hold": 0.034602932609793566,
+              "lat_min": 0.643201,
+              "lat_max": 0.679669,
+              "sink_pins": 1597,
+              "endpoint_count": 1798,
+              "spef_sha256": "118499702ec1c42ba8bba0b417f3675ed1d0247ce17064415ebc8b2d47d72a98"
+            },
+            "routed": {
+              "ok": true,
+              "parse_status": "ok",
+              "runtime_s": 2.415,
+              "stage_times": {
+                "read_inputs_ms": 293,
+                "parasitics_ms": 1072,
+                "metrics_ms": 602,
+                "endpoints_ms": 39
+              },
+              "wns_setup_ns": -3.352542,
+              "tns_setup_ns": -295.598718,
+              "wns_hold_ns": 0.261301,
+              "tns_hold_ns": 0.0,
+              "wcs_setup": -0.05504002964739649,
+              "wcs_hold": -0.05504002964739649,
+              "lat_min": 0.89215,
+              "lat_max": 0.950515,
+              "sink_pins": 1597,
+              "endpoint_count": 1798,
+              "spef_sha256": "c528892207c9ee5d3e94b02dd877102400f265df0b2f61236280c75fca2eb172"
+            }
+          },
+          "guide_vs_routed": {
+            "ok": true,
+            "pins": {
+              "estimate_rows": 1798,
+              "routed_rows": 1798,
+              "paired": 1798,
+              "estimate_only": 0,
+              "routed_only": 0
+            },
+            "wns_tns_deltas": {
+              "wcs_setup": 0.089643,
+              "wcs_hold": 0.089643,
+              "lat_min": -0.248949,
+              "lat_max": -0.270846,
+              "sink_pins": 0,
+              "wns_setup_ns": 3.239596,
+              "tns_setup_ns": 295.111092,
+              "wns_hold_ns": 0.170009,
+              "tns_hold_ns": 0.0
+            },
+            "max_arr_ns": {
+              "n": 1798,
+              "signed": {
+                "n": 1798,
+                "min": -5.558248,
+                "max": -0.238985,
+                "median": -2.12058,
+                "p90": -0.448573
+              },
+              "abs": {
+                "n": 1798,
+                "median": 2.12058,
+                "p90": 3.707149,
+                "max": 5.558248
+              },
+              "worst": {
+                "pin": "_10865_/D",
+                "estimate": 5.066935,
+                "routed": 10.625183,
+                "err": -5.558248
+              },
+              "missing_value": 0
+            },
+            "max_slack_ns": {
+              "n": 1798,
+              "signed": {
+                "n": 1798,
+                "min": -0.024448,
+                "max": 5.26347,
+                "median": 1.877221,
+                "p90": 3.441512
+              },
+              "abs": {
+                "n": 1798,
+                "median": 1.877221,
+                "p90": 3.441512,
+                "max": 5.26347
+              },
+              "worst": {
+                "pin": "_10865_/D",
+                "estimate": 3.485863,
+                "routed": -1.777607,
+                "err": 5.26347
+              },
+              "missing_value": 0
+            },
+            "min_arr_ns": {
+              "n": 1798,
+              "signed": {
+                "n": 1798,
+                "min": -0.666928,
+                "max": 0.009569,
+                "median": -0.26734,
+                "p90": -0.18203
+              },
+              "abs": {
+                "n": 1798,
+                "median": 0.26734,
+                "p90": 0.330117,
+                "max": 0.666928
+              },
+              "worst": {
+                "pin": "_09953_/D",
+                "estimate": 1.519536,
+                "routed": 2.186464,
+                "err": -0.666928
+              },
+              "missing_value": 0
+            },
+            "min_slack_ns": {
+              "n": 1798,
+              "signed": {
+                "n": 1798,
+                "min": -0.607761,
+                "max": 0.287554,
+                "median": -0.002284,
+                "p90": 0.070501
+              },
+              "abs": {
+                "n": 1798,
+                "median": 0.007239,
+                "p90": 0.261944,
+                "max": 0.607761
+              },
+              "worst": {
+                "pin": "mem_la_wstrb[3]",
+                "estimate": 2.56177,
+                "routed": 3.169531,
+                "err": -0.607761
+              },
+              "missing_value": 0
+            }
+          }
+        },
+        "guide_iso": {
+          "guide_engine": "grus",
+          "surfaces": {
+            "guide": {
+              "ok": true,
+              "parse_status": "ok",
+              "runtime_s": 1.394,
+              "stage_times": {
+                "read_inputs_ms": 217,
+                "parasitics_ms": 242,
+                "metrics_ms": 683,
+                "endpoints_ms": 65
+              },
+              "wns_setup_ns": -2.320424,
+              "tns_setup_ns": -129.847795,
+              "wns_hold_ns": 0.392676,
+              "tns_hold_ns": 0.0,
+              "wcs_setup": 0.04911149403937894,
+              "wcs_hold": 0.04911149403937894,
+              "lat_min": 0.777914,
+              "lat_max": 0.832263,
+              "sink_pins": 1597,
+              "endpoint_count": 1798,
+              "spef_sha256": "00462c025661e861348bf4755fa75a16a5475c96d1506e2195dfe8255201b201"
+            },
+            "routed": {
+              "ok": true,
+              "parse_status": "ok",
+              "runtime_s": 2.852,
+              "stage_times": {
+                "read_inputs_ms": 387,
+                "parasitics_ms": 1543,
+                "metrics_ms": 662,
+                "endpoints_ms": 115
+              },
+              "wns_setup_ns": -3.332472,
+              "tns_setup_ns": -252.351903,
+              "wns_hold_ns": 0.273228,
+              "tns_hold_ns": 0.0,
+              "wcs_setup": -0.067981344699945,
+              "wcs_hold": -0.067981344699945,
+              "lat_min": 0.883843,
+              "lat_max": 0.9548,
+              "sink_pins": 1597,
+              "endpoint_count": 1798,
+              "spef_sha256": "e9173dd6338273df924aeadc38f1b0760a9de29986392bd582457a24821a810c"
+            }
+          },
+          "guide_vs_routed": {
+            "ok": true,
+            "pins": {
+              "estimate_rows": 1798,
+              "routed_rows": 1798,
+              "paired": 1798,
+              "estimate_only": 0,
+              "routed_only": 0
+            },
+            "wns_tns_deltas": {
+              "wcs_setup": 0.117093,
+              "wcs_hold": 0.117093,
+              "lat_min": -0.105929,
+              "lat_max": -0.122537,
+              "sink_pins": 0,
+              "wns_setup_ns": 1.012048,
+              "tns_setup_ns": 122.504108,
+              "wns_hold_ns": 0.119448,
+              "tns_hold_ns": 0.0
+            },
+            "max_arr_ns": {
+              "n": 1798,
+              "signed": {
+                "n": 1798,
+                "min": -2.365754,
+                "max": -0.098892,
+                "median": -1.022216,
+                "p90": -0.232856
+              },
+              "abs": {
+                "n": 1798,
+                "median": 1.022216,
+                "p90": 1.637604,
+                "max": 2.365754
+              },
+              "worst": {
+                "pin": "_10876_/D",
+                "estimate": 7.841742,
+                "routed": 10.207496,
+                "err": -2.365754
+              },
+              "missing_value": 0
+            },
+            "max_slack_ns": {
+              "n": 1798,
+              "signed": {
+                "n": 1798,
+                "min": -0.010624,
+                "max": 2.214832,
+                "median": 0.919488,
+                "p90": 1.520859
+              },
+              "abs": {
+                "n": 1798,
+                "median": 0.919488,
+                "p90": 1.520859,
+                "max": 2.214832
+              },
+              "worst": {
+                "pin": "_10876_/D",
+                "estimate": 0.830093,
+                "routed": -1.384739,
+                "err": 2.214832
+              },
+              "missing_value": 0
+            },
+            "min_arr_ns": {
+              "n": 1798,
+              "signed": {
+                "n": 1798,
+                "min": -0.340759,
+                "max": 0.045248,
+                "median": -0.117388,
+                "p90": -0.059433
+              },
+              "abs": {
+                "n": 1798,
+                "median": 0.117388,
+                "p90": 0.15679,
+                "max": 0.340759
+              },
+              "worst": {
+                "pin": "mem_la_wstrb[3]",
+                "estimate": 1.810121,
+                "routed": 2.15088,
+                "err": -0.340759
+              },
+              "missing_value": 0
+            },
+            "min_slack_ns": {
+              "n": 1798,
+              "signed": {
+                "n": 1798,
+                "min": -0.34076,
+                "max": 0.158291,
+                "median": -0.002414,
+                "p90": 0.045545
+              },
+              "abs": {
+                "n": 1798,
+                "median": 0.007263,
+                "p90": 0.121392,
+                "max": 0.34076
+              },
+              "worst": {
+                "pin": "mem_la_wstrb[3]",
+                "estimate": 2.810121,
+                "routed": 3.150881,
+                "err": -0.34076
+              },
+              "missing_value": 0
+            }
+          }
+        }
+      },
+      "cross_prediction": {
+        "refval_guide_vs_guide_iso_routed": {
+          "ok": true,
+          "pins": {
+            "estimate_rows": 1798,
+            "routed_rows": 1798,
+            "paired": 1798,
+            "estimate_only": 0,
+            "routed_only": 0
+          },
+          "wns_tns_deltas": {
+            "wcs_setup": 0.102584,
+            "wcs_hold": 0.102584,
+            "lat_min": -0.240642,
+            "lat_max": -0.275131,
+            "sink_pins": 0,
+            "wns_setup_ns": 3.219526,
+            "tns_setup_ns": 251.864277,
+            "wns_hold_ns": 0.158082,
+            "tns_hold_ns": 0.0
+          },
+          "max_slack_ns": {
+            "n": 1798,
+            "signed": {
+              "n": 1798,
+              "min": -0.018273,
+              "max": 4.847115,
+              "median": 1.864288,
+              "p90": 3.31599
+            },
+            "abs": {
+              "n": 1798,
+              "median": 1.864288,
+              "p90": 3.31599,
+              "max": 4.847115
+            },
+            "worst": {
+              "pin": "_10865_/D",
+              "estimate": 3.485863,
+              "routed": -1.361252,
+              "err": 4.847115
+            },
+            "missing_value": 0
+          }
+        },
+        "guide_iso_guide_vs_refval_routed": {
+          "ok": true,
+          "pins": {
+            "estimate_rows": 1798,
+            "routed_rows": 1798,
+            "paired": 1798,
+            "estimate_only": 0,
+            "routed_only": 0
+          },
+          "wns_tns_deltas": {
+            "wcs_setup": 0.104152,
+            "wcs_hold": 0.104152,
+            "lat_min": -0.114236,
+            "lat_max": -0.118252,
+            "sink_pins": 0,
+            "wns_setup_ns": 1.032118,
+            "tns_setup_ns": 165.750923,
+            "wns_hold_ns": 0.131375,
+            "tns_hold_ns": 0.0
+          },
+          "max_slack_ns": {
+            "n": 1798,
+            "signed": {
+              "n": 1798,
+              "min": -0.00937,
+              "max": 2.661893,
+              "median": 0.965987,
+              "p90": 1.623706
+            },
+            "abs": {
+              "n": 1798,
+              "median": 0.965987,
+              "p90": 1.623706,
+              "max": 2.661893
+            },
+            "worst": {
+              "pin": "_10848_/D",
+              "estimate": 0.975779,
+              "routed": -1.686114,
+              "err": 2.661893
+            },
+            "missing_value": 0
+          }
+        }
+      },
+      "guide_overlap_context": {
+        "refval_vs_guide_iso_box_weighted_overlap": 0.959968,
+        "layer_aware_weighted_overlap": 0.902528,
+        "source": "flow_ablation_probe_census.json#guides.comparison.refval_vs_guide_iso"
+      },
+      "sdc": {
+        "path": "tests/designs/picorv32/picorv32.cts.sdc",
+        "sha256": "8cec2422f81224fbdfff3c137a070d1c867e7be4543565cd9c0358cb5226081b"
+      }
+    }
+  },
+  "cross_design": {
+    "jpeg": {
+      "guide_engines": {
+        "ours": "grus",
+        "ref": "openroad"
+      },
+      "median_abs_err_max_slack": {
+        "ours": 41.549684,
+        "ref": 67.8218
+      },
+      "p90_abs_err_max_slack": {
+        "ours": 171.941155,
+        "ref": 367.666638
+      },
+      "worst_abs_err_max_slack": {
+        "ours": 172.466547,
+        "ref": 371.646385
+      },
+      "wns_setup_delta_ns": {
+        "ours": 172.343993,
+        "ref": 339.864274
+      },
+      "per_chain": {
+        "ours": {
+          "guide_engine": "grus",
+          "median_abs_err_max_slack_ns": 41.549684,
+          "p90_abs_err_max_slack_ns": 171.941155,
+          "worst_abs_err_max_slack_ns": 172.466547,
+          "wns_setup_delta_ns": 172.343993
+        },
+        "ref": {
+          "guide_engine": "openroad",
+          "median_abs_err_max_slack_ns": 67.8218,
+          "p90_abs_err_max_slack_ns": 367.666638,
+          "worst_abs_err_max_slack_ns": 371.646385,
+          "wns_setup_delta_ns": 339.864274
+        }
+      },
+      "verdict_hint": "ours (grus): median |max_slack err| 41.549684 ns, p90 171.941155 ns, worst 172.466547 ns; ref (openroad): median |max_slack err| 67.8218 ns, p90 367.666638 ns, worst 371.646385 ns"
+    },
+    "picorv32": {
+      "guide_engines": {
+        "refval": "openroad",
+        "guide_iso": "grus"
+      },
+      "median_abs_err_max_slack": {
+        "refval": 1.877221,
+        "guide_iso": 0.919488
+      },
+      "p90_abs_err_max_slack": {
+        "refval": 3.441512,
+        "guide_iso": 1.520859
+      },
+      "worst_abs_err_max_slack": {
+        "refval": 5.26347,
+        "guide_iso": 2.214832
+      },
+      "wns_setup_delta_ns": {
+        "refval": 3.239596,
+        "guide_iso": 1.012048
+      },
+      "per_chain": {
+        "refval": {
+          "guide_engine": "openroad",
+          "median_abs_err_max_slack_ns": 1.877221,
+          "p90_abs_err_max_slack_ns": 3.441512,
+          "worst_abs_err_max_slack_ns": 5.26347,
+          "wns_setup_delta_ns": 3.239596
+        },
+        "guide_iso": {
+          "guide_engine": "grus",
+          "median_abs_err_max_slack_ns": 0.919488,
+          "p90_abs_err_max_slack_ns": 1.520859,
+          "worst_abs_err_max_slack_ns": 2.214832,
+          "wns_setup_delta_ns": 1.012048
+        }
+      },
+      "verdict_hint": "refval (openroad): median |max_slack err| 1.877221 ns, p90 3.441512 ns, worst 5.26347 ns; guide_iso (grus): median |max_slack err| 0.919488 ns, p90 1.520859 ns, worst 2.214832 ns"
+    }
+  },
+  "routed_recheck": {
+    "jpeg.ours": {
+      "surface_ok": true,
+      "deltas": {
+        "wcs_setup": {
+          "ours": 0.18237700754696326,
+          "source": 0.18237700754696326,
+          "delta": 0.0
+        },
+        "wcs_hold": {
+          "ours": 0.18237700754696326,
+          "source": 0.18237700754696326,
+          "delta": 0.0
+        },
+        "lat_min": {
+          "ours": 1.180013,
+          "source": 1.180013,
+          "delta": 0.0
+        },
+        "lat_max": {
+          "ours": 1.389048,
+          "source": 1.389048,
+          "delta": 0.0
+        },
+        "sink_pins": {
+          "ours": 4375,
+          "source": 4375,
+          "delta": 0
+        },
+        "wns_setup_ns": {
+          "ours": -421.545378,
+          "source": -421.545378,
+          "delta": 0.0
+        },
+        "tns_setup_ns": {
+          "ours": -972011.736145,
+          "source": -972011.736145,
+          "delta": 0.0
+        },
+        "wns_hold_ns": {
+          "ours": -0.592917,
+          "source": -0.592917,
+          "delta": 0.0
+        },
+        "tns_hold_ns": {
+          "ours": -34.500254,
+          "source": -34.500254,
+          "delta": 0.0
+        }
+      },
+      "max_abs_delta_ns": 0.0
+    },
+    "jpeg.ref": {
+      "surface_ok": true,
+      "deltas": {
+        "wcs_setup": {
+          "ours": 0.11226608849210504,
+          "source": 0.11226608849210504,
+          "delta": 0.0
+        },
+        "wcs_hold": {
+          "ours": 0.11226608849210504,
+          "source": 0.11226608849210504,
+          "delta": 0.0
+        },
+        "lat_min": {
+          "ours": 1.39498,
+          "source": 1.39498,
+          "delta": 0.0
+        },
+        "lat_max": {
+          "ours": 1.516099,
+          "source": 1.516099,
+          "delta": 0.0
+        },
+        "sink_pins": {
+          "ours": 4375,
+          "source": 4375,
+          "delta": 0
+        },
+        "wns_setup_ns": {
+          "ours": -412.264609,
+          "source": -412.264609,
+          "delta": 0.0
+        },
+        "tns_setup_ns": {
+          "ours": -961308.33653,
+          "source": -961308.33653,
+          "delta": 0.0
+        },
+        "wns_hold_ns": {
+          "ours": -0.811759,
+          "source": -0.811759,
+          "delta": 0.0
+        },
+        "tns_hold_ns": {
+          "ours": -53.745404,
+          "source": -53.745404,
+          "delta": 0.0
+        }
+      },
+      "max_abs_delta_ns": 0.0
+    },
+    "picorv32.refval": {
+      "surface_ok": true,
+      "deltas": {
+        "wcs_setup": {
+          "ours": -0.05504002964739649,
+          "source": -0.05504002964739649,
+          "delta": 0.0
+        },
+        "wcs_hold": {
+          "ours": -0.05504002964739649,
+          "source": -0.05504002964739649,
+          "delta": 0.0
+        },
+        "lat_min": {
+          "ours": 0.89215,
+          "source": 0.89215,
+          "delta": 0.0
+        },
+        "lat_max": {
+          "ours": 0.950515,
+          "source": 0.950515,
+          "delta": 0.0
+        },
+        "sink_pins": {
+          "ours": 1597,
+          "source": 1597,
+          "delta": 0
+        },
+        "wns_setup_ns": {
+          "ours": -3.352542,
+          "source": -3.352542,
+          "delta": 0.0
+        },
+        "tns_setup_ns": {
+          "ours": -295.598718,
+          "source": -295.598718,
+          "delta": 0.0
+        },
+        "wns_hold_ns": {
+          "ours": 0.261301,
+          "source": 0.261301,
+          "delta": 0.0
+        },
+        "tns_hold_ns": {
+          "ours": 0.0,
+          "source": 0.0,
+          "delta": 0.0
+        }
+      },
+      "max_abs_delta_ns": 0.0
+    },
+    "picorv32.guide_iso": {
+      "surface_ok": true,
+      "deltas": {
+        "wcs_setup": {
+          "ours": -0.067981344699945,
+          "source": -0.067981344699945,
+          "delta": 0.0
+        },
+        "wcs_hold": {
+          "ours": -0.067981344699945,
+          "source": -0.067981344699945,
+          "delta": 0.0
+        },
+        "lat_min": {
+          "ours": 0.883843,
+          "source": 0.883843,
+          "delta": 0.0
+        },
+        "lat_max": {
+          "ours": 0.9548,
+          "source": 0.9548,
+          "delta": 0.0
+        },
+        "sink_pins": {
+          "ours": 1597,
+          "source": 1597,
+          "delta": 0
+        },
+        "wns_setup_ns": {
+          "ours": -3.332472,
+          "source": -3.332472,
+          "delta": 0.0
+        },
+        "tns_setup_ns": {
+          "ours": -252.351903,
+          "source": -252.351903,
+          "delta": 0.0
+        },
+        "wns_hold_ns": {
+          "ours": 0.273228,
+          "source": 0.273228,
+          "delta": 0.0
+        },
+        "tns_hold_ns": {
+          "ours": 0.0,
+          "source": 0.0,
+          "delta": 0.0
+        }
+      },
+      "max_abs_delta_ns": 0.0
+    }
+  },
+  "guide_overlap_context": {
+    "jpeg": {
+      "ours_vs_ref_box_weighted_overlap": 0.031973,
+      "layer_aware_weighted_overlap": 0.020361,
+      "source": "flow_probe_census.json#guides.comparison.ours_vs_ref"
+    },
+    "picorv32": {
+      "refval_vs_guide_iso_box_weighted_overlap": 0.959968,
+      "layer_aware_weighted_overlap": 0.902528,
+      "source": "flow_ablation_probe_census.json#guides.comparison.refval_vs_guide_iso"
+    }
+  },
+  "tcl_identical_modulo_paths": {
+    "guide_ours_spef": true,
+    "guide_ref": true,
+    "routed": true
+  },
+  "first_blocking_class": "none",
+  "blocking_evidence": "all 8 surfaces ok; artifacts verdict ok",
+  "blocking_leg": null,
+  "warnings": [],
+  "not_run": [
+    "production_changes (crates/, Cargo.* untouched); changes to any existing probe harness, census, golden, or committed Tcl",
+    "rerun_of_placement_cts_global_route_detailed_placement_detailed_route (upstream artifacts consumed hash-verified; regeneration commands recorded as evidence, never executed)",
+    "multi_corner",
+    "hold_repair",
+    "timing_exceptions",
+    "min_period_or_drv_surfaces",
+    "opensta_binary_runs (OpenROAD's embedded OpenSTA is the analysis engine throughout)",
+    "grus_eda_routed_def_sta",
+    "new_committed_tcl (surface Tcls are generated per leg into runs/)",
+    "committed_reference_guides_as_inputs (jpeg.guide, picorv32.guide are pre-CTS committed_reference guides \u2014 not consumed)",
+    "openroad_readback_of_grus_guides (the guide_ours_readback mode \u2014 spec names exactly two guide paths)",
+    "other_probes_census_subcommands",
+    "other_designs (aes/ibex/gcd/gf180)",
+    "pdk_data_or_large_artifact_commits",
+    "harness_imposed_timeouts (runtime measured, never bounded)"
+  ]
+}
