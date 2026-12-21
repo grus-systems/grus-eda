@@ -303,6 +303,85 @@ The `lumped` flag then suppresses the pi model (`pi_models[..] = None`,
 so `driver_response` evaluates the tables at the pin-cap load) and
 makes `wire_delays` return zero for every pin.
 
+### 10.1 Calibrated Cap Model (guide-rc-model, measured 2026-12-22)
+
+The reproduction above describes OpenROAD's `-global_routing` cap
+*semantics* — segment endpoints, pi split, via/pin-attach rules — and
+those are unchanged. What changed (v0.18.28) is the cap *value* on
+each charge site: `estimate_guide_parasitics` no longer emits the bare
+isolated-wire LEF capacitance, because routed extraction
+(`*.rcx.spef`) shows that formula mis-prices exactly the nets that
+dominate timing. The committed census and fresh probe legs are in
+`docs/results/2026-12.md` `guide-rc-model`.
+
+Per non-via wire segment of length `len_um` on layer `l`:
+
+```
+cap_seg  = α · c_pf_per_um(l) · len_um            (split half/half, pi)
+         + κ · (len_um / 2) · ρ̂(l, cell(endpoint))  per endpoint node
+```
+
+Per pin wire of Manhattan length `dist_um` (only when the pin attach
+lookup hits, mirroring `EST-0026`):
+
+```
+cap_pin  = α · c_pf_per_um(conn_or_conn+1) · dist_um   (split half/half)
+```
+
+- `α = wire_cap_scale = 0.36`: the isolated-wire `CPERSQDIST·width +
+  2·EDGECAPACITANCE` formula assumes no neighbors; routed node caps
+  measure ~0.55× (signal) / ~0.72× (clock) of the guide values on the
+  name-joined jpeg subset, so the bare term over-charges sparse wire.
+  Applied uniformly to wire and pin-wire caps — both are the same
+  isolated-wire model. Resistors are not scaled.
+- `κ = coupling_kappa = 1.15e-4` pF/µm at `ρ̂ = 1`: a density-proportional
+  coupling term, the shaping mechanism. `ρ̂(l, cell)` is the local
+  attributed wire length per (layer, GCell), normalized by the
+  per-layer die mean so `ρ̂ ≈ 1` at typical density.
+- The density field (`GuideDensity`) is built in a pre-pass over
+  **every** net's `guide_box_segs` output — including nets
+  `guide_net_tree` later rejects, whose boxes are still routed wire.
+  `guide_box_segs` is the same `boxToGlobalRouting` port the tree pass
+  uses, so the two cannot drift; `updateVias` is not applied (it only
+  rewrites zero-length segments, which carry no density anyway). Each
+  non-degenerate segment attributes `len_um / 2` to each endpoint's
+  GCell (`gcell_y(y) * nx + gcell_x(x)`).
+- **Leave-one-out**: `guide_net_tree` accumulates the querying net's
+  own attributed length per `(layer, cell)` with the same rule and
+  `rho_hat` subtracts it — a wire does not couple to itself, so long
+  self-dense clock trunks do not inflate their own term. `own` is a
+  `HashMap` only ever queried, never iterated, so accumulation order
+  cannot affect output.
+- A per-implied-via `C_via` term was evaluated and **rejected**: the
+  residual after `(α, κ)` shows no exploitable correlation with via
+  count, and signal nets average ~3.9 implied vias, so a uniform
+  per-via charge would inflate them ∝ size and push the already-high
+  signal cap ratio further up. Via resistance/topology is untouched
+  either way — `res_ratio` and via-count metrics are guardrails that
+  cannot move under this model.
+- Degenerate grids (`gcell_w/h <= 0`, empty grid) yield an empty
+  density field — every `rho_hat` returns 0 and the model reduces to
+  `α`-scaled isolated caps, matching `guide_net_tree`'s existing
+  early-out.
+
+**Intentional divergence.** Cap *values* now track routed extraction,
+not OpenROAD's `-global_routing` estimate — the two models disagree
+by design (measured: guide total 248.2 pF vs routed 211.9 pF on
+jpeg, per-net clock median routed/guide 1.03). Anything that diffs our
+guide SPEF against `estimate_parasitics -global_routing` output must
+expect this gap. The e2e `guide_caps_match` gate is superseded:
+per-net caps are pinned against our own committed
+`<design>.guide.model.caps.txt` golden (emitted by
+`generate_guide_ours_spef.sh` from the committed route guide) within
+1e-6 relative, plus a loose routed-reality guard vs `<design>.rcx.spef`
+(total ratio ∈ [0.6, 1.1], median ∈ [0.7, 1.1]). The OpenROAD-side
+`guide_spef`/`guide_ours_readback` golden blocks are unaffected —
+they measure topology, which did not change.
+
+`lumped_flag` may flip on marginal nets because the dead-cap
+fraction shifts with the new values — approximation drift in the
+same class as before, not a semantic change.
+
 ## 11. End-to-End Guide STA Golden (E4 ticket 3, measured 2026-11-22)
 
 Step 9c of each `generate_ref.sh` emits `<d>.guide.sta.reference.json`
@@ -321,7 +400,11 @@ starts clean:
 - `guide_ours_readback` — `read_guides runs/guide-check/<d>.ours.guide`
   + `estimate_parasitics -global_routing`. Diagnostic only: vs
   `guide_spef` it isolates guide topology (e4-1), vs `guide_ours_spef`
-  the RC model (e4-2). `test_<d>_guide_sta_decomposition` prints the
+  the RC model (e4-2 — since guide-rc-model this axis measures the
+  calibrated routed-extraction model in §10.1 against OpenROAD's
+  `-global_routing` estimate, so a nonzero residual here is the
+  intentional model divergence, not an engine defect).
+  `test_<d>_guide_sta_decomposition` prints the
   four-row axis table (`topology` / `parasitics` / `engine` / `total`);
   only the two asserted tests gate, the decomposition rows and the
   named-cause `*_GUIDE` floors are regression guards.
