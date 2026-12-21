@@ -90,16 +90,38 @@ on an already-buffered design.
 
 ### 2.5 Buffer sizing
 
-`pick_buffer` sums the group's sink `cap_nom`s plus `c_pf_per_um ×` group
-bbox half-perimeter (met2 RC, the STA placement layer) and picks the first
-`buf_list` entry (`clkbuf_8` → `clkbuf_4` → `clkbuf_2`, strongest→weakest)
-whose output-pin Liberty `max_cap` covers the estimate; falls back to the
-strongest entry when nothing covers it. The top level always takes
-`root_buf` (`clkbuf_16`). Measured outcome: every group lands under
-`clkbuf_8`'s 0.909 pF `max_cap`, so all non-root buffers are `clkbuf_8` at
-construction — §2.8's balancing pass may retarget a few to `clkbuf_16`
-afterwards (picorv32: 3 of 229). TritonCTS's own census is also dominated
-by `clkbuf_16`/`clkbuf_8`.
+`pick_buffer` sizes each group in two steps. Capacitance coverage is
+unchanged: it sums the group's sink `cap_nom`s plus `c_pf_per_um ×` group
+bbox half-perimeter (met2 RC, the STA placement layer) and requires the
+candidate's output-pin Liberty `max_cap` to cover the estimate. NEW in
+`cts-drive-strength`: wire *severity* gates drive strength —
+`group_wire_tau_ns` computes the group's mean per-branch Elmore delay
+(`r′·d_i` charging `c′·d_i/2 + c_pin` about the member centroid, the same
+centroid expression `run_cts` seeds buffers at; `kΩ/µm · µm · pF = ns`),
+and when it exceeds the level's threshold `root_buf` (`clkbuf_16`) joins
+the candidate ladder at the strong end so long segments get strong drive
+instead of passing wire RC into arrival-time variance. First covering
+candidate wins (strongest → weakest); the fallback is the strongest
+*admitted* entry. The top level always takes `root_buf`.
+
+The threshold is level-aware because the two ends of the tree fail
+differently. **Leaf** groups (driving sink pins over ~10–30 µm edges)
+use a minimal 0.01 ps floor that admits every leaf group carrying real
+wire load: leaf-edge delay is driver-R·C_load dominated, so uniform
+strong drive is what moves arrival slope — and *mixed* leaf strengths
+measurably hurt (a mid-range threshold split jpeg's leaf level
+clkbuf_16/clkbuf_8, within-level imbalance pushed the dummy-repair pass
+to ~90 dummies, and stdev regressed to 17.8 ps vs 16.7 ps baseline;
+variance-probe record in `docs/results/2026-12.md`). **Trunk** groups
+use 0.15 ps, calibrated on construction-time severity histograms: every
+genuine trunk group on the committed designs clears it (jpeg levels 1–3
+at 0.245–7.5 ps, picorv32 levels 1–2 at 0.288–1.46 ps) while short trunk
+segments keep the cap rule. Measured outcome: all non-root buffers are
+`clkbuf_16` on gcd/picorv32/jpeg — jpeg arrival stdev 16.69 → 13.35 ps,
+pin-level slope 0.298 → 0.173 ps/µm; picorv32 stdev 10.01 → 8.76 ps,
+spread 42.2 → 35.3 ps (now inside the reference's 36.2 ps). §2.8's
+balancing pass still runs but finds no weaker buffers to retarget on
+these trees.
 
 ### 2.6 Pin-and-place legalization
 
@@ -149,6 +171,9 @@ census is read back:
   flag in place: nets, names and positions untouched, and it bails
   unless the pin *name* sets match (all `clkbuf_*` share one LEF
   template). One `legalize_inserted_only` per pass, then re-measure.
+  Interior `clkbuf_16` may now appear at construction (§2.5); the
+  strength order is unchanged and pos-0 buffers are never
+  down-targets — the pass only up-targets anyway.
 - **Adopt** — a pass's db replaces the working db only while the
   sink-arrival spread strictly improves; ≤ 6 passes, early exit at
   25 ps spread, skipped entirely below 10 ps (gcd's ~2 ps exits
@@ -229,7 +254,11 @@ no-flag run is field-for-field the default configuration.
 
 `--buf-list` takes one whitespace- or comma-separated value in
 strongest → weakest order — the order `pick_buffer` (§2.5) and
-`balance_clock_trees` (§2.8) assume. An empty list after splitting is a
+`balance_clock_trees` (§2.8) assume. `--root-buf`'s macro is also the
+interior upgrade member: when a group's wire severity clears its
+level's threshold it joins the candidate ladder at the strong end —
+no new flag, the same `root_buf` field serves both roles (§2.5). An
+empty list after splitting is a
 clap usage error before any input is loaded. Unknown macro or layer
 names are not validated at the CLI; they remain the loud `run_cts`
 errors (`cts: buffer macro ... not in the tech DB`,
@@ -259,7 +288,7 @@ exists:
 | `design`, `clock` | same | `clock` comma-joins when several roots build |
 | `cts_root_buf`, `cts_buf_list` | same | echo of config |
 | `inserted_instances` | same | cells added — tree buffers only; the reference's count includes its dummy loads |
-| `tree_buffers` | same | census by macro name, read back after §2.8 balancing (retargets rewrite `cell_macros`) |
+| `tree_buffers` | same | census by macro name, read back after §2.8 balancing (retargets rewrite `cell_macros`); interior `clkbuf_16` is reachable at construction since §2.5's wire-severity gate — no schema change |
 | `dummy_loads` | same | populated by §2.9 `repair_clock_levels` (`clkdmy_*` cells); `{}` when the pass finds nothing to repair. Census by `is_dummy_cell` shape — 1 non-power input + 1 non-power output, output unconnected or `outfan ≤ 1` (the reference's rule); dummy macro names overlap `clkbuf_*` tree buffers, so the census is at cell level, not name level |
 | `clock_subnets` | same | `clknet_*` nets created = `tree_buffers` total (same relation as the reference: subnets count only net-driving buffers) |
 | `sinks` | same | non-driver pins on the clock root nets |
@@ -290,6 +319,8 @@ exists:
 | `test_cts_apply_dummy` | insert shape: `is_dummy_cell`-classified, output pin unconnected, input joined to `ins.net`, seeded at the buffer's position, `buffer_output_cap` delta ≈ picked `cap_pf` |
 | `test_cts_root_errors` | T7: same-port dedup; missing port errors without mutating; virtual-only `Sdc` (hand-built — `parse_sdc` rejects design-clock-free files) errors |
 | `test_cts_config_default_dummy_cells` | `CtsConfig::default().dummy_cells` equals the previous seven `DUMMY_CANDIDATES` entries in order |
+| `test_group_wire_tau_ns_{exact,degenerate,monotone}` | §2.5 severity: closed-form two-member mean-branch Elmore, empty→0, monotone in member spread |
+| `test_pick_buffer_{short_wire_cap_pick,long_wire_upgrades,long_wire_cap_overflow,short_wire_cap_overflow,root_buf_dedup}` | §2.5 sizing: gate closed → cap rule picks `clkbuf_8`; severity above threshold admits `root_buf` at the strong end; overflow falls back to strongest *admitted* entry on both sides of the gate; `root_buf` repeated in `buf_list` dedups by name |
 | `cli_cts_parse_and_gcd_e2e` | parse: missing any of `--tlef/--lef/--lib/--def/--sdc/--def-out` errors; e2e: gcd run emits DEF + report JSON, re-parse + legality pass |
 | `cli_cts_config_flags` | parse/config: no flags → `cts_config()` equals `CtsConfig::default()` field-for-field; `--buf-list`/`--dummy-cells` comma/whitespace split + order; all five overrides; empty `--buf-list`/`--dummy-cells` parse-errors; `cts --help` documents defaults + ordering/tie-break |
 | `cli_cts_nondefault_buf_list_reaches_run_cts` | e2e: non-default `--buf-list` fails inside `run_cts` naming the missing macro; no DEF/report written |
@@ -306,31 +337,38 @@ load-bearing property. §2.9 breaks: inverted `repair_key` level term →
 `{gcd,scope,apply_dummy,census}` red; `apply_dummy` connecting the output
 → `is_dummy_cell`/census red; `buffer_output_cap` ignoring `clkdmy_` pins
 → `test_cts_plan_dummies_picorv32` red (self-limiting broken).
+`cts-drive-strength` breaks: `group_wire_tau_ns` → 0 →
+`{exact,monotone,long_wire_upgrades,long_wire_cap_overflow}` red;
+leaf level pinned to the trunk threshold → `test_picorv32_cts_e2e` red
+(`_11453_`/`_11459_` `max_req_ns` ~105–108 ps > 96 ps floor). Restored
+green both times.
 
 ---
 
 ## 5. Known gaps / limitations
 
 - `dummy_loads` is populated by §2.9 but thin (ours 6 vs ref 56 on
-  picorv32): sibling groups were already near-balanced after §2.8
-  retargets, so the self-limiting equalization stops early — the
-  reference's `inserted_instances` is still larger than its
+  picorv32): sibling groups are near-balanced under uniform `clkbuf_16`
+  construction (§2.5 — §2.8's retarget pass now finds no weaker buffers
+  to strengthen on these trees), so the self-limiting equalization stops
+  early — the reference's `inserted_instances` is still larger than its
   `clock_subnets` by more than ours is.
-- A per-pin *level* shift remains after §2.9: mean Δarrival −28.2 ps
-  (was −37.2; ours 0.725–0.767 vs ref 0.758–0.794 ns on picorv32).
-  Sibling equalization buys *relative* cap balance only — the uniform
-  level the reference's dummy/`clkbuf_16`-heavy construction has
-  needs a different operator (uniform level padding cannot move slack
-  fields: same-clock launch/capture shift together). Spread is
-  bounded; absolute pin latencies are not fully, and they feed
+- A per-pin *level* shift remains after §2.9: mean Δarrival ~−17 ps
+  (ours 0.750–0.785 vs ref 0.757–0.794 ns on picorv32; was −28.2 ps
+  pre-drive-strength). Sibling equalization buys *relative* cap balance
+  only — the uniform level the reference's dummy/`clkbuf_16`-heavy
+  construction has needs a different operator (uniform level padding
+  cannot move slack fields: same-clock launch/capture shift together).
+  Spread is bounded; absolute pin latencies are not fully, and they feed
   `PICORV32_CTS`'s abs floors.
 - `avg_sink_wirelength_um` is a recorded proxy, not TritonCTS's `CTS-0101`
   quantity (see schema table).
 - Inserted buffers seed `Unplaced` and legalize into free gaps;
   TritonCTS's tree placement optimizes for trunk topology we do not model —
-  our clock-net HPWL is consequently higher (428 vs 370 µm gcd; 16,261 vs
-  12,749 µm picorv32) and insertion delay comparable but not identical
-  (0.306 vs 0.314 ns gcd).
+  our clock-net HPWL is consequently higher (450 vs 370 µm gcd; 16,321 vs
+  12,749 µm picorv32 — the uniform `clkbuf_16` tree legalizes into
+  different gaps, +5.1%/+0.4% HPWL vs the pre-drive-strength tree) and
+  insertion delay comparable but not identical (0.324 vs 0.315 ns gcd).
 - A clock-as-data tap or pre-existing buffer input on the root net would be
   treated as a sink — legal but not skew-modelled (named, unexercised on
   the committed designs).
@@ -368,9 +406,9 @@ our DEF vs golden — the gated comparison).
 
 | Criterion | Bound | gcd | picorv32 |
 |---|---|---|---|
-| 1 skew (clock-pin spread) | `max(25 ps, 25%)` | **met** — 2.150 vs 1.372 ps | **met** (§2.8 + §2.9) — 42.251 vs 36.209 ps (was 70.563 pre-balance, 38.343 post-balance) |
-| 2 max insertion delay | within 15% | **met** — 0.306086 vs 0.314567 ns | **met** — 0.767281 vs 0.793474 ns (−3.3%) |
-| 3 per-endpoint STA | `max(5 ps, 1%)` | **named residual, tree-shape** — 42/424 fields (`min_req`/`min_arr`, ~9.5 ps early) | **named residual, tree-shape level-shift + engine** — floors re-measured post-repair (§2.9): worst abs field `_11456_/D.max_req_ns` 95.2 ps (engine axis), `tns_max` 2.36 ns; `mem_wdata[11].max_slack_ns` improved 72.5 → 59.9 ps |
+| 1 skew (clock-pin spread) | `max(25 ps, 25%)` | **met** — 1.811 vs 1.372 ps | **met** (§2.5 + §2.8 + §2.9) — 35.014 vs 36.209 ps (was 70.563 pre-balance, 38.343 post-balance, 42.251 pre-drive-strength — ours now inside the reference's own spread) |
+| 2 max insertion delay | within 15% | **met** — 0.323751 vs 0.314567 ns (+2.9%) | **met** — 0.785423 vs 0.793474 ns (−1.0%) |
+| 3 per-endpoint STA | `max(5 ps, 1%)` | **named residual, tree-shape** — all fields inside `GCD_CTS` floors; worst `_412_/D.max_arr_ns` 10.3 ps, per-pin shift ~+10 ps late (was ~9.5 ps early pre-drive-strength) | **named residual, tree-shape level-shift + engine** — floors re-measured post-drive-strength (§2.5): worst `_11313_/D.max_slack_ns` 73.1 ps, `min_slew` 18.4 ps, `tns_max` 2.894 ns, `_11459_/D.max_req_ns` 80.5 ps |
 | 4 census + HPWL | informational | printed | printed |
 
 Why the residual is tree-side, not engine-side: on the same TritonCTS DEF
@@ -379,18 +417,23 @@ our engine reproduces every clock-pin latency to ≤0.41 ps (picorv32) /
 the tree we built. `cts-pin-balance` closed the *spread* half with the
 §2.8 retarget pass; `e5-cts-level-repair` (§2.9) then bought ~9 ps of
 the per-pin *level* shift with TritonCTS-class dummy loads — mean Δ
-−37.2 → −28.2 ps, ours 0.725–0.767 ns vs ref 0.758–0.794 ns — but the
-remaining ~28 ps is named: sibling equalization is self-limiting and
-cannot buy uniform level. The engine axis on picorv32's
-`_1145x`/`_0998x` `resetn`-launched cluster (the E3.5 cell-stage
-regime, ≤ ~95 ps on `max_req`) stays out of scope. The floors in
-`CtsTol`/`PICORV32_CTS_SKEW_ABS_NS` hold the measured values, each
-documented in `docs/results.md` (`e5-cts-e2e`, `cts-pin-balance`,
-`e5-cts-level-repair`). Two floors moved **up** on measured residuals
-— `slack_abs_ns` 0.072 → 0.073 under `cts-pin-balance` and
-`arr_abs_ns` 0.095 → 0.096 under `e5-cts-level-repair` (the
-`_1145x`-cluster `max_req` drifted +1.2 ps); every other re-pin went
-down or held (lineage in the `cts/mod.rs` comments).
+−37.2 → −28.2 ps; `cts-drive-strength` (§2.5) cut it again to ~−17 ps
+(ours 0.750–0.785 ns vs ref 0.757–0.794 ns) by giving every leaf group
+uniform `clkbuf_16` drive — but the remaining ~17 ps is named: sibling
+equalization is self-limiting and cannot buy uniform level. The engine
+axis on picorv32's `_1145x`/`_0998x` `resetn`-launched cluster (the E3.5
+cell-stage regime, ≤ ~54 ps on `max_req`, ~17 ps on slew) stays out of
+scope. The floors in `CtsTol`/`PICORV32_CTS_SKEW_ABS_NS` hold the
+measured values, each documented in `docs/results.md` (`e5-cts-e2e`,
+`cts-pin-balance`, `e5-cts-level-repair`, `cts-drive-strength`). Five
+floor re-pins moved **up** on measured residuals — `slack_abs_ns`
+0.072 → 0.073 under `cts-pin-balance`, `arr_abs_ns` 0.095 → 0.096 under
+`e5-cts-level-repair` (the `_1145x`-cluster `max_req` drifted +1.2 ps),
+and `slack_abs_ns`/`slew_abs_ns`/`tns_abs_ns` 0.073 → 0.074 /
+0.017 → 0.019 / 2.6 → 2.9 under `cts-drive-strength` (uniform strong
+drive shifted per-pin latencies *and* edge rates — same tree-shape
+residual class); every other re-pin went down or held (lineage in the
+`cts/mod.rs` comments).
 
 The reference-setup axis also records a convention gap worth knowing
 before comparing skews: the golden's `skew_setup`/`skew_hold` scalars
