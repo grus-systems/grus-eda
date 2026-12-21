@@ -162,11 +162,9 @@ tool_version = reader.tool_version
 inum = placement.inum
 fnum = placement.fnum
 probe_warnings = placement.probe_warnings
-first_error_with_stream = placement.first_error_with_stream
 parse_check_placement = placement.parse_check_placement
 logical_argv = placement.logical_argv
 container_path = placement.container_path
-parse_def_counts = placement.parse_def_counts
 parse_cts_stdout = cts.parse_cts_stdout
 parse_load_phases = cts.parse_load_phases
 parse_report_json = cts.parse_report_json
@@ -202,14 +200,12 @@ parse_sink_arrivals = jcts.parse_sink_arrivals
 parse_clk_cells = jcts.parse_clk_cells
 build_topology = jcts.build_topology
 arrival_stats = jcts.arrival_stats
-_percentile = jcts._percentile
 _is_dummy_cell = jcts._is_dummy_cell
 _leg_metrics = jcts._leg_metrics
 _staged_def_info = jcts._staged_def_info
 _delta = jcts._delta
 _oracle_json = jcts._oracle_json
 _census_file_sha = jcts._census_file_sha
-_def_counts_actual = jcts._def_counts_actual
 content_check = jcts.content_check
 METRIC_KEYS = jcts.METRIC_KEYS
 
@@ -256,9 +252,6 @@ ANALYZE_STAGES = [
 ]
 REQUIRED_SCALARS = ("wcs_setup", "wcs_hold", "lat_min", "lat_max",
                     "sink_pins")
-NODE_PINS_SCALARS = ("node_pins_rows", "node_pins_resolved",
-                     "node_pins_missing", "node_pins_sta_matched",
-                     "node_pins_sta_missed")
 
 ANALYSIS_INT_KEYS = {
     "sink_pins", "clock_cell_instances", "clock_net_count",

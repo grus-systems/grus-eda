@@ -1,6 +1,6 @@
 {
   "probe": "jpeg-cts-variance-probe",
-  "generated_at": "2026-12-21T03:12:52Z",
+  "generated_at": "2026-12-21T03:14:38Z",
   "container_image": "ghcr.io/librelane/librelane:3.0.16",
   "environment": {
     "host": "Darwin 27.2.0 arm64",
