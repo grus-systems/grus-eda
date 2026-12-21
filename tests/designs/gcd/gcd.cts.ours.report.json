@@ -9,15 +9,14 @@
   ],
   "inserted_instances": 6,
   "tree_buffers": {
-    "sky130_fd_sc_hd__clkbuf_16": 1,
-    "sky130_fd_sc_hd__clkbuf_8": 5
+    "sky130_fd_sc_hd__clkbuf_16": 6
   },
   "dummy_loads": {},
   "clock_subnets": 6,
   "sinks": 35,
   "tree_depth": 2,
-  "avg_sink_wirelength_um": 18.306571428571427,
-  "clock_net_wirelength_um": 428.107,
+  "avg_sink_wirelength_um": 18.358514285714286,
+  "clock_net_wirelength_um": 449.947,
   "clock_net_wirelength_basis": "hpwl",
   "def_components": 390,
   "def_signal_nets": 275
