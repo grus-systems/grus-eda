@@ -305,6 +305,15 @@ read_sdc "@SDC@"
 set block [ord::get_db_block]
 set out_dir [file dirname "@DEF@"]
 cd $out_dir
+# Plain .sdc leaves the clock unpropagated at read_sdc. Propagate BEFORE
+# estimate_parasitics, not merely before the skew queries: measured on
+# this image, estimate_parasitics -placement under an unpropagated clock
+# under-annotates the clock-tree nets (jpeg ref leg: lat 0.934-0.975 ns
+# vs the in-CTS 1.214-1.270 ns on byte-identical DEF; propagating first
+# reproduces the in-CTS scalars exactly). TritonCTS leaves the clock
+# propagated in its own process, so this ordering is what makes the
+# analysis surface match the in-CTS surface.
+set_propagated_clock [get_clocks core_clk]
 set t1 [clock milliseconds]
 puts "ANALYZE-TIME read_inputs_ms [expr {$t1 - $t0}]"; flush stdout
 
@@ -317,10 +326,6 @@ puts "ANALYZE-TIME parasitics_placement_ms [expr {$t3 - $t2}]"; flush stdout
 
 set t4 [clock milliseconds]
 puts "ANALYZE-BEFORE metrics"; flush stdout
-# Plain .sdc leaves the clock unpropagated at read_sdc — propagate BEFORE
-# every skew/arrival/slack query (the flow probe's derived propagated SDC
-# made this unnecessary there; here it is mandatory and idempotent).
-set_propagated_clock [get_clocks core_clk]
 report_clock_skew -setup -digits 6
 report_clock_skew -hold -digits 6
 set wcs_setup [worst_clock_skew -setup]
