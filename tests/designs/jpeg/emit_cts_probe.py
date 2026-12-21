@@ -92,6 +92,13 @@ FLOW_CENSUS = HERE / "flow_probe_census.json"
 ABLATION_CENSUS = PICO_DIR / "flow_ablation_probe_census.json"
 INTEGRATION_CENSUS = PICO_DIR / "flow_integration_probe_census.json"
 PICO_CTS_REF_JSON = PICO_DIR / "picorv32.cts.reference.json"
+# Authoring-time sha256 pin for the committed picorv32.sdc — the same
+# value as tests/designs/picorv32/emit_placement_probe.py::
+# PINNED_SDC_SHA256; the file is git-tracked, so the pin is verifiable
+# via git rather than via another census dependency.
+PINNED_PICO_SDC_SHA256 = (
+    "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1"
+)
 # Drift baselines — stamped only, never gating.
 PICO_CTS_DEF = PICO_DIR / "picorv32.cts.def"
 PICO_CTS_OURS_DEF = PICO_DIR / "picorv32.cts.ours.def"
@@ -101,11 +108,6 @@ _ct = os.environ.get("CARGO_TARGET_DIR")
 GRUS = Path(os.environ["GRUS_EDA_BIN"]) if os.environ.get("GRUS_EDA_BIN") else (
     (Path(_ct) if _ct else REPO_ROOT / "target") / "release" / "grus-eda"
 )
-# No harness-imposed timeout anywhere (spec + sibling precedent): the
-# imported PROBE_TIMEOUT_S is referenced only inside failure-class
-# message text, never as a subprocess bound.
-PROBE_TIMEOUT_S = placement.PROBE_TIMEOUT_S
-
 iso_now = reader.iso_now
 sha256_file = reader.sha256_file
 read_json = reader.read_json
@@ -140,7 +142,6 @@ LOG_CODES = drt.LOG_CODES
 # bindings are identical to this module's.
 rel_design = flow.rel_design
 cap_exit = flow.cap_exit
-reexec_block = flow.reexec_block
 log_tail = flow.log_tail
 _file_stamp = flow._file_stamp
 _output_stamp = flow._output_stamp
@@ -312,11 +313,16 @@ def _census_file_sha(census_path: Path, key: str,
 
 def expected_sha256(spec: dict):
     """(sha256_or_None, source, resolved) — the committed sibling-census
-    oracle for this spec, or (None, None, None) when the group carries
+    oracle for this spec (picorv32.sdc resolves to the authoring-time
+    pin instead), or (None, None, None) when the group carries
     no oracle (stamped only). `resolved=False` with a source means the
     oracle file exists but the entry is absent — an oracle-resolution
     failure, which the verdict treats as missing, never a skip."""
     group, key = spec["group"], spec["key"]
+    if (group, key) == ("committed", "picorv32.sdc"):
+        return (PINNED_PICO_SDC_SHA256,
+                "authoring-time pin; picorv32.sdc is git-tracked "
+                "(emit_placement_probe.py::PINNED_SDC_SHA256)", True)
     table = {
         ("committed", "jpeg.sdc"): (FLOW_CENSUS, "jpeg.sdc", None),
         ("provenance_input", "jpeg.placed.def"):

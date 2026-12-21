@@ -1,6 +1,6 @@
 {
   "probe": "jpeg-cts-probe",
-  "generated_at": "2026-12-21T01:32:01Z",
+  "generated_at": "2026-12-21T01:55:07Z",
   "container_image": "ghcr.io/librelane/librelane:3.0.16",
   "environment": {
     "host": "Darwin 27.2.0 arm64",
@@ -88,13 +88,13 @@
         "present": true,
         "bytes": 234,
         "sha256": "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1",
-        "expected_sha256": null,
-        "oracle_source": null,
-        "oracle_resolved": null,
+        "expected_sha256": "9aec84e01c4fecbfa1587e4f0feb496346a116cdc20ffcfbd2862343f4f8a6a1",
+        "oracle_source": "authoring-time pin; picorv32.sdc is git-tracked (emit_placement_probe.py::PINNED_SDC_SHA256)",
+        "oracle_resolved": true,
         "oracle_unresolved": false,
         "expected": null,
         "actual": null,
-        "match": null
+        "match": true
       },
       {
         "group": "provenance_input",
