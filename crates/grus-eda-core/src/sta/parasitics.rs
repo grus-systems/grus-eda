@@ -2512,6 +2512,63 @@ mod tests {
         );
     }
 
+    /// Coupling term: a neighbor net's boxes raise the local density so
+    /// the target net's segment caps grow; leave-one-out keeps a lone
+    /// net at exactly zero coupling, and the term is linear in kappa.
+    #[test]
+    fn test_guide_coupling_density() {
+        let (design, grid) = guide_design();
+        let tech = guide_tech();
+        // n0's straight met1 strip; n4 contributes a met1 box over the
+        // same GCells — pure density, its own tree is irrelevant here.
+        let n0_boxes = vec![
+            guide_box(0, 0, 0, 100, 100),
+            guide_box(1, 0, 0, 300, 100),
+            guide_box(0, 200, 0, 300, 100),
+        ];
+        let both = vec![
+            (NetId(0), n0_boxes.clone()),
+            (NetId(4), vec![guide_box(1, 0, 0, 300, 100)]),
+        ];
+        let solo = vec![(NetId(0), n0_boxes)];
+        let cap = |boxes: &[(NetId, Vec<GuideBox>)], model: GuideCapModel| {
+            estimate_guide_parasitics_model(&design, &tech, &grid, boxes, model)
+                .net(NetId(0))
+                .expect("n0 tree")
+                .total_wire_cap_pf
+        };
+        let off = GuideCapModel {
+            coupling_kappa: 0.0,
+            ..GuideCapModel::CALIBRATED
+        };
+        let cal = GuideCapModel::CALIBRATED;
+        let dbl = GuideCapModel {
+            coupling_kappa: 2.0 * cal.coupling_kappa,
+            ..cal
+        };
+
+        // Lone net: leave-one-out removes its own density, so the
+        // calibrated model reduces to the wire-scale-only result.
+        let (solo_cal, solo_off) = (cap(&solo, cal), cap(&solo, off));
+        assert!(
+            (solo_cal - solo_off).abs() < 1e-12,
+            "lone net must not self-couple: {solo_cal} vs {solo_off}"
+        );
+
+        // With the neighbor present the shared cells pick up coupling.
+        let (both_off, both_cal, both_dbl) =
+            (cap(&both, off), cap(&both, cal), cap(&both, dbl));
+        assert!(
+            both_cal > both_off,
+            "coupling must add cap: {both_cal} vs {both_off}"
+        );
+        let (d1, d2) = (both_cal - both_off, both_dbl - both_off);
+        assert!(
+            (d2 - 2.0 * d1).abs() < 1e-9 * d1.max(1.0),
+            "kappa linearity: {d1} vs {d2}"
+        );
+    }
+
     /// Usable-net filter: < 2 pins, no boxes, or boxes that emit no route
     /// nodes (a 2D blob) all yield `None`.
     #[test]
