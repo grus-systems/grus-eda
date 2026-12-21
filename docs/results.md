@@ -55,7 +55,7 @@ Rules for new entries:
 - 2026-12-20 — place-b2b-initial: iterative bound2bound initial placement replaces the star model (v0.18.26) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-20 — place-penalty-regime: RePlAce-style fixed density penalty evaluated and rejected — no factor converges all designs within the 5% HPWL bound, reverted (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-20 — jpeg-flow-probe: maximal grus-eda chain place→cts→detailed_placement→guide→OpenROAD DRT vs pure-OpenROAD reference on sky130 jpeg — both chains route end-to-end at 61,569 cells, `first_blocking_class: none` (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
-- 2026-12-21 — jpeg-cts-probe: grus-eda `cts` vs TritonCTS on identical committed inputs (sky130 jpeg + picorv32) scored on one `estimate_parasitics -placement` surface — ours builds shallower uniform-fanout trees with ~zero dummy loads, skew delta sign-flips across designs, `first_blocking_class: placement_illegal` on ref legs only (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-21 — jpeg-cts-probe: grus-eda `cts` vs TritonCTS on identical committed inputs (sky130 jpeg + picorv32) scored on one `estimate_parasitics -placement` surface — ours builds shallower uniform-fanout trees with ~zero dummy loads and loses the arrival-spread comparison on both designs; skew delta sign-flips (+0.116 jpeg / −0.008 picorv32); `estimate_parasitics` proven propagation-state sensitive (in-CTS recheck delta=0.0 after fix); `first_blocking_class: placement_illegal` on ref legs only (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 

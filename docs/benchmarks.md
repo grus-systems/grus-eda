@@ -318,7 +318,7 @@ inside `ghcr.io/librelane/librelane:3.0.16` (openroad `dcf36133`).
 | `cts` (`picorv32.placed.def` + `picorv32.cts.sdc` → CTS DEF, 1,597 sinks) | grus-eda | 98 ms |
 | TritonCTS `cts_probe_ref.tcl` on `jpeg.placed.def` → `jpeg.cts.def` | OpenROAD/TritonCTS | 5,810 ms process |
 | TritonCTS `cts_probe_ref_picorv32.tcl` on `picorv32.placed.def` → `picorv32.cts.def` | OpenROAD/TritonCTS | 2,525 ms process |
-| analysis Tcl per post-CTS DEF (×4 legs) | OpenROAD | 0.685–3.280 s per leg |
+| analysis Tcl per post-CTS DEF (×4 legs) | OpenROAD | 0.695–3.086 s per leg |
 
 The two `cts` rows are different engines on the same committed inputs
 — a stage-runtime marker, not a like-for-like comparison (the flow
