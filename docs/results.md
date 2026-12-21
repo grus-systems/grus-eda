@@ -13,7 +13,7 @@ The chronological verification log is split by month so the index stays readable
 | month | entries | file |
 |---|---:|---|
 | 2026-11 | 169 | [`results/2026-11.md`](results/2026-11.md) |
-| 2026-12 | 109 | [`results/2026-12.md`](results/2026-12.md) |
+| 2026-12 | 111 | [`results/2026-12.md`](results/2026-12.md) |
 
 Rules for new entries:
 
@@ -60,6 +60,7 @@ Rules for new entries:
 - 2026-12-21 — cts-drive-strength: wire-severity interior buffer sizing ships (v0.18.27) — jpeg stdev 16.69→13.35 ps, slope 0.298→0.173 ps/µm; picorv32 spread 42.2→35.3 ps inside ref's own 36.2 ps; mixed leaf strengths measured harmful, uniform strong leaf drive is the keeper ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-21 — cts-latency-preserve: insertion-latency/drive-strength tradeoff measured via 2×2 strength factorial + threshold scan on both probes — jpeg win needs leaf+trunk strong, picorv32 latency needs leaf weak, no level-uniform gate separates the leaf distributions; no dominating configuration, production code unchanged (negative result) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-21 — jpeg-guide-accuracy-probe: guide-stage STA vs routed STA on hash-verified upstream routed artifacts (sky130 jpeg + picorv32) — grus guide+RC→SPEF predicts its own routed outcome better on both designs (median 41.6 vs 67.8 ns jpeg / 0.919 vs 1.877 ns picorv32) and even the other chain's routed outcome; 100% endpoint pairing, `first_blocking_class: none` (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
+- 2026-12-21 — jpeg-guide-optimism-probe: guide-stage optimism decomposed into wirelength/vias/layer/RC on hash-verified upstream routed artifacts (sky130 jpeg, ours=grus vs ref=OpenROAD) — per-net WL ratio identical across engines (0.9386/0.9391) but ours guide implies met1/met2 only while routed escapes to met3+ (+0.0315 share); cap_ratio 0.888 vs 1.025; `first_blocking_class: none` (measurement-only) ([`results/2026-12.md`](results/2026-12.md))
 
 ## Older entry lookup
 
