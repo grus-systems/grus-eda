@@ -227,7 +227,8 @@ existing harness or census.
   [get_ports clk]`), so `set_propagated_clock [get_clocks
   core_clk]` and `set_wire_rc -layer met2` are identical
   tokens on all four legs — the analysis Tcl is literally
-  identical modulo the DEF path.
+  identical modulo the `/work/` input-path tokens (DEF per
+  leg, SDC per design).
 - sky130 PDK files (stamped, no committed hash oracle —
   same as every sibling): `libs.ref/sky130_fd_sc_hd/{lib/
   sky130_fd_sc_hd__tt_025C_1v80.lib, lef/sky130_fd_sc_hd.lef,
@@ -279,7 +280,7 @@ existing harness or census.
    hash-recorded byte-copy of each post-CTS DEF under
    `analyze/<design>/<engine>/<design>.cts.def`, generate
    **one** Tcl template instantiated per leg differing only
-   in the DEF path token, run one clean
+   in the `/work/` input-path tokens, run one clean
    `openroad -no_init -no_splash` process per leg
    (reference legs first within each design; all four
    independent — a failure skips only its own leg via

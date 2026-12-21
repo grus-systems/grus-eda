@@ -148,10 +148,12 @@ report `sinks` == 1597 sanity check; jpeg `sinks` ==
   sink_arrivals.tsv → WNS/TNS) → `instance_census`
   (clk_cells.tsv + scalars) → `check_placement` →
   `exit`. Tokens LIB/TLEF/LEF/DEF/SDC; SDC = plain
-  `<d>.sdc`. Verify the pin→net accessor
-  (`get_nets -of_objects` primary, `[$p getNet]`
-  fallback) on the pinned image during first run —
-  record which in the leg record.
+  `<d>.sdc`. The pin→net accessor ships as db `findInst`
+  + MTerm-name match + ITerm `getNet` — `get_nets
+  -of_objects` was tried first and returns STA-namespace
+  names that never join to the DEF-canonical
+  `clk_cells.tsv` names (verified on the pinned image;
+  analysis.md records the shipped method).
 - `phase_ref`: per design, guard on artifacts verdict +
   placed DEF + SDC + committed Tcl + PDK → stage check
   (DEF present? it's an *output* — no pre-check) →
@@ -226,8 +228,8 @@ phase). Then:
 - [ ] `diff` ref Tcl vs `flow_probe_cts_ref.tcl` = paths
       + comments only; picorv32 variant = same modulo
       design paths.
-- [ ] All four `analyze.tcl`s identical modulo DEF path
-      (`tcl_identical_modulo_def_path: true`).
+- [ ] All four `analyze.tcl`s identical modulo the `/work/`
+      input-path tokens (`tcl_identical_modulo_def_path: true`).
 - [ ] `composition_link_ok` true for both ours legs.
 - [ ] `sink_pins` == 4375 (jpeg) / 1597 (picorv32) on all
       four legs.

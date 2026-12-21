@@ -55,26 +55,32 @@ Identical discipline to `flow_probe.sh`:
 
 ## Run layout (`runs/cts-probe/`)
 
+Hybrid layout: tool-written products live design-first at
+`<d>/{ours,ref}/` (pinned by the committed Tcl's absolute
+`/work` write paths and the grus-eda argv), probe-side
+captures live phase-first at `{ours,ref}/<d>/` — see
+`_ours_paths`/`_ref_paths` docstrings in the emitter.
+
 ```
 artifacts/{artifacts.json}
 ours/
   cargo-build.{log,exit}
-  jpeg/{jpeg.cts.ours.def, jpeg.cts.ours.report.json,
-        jpeg.cts.json, jpeg.cts.stdout.log,
+  jpeg/{jpeg.cts.json, jpeg.cts.stdout.log,
         jpeg.cts.stderr.log}
-  picorv32/{picorv32.cts.ours.def,
-            picorv32.cts.ours.report.json,
-            picorv32.cts.json, picorv32.cts.stdout.log,
+  picorv32/{picorv32.cts.json, picorv32.cts.stdout.log,
             picorv32.cts.stderr.log}
+jpeg/ours/{jpeg.cts.ours.def, jpeg.cts.ours.report.json}
+picorv32/ours/{picorv32.cts.ours.def,
+                picorv32.cts.ours.report.json}
+jpeg/ref/{jpeg.cts.def, cts_census.txt, cts_scalars.tcl}
+picorv32/ref/{picorv32.cts.def, cts_census.txt,
+              cts_scalars.tcl}
 ref/
-  jpeg/{jpeg.cts.def, cts_census.txt, cts_scalars.tcl,
-        openroad_cts_ref.{command,exit,runtime_s,log},
-        openroad.version.txt, skipped.txt}
-  picorv32/{picorv32.cts.def, cts_census.txt,
-            cts_scalars.tcl,
-            openroad_cts_ref.{…}, openroad.version.txt,
-            skipped.txt}
   container_reexec.{log,exit,runtime_s}
+  openroad.version.txt
+  jpeg/{openroad_cts_ref.{command,exit,runtime_s,log},
+        skipped.txt}
+  picorv32/{openroad_cts_ref.{…}, skipped.txt}
 analyze/
   container_reexec.{log,exit,runtime_s}
   openroad.version.txt
@@ -89,7 +95,7 @@ compare/comparison.json
 
 (`openroad_cts_ref` is the `run_openroad` prefix for each
 committed ref Tcl; the `.command/.exit/.runtime_s/.log`
-quartet lands in `ref/<design>/`.)
+quartet plus `skipped.txt` land in `ref/<design>/`.)
 
 ## Pinned inputs (`emit_cts_probe.py artifacts`)
 

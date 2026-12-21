@@ -13,12 +13,19 @@ same discipline as `emit_flow_probe.py` /
 
 ```
 artifacts (verdict gates everything)
-  └─ ours/<d>/<d>.cts.{def,report.json,json,stdout,stderr}
+  └─ <d>/ours/<d>.cts.ours.def  (+ ours/<d>/<d>.cts.json
+       stage record; product written by the grus-eda argv)
        └─► analyze/<d>/ours/   (staged copy of ours def)
-  └─ ref/<d>/{<d>.cts.def, cts_census.txt, cts_scalars.tcl,
-             openroad_cts_ref.*, openroad.version.txt}
+  └─ <d>/ref/{<d>.cts.def, cts_census.txt, cts_scalars.tcl}
+       (+ ref/<d>/openroad_cts_ref.* captures; products
+        written by the committed Tcl's /work paths)
        └─► analyze/<d>/ref/    (staged copy of ref def)
 ```
+
+Tool-written products live design-first at
+`runs/cts-probe/<d>/{ours,ref}/`; probe-side captures live
+phase-first at `runs/cts-probe/{ours,ref}/<d>/` (the hybrid
+layout — harness.md "Run layout").
 
 `d ∈ {jpeg, picorv32}`, `engine ∈ {ours, ref}` → four
 analysis legs. Each analysis leg is `ok` per
@@ -95,8 +102,9 @@ path; the Tcl file's sha256 is stamped in the leg record.
 ### `tcl_identical_modulo_def_path`
 
 The four generated `analyze/<d>/<e>/analyze.tcl` files are
-diffed pairwise after blanking the DEF-path token line;
-result is a single bool + per-leg sha256s. `false` is a
+diffed pairwise after blanking every line containing
+`/work/` (the DEF + SDC input-path tokens); result is a
+single bool + per-leg sha256s. `false` is a
 probe bug, recorded as a warning — the comparison is
 still emitted (the surface may still be identical in
 practice; the check exists to *prove* it).
@@ -111,12 +119,21 @@ designs.
 ```json
 "arrival_stats": {
   "count": 4375, "min": …, "max": …, "spread": …,
-  "mean": …, "stdev": …, "p50": …, "p90": …, "p99": …,
-  "net_unclassified": 0,
-  "per_level": [ {"level": 0, "sinks": n, "min":…,
-                  "max":…,"spread":…,"mean":…,"stdev":…,
-                  "p50":…,"p90":…,"p99":…}, … ]
+  "mean": …, "stdev": …, "p50": …, "p90": …, "p99": …
 }
+```
+
+(`net_unclassified`/`malformed`/`parse_status` are
+`sink_arrivals` sibling fields in `comparison.json`, not
+inside `stats`; the census projects `stats` →
+`arrival_stats.<engine>` and the per-level table →
+`arrival_per_level.<engine>`.) The per-level rows carry
+the same stat fields plus `level`/`sinks`:
+
+```json
+"arrival_per_level": [ {"level": 0, "sinks": n,
+  "min":…,"max":…,"spread":…,"mean":…,"stdev":…,
+  "p50":…,"p90":…,"p99":…}, … ]
 ```
 
 Definitions (fixed, recorded in census `methods`):
@@ -280,6 +297,8 @@ Written by `census` after a real run; committed
   "container_image": "…",
   "environment": { "openroad_version": "…",
                    "grus_eda_version": "…" },
+  "methods": { "arrival_stats": "…", "per_level": "…",
+               "dummy_classifier": "…" },
   "inputs": { "verdict": "ok", "files": [ …pinned
                inputs with sha256 + oracle match… ] },
   "designs": {
@@ -292,8 +311,10 @@ Written by `census` after a real run; committed
         "analysis_<engine>": {ok, runtime_s, wcs_setup,
         wcs_hold, lat_min, lat_max} },
       "balance_evidence": "report_fields_only",
-      "arrival_stats": { …overall only — per_level lives
-                          in comparison.json… }
+      "arrival_stats": { "ours": {…overall…},
+                         "ref": {…overall…} },
+      "arrival_per_level": { "ours": […], "ref": […] },
+      "level_loads": { "ours": […], "ref": […] }
     }
   },
   "cross_design": { … },
@@ -312,11 +333,14 @@ authoring-time pin (harness.md) — the acceptance
 "sha256 verification of every committed input" is
 mechanically checkable from this section alone.
 
-Per-level tables and full skew-report tables stay in
-`runs/cts-probe/compare/comparison.json` (large); the
-census keeps overall stats + deltas + stage summaries —
-the committed record answers "what ran, what it
-measured, where it stopped" at review size.
+The per-pin TSVs, staged DEFs, full skew-report tables,
+and the large `comparison.json` stay in
+`runs/cts-probe/` (gitignored); the census embeds the
+compact per-level tables (`arrival_per_level`,
+`level_loads` — a few rows per leg) plus overall stats,
+deltas, and stage summaries — the committed record
+answers "what ran, what it measured, where it stopped"
+at review size.
 
 ## `warnings` + `not_run`
 
