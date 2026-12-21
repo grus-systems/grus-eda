@@ -832,69 +832,124 @@ fn nearest_route_node(
         .expect("route nodes exist")
 }
 
-/// Builds one `NetRcTree` per net from route-guide boxes — the E4.4
-/// estimator (`estimate_parasitics -global_routing` analogue). `None` for
-/// nets without a driver, with < 2 pins, or whose boxes emit no route
-/// nodes; semantics in `docs/e4-guides.md` §10. `grid` maps box rects
-/// back to covered GCells — `GCellGrid::build` for parsed guides,
-/// `routed.grid` when the caller routed internally. `net_boxes` carries
-/// only nets that have boxes; the result indexes all `num_nets()`.
-pub fn estimate_guide_parasitics(
-    design: &DesignDb,
-    tech: &TechDb,
-    grid: &GCellGrid,
-    net_boxes: &[(NetId, Vec<GuideBox>)],
-) -> NetParasitics {
-    let dbu = tech.dbu_per_micron as f32;
-    let layer_rc: Vec<WireRc> = tech
-        .routing_layers
-        .iter()
-        .map(|l| {
-            let width_um = l.width_dbu as f32 / dbu;
-            WireRc {
-                r_kohm_per_um: l.res_per_sq / width_um / 1000.0,
-                c_pf_per_um: l.cap_per_sq_um * width_um + 2.0 * l.edge_cap_per_um,
-            }
-        })
-        .collect();
-    let via_kohm: Vec<f32> = tech
-        .via_res_ohm_above
-        .iter()
-        .map(|r| r / 1000.0)
-        .collect();
+/// Fitted capacitance model for the guide-stage estimator, calibrated
+/// against routed extraction (OpenRCX SPEFs) on the committed
+/// jpeg/picorv32 probe surfaces — see `docs/e4-guides.md` §10.1 and the
+/// `guide-rc-model` entry in `docs/results/2026-12.md` for the
+/// calibration record. The three terms are physically shaped, not a
+/// uniform inflation: the census shows routed/guide cap ratios of ~1.31
+/// (clock) vs ~0.88 (signal), so only a density-shaped correction can
+/// close the clock gap without pushing signal nets further into
+/// overestimation.
+#[derive(Clone, Copy)]
+struct GuideCapModel {
+    /// Scale on the LEF isolated-wire term (`cap_per_sq_um·w +
+    /// 2·edge_cap`) applied to wire segments and pin-wire stubs. The
+    /// isolated-wire formula assumes no neighbors; routed node caps on
+    /// jpeg measure ~0.55x (signal) / ~0.72x (clock) of the unscaled
+    /// guide estimate, so α < 1 is the measured correction.
+    wire_cap_scale: f32,
+    /// Capacitance per implied cross-layer via, pF, charged half/half
+    /// to the via's endpoint nodes (graph vias) or in full to the
+    /// attach node (pin conn→conn+1 vias). Calibrated *per implied
+    /// via*: the guide topology undercounts routed vias ~1.8x, and that
+    /// undercount is absorbed here on the cap side only — via
+    /// resistors and topology are untouched, so `res_ratio` and the
+    /// via-count metric stay measured truth.
+    via_cap_pf: f32,
+    /// Coupling coefficient, pF per µm of wire at `rho_hat = 1`
+    /// (per-layer die-average local density). Charged per wire-segment
+    /// endpoint as `κ·(len/2)·rho_hat(layer, cell)` — the shaping term:
+    /// dense regions (clock trunks, congested channels) pick up cap,
+    /// sparse regions pick up ~none.
+    coupling_kappa: f32,
+}
 
-    let mut nets = vec![None; design.num_nets()];
-    for (net, boxes) in net_boxes {
-        nets[net.0 as usize] = guide_net_tree(design, tech, grid, &layer_rc, &via_kohm, *net, boxes);
+impl GuideCapModel {
+    /// Calibration record: `docs/results/2026-12.md` `guide-rc-model`.
+    const CALIBRATED: Self = Self {
+        wire_cap_scale: 1.0,
+        via_cap_pf: 0.0,
+        coupling_kappa: 0.0,
+    };
+}
+
+/// Local wire-density field for the coupling term: per (layer, GCell)
+/// attributed wire length in µm, rasterized from every net's guide
+/// boxes — including nets `guide_net_tree` later rejects, whose boxes
+/// are still routed wire. `mean[l]` is the per-layer die average so
+/// `rho_hat ≈ 1` at typical density and κ is comparable across designs
+/// (the jpeg→picorv32 transfer is a calibration acceptance check).
+struct GuideDensity {
+    /// `layer * cells + cell` attributed length, µm.
+    rho: Vec<f32>,
+    /// Per-layer die-average attributed length, µm per cell.
+    mean: Vec<f32>,
+    /// `nx * ny`.
+    cells: usize,
+}
+
+impl GuideDensity {
+    /// Degenerate grids (`gcell_w/h <= 0`, empty grid) yield an empty
+    /// field — every lookup returns 0, matching the early-out
+    /// `guide_net_tree` already applies.
+    fn build(
+        grid: &GCellGrid,
+        num_layers: usize,
+        net_boxes: &[(NetId, Vec<GuideBox>)],
+        dbu: f32,
+    ) -> Self {
+        let cells = if grid.gcell_w_dbu > 0
+            && grid.gcell_h_dbu > 0
+            && grid.nx > 0
+            && grid.ny > 0
+        {
+            grid.nx * grid.ny
+        } else {
+            0
+        };
+        let mut rho = vec![0.0f32; num_layers * cells];
+        if cells > 0 {
+            for (_, boxes) in net_boxes {
+                let segs = guide_box_segs(boxes, grid.gcell_w_dbu, grid.gcell_h_dbu);
+                attribute_seg_density(&segs, grid, dbu, &mut |l, cell, half| {
+                    rho[l as usize * cells + cell] += half;
+                });
+            }
+        }
+        let mut mean = vec![0.0f32; num_layers];
+        for (l, m) in mean.iter_mut().enumerate() {
+            *m = rho[l * cells..(l + 1) * cells].iter().sum::<f32>() / cells.max(1) as f32;
+        }
+        Self { rho, mean, cells }
     }
-    NetParasitics {
-        nets,
-        pd_check_failed_nets: 0,
+
+    /// `rho_hat(layer, cell)` with the querying net's own attributed
+    /// length removed — a wire does not couple to itself, so the
+    /// leave-one-out keeps self-dense nets (long clock trunks) from
+    /// inflating their own coupling term. `own` is keyed
+    /// `(layer << 32) | cell` → attributed µm and is only ever queried,
+    /// never iterated, so its HashMap ordering cannot affect output.
+    fn rho_hat(&self, layer: u8, cell: usize, own: &HashMap<u64, f32>) -> f32 {
+        let mean = self.mean.get(layer as usize).copied().unwrap_or(0.0);
+        if mean <= 0.0 || self.cells == 0 {
+            return 0.0;
+        }
+        let own_len = own
+            .get(&((layer as u64) << 32 | cell as u64))
+            .copied()
+            .unwrap_or(0.0);
+        (self.rho[layer as usize * self.cells + cell] - own_len).max(0.0) / mean
     }
 }
 
-fn guide_net_tree(
-    design: &DesignDb,
-    tech: &TechDb,
-    grid: &GCellGrid,
-    layer_rc: &[WireRc],
-    via_kohm: &[f32],
-    net: NetId,
-    boxes: &[GuideBox],
-) -> Option<NetRcTree> {
-    design.net_driver(net)?;
-    let pins = design.net_pins(net);
-    if pins.len() < 2 || grid.gcell_w_dbu <= 0 || grid.gcell_h_dbu <= 0 {
-        return None;
-    }
-    let dbu = tech.dbu_per_micron as f32;
-    let tw = grid.gcell_w_dbu;
-    let th = grid.gcell_h_dbu;
-
-    // boxToGlobalRouting: segment endpoints are tile centers computed
-    // 0-anchored (`tile*(xMin/tile) + tile/2`), the high end one cell in
-    // (`tile*(xMax/tile) - tile/2`); a box covering more than one cell in
-    // both dims emits nothing.
+/// `boxToGlobalRouting` port shared by the tree pass and the density
+/// pre-pass so the two cannot drift: each `GuideBox` becomes zero or
+/// more `GSeg`s whose endpoints are adjacent GCell centers (`tw`/`th`
+/// apart), all on the box's layer. `updateVias` is *not* applied here —
+/// it only rewrites zero-length segments, which the density pass
+/// ignores anyway.
+fn guide_box_segs(boxes: &[GuideBox], tw: i32, th: i32) -> Vec<GSeg> {
     let mut segs: Vec<GSeg> = Vec::new();
     for b in boxes {
         let l = b.layer.0;
@@ -914,6 +969,116 @@ fn guide_net_tree(
             y0 += th;
         }
     }
+    segs
+}
+
+/// Attributes `len_um / 2` of every non-degenerate segment to each
+/// endpoint's GCell — the shared density rule for `GuideDensity::build`
+/// (all nets) and the per-net leave-one-out map in `guide_net_tree`.
+/// Via candidates and same-layer stubs are zero-length and skipped.
+fn attribute_seg_density(
+    segs: &[GSeg],
+    grid: &GCellGrid,
+    dbu: f32,
+    f: &mut impl FnMut(u8, usize, f32),
+) {
+    for s in segs {
+        if s.x0 == s.x1 && s.y0 == s.y1 {
+            continue;
+        }
+        let len_um = (s.x0.abs_diff(s.x1) + s.y0.abs_diff(s.y1)) as f32 / dbu;
+        let half = len_um / 2.0;
+        for (x, y) in [(s.x0, s.y0), (s.x1, s.y1)] {
+            let cell = grid.gcell_y(y) * grid.nx + grid.gcell_x(x);
+            f(s.l0, cell, half);
+        }
+    }
+}
+
+/// Builds one `NetRcTree` per net from route-guide boxes — the E4.4
+/// estimator (`estimate_parasitics -global_routing` analogue). `None` for
+/// nets without a driver, with < 2 pins, or whose boxes emit no route
+/// nodes; semantics in `docs/e4-guides.md` §10. `grid` maps box rects
+/// back to covered GCells — `GCellGrid::build` for parsed guides,
+/// `routed.grid` when the caller routed internally. `net_boxes` carries
+/// only nets that have boxes; the result indexes all `num_nets()`.
+pub fn estimate_guide_parasitics(
+    design: &DesignDb,
+    tech: &TechDb,
+    grid: &GCellGrid,
+    net_boxes: &[(NetId, Vec<GuideBox>)],
+) -> NetParasitics {
+    estimate_guide_parasitics_model(
+        design,
+        tech,
+        grid,
+        net_boxes,
+        GuideCapModel::CALIBRATED,
+    )
+}
+
+fn estimate_guide_parasitics_model(
+    design: &DesignDb,
+    tech: &TechDb,
+    grid: &GCellGrid,
+    net_boxes: &[(NetId, Vec<GuideBox>)],
+    model: GuideCapModel,
+) -> NetParasitics {
+    let dbu = tech.dbu_per_micron as f32;
+    let layer_rc: Vec<WireRc> = tech
+        .routing_layers
+        .iter()
+        .map(|l| {
+            let width_um = l.width_dbu as f32 / dbu;
+            WireRc {
+                r_kohm_per_um: l.res_per_sq / width_um / 1000.0,
+                c_pf_per_um: l.cap_per_sq_um * width_um + 2.0 * l.edge_cap_per_um,
+            }
+        })
+        .collect();
+    let via_kohm: Vec<f32> = tech
+        .via_res_ohm_above
+        .iter()
+        .map(|r| r / 1000.0)
+        .collect();
+    let density = GuideDensity::build(grid, layer_rc.len(), net_boxes, dbu);
+
+    let mut nets = vec![None; design.num_nets()];
+    for (net, boxes) in net_boxes {
+        nets[net.0 as usize] =
+            guide_net_tree(design, tech, grid, &layer_rc, &via_kohm, &density, model, *net, boxes);
+    }
+    NetParasitics {
+        nets,
+        pd_check_failed_nets: 0,
+    }
+}
+
+fn guide_net_tree(
+    design: &DesignDb,
+    tech: &TechDb,
+    grid: &GCellGrid,
+    layer_rc: &[WireRc],
+    via_kohm: &[f32],
+    density: &GuideDensity,
+    model: GuideCapModel,
+    net: NetId,
+    boxes: &[GuideBox],
+) -> Option<NetRcTree> {
+    design.net_driver(net)?;
+    let pins = design.net_pins(net);
+    if pins.len() < 2 || grid.gcell_w_dbu <= 0 || grid.gcell_h_dbu <= 0 {
+        return None;
+    }
+    let dbu = tech.dbu_per_micron as f32;
+    let tw = grid.gcell_w_dbu;
+    let th = grid.gcell_h_dbu;
+
+    // boxToGlobalRouting: segment endpoints are tile centers computed
+    // 0-anchored (`tile*(xMin/tile) + tile/2`), the high end one cell in
+    // (`tile*(xMax/tile) - tile/2`); a box covering more than one cell in
+    // both dims emits nothing.
+    let mut segs = guide_box_segs(boxes, tw, th);
 
     // updateVias: one forward pass over consecutive pairs; a zero-length
     // segment adjacent to a wire one layer up becomes a via.
@@ -934,6 +1099,14 @@ fn guide_net_tree(
         }
     }
 
+    // Leave-one-out density: the net must not couple to itself. `own`
+    // accumulates this net's attributed length per (layer, cell) with
+    // the same rule `GuideDensity::build` used; `rho_hat` subtracts it.
+    let mut own: HashMap<u64, f32> = HashMap::new();
+    attribute_seg_density(&segs, grid, dbu, &mut |l, cell, half| {
+        *own.entry((l as u64) << 32 | cell as u64).or_insert(0.0) += half;
+    });
+
     // Graph nodes keyed by RoutePt (x, y, layer); pin leaves are extra nodes.
     let mut g = RouteGraph::default();
     for s in &segs {
@@ -947,12 +1120,26 @@ fn guide_net_tree(
                 .copied()
                 .unwrap_or(0.0);
             g.edge(a, b, r);
+            // A true cross-layer via (l0 != l1 — same-layer stubs keep
+            // l0 == l1) carries the fitted via capacitance, split
+            // half/half like wire caps.
+            if s.l0 != s.l1 {
+                g.cap[a] += model.via_cap_pf / 2.0;
+                g.cap[b] += model.via_cap_pf / 2.0;
+            }
         } else {
             let len_um = (s.x0.abs_diff(s.x1) + s.y0.abs_diff(s.y1)) as f32 / dbu;
             let rc = &layer_rc[s.l0 as usize];
-            let cap = rc.c_pf_per_um * len_um;
+            let cap = model.wire_cap_scale * rc.c_pf_per_um * len_um;
             g.cap[a] += cap / 2.0;
             g.cap[b] += cap / 2.0;
+            // Density-proportional coupling, charged per endpoint node
+            // against the local (leave-one-out) wire density.
+            for (node, x, y) in [(a, s.x0, s.y0), (b, s.x1, s.y1)] {
+                let cell = grid.gcell_y(y) * grid.nx + grid.gcell_x(x);
+                let rho_hat = density.rho_hat(s.l0, cell, &own);
+                g.cap[node] += model.coupling_kappa * (len_um / 2.0) * rho_hat;
+            }
             g.edge(a, b, rc.r_kohm_per_um * len_um);
         }
     }
@@ -1010,10 +1197,17 @@ fn guide_net_tree(
         // carries no node on conn/conn+1 — the edge is topology only, so
         // it adds no cap to the total.
         let cap = if hit.is_some() {
-            rc.c_pf_per_um * dist_um
+            model.wire_cap_scale * rc.c_pf_per_um * dist_um
         } else {
             0.0
         };
+        // A conn→conn+1 attach crosses the cut via at the grid point —
+        // the same physical via the edge R already lumps in — so it
+        // carries the full fitted via capacitance on the attach node.
+        // The `hit.is_none()` fallback attaches on conn: no via, no cap.
+        if hit.is_some() && wire_layer == conn.0 + 1 {
+            g.cap[cap_node] += model.via_cap_pf;
+        }
         let leaf = g.intern_pos(px, py);
         g.cap[leaf] += cap / 2.0;
         g.cap[cap_node] += cap / 2.0;
