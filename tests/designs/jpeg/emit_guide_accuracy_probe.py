@@ -1120,7 +1120,7 @@ def build_surface_record(leg: dict) -> dict:
             "log_path": None, "exit_present": False,
         },
         "tcl": None,
-        "stage_times": {s: None for s in SURFACE_STAGES},
+        "stage_times": {f"{s}_ms": None for s in SURFACE_STAGES},
         "stages_completed": [],
         "scalars": {},
         "scalars_parse_status": "unavailable",
@@ -1153,11 +1153,12 @@ def build_surface_record(leg: dict) -> dict:
         rec["tcl"] = {"path": rel_design(tcl_path),
                       "sha256": sha256_file(tcl_path)}
 
+    # findall yields (stage, ms) — the stage capture excludes the
+    # literal "_ms" suffix in the marker.
     times = dict(RE_SURFACE_TIME.findall(log_text))
     for s in SURFACE_STAGES:
-        key = f"{s}_ms"
-        if key in times:
-            rec["stage_times"][s] = inum(times[key])
+        if s in times:
+            rec["stage_times"][f"{s}_ms"] = inum(times[s])
             rec["stages_completed"].append(s)
 
     scalars_path = d / "analysis_scalars.tcl"
