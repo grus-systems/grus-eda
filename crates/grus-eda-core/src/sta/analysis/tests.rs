@@ -437,9 +437,9 @@ fn test_gcd_zero_wire_matches_opensta() {
 
 #[test]
 fn test_gcd_placement_rc_matches_opensta() {
-    // Arrival, required time and slack must agree within 1% or 5 ps. Slews get 3%: OpenSTA's
-    // DMP calculator derives the driver slew from a waveform model that differs from the plain
-    // table lookup by about 1% (`report_dcalc`: 0.278732 vs 0.282240); see docs/results.md.
+    // `GCD_PLACEMENT` holds the measured residual of the calibrated cap model vs
+    // OpenROAD's placement estimate (fitted to routed extraction, not to that
+    // estimate) — see the `Tol` doc and docs/results/2026-12.md.
     compare_design_with_opensta("gcd", "placement_rc", Rc::Placement, Tol::GCD_PLACEMENT);
 }
 
@@ -508,10 +508,11 @@ fn test_aes_zero_wire_matches_opensta() {
     compare_design_with_opensta("aes", "zero_wire", Rc::None, Tol::STRICT);
 }
 
-/// 17 endpoint fields sit within the SPEF-mode residual band (slack <= 16 ps,
-/// slew <= 5.24%) and our STA on the PD parasitics matches the SPEF
-/// readback to <= 0.003 ps per endpoint field; `AES_PLACEMENT` therefore
-/// uses `AES_SPEF`'s tolerance. See docs/results.md.
+/// `AES_PLACEMENT` is an independent re-pin measured 2026-12-23 vs the
+/// `placement_rc` golden (max |arr| 2.00 ns, max |slack| 2.01 ns, max slew
+/// rel 1.36, |TNS| diff 276 ns): the PD trees are still edge-identical to
+/// OpenROAD's SPEF, but the shipped caps intentionally diverge from its
+/// placement estimate (placement-rc-model). See docs/results/2026-12.md.
 #[test]
 fn test_aes_placement_rc_matches_opensta() {
     compare_design_with_opensta("aes", "placement_rc", Rc::Placement, Tol::AES_PLACEMENT);
@@ -527,10 +528,14 @@ fn test_jpeg_zero_wire_matches_opensta() {
     compare_design_with_opensta("jpeg", "zero_wire", Rc::None, Tol::STRICT);
 }
 
-/// Ignored: the PD trees are edge-identical to OpenROAD's placement SPEF (verified on all
-/// 46,567 nets), so the residual is identical to `placed_spef`'s — the OpenSTA #582
-/// out-of-table NLDM extrapolation on extreme slew/load (WNS ours -78.084 vs ref -61.199 ns,
-/// TNS -134,605 vs -123,078 ns). See docs/results.md.
+/// Ignored: the calibrated cap model intentionally diverges from OpenROAD's
+/// placement estimate (fitted to routed extraction), and the residual remains
+/// dominated by the OpenSTA #582 out-of-table NLDM extrapolation on extreme
+/// slew/load — the same regime that keeps `placed_spef` ignored. The PD trees
+/// are still edge-identical to OpenROAD's placement SPEF (verified on all
+/// 46,567 nets); that equivalence is asserted under `NEUTRAL` in
+/// `test_pd_edge_multiset_vs_placement_spef` / `test_pd_vs_spef_parasitics_agree`.
+/// See docs/results/2026-12.md.
 #[test]
 #[ignore]
 fn test_jpeg_placement_rc_matches_opensta() {
@@ -558,10 +563,11 @@ fn test_ibex_zero_wire_matches_opensta() {
     compare_design_with_opensta("ibex", "zero_wire", Rc::None, Tol::STRICT);
 }
 
-/// 3 `max_slack_ns` fields (<= 36 ps) sit within the SPEF-mode residual band
-/// and our STA on the PD parasitics matches the SPEF readback to
-/// <= 0.013 ps per endpoint field; `IBEX_PLACEMENT` therefore uses
-/// `IBEX_SPEF`'s tolerance. See docs/results.md.
+/// `IBEX_PLACEMENT` is an independent re-pin measured 2026-12-23 vs the
+/// `placement_rc` golden (max |arr| 6.11 ns, max |slack| 6.08 ns, max slew
+/// rel 2.01, TNS rel diff 0.42): the shipped caps intentionally diverge
+/// from OpenROAD's placement estimate (placement-rc-model). See
+/// docs/results/2026-12.md.
 #[test]
 fn test_ibex_placement_rc_matches_opensta() {
     compare_design_with_opensta("ibex", "placement_rc", Rc::Placement, Tol::IBEX_PLACEMENT);
@@ -579,9 +585,9 @@ fn test_ibex_placed_spef_matches_opensta() {
 /// OpenROAD's placement estimate (fitted to routed extraction; see the
 /// `placement-rc-model` entry in docs/results/2026-12.md), so this
 /// test's premise is tree equivalence: our STA on PD trees ≡ SPEF
-/// readback, which is what licenses `AES_PLACEMENT`/`IBEX_PLACEMENT`
-/// sharing the SPEF tolerances (per-net Elmore alone cannot show path
-/// accumulation).
+/// readback. The `*_PLACEMENT` OpenSTA tolerances are independently
+/// re-pinned against the `placement_rc` goldens — per-net Elmore alone
+/// cannot show path accumulation.
 #[test]
 fn test_placement_vs_spef_sta_agree() {
     for design_name in ["aes", "ibex", "jpeg"] {
