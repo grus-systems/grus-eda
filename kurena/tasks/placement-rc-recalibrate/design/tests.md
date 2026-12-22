@@ -1,81 +1,87 @@
-# placement-rc-recalibrate — test plan
+# placement-rc-recalibrate — test plan (revision 2)
 
-The constant change moves cap *values* only — topology, resistors,
-pin-attach, and the estimator structure cannot move. Two classes of
-work: (a) regenerate the goldens that pin exact cap values, (b)
-re-measure and re-pin every tolerance/def artifact whose residuals
-shift, all in the flip commit.
+Docs/comments-only follow-up: no tolerance values, constants,
+goldens, or test logic change. The test work is (a) prove the
+`*_PLACEMENT` comments' new provenance numbers are the same numbers
+the tests measure, and (b) confirm the workspace stays green.
 
 ## Affected-test inventory
 
 | Test | File | Disposition |
 |---|---|---|
-| `test_{gcd,picorv32}_placement_parasitics_match_model_caps` | `sta/parasitics.rs:3726,3731` | **Regenerate goldens.** Per-net caps vs `<d>.placement.model.caps.txt` at 1e-6 relative go red by design; regenerate via `tests/designs/generate_placement_ours_spef.sh <d>` (release binary, post-flip). The routed-reality guard vs `<d>.rcx.spef` (total ∈ [0.8,1.3], median ∈ [0.8,1.25]) should stay green — the score-optimal point keeps aggregate ratios near 1; a breach means the winner is wrong, not the band. Update the "Measured 2026-12-23" comment with new ratios. |
-| `test_{gcd,picorv32,aes,ibex,jpeg}_placement_rc_matches_opensta` | `sta/analysis/tests.rs:358,439,517,541,572` | **Re-measure, re-pin if moved.** Our placement-RC STA vs the committed `placement_rc` OpenSTA goldens shifts with cap values. Run each, record new max \|arr\|/\|slack\|/slew/TNS residuals; re-pin `*_PLACEMENT` `Tol`s only where a floor is exceeded, with measured values + shard pointer in the doc comments (same pattern as the 2026-12-23 re-pin). jpeg stays `#[ignore]`d (OpenSTA #582). |
-| `test_placement_vs_spef_sta_agree` | `sta/analysis/tests.rs` | **Unchanged** — runs `estimate_placement_parasitics_kind` under `NEUTRAL`; bit-exact by construction. |
-| `test_pd_vs_spef_parasitics_agree`, `test_pd_edge_multiset_vs_placement_spef`, `test_pd_length_vs_placement_spef` | `sta/parasitics.rs` (~2087, 2208) | **Unchanged** — NEUTRAL / topology arms; the guardrail evidence that tree≡SPEF survives. |
-| `test_placement_wire_cap_scale`, `test_placement_coupling_density`, `test_placement_parasitics_deterministic` | `sta/parasitics.rs:3421,3470,3577` | **Unchanged** — relational (scale factor, density shaping, run-to-run determinism); `CALIBRATED` is only a base value. |
-| `test_{gcd,picorv32}_cts_e2e` | `cts/mod.rs:1435,1440` | **Measure.** `measure_root` (`cts/tree.rs:463`) feeds calibrated caps into balance/repair trials — delays shift, so DEF *and* STA residuals vs the TritonCTS `cts_placement_rc` golden shift. If `run_cts` output moves: regenerate `gcd.cts.ours.def`/`.report.json` via `tests/designs/generate_cts_ours.sh gcd` (picorv32's are gitignored) in the same commit and re-pin `CtsTol` floors / `*_CTS_SKEW_ABS_NS` / `CLK_PIN_SANITY_*` to measured values. If nothing moves, record that in the shard (the placement-rc-model precedent). |
-| `test_{gcd,picorv32}_cts_ours_def_deterministic`, `test_{gcd,picorv32}_cts_decomposition`, `test_cts_skew_decomposition_*` | `cts/mod.rs` | Same disposition as above — they consume the same `run_cts`/parasitics surface; reds classify per the e2e row. |
-| `placement_tree_probe_dump` / `placement_tree_probe_emit` | `sta/analysis/tests.rs:8278,8468` | `#[ignore]`d — not verify gates. `dump` output is constant-independent; `emit` post-flip would write `pd-shipped` at the *new* constants (harmless; evidence already captured pre-flip). |
-| Power / irdrop paths | `main.rs:2534,2703` | **Audit only.** placement-rc-model verified no committed golden exercises `--parasitics "placement RC"` on these paths; re-confirm (`rg` the test callers) — expected zero diffs. |
-| `crates/grus-eda/src/tests.rs` CLI tests | — | Modes still run; verify only, no golden pins expected. |
-| NEUTRAL-equivalence suite | various | Bit-exact unchanged — this is the acceptance's explicit guardrail; any red here is a real bug, not a re-pin. |
+| `test_{gcd,picorv32,aes,ibex}_placement_rc_matches_opensta` | `sta/analysis/tests.rs` | **Run + cross-check, no re-pin.** `cargo test -p grus-eda-core --lib placement_rc_matches_opensta -- --nocapture`; expect green inside existing `*_PLACEMENT` floors. Printed `max relative diff per field` must match the host-side comparator's relative maxima (evidence.md B.3). jpeg's `test_jpeg_placement_rc_matches_opensta` stays `#[ignore]`d (OpenSTA #582). |
+| `test_placement_vs_spef_sta_agree` and NEUTRAL-equivalence suite | `sta/analysis/tests.rs`, `sta/parasitics.rs` | **Unchanged.** No code path moves; verify lanes cover them. Any red is a real regression, not a comment issue. |
+| `test_{gcd,picorv32}_placement_parasitics_match_model_caps` | `sta/parasitics.rs` | **No regeneration.** Committed caps goldens stay byte-identical; `git status` under `tests/designs/` must show no tracked diffs. |
+| CTS e2e / DEF determinism | `cts/mod.rs` | **No regeneration.** The follow-up does not touch CTS; prior entry's audit stands. |
+| `placement_tree_probe_dump` / `placement_tree_probe_emit` | `sta/analysis/tests.rs` | `#[ignore]`d probes. `emit` is used once for the argmin audit leg against gitignored `runs/` SPEFs; it is not a verify gate and writes no tracked files. |
+| Power / irdrop / CLI tests | `main.rs`, `crates/grus-eda/src/tests.rs` | **Verify only.** No `--parasitics placement` golden consumers are touched by comments. |
 
-## Golden regeneration (flip commit, same commit as constants)
+## Golden / artifact policy
 
-```
-cargo build --release -p grus-eda
-tests/designs/generate_placement_ours_spef.sh gcd
-tests/designs/generate_placement_ours_spef.sh picorv32
-# only if CTS moved:
-tests/designs/generate_cts_ours.sh gcd
-```
+- **Committed goldens: zero regeneration.** No
+  `generate_placement_ours_spef.sh`, no `generate_cts_ours.sh`, no
+  caps.txt/SPEF/DEF/reference-JSON edits.
+- **Gitignored probe artifacts may change** (`runs/placement-tree-
+  probe/*`): argmin `pd` SPEFs, rewritten `sta.*.pd.json`, restored
+  `calibration.json`. Preserve shipped-fit summaries before
+  overwrite (sweep.md) and restore `calibration.json` ×3 after.
+- Final `git status`/`git diff` must show only
+  `docs/results/2026-12.md` and comment hunks in
+  `crates/grus-eda-core/src/sta/analysis/tests.rs`.
 
-Committed outputs: `gcd.placement.ours.spef` (~110 KB),
-`gcd.placement.model.caps.txt`,
-`picorv32.placement.model.caps.txt` (picorv32's SPEF stays
-gitignored, same split as before). `write_spef` pins `*DATE` —
-reruns are byte-deterministic.
+## Comment-update specification
 
-## Re-pin policy
+Two comment sites quote the stale `(1.4, 3e-5)` residuals; both get
+the fresh `(1.04, 5.7e-5)` numbers (`JPEG_PLACEMENT` aliases
+`GCD_PLACEMENT`; jpeg's test stays `#[ignore]`d):
 
-- Every moved tolerance/golden re-pins **in the flip commit** with
-  the measured before/after in the commit message and the shard
-  (AGENTS.md §7.5).
-- Loosening requires the root cause named — here it is "cap values
-  intentionally track routed extraction at the refined optimum;
-  divergence from OpenROAD's placement estimate is by design" —
-  stated in the `Tol`/`CtsTol` doc comments.
-- Pinned counts (`expected_cap_mismatches`, join anchors, endpoint
-  counts) may only move for a named reason — none are expected to.
+1. **`Tol` doc comments** — `GCD_PLACEMENT`, `PICORV32_PLACEMENT`,
+   `AES_PLACEMENT`, `IBEX_PLACEMENT` (tests.rs ~193–279).
+2. **`placement_rc` test-fn doc comments that quote numbers** —
+   `test_aes_placement_rc_matches_opensta` (~511–515: max |arr|
+   2.00, |slack| 2.01, slew 1.36, |TNS| 276) and
+   `test_ibex_placement_rc_matches_opensta` (~566–570: max |arr|
+   6.11, |slack| 6.08, slew 2.01, TNS rel 0.42). The gcd/picorv32
+   test-fn bodies carry no residual numbers; leave them unless the
+   pointer wording needs the `placement-rc-recalibrate` entry name.
 
-## Fail-proof breaks (AGENTS.md §7.7)
+For each:
 
-After green, on the flipped tree:
-
-1. `coupling_kappa → 0` (or `wire_cap_scale → 1.0`) →
-   `test_{gcd,picorv32}_placement_parasitics_match_model_caps`
-   goldens go red → restore.
-2. Record break/restore results in the shard entry.
-
-## Byte-determinism
-
-- `test_placement_parasitics_deterministic` stays green (sequential
-  density accumulation, query-only `own` map — unchanged code).
-- Two `grus-eda sta --parasitics placement --spef-out` runs on
-  `gcd.placed.def` post-flip → identical sha256; the emitted SPEF
-  equals the committed `gcd.placement.ours.spef` modulo `*VERSION`
-  (same check the tree-accuracy ticket ran).
-- `git status` under `tests/designs/` shows only the intended
-  golden diffs — no census/probe-harness drift.
+- Replace the stale "Measured 2026-12-23" residuals with the fresh
+  `(1.04, 5.7e-5)` measurements from evidence.md B, stamped with the
+  actual measurement date used in the shard entry.
+- Keep the intentional-divergence explanation and the pointer to
+  `docs/results/2026-12.md`; update the calibration pointer to the
+  `placement-rc-recalibrate` entry where it still says only
+  `placement-rc-model`.
+- `PICORV32_PLACEMENT` also carries "vs routed extraction our slack
+  delta is ~0.26 ns median" — update to the shipped-fit ~0.145 ns
+  median (0.144971) or the precise measured value.
+- Do **not** change any `arr_abs_ns` / `slack_abs_ns` /
+  `slew_rel` / `tns_*` value. If a fresh residual exceeds its floor,
+  that is a real regression — stop and escalate; a docs follow-up
+  must not loosen tolerances.
 
 ## Verify lanes
 
+Run the configured lanes for the final commit (comment-only diff —
+expect all green, no golden movement):
+
 - `cargo test --workspace --profile verify`
 - `cargo clippy --workspace --all-targets -- -D warnings`
-- `cargo test --release -p grus-eda-core sta` (sta-regression lane —
-  heavy; selected because the spec has no `## Verify` section, so
-  all configured lanes run. Needs the release build + PDK; the
-  `*_matches_opensta` comparisons read committed
-  `*.sta.reference.json` goldens).
+- `cargo test -p grus-eda-core --lib placement_rc_matches_opensta
+  -- --nocapture` (targeted cross-check above)
+
+Fail-proof breaks and byte-determinism reruns are **not** required:
+they proved the constant flip, which is unchanged. Cite the existing
+shard entry's determinism/fail-proof records instead of re-running
+them.
+
+## Commit contents checklist
+
+- `docs/results/2026-12.md`: amended `placement-rc-recalibrate`
+  entry only.
+- `crates/grus-eda-core/src/sta/analysis/tests.rs`: `*_PLACEMENT`
+  doc comments only.
+- No `Cargo.toml`/`Cargo.lock` version bump (no behavior change),
+  no golden/test-logic/probe-script changes.

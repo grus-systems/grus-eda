@@ -1,88 +1,62 @@
-# placement-rc-recalibrate — documentation checklist
+# placement-rc-recalibrate — documentation checklist (revision 2)
 
-## `docs/results/2026-12.md` + `docs/results.md`
+## `docs/results/2026-12.md` (only tracked doc)
 
-New dated entry in the established verbose format (mirror the
-`placement-rc-model` / `placement-tree-accuracy` entries):
+Amend the existing `placement-rc-recalibrate` entry in place — same
+dated entry, no new monthly entry, no `docs/results.md` index change
+(count and latest bullet already cover it).
 
-- Header line `### <date> — placement-rc-recalibrate: <summary>
-  (v0.18.31)` — version from the flip commit.
-- Refined sweep provenance: both `sweep` invocations verbatim,
-  point counts, runtime, winner + committed score, top-10 tables,
-  relation to the prior entry's (1.04, 5.7e-5) @ 0.1383 finding.
-- Before/after tables per evidence.md: cap-ratio spread
-  (`pd@new` vs `pd@old` per case-surface) and STA slack deltas
-  (gcd/picorv32 `pd-shipped` vs `pd`), jpeg cap-only caveat.
-- Goldens/regression paragraph: which goldens regenerated, which
-  `*_PLACEMENT`/`*_CTS` tolerances re-pinned to what measured
-  values (or "none moved"), CTS audit result, power/irdrop audit.
-- Determinism hashes, fail-proof breaks, acceptance verdicts,
-  caveats/what-was-not-run.
+Required content (details in evidence.md):
 
-Index mechanics (the rule from placement-rc-model revision-2):
-month-table count must equal
-`rg -c "^#{2,3} 2026-" docs/results/2026-12.md` (currently 114 →
-115) and a latest-entry bullet prepended — **same commit** as the
-shard entry.
+- Sweep provenance: fine-grid top-15 audit table (rank, `(α, κ)`,
+  score, worst-case term + case) and the explicit definitions of
+  case-score term / committed score / worst-case term. State that the
+  follow-up did not re-run the sweep.
+- Shipped point and tie-break: filled STA cells for the strict
+  argmin `(1.076, 5.9e-5)`, score #2 `(1.014, 5.56e-5)`, and shipped
+  `(1.04, 5.7e-5)`; exact emitted/STA'd list; corrected old-point
+  worst-case term under the four-surface definition.
+- Coupling share: aggregate estimated-cap share
+  `Σ κ·c_pf / Σ(α·w_pf + κ·c_pf)` per case-surface, old → new
+  ≈ 0.245–0.269 → 0.453–0.485 (verify against joined JSONLs).
+- Goldens/regression: short review-follow-up note with the fresh
+  `placement_rc` residuals quoted in the `*_PLACEMENT` comments;
+  floors/goldens unchanged; low-item dispositions (top-15 table,
+  axis-guard rationale).
+- Not run / caveats: actual emitted STA set; jpeg/no-STA and
+  gitignored `runs/` caveats preserved.
 
-## `docs/e3-sta.md`
+Historical entries (`placement-rc-model`, `placement-tree-accuracy`,
+etc.) stay append-only — do not rewrite them.
 
-The E3.2 cap-model block (~lines 401–425) is living documentation —
-update in the flip commit:
+## `crates/grus-eda-core/src/sta/analysis/tests.rs`
 
-- `α = wire_cap_scale` / `κ = coupling_kappa` values → the shipped
-  winner.
-- "fitted by an in-process `(α, κ)` sweep … optimum 0.1468" →
-  describe the committed-harness refined sweep and its score;
-  calibration record pointer → the `placement-rc-recalibrate`
-  shard entry (keep `placement-rc-model` as the model's origin
-  record).
-- The `α > 1` note stays true only if the winner keeps α > 1 —
-  rewrite the sentence to match the shipped constants' actual
-  regime (if α lands ≤ 1, say so; do not leave stale prose).
-- The tree-constructor paragraph's tail ("the refit above already
-  buys picorv32 STA 0.261→0.145 … a separate ticket's question")
-  → update tense: the recalibration shipped; cite the new entry.
-- Section-4 status-table rows (`*_placement RC` lines ~545–554):
-  update only where a `Tol` was actually re-pinned — new values +
-  re-pin date, same style as existing rows.
+Doc comments only, no tolerance/test-logic changes:
 
-## `docs/status.md`
+- `GCD_PLACEMENT`, `PICORV32_PLACEMENT`, `AES_PLACEMENT`,
+  `IBEX_PLACEMENT` `Tol` doc comments: replace stale measured
+  residuals with the fresh `(1.04, 5.7e-5)` values; keep floors;
+  point the calibration record at `placement-rc-recalibrate` where
+  it still cites only `placement-rc-model`.
+- `test_aes_placement_rc_matches_opensta` and
+  `test_ibex_placement_rc_matches_opensta` doc comments: same stale
+  residual numbers quoted again — update to the fresh values.
+- `PICORV32_PLACEMENT`: update the routed-extraction slack-delta
+  clause from ~0.26 ns to the shipped-fit ~0.145 ns median.
+- `JPEG_PLACEMENT` aliases `GCD_PLACEMENT`; jpeg's test stays
+  `#[ignore]`d — no separate comment needed beyond what the alias
+  inherits.
 
-E3 section: add a dated note in the style of the
-`placement-tree-accuracy` paragraph — constants recalibrated to
-the refined-sweep optimum, picorv32 placement-RC slack residual
-improved (measured numbers), pointer to the shard entry. Only if
-the residual description changes; the "within documented floors"
-phrasing already covers re-pins.
+## Explicit non-changes
 
-## Code comments (flip commit)
-
-- `parasitics.rs` `PlacementCapModel` doc comment (~170–178) and
-  the `CALIBRATED` const comment (~192–197): update the calibration
-  record pointer to the `placement-rc-recalibrate` entry; keep the
-  `placement-rc-model` provenance line (it is the model's origin).
-- `emit_placement_tree_probe.py`: module docstring `sweep` usage
-  line; `CALIBRATED` mirror comment stays accurate (it names
-  `PlacementCapModel::CALIBRATED` — value updated to match).
-- `analysis/tests.rs` / `cts/mod.rs` re-pinned `Tol` doc comments:
-  measured date + values + shard pointer, per existing style.
-
-## `Cargo.toml`
-
-`[workspace.package] version` `0.18.30 → 0.18.31` (patch —
-recalibration/bug-fix class, same convention as
-placement-rc-model's 0.18.29) **in the flip commit**.
-
-## `tests/designs/README.md`
-
-Verify only — the regenerated goldens are not new artifacts and
-the per-design catalog does not enumerate
-`*.placement.model.caps.txt`; expected no change.
-
-## Historical entries
-
-`docs/results/2026-12.md`'s prior dated entries are an append-only
-log — do **not** rewrite `placement-rc-model` or
-`placement-tree-accuracy` entries; the new entry supersedes them
-by date and citation.
+- `crates/grus-eda-core/src/sta/parasitics.rs` — constants and
+  comments untouched (coupling share is clarified in the shard, not
+  here).
+- `tests/designs/emit_placement_tree_probe.py` — no `sweep` guard
+  patch; the axis-guard disposition is documented in the shard.
+- `Cargo.toml` / `Cargo.lock` — no version bump (docs/comments only,
+  no behavior change).
+- All golden/test data — no regeneration.
+- `docs/e3-sta.md`, `docs/status.md`, `tests/designs/README.md` —
+  no status/tolerance/catalog change; revisit only if the shard edit
+  makes an existing sentence false (none expected).

@@ -1,92 +1,71 @@
-# placement-rc-recalibrate — steps
+# placement-rc-recalibrate — steps (revision 2)
 
-Ordered work sequence. Steps 1–3 are pre-flip (measurement +
-evidence, no production change); step 4 is the flip commit. Each
-step ends green before the next starts. Everything under
-`tests/designs/*/runs/` is gitignored — only the script edit in
-step 1 and the flip-commit files are committed.
+Docs/comments-only follow-up. Each step ends green before the next;
+tracked diffs stay limited to the two files in overview.md `##
+Files`.
 
-## Step 0 — prerequisites (no code)
+## Step 0 — prerequisites (no edits)
 
-- Confirm inputs (all verified present in this worktree;
-  `worktree_seed` covers `tests/designs/`):
-  `tests/designs/{gcd,picorv32,jpeg}/*.placed.def` + `*.sdc`,
-  `gcd|picorv32 *.rcx.spef` + `*.routed.def`, jpeg routed surfaces
-  + upstream DEFs under sibling
-  `../jpeg-guide-accuracy-probe/tests/designs/jpeg/runs/
-  guide-accuracy-probe/`.
-- PDK at `$PDK_ROOT`/`~/.ciel` (`sky130_fd_sc_hd` lib/tlef/lef) —
-  the emitters and `generate_*` scripts fail loudly without it.
-- `cargo build --release -p grus-eda` and a release test build —
-  the probe emitters' `est_ms`/wall numbers and the golden scripts
-  need release.
+- Confirm gitignored probe artifacts exist (do **not** regenerate):
+  `calibration.pd.sweep.{box,fine}.jsonl`, `joined.*.jsonl`,
+  `sta.<design>.pd.json` shipped-fit summaries, placed DEFs/SDCs,
+  routed SPEFs.
+- `cargo build --release -p grus-eda` and
+  `cargo test --release -p grus-eda-core --no-run`.
+- PDK at `$PDK_ROOT`/`~/.ciel` (`sky130_fd_sc_hd`).
 
-## Step 1 — `sweep` subcommand + probe artifacts (commit 1)
+## Step 1 — sweep audit tables (no emit yet)
 
-- `tests/designs/emit_placement_tree_probe.py`: add the `sweep`
-  subcommand per sweep.md (argparse, `_load_joined_cases`,
-  `_case_score`, JSONL output, `--promote`). ~60 lines; no changes
-  to existing subcommands.
-- Run the chain: `placement_tree_probe_dump` (release, ignored) →
-  `join` ×4 → `calibrate`. **Gate**: join anchors 269 / 6,744 /
-  46,568; calibrate reproduces pd ≈ (1.04, 5.7e-5) @ ~0.1383 —
-  drift means bad inputs, stop.
-- Run `sweep` box then fine per sweep.md; record actual grids,
-  point counts, runtime, winner, score.
-- `sweep --promote` on the shipping pass → `calibration.json` `pd`
-  entry = winner.
-- Commit: `test: Add placement-rc refined-sweep subcommand to
-  emit_placement_tree_probe` (or fold into commit 2 if the
-  pipeline prefers one commit — the script must land no later
-  than the flip commit that cites its output).
+- Run the committed-helper snippet in sweep.md: fine-grid top-15
+  score/worst-case table + explicit terms for old `(1.4, 3e-5)`,
+  score #2, strict argmin `(1.076, 5.9e-5)`, shipped `(1.04, 5.7e-5)`.
+- **Gate:** shipped point is rank ~11 with the lowest worst-case term
+  among the published ridge top under the defined four-surface
+  metric; if the computed table contradicts the shard's current
+  claims, fix the claims — do not rerun the sweep.
 
-## Step 2 — before/after evidence (no commit)
+## Step 2 — argmin STA leg (gitignored artifacts only)
 
-- `placement_tree_probe_emit` (release, ignored) — **before the
-  flip**; emits `pd` (winner) and `pd-shipped` (old constants)
-  SPEFs.
-- `sta gcd pd-shipped` + `sta gcd pd`; `sta picorv32 pd-shipped` +
-  `sta picorv32 pd`.
-- `report` → Q2 before/after table.
-- **Gate**: `pd-shipped` slack deltas reproduce the committed
-  anchors (gcd 0.008755 / picorv32 0.261224 ns median); picorv32
-  `pd` improves toward ~0.145; jpeg/gcd guardrail per
-  evidence.md — resolve winner per sweep.md rule before
-  proceeding.
+- Preserve shipped-fit `sta.gcd.pd.json` /
+  `sta.picorv32.pd.json` aside; back up `calibration.json` ×3.
+- Set `pd` = `(1.076, 5.9e-5)` in all three `calibration.json`;
+  run `placement_tree_probe_emit` (release, ignored); run
+  `sta gcd pd` + `sta picorv32 pd`.
+- Restore `calibration.json` ×3. Optionally re-emit to leave `pd`
+  SPEFs at the shipped fit — never re-run `sta` afterward.
+- **Gate:** argmin `delta_max_slack_ns` medians recorded; if the
+  argmin beats shipped on score **and** STA guardrails, stop and
+  escalate (sweep.md decision rule).
 
-## Step 3 — flip commit (commit 2)
+## Step 3 — `placement_rc` residual provenance
 
-- `parasitics.rs`: `CALIBRATED = {wire_cap_scale: α*,
-  coupling_kappa: κ*}` + doc-comment calibration pointer.
-- `emit_placement_tree_probe.py`: `CALIBRATED` mirror → same
-  values.
-- `Cargo.toml`: `0.18.30 → 0.18.31`.
-- Regenerate: `generate_placement_ours_spef.sh gcd` + `picorv32`;
-  `generate_cts_ours.sh gcd` **only if** CTS moved (decide by
-  running the CTS tests first).
-- Verify lanes (`test-workspace`, `clippy`, `sta-regression`):
-  classify every red per tests.md — golden caps go red until
-  regenerated (expected), `*_PLACEMENT`/`*_CTS` re-pin to measured
-  values only where exceeded, NEUTRAL tests must stay green.
-- Fail-proof breaks + byte-determinism checks per tests.md.
-- Docs in the same commit: shard entry + `docs/results.md` index,
-  `docs/e3-sta.md`, `docs/status.md`, any re-pinned `Tol`
-  comments.
-- Commit: `fix: Recalibrate placement-parasitics caps to the
-  refined-sweep optimum` (Conventional Commits, English,
-  agent trailer; enumerate constants before→after, evidence
-  summary, goldens/tols moved).
+- Run `grus-eda sta --parasitics placement --json` for
+  gcd/picorv32/aes/ibex; compare to `placement_rc` reference blocks
+  per evidence.md B.2.
+- Cross-check relative diffs with
+  `cargo test -p grus-eda-core --lib placement_rc_matches_opensta
+  -- --nocapture` (all four green inside existing floors).
+- **Gate:** every fresh residual is inside its current floor;
+  otherwise stop — a docs follow-up must not re-pin.
 
-## Cross-cutting
+## Step 4 — edit shard + comments
 
-- No topology/estimator/density/guide changes; `PlacementTreeKind`,
-  `estimate_placement_parasitics_kind`, `PlacementDensity`,
-  `NetWork`, probe `join`/`calibrate`/`report`/`sta` untouched.
-- No committed census JSON edits; `runs/` artifacts stay
-  gitignored.
-- `never_auto` guards (`crates/`, `Cargo.toml`) mean the flip
-  commit waits for human approval at the decision card — expected.
-- If `sweep`'s argmin lands far from (1.04, 5.7e-5) or the
-  guardrail forces a non-argmin ship, the shard must carry the
-  justification — that is the acceptance's explicit escape hatch,
-  not a failure.
+- `docs/results/2026-12.md`: apply evidence.md's required edits to
+  the existing entry (top-15 table, tie-break table, coupling-share
+  definition, review-follow-up note, caveat wording).
+- `analysis/tests.rs`: update the four `*_PLACEMENT` `Tol` doc
+  comments plus the aes/ibex `placement_rc` test-fn doc comments
+  with the fresh `(1.04, 5.7e-5)` residuals; no value/logic changes.
+- **Gate:** `git diff` shows docs + comment hunks only; no golden,
+  constant, version, or probe-script diff.
+
+## Step 5 — verify + commit
+
+- Verify lanes: `cargo test --workspace --profile verify`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, plus the
+  targeted `placement_rc_matches_opensta --nocapture` cross-check.
+- Commit (English, Conventional Commits, agent trailer):
+  `docs: Audit placement-rc tie-break and refresh placement
+  tolerance provenance` — body lists the argmin STA leg, top-15
+  audit table, fresh `*_PLACEMENT` comment residuals, and the
+  explicit non-changes (no constants/goldens/version).

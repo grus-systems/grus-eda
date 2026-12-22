@@ -1,93 +1,142 @@
-# placement-rc-recalibrate — before/after evidence design
+# placement-rc-recalibrate — evidence plan (revision 2)
 
-All evidence is gathered **before** the constant flip, from
-gitignored `runs/` artifacts — the flip commit then only needs to
-cite numbers already measured. Two anchors validate the pipeline:
-the `pd-shipped` STA leg must reproduce the committed
-placement-rc-model residuals bit-for-bit, and the join counts must
-hit the committed anchors.
+This follow-up adds exactly two kinds of evidence: the missing
+strict-argmin STA leg (sweep.md) and fresh `placement_rc` residuals
+for comment provenance. It does **not** re-run the sweep, change
+constants, or regenerate committed goldens.
 
-## Pre-flip sequence
+## Artifact preconditions
 
-Run from the worktree root; release binary required
-(`cargo build --release -p grus-eda` and
-`cargo test --release -p grus-eda-core --no-run` for the emitters).
+All inputs are gitignored probe artifacts already produced by the
+landed run; verify presence before starting, do not regenerate:
 
-1. `cargo test --release -p grus-eda-core placement_tree_probe_dump
-   -- --ignored --nocapture`
-   → `estimate.{gcd,picorv32,jpeg}.jsonl` + `.meta.json`.
-   `w_pf`/`c_pf` are α/κ-free — output is identical pre/post flip.
-2. `python3 tests/designs/emit_placement_tree_probe.py join gcd`
-   `join picorv32` `join jpeg --surface ours`
-   `join jpeg --surface ref`
-   → `joined.*.jsonl` + `.summary.json`. Hard gates: cap_join
-   269 / 6,744 / 46,568 (jpeg gated on `ours`; `ref` cross-checks).
-   Missing inputs fail loudly with regeneration hints (placed
-   DEFs via `generate_ref.sh`, jpeg surfaces via the sibling
-   `jpeg-guide-accuracy-probe` worktree — both present here).
-3. `python3 tests/designs/emit_placement_tree_probe.py calibrate`
-   → `calibration.json` ×3 + `calibration.grid.jsonl`.
-   Reproduces the committed winners ((1.04, 5.7e-5) @ 0.1383 for
-   pd); any drift means the joined inputs differ — stop and
-   diagnose, do not proceed.
-4. `sweep` box + fine with `--promote` (sweep.md) → refined winner
-   in `calibration.json`'s `pd` entry.
-5. `cargo test --release -p grus-eda-core
-   placement_tree_probe_emit -- --ignored --nocapture`
-   → `<d>.pd.placement.spef` (refined winner),
-   `<d>.pd-shipped.placement.spef` (old `CALIBRATED`), plus the
-   rsmt SPEFs (unused — emit is unconditional). **Must run before
-   the flip**: `pd-shipped` reads Rust `CALIBRATED`.
-6. `python3 tests/designs/emit_placement_tree_probe.py sta gcd
-   pd-shipped` and `sta gcd pd`; same pair for `picorv32`
-   → `sta.<d>.<ctor>.json` (per-endpoint `est − routed` slack
-   deltas; `--spef`-mode STA is binary-independent).
-7. `python3 tests/designs/emit_placement_tree_probe.py report`
-   → Q1/Q2 markdown. Q2's `pd` column = refined winner (promoted
-   `calibration.json`), `pd@shipped` = old constants (script
-   mirror, still pre-flip) — the before/after cap-spread table
-   falls out directly.
+- `tests/designs/gcd/runs/placement-tree-probe/
+  calibration.pd.sweep.fine.jsonl` (+ `.box.jsonl`)
+- `tests/designs/{gcd,picorv32,jpeg}/runs/placement-tree-probe/
+  joined.*.jsonl`
+- `tests/designs/{gcd,picorv32}/runs/placement-tree-probe/
+  sta.<design>.pd.json` — shipped-fit `(1.04, 5.7e-5)` summaries
+- placed DEFs/SDCs and routed SPEFs used by the original run
 
-## Shard table requirements (`docs/results/2026-12.md` entry)
+Release binaries: `cargo build --release -p grus-eda` and
+`cargo test --release -p grus-eda-core --no-run`.
 
-Acceptance demands the refined sweep table and explicit
-before/after evidence. The entry carries:
+## A. Sweep audit evidence
 
-- **Refined sweep**: both grid invocations verbatim (bounds,
-  steps, point counts, runtime), the winner `(α*, κ*)`, its
-  committed-score value, and the top-10 table per pass — enough
-  to audit the argmin and any flat-valley margin.
-- **Cap-ratio spread before/after** (report Q2, per case-surface):
-  `pd@new` vs `pd@old` columns — n, median, p10, p90, max,
-  p90/median. jpeg.ours and jpeg.ref are both reported; jpeg's
-  clock-class tail caveat from the prior entry carries over.
-- **STA slack before/after** (sta phase, gcd + picorv32):
-  `delta_max_slack_ns` median/mean/p90 for `pd-shipped` vs `pd`,
-  plus min_slack summary. Expected shape from the prior entry's
-  own-fit column: picorv32 median ~0.261 → ~0.145 ns; gcd both
-  within noise. `pd-shipped` must reproduce 0.008755 / 0.261224 —
-  a mismatch means the emit path drifted, stop and diagnose.
-- **jpeg/gcd non-regression statement**: explicit per-case
-  verdict — jpeg on cap-ratio metrics only (no STA leg exists;
-  say so), gcd on both axes.
-- **Anchor/provenance block**: join counts, calibrate reproduction
-  (0.1383 / runner-ups), input file stamps (the probe already
-  records sha256 in summaries), runtime notes, what was not run
-  (same exclusions as prior entries).
+1. Derive the fine-grid top-15 score/worst-case table and the
+   explicit old/#2/argmin/shipped terms with the committed-helper
+   snippet in sweep.md. No Rust or Python file changes.
+2. Emit + STA the strict argmin per sweep.md. Preserve the
+   shipped-fit `sta.<design>.pd.json` summaries before they are
+   overwritten; restore `calibration.json` ×3 afterward.
+3. Shard records: top-15 table, tie-break table with no blank STA
+   cells for emitted candidates, the exact emitted/STA'd point list,
+   and the argmin `delta_max_slack_ns` median/mean/p90 for gcd +
+   picorv32.
 
-## Guardrail → ship decision
+## B. `placement_rc` residual re-measurement
 
-Compare `pd@new` vs `pd@old` per case-surface and the STA deltas:
+Purpose: the `*_PLACEMENT` doc comments must cite residuals measured
+under the shipped `(1.04, 5.7e-5)` constants, not the old
+`(1.4, 3e-5)` fit. Floors are unchanged; this is provenance only.
 
-- picorv32 slack median improves materially toward ~0.145 ns
-  (pre-registered criterion 1).
-- jpeg.ours / jpeg.ref / gcd show no regression beyond noise on
-  cap-ratio median/total/spread and gcd slack (criterion 2).
-- If the score-argmin breaches the guardrail, apply sweep.md's
-  winner rule — constrained argmin or shard-justified divergence;
-  the shard records which and why.
+### B.1 Host-side STA JSON
 
-Post-flip sanity (cheap, optional but recommended): re-run
-`report` — `pd` and `pd@shipped` columns should now be identical
-(the script mirror was updated to the shipped constants),
-confirming mirror sync.
+For each design `d` in `gcd picorv32 aes ibex` (jpeg stays
+`#[ignore]`d, OpenSTA #582):
+
+```bash
+PDK="$HOME/.ciel/sky130A/libs.ref/sky130_fd_sc_hd"
+target/release/grus-eda sta \
+  --lib "$PDK/lib/sky130_fd_sc_hd__tt_025C_1v80.lib" \
+  --tlef "$PDK/techlef/sky130_fd_sc_hd__nom.tlef" \
+  --lef "$PDK/lef/sky130_fd_sc_hd.lef" \
+  --def "tests/designs/$d/$d.placed.def" \
+  --sdc "tests/designs/$d/$d.sdc" \
+  --parasitics placement \
+  --json "/tmp/grus-$d-placement-sta.json"
+```
+
+### B.2 Comparator (heredoc, not committed)
+
+Compare `/tmp/grus-$d-placement-sta.json` against
+`tests/designs/$d/$d.sta.reference.json` → `placement_rc`:
+
+- Join endpoints by `pin`; assert equal counts and no set diff
+  (same as `compare_design_files`).
+- For each of the 8 endpoint fields, compute `abs(ours − ref)` and
+  `abs(diff) / abs(ref)`; track per-field maxima and argmax pins.
+- Summary diffs for `wns_max_ns`, `tns_max_ns`, `wns_min_ns`,
+  `tns_min_ns` (absolute; TNS relative diff too for ibex).
+- Collapse to comment metrics:
+  `max |arr| = max(max_arr_ns, min_arr_ns abs diffs)`,
+  `max |slack| = max(max_slack_ns, min_slack_ns abs diffs)`,
+  `max slew rel = max(max_slew_ns, min_slew_ns relative diffs)`.
+
+Caveat: CLI `--json` endpoints use the default worst-polarity pick;
+`compare_design_files` can resolve ≤2 ps slack ties toward the
+reference. Cross-check in B.3 — if the printed relative diffs match
+the comparator's, the CLI numbers carry the same semantics for the
+maxima being quoted.
+
+### B.3 Rust-test cross-check
+
+```bash
+cargo test -p grus-eda-core --lib placement_rc_matches_opensta \
+    -- --nocapture
+```
+
+Runs gcd/picorv32/aes/ibex (jpeg ignored). Each prints
+`max relative diff per field`; compare field-for-field with the
+comparator's relative maxima. Expect all four tests green inside
+the existing `*_PLACEMENT` floors. If a relative max disagrees beyond
+float noise, the tie-break matters — fall back to temporarily
+instrumenting `compare_design_files` to print absolute diffs, run,
+and revert before commit (do not commit instrumentation).
+
+Planning-time results (release binary + the B.2 comparator +
+`placement_rc_matches_opensta --nocapture`, run during design — the
+implementer re-runs and quotes its own numbers): all four tests
+green; CLI-measured maxima were gcd max|arr| 0.364 / max|slack| 0.312
+/ slew rel 0.475, picorv32 2.357 / 2.317 / 1.643 / |TNS| diff 397.1,
+aes 2.174 / 2.190 / 1.434 / |TNS| diff 295.2, ibex 6.746 / 6.715 /
+2.047 / TNS rel ≈ 0.46 — every value inside its current floor
+(gcd slew 0.475 vs 0.5 and ibex TNS rel ≈ 0.46 vs 0.5 are the tight
+ones; quote the implementer's fresh numbers, not these).
+
+## Shard table/doc requirements
+
+Amend the **existing** `placement-rc-recalibrate` entry in
+`docs/results/2026-12.md`; do not add a new dated entry and do not
+touch `docs/results.md` (entry count and latest bullet unchanged).
+
+Required edits:
+
+1. **Sweep provenance**: add the top-15 fine-grid audit table and
+   the explicit worst-case-term definition; state that no sweep was
+   re-run for this follow-up.
+2. **Shipped point and tie-break**: fill the argmin STA cells; name
+   the emitted/STA'd candidates exactly (strict argmin, score #2,
+   shipped box winner); correct the old-point worst-case term using
+   the four-surface definition (the `(1.4, 3e-5)` worst is the
+   picorv32 term, not the jpeg-only ~0.186 value); keep the
+   before/after evidence numbers unchanged.
+3. **Coupling share**: replace the ambiguous percentage sentence
+   with the aggregate estimated-cap share
+   `Σ κ·c_pf / Σ(α·w_pf + κ·c_pf)` per case-surface, old → new
+   ≈ 0.245–0.269 → 0.453–0.485 (verify against the joined JSONLs).
+4. **Goldens/regression**: add a short review-follow-up note —
+   `*_PLACEMENT` comments re-measured under `(1.04, 5.7e-5)` with
+   the new max residuals; floors/goldens unchanged. Record the
+   low-item dispositions (top-15 table included; axis guard
+   documented as acceptable for the committed finite invocations,
+   naming the residual NaN/tiny-step gap).
+5. **Not run / caveats**: update the "two emitted STA legs" phrasing
+   to the actual emitted set; keep the jpeg/no-STA and gitignored
+   `runs/` caveats.
+
+## Guardrail
+
+No ship-decision change: `CALIBRATED` stays `(1.04, 5.7e-5)`. If the
+new argmin STA leg contradicts the recorded rationale, stop and
+escalate per sweep.md rather than editing constants in a docs fix.
