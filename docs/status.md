@@ -163,8 +163,20 @@ example surface match their documented OpenSTA goldens.
    OpenROAD `detailed_route` (not a single bundled `grus-eda` subcommand). The native
    router remains a frozen research implementation; any future rebuild needs a separately
    approved, deadline-bounded architecture decision.
-2. **E4 topology**: end-to-end guide STA remains blocked by route-topology/guide-coverage
-   divergence, including the live-versus-dead treatment of detour branches.
+2. **E4 gate reframing decision**: the 2026-12-21/22 probe series falsified the original
+   framing — guide overlap with OpenROAD is orthogonal to predictive accuracy (jpeg
+   overlap 0.032 while our guide predicts routed slack ~2x better than OpenROAD's own
+   guide, `guide-accuracy-probe`), and the capacitance optimism is fixed (`guide-rc-model`,
+   v0.18.28). What remains is not topology convergence but two named open items: (a) the
+   E4.4 gate still compares against OpenROAD's `-global_routing` estimate, which is now
+   measured to under-model routed caps worse than ours does — decide whether the gate
+   should be rebased onto routed-extraction agreement or stay a documented intentional
+   divergence; (b) the residual accuracy axes against routed truth: resistance
+   under-modeling (routed/guide res ratio ~0.65, upper-layer escape unmodeled) and the
+   per-net tail on dense large nets. The placement-side parasitics arc is closed:
+   capacitance calibrated (v0.18.30/31), constructor choice measured irreducible
+   (`placement-tree-accuracy`), constants level declared exhausted — further gains there
+   require congestion-aware length modeling, not better constants.
 3. **E3 jpeg**: decide whether the OpenSTA #582 out-of-table class is a permanent documented
    exclusion or whether a bounded model-extension experiment is justified.
 4. **E5 latency level**: construction-time *drive-strength* sizing shipped in v0.18.27
