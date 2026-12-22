@@ -80,11 +80,24 @@ SCC, and non-driver `-pins` activity is per-net in our model but per-pin in Open
 Guide emission, overlap, capacitance, and OpenROAD read-back pass their documented gates, and
 the delegation path into OpenROAD (`read_guides`, `estimate_parasitics`, `detailed_route`) is
 verified. End-to-end guide STA still does **not** meet the strict criterion. After the island
-and topology fixes, the measured worst total guide-STA error is 232.75 ps on gcd and 2.512 ns
-arrival / 2.516 ns slack on picorv32; the 0.26 ns / 2.6 ns regression floors are guards, not
-passes. The remaining cause is route-topology/guide-coverage divergence: our fully connected
-guide emission carries live distributed RC where OpenROAD's guide leaves detour branches dead
-or lumped.
+and topology fixes the measured worst total guide-STA arrival error was 232.75 ps on gcd and
+2.512 ns on picorv32; after the 2026-12-22 guide-rc-model recalibration below it reads
+640.8 ps on gcd and 4.678 ns on picorv32 — larger against the OpenROAD reference precisely
+because our guide RC now tracks routed extraction while the reference under-models it. The
+regression floors (0.7/0.65 ns gcd, 4.8 ns picorv32) are guards, not passes. The remaining
+cause is route-topology/guide-coverage divergence plus, since the recalibration, the
+intentional RC-model divergence: our fully connected guide emission carries live distributed
+RC where OpenROAD's guide leaves detour branches dead or lumped.
+
+2026-12-22 (`guide-rc-model`, v0.18.28): the guide-parasitics cap model was recalibrated from
+OpenROAD's `-global_routing` reproduction to routed extraction — `α = 0.36` isolated-wire
+scale plus a `κ = 1.15e-4` per-(layer, GCell) density-coupling term, all resistors/topology
+unchanged. Fresh accuracy-probe legs: median |max-slack error| vs our own routed STA improved
+jpeg 41.55 → 18.98 ns and picorv32 0.919 → 0.210 ns; the OpenROAD-chain controls are
+bit-identical. The `*_GUIDE` STA floors widened because our guide RC now intentionally
+diverges from OpenROAD's `-global_routing` estimate (which under-models routed caps) — the
+E4.4 gate compares against that reference, so the residual grew even as routed-extraction
+accuracy improved. Evidence: `docs/results/2026-12.md` `guide-rc-model`.
 
 ### E5 — Clock-tree synthesis — **PARTIAL**
 
