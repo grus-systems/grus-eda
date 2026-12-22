@@ -391,6 +391,71 @@ RC.
 7. **Driver delay and slew** come from the DMP model of E3.3 Stage 2 (`Ceff`), not from the lumped load.
 8. **Comparison.** See Section 4.
 
+#### Calibrated cap model (placement-rc-model, measured 2026-12-23)
+
+Items 1–8 describe the construction OpenROAD's
+`estimate_parasitics -placement` reproduces — topology, resistor
+values, pin-attach semantics — and those are unchanged (the PD tree
+is still edge-identical to OpenROAD's placement SPEF on all 78,749
+nets; see `test_pd_edge_multiset_vs_placement_spef`). What changed
+(v0.18.29) is the cap *value* on each tree edge: routed extraction
+(`*.rcx.spef`) shows the bare `c0·L` isolated-wire formula
+under-charges ~1.8–2.2×
+(class-total routed/placement on gcd/picorv32/jpeg), because routed
+node caps are coupling-dominated. `estimate_placement_parasitics`
+therefore prices each BFS tree edge `u–v` of length `len_um` as
+
+```
+cap_edge  = α · c0 · len_um                       (split half/half, pi)
+          + κ · (len_um / 2) · ρ̂(cell(endpoint))  per endpoint node
+```
+
+- `α = wire_cap_scale = 1.4`, `κ = coupling_kappa = 3e-5` pF/µm at
+  `ρ̂ = 1` — fitted by an in-process `(α, κ)` sweep over the
+  name-joined per-net cap ratios on gcd, picorv32 and both jpeg
+  surfaces (46,568 joined nets; score = mean |ln median| +
+  |ln total|; optimum 0.1468 vs 0.1493 for the runner-up). The
+  calibration record is `docs/results/2026-12.md` `placement-rc-model`.
+  Note `α > 1` inverts the guide-stage direction (α = 0.36 there):
+  PD trees run ~1.4× *longer* than routed wire while still
+  under-charging, so the fitted wire term lands above the LEF value.
+- `ρ̂(cell)` is the leave-one-out local density: `PlacementDensity`
+  rasterizes every net's PD segments (all nets with ≥ 2 pins,
+  including driverless nets whose wire is still routed) onto the
+  DEF `GCELLGRID` by arc-length midpoint sampling — `n =
+  ceil(man_len / min(gcell_w, gcell_h))` samples per segment,
+  conserving attributed length exactly — then normalizes per-cell
+  attributed length by the die mean. `rho_hat` subtracts the
+  querying net's own attributed length (`own`, query-only — never
+  iterated), so a wire does not couple to itself. Single layer: the
+  placement estimate has no per-layer RC, so unlike
+  `GuideDensity` there is no `(layer, cell)` key.
+- The grid geometry comes from `grid_geometry` — the cheap half of
+  `GCellGrid::build` — because CTS's `measure_root` calls the
+  estimator per trial and must not pay the congestion-capacity
+  sweep.
+- **No via term**: PD segments carry no layer, so there is nothing
+  to charge a via against (the guide calibration rejected a
+  per-via term on evidence anyway).
+- `PlacementCapModel::NEUTRAL = {1.0, 0.0}` reproduces the pre-model
+  bit-exact behavior and is what the OpenROAD-equivalence tests
+  (`test_pd_vs_spef_parasitics_agree`, the cap arm of
+  `test_pd_edge_multiset_vs_placement_spef`,
+  `test_placement_vs_spef_sta_agree`) run: those tests now prove
+  "PD tree ≡ OpenROAD tree", not "our shipped caps ≡ OpenROAD's".
+
+**Intentional divergence.** Cap values now track routed extraction,
+not OpenROAD's placement estimate — the `placement_rc` OpenSTA
+goldens diverge by design (measured residuals re-pinned as named
+floors: `*_PLACEMENT` `Tol`s in `sta/analysis/tests.rs`, `*_CTS`
+`CtsTol`s in `cts/mod.rs`). The shipped caps are pinned per-net by
+`<design>.placement.model.caps.txt` goldens
+(`test_{gcd,picorv32}_placement_parasitics_match_model_caps`, 1e-6
+relative) emitted by `tests/designs/generate_placement_ours_spef.sh`,
+plus a routed-reality guard vs `<design>.rcx.spef` (aggregate total
+ratio and median bands). Resistors, tree topology, and pin-attach
+semantics cannot move under this model.
+
 ---
 
 ### Step E3.3: SPEF Reader and DMP Driver Model (`readers/spef.rs`, `sta/dmp.rs`)
