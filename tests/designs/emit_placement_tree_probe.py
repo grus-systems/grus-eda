@@ -35,6 +35,14 @@ placement-tree-probe/, gitignored):
       writes calibration.json into every design's probe dir (the emit
       test reads its own design's copy) plus calibration.grid.jsonl
       with every scored point.
+  sweep --ctor CTOR --alpha MIN:MAX:STEP --kappa MIN:MAX:STEP
+      [--out NAME] [--promote]
+      placement-rc-recalibrate: same committed score and population
+      as `calibrate`, caller-chosen grid bounds — resolves the valley
+      floor `calibrate`'s fixed grid cannot. Writes every scored
+      point as calibration.<ctor>.sweep.jsonl (or --out) under the
+      gcd probe dir; --promote rewrites the ctor's entry in
+      calibration.json x3 so emit/report consume the winner.
   report
       Q1 wirelength-ratio and Q2 cap-spread tables (markdown, stdout).
   sta <design> <ctor>
@@ -52,6 +60,8 @@ modified.
 Usage:
     emit_placement_tree_probe.py join gcd
     emit_placement_tree_probe.py calibrate
+    emit_placement_tree_probe.py sweep --ctor pd \
+        --alpha 0.90:1.20:0.01 --kappa 3e-5:8e-5:1e-6
     emit_placement_tree_probe.py report
     emit_placement_tree_probe.py sta picorv32 rsmt-precise
 """
@@ -432,6 +442,89 @@ def cmd_calibrate(args) -> int:
 
 
 # ---------------------------------------------------------------------------
+# sweep — caller-bounded (alpha, kappa) grid at the committed score
+# ---------------------------------------------------------------------------
+
+
+def _grid_axis(spec: str, name: str) -> tuple:
+    """Parse 'MIN:MAX:STEP' -> (lo, hi, step) floats."""
+    parts = spec.split(":")
+    if len(parts) != 3:
+        raise SystemExit(f"--{name} wants MIN:MAX:STEP, got {spec!r}")
+    try:
+        lo, hi, step = (float(p) for p in parts)
+    except ValueError:
+        raise SystemExit(f"--{name} wants numeric MIN:MAX:STEP, got {spec!r}")
+    if step <= 0 or hi < lo:
+        raise SystemExit(f"--{name} wants 0 < STEP and MIN <= MAX, got {spec!r}")
+    return lo, hi, step
+
+
+def _axis_values(lo: float, hi: float, step: float) -> list:
+    """Ascending axis inclusive of MAX within float tolerance — the
+    same `while <= bound + eps` idiom as cmd_calibrate's grids."""
+    vals = []
+    x = lo
+    eps = step * 1e-6
+    while x <= hi + eps:
+        vals.append(x)
+        x += step
+    return vals
+
+
+def cmd_sweep(args) -> int:
+    cases = _load_joined_cases()
+    ctor = args.ctor
+    a_lo, a_hi, a_step = _grid_axis(args.alpha, "alpha")
+    k_lo, k_hi, k_step = _grid_axis(args.kappa, "kappa")
+    alphas = _axis_values(a_lo, a_hi, a_step)
+    kappas = _axis_values(k_lo, k_hi, k_step)
+    n_pts = len(alphas) * len(kappas)
+    if n_pts > 20000:
+        raise SystemExit(
+            f"grid too large: {len(alphas)} alpha x {len(kappas)} kappa "
+            f"= {n_pts} points — keep sweeps ~3k points or fewer"
+        )
+    t0 = time.monotonic()
+    best = (float("inf"), None, None)
+    scored = []
+    for a in alphas:
+        for k in kappas:
+            s = _case_score(cases, ctor, a, k)
+            scored.append({"ctor": ctor, "alpha": round(a, 6),
+                           "kappa": round(k, 10), "score": s})
+            if s < best[0]:
+                best = (s, a, k)
+    score, alpha, kappa = best
+    # Round the promoted constants the same way the JSONL records them —
+    # the f32 cast in the emit test makes the residue noise anyway.
+    alpha_r, kappa_r = round(alpha, 6), round(kappa, 10)
+    out = probe_dir("gcd") / (args.out or f"calibration.{ctor}.sweep.jsonl")
+    with open(out, "w") as f:
+        for pt in scored:
+            f.write(json.dumps(pt, sort_keys=True) + "\n")
+    print(f"sweep {ctor}: {n_pts} pts ({len(alphas)} alpha x "
+          f"{len(kappas)} kappa; alpha {a_lo}..{a_hi} step {a_step}, "
+          f"kappa {k_lo}..{k_hi} step {k_step}) "
+          f"in {time.monotonic() - t0:.1f}s")
+    print(f"winner: alpha={alpha_r} kappa={kappa_r} score={score:.6f}")
+    print("top-10:")
+    for i, pt in enumerate(sorted(scored, key=lambda p: p["score"])[:10], 1):
+        print(f"  {i:2d}. alpha={pt['alpha']} kappa={pt['kappa']} "
+              f"score={pt['score']:.6f}")
+    print(f"wrote {out} ({n_pts} scored points)")
+    if args.promote:
+        entry = {"alpha": alpha_r, "kappa": kappa_r, "score": score}
+        for design in ("gcd", "picorv32", "jpeg"):
+            path = calibration_path(design)
+            cal = json.loads(path.read_text())
+            cal[ctor] = entry
+            path.write_text(json.dumps(cal, indent=2, sort_keys=True) + "\n")
+        print(f"promoted {ctor} -> calibration.json x3")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # report — Q1 wirelength ratios, Q2 cap-ratio spread
 # ---------------------------------------------------------------------------
 
@@ -644,12 +737,22 @@ def main() -> int:
             p.add_argument("ctor",
                            choices=CTOR_LABELS + ["pd-shipped"])
     sub.add_parser("calibrate")
+    p = sub.add_parser("sweep")
+    p.add_argument("--ctor", choices=CTOR_LABELS, required=True)
+    p.add_argument("--alpha", required=True, metavar="MIN:MAX:STEP")
+    p.add_argument("--kappa", required=True, metavar="MIN:MAX:STEP")
+    p.add_argument("--out", help="grid JSONL name "
+                   "(default calibration.<ctor>.sweep.jsonl)")
+    p.add_argument("--promote", action="store_true",
+                   help="write the winner into calibration.json x3")
     sub.add_parser("report")
     args = ap.parse_args()
     if args.cmd == "join":
         return cmd_join(args.design, args)
     if args.cmd == "calibrate":
         return cmd_calibrate(args)
+    if args.cmd == "sweep":
+        return cmd_sweep(args)
     if args.cmd == "report":
         return cmd_report(args)
     return cmd_sta(args.design, args)
