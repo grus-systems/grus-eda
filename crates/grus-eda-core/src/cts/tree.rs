@@ -23,11 +23,15 @@ use crate::design_db::{DesignDb, PlacementStatus};
 use crate::interner::{CellId, LibPinId, MacroId, MacroPinId, NetId, PinDir, PinId, SymbolId};
 use crate::lib_db::LibDb;
 use crate::placement::legalize_placement;
-use crate::sta::parasitics::{WireRc, estimate_placement_parasitics};
+use crate::sta::parasitics::{
+    PlacementCapModel, PlacementTreeKind, WireRc, estimate_placement_parasitics_kind,
+};
 use crate::sta::sdc::Sdc;
 use crate::tech_db::TechDb;
+use crate::timing;
 use anyhow::{Context, Result, bail};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// One design clock anchored on the net its source port sits on.
 #[derive(Debug)]
@@ -429,16 +433,44 @@ fn arrival_stats(measure: &RootMeasure) -> (f32, f32, f32) {
     (a[0], a[a.len() / 2], spread)
 }
 
+/// Per-trial measurement context for [`measure_root`]: sizing RC, the
+/// placement-parasitics tree constructor, and the optional call
+/// counter. `Copy` so balance/repair hand it to every trial; bundles
+/// what would otherwise push the signatures past clippy's
+/// `too_many_arguments`.
+#[derive(Clone, Copy)]
+pub(super) struct MeasureCtx<'a> {
+    rc: WireRc,
+    tree: PlacementTreeKind,
+    probe: Option<&'a AtomicUsize>,
+}
+
 fn measure_root(
     db: &DesignDb,
     tech: &TechDb,
     lib: &LibDb,
     sdc: &Sdc,
-    rc: WireRc,
     root: &ClockRoot,
     inserted: &HashSet<CellId>,
+    ctx: MeasureCtx<'_>,
 ) -> Result<RootMeasure> {
-    let parasitics = estimate_placement_parasitics(db, tech, rc);
+    // CTS always prices under CALIBRATED: the placement-tree-accuracy
+    // probe measures runtime, which the tree — not (α, κ) — determines.
+    // The phase scope attributes the per-trial estimator cost under
+    // `GRUS_PHASE_TIMING` (docs/results/2026-12.md).
+    let parasitics = {
+        let _p = timing::phase("cts.measure_root.parasitics");
+        estimate_placement_parasitics_kind(
+            db,
+            tech,
+            ctx.rc,
+            ctx.tree,
+            PlacementCapModel::CALIBRATED,
+        )
+    };
+    if let Some(p) = ctx.probe {
+        p.fetch_add(1, Ordering::Relaxed);
+    }
     let delays = clock_pin_delays(
         db,
         tech,
@@ -756,10 +788,9 @@ pub(super) fn balance_clock_trees(
     sdc: &Sdc,
     cfg: &CtsConfig,
     inserted: &HashSet<CellId>,
+    ctx: MeasureCtx<'_>,
 ) -> Result<()> {
     let roots = clock_roots(db, sdc)?;
-    let rc = WireRc::from_layer(tech, &cfg.wire_layer)
-        .with_context(|| format!("cts: sizing wire layer `{}`", cfg.wire_layer))?;
     // Strength order: root_buf strongest, then buf_list order.
     let mut strength: Vec<(String, MacroId)> = Vec::new();
     for name in std::iter::once(&cfg.root_buf).chain(cfg.buf_list.iter()) {
@@ -785,7 +816,7 @@ pub(super) fn balance_clock_trees(
         // run_cts error: an input that built a legal tree (e.g. an
         // inverting buffer the RISE-only replay cannot follow) keeps
         // its unbalanced tree.
-        let Ok(mut measure) = measure_root(db, tech, lib, sdc, rc, root, inserted) else {
+        let Ok(mut measure) = measure_root(db, tech, lib, sdc, root, inserted, ctx) else {
             continue;
         };
         if measure.sinks.len() < 2 || measure.spread <= BALANCE_SKIP_NS {
@@ -813,7 +844,7 @@ pub(super) fn balance_clock_trees(
             if legalize_inserted_only(&mut trial, tech, inserted).is_err() {
                 break;
             }
-            let Ok(m) = measure_root(&trial, tech, lib, sdc, rc, root, inserted) else {
+            let Ok(m) = measure_root(&trial, tech, lib, sdc, root, inserted, ctx) else {
                 break;
             };
             measure = m;
@@ -1108,11 +1139,10 @@ pub(super) fn repair_clock_levels(
     sdc: &Sdc,
     cfg: &CtsConfig,
     inserted: &mut HashSet<CellId>,
+    ctx: MeasureCtx<'_>,
 ) -> Result<()> {
     let candidates = dummy_candidates(tech, lib, &cfg.dummy_cells)?;
     let roots = clock_roots(db, sdc)?;
-    let rc = WireRc::from_layer(tech, &cfg.wire_layer)
-        .with_context(|| format!("cts: sizing wire layer `{}`", cfg.wire_layer))?;
 
     for root in &roots {
         // Same skip rules as §2.8: cell-driven roots have no port seed
@@ -1121,7 +1151,7 @@ pub(super) fn repair_clock_levels(
         if db.pin_cells[root.driver_pin.0 as usize].is_some() {
             continue;
         }
-        let Ok(initial) = measure_root(db, tech, lib, sdc, rc, root, inserted) else {
+        let Ok(initial) = measure_root(db, tech, lib, sdc, root, inserted, ctx) else {
             continue;
         };
         if initial.sinks.len() < 2 || initial.spread <= REPAIR_SKIP_NS {
@@ -1167,7 +1197,9 @@ pub(super) fn repair_clock_levels(
             if legalize_inserted_only(&mut trial, tech, &trial_inserted).is_err() {
                 break;
             }
-            let Ok(m) = measure_root(&trial, tech, lib, sdc, rc, root, &trial_inserted) else {
+            let Ok(m) =
+                measure_root(&trial, tech, lib, sdc, root, &trial_inserted, ctx)
+            else {
                 break;
             };
             let key = repair_key(m.spread, m.min_arrival, baseline_spread);
@@ -1194,6 +1226,31 @@ pub fn run_cts(
     lib: &LibDb,
     sdc: &Sdc,
     cfg: &CtsConfig,
+) -> Result<CtsReport> {
+    run_cts_impl(
+        db,
+        tech,
+        lib,
+        sdc,
+        cfg,
+        PlacementTreeKind::SHIPPED,
+        None,
+    )
+}
+
+/// `run_cts` parameterized over the placement-parasitics tree
+/// constructor — `tree` reaches `measure_root`'s per-trial estimate,
+/// `probe` counts those calls. Production callers go through
+/// [`run_cts`]; the placement-tree-accuracy probe uses
+/// [`run_cts_with_tree`].
+fn run_cts_impl(
+    db: &mut DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    sdc: &Sdc,
+    cfg: &CtsConfig,
+    tree: PlacementTreeKind,
+    probe: Option<&AtomicUsize>,
 ) -> Result<CtsReport> {
     if cfg.buf_list.is_empty() {
         bail!("cts: buffer list is empty");
@@ -1346,10 +1403,15 @@ pub fn run_cts(
     legalize_inserted_only(db, tech, &inserted)
         .context("cts: legalization of inserted clock buffers failed")?;
 
-    balance_clock_trees(db, tech, lib, sdc, cfg, &inserted)
+    let ctx = MeasureCtx {
+        rc: wire_rc,
+        tree,
+        probe,
+    };
+    balance_clock_trees(db, tech, lib, sdc, cfg, &inserted, ctx)
         .context("cts: post-build clock balancing failed")?;
 
-    repair_clock_levels(db, tech, lib, sdc, cfg, &mut inserted)
+    repair_clock_levels(db, tech, lib, sdc, cfg, &mut inserted, ctx)
         .context("cts: post-build clock level repair failed")?;
 
     // Buffer census is read back after balancing and level repair:
@@ -1415,4 +1477,24 @@ pub fn run_cts(
         def_components: db.num_cells(),
         def_signal_nets: db.num_nets(),
     })
+}
+
+/// `run_cts` under a chosen placement-parasitics tree constructor,
+/// returning the report plus the `measure_root` call count — the
+/// placement-tree-accuracy probe's Q4 runtime instrument
+/// (`docs/results/2026-12.md`). Wall time alone conflates per-call
+/// cost × trial count, and non-PD caps can change balance/repair
+/// decisions, so the count travels with the result.
+#[cfg(test)]
+pub(super) fn run_cts_with_tree(
+    db: &mut DesignDb,
+    tech: &TechDb,
+    lib: &LibDb,
+    sdc: &Sdc,
+    cfg: &CtsConfig,
+    tree: PlacementTreeKind,
+) -> Result<(CtsReport, usize)> {
+    let calls = AtomicUsize::new(0);
+    let report = run_cts_impl(db, tech, lib, sdc, cfg, tree, Some(&calls))?;
+    Ok((report, calls.load(Ordering::Relaxed)))
 }
