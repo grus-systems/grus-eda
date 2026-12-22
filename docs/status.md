@@ -74,6 +74,14 @@ measured surface, so the residual is now *measured* irreducible by constructor c
 at this modeling level (and the earlier "PD ≈1.44× routed wirelength" note was
 corrected to ≈1.02). PD stays shipped; details in `docs/results/2026-12.md`.
 
+2026-12-23 (`placement-rc-recalibrate`, v0.18.31): `CALIBRATED` re-fit on the
+committed probe harness — shipped (α=1.04, κ=5.7e-5), the box-grid winner
+re-confirmed inside the fine grid, chosen over the strict fine-grid argmin
+(1.076, 5.9e-5) on a documented minimax + STA tie-break (score tied to 2e-6);
+STA slack delta vs routed improves gcd 8.8→4.2 ps, picorv32 261→145 ps
+median. Floors re-pinned only where measured residuals crossed (`GCD_CTS`
+slack 0.34, `PICORV32_CTS` slew 0.36); `*_PLACEMENT` floors unchanged.
+
 ### N7 — Power estimation — **PARTIAL**
 
 Microbenchmark, SAIF/VCD, and gcd group-total evidence passes; picorv32 total power at the
