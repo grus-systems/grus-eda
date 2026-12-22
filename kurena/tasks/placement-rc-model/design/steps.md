@@ -91,3 +91,25 @@ tables + reasoning, `docs/results.md` index row. No `parasitics.rs`,
 no `gcell.rs`, no test changes, no version bump (measurement-only —
 judge whether a `docs:`/`test:` commit needs the bump per repo
 convention; the shard is the deliverable).
+
+## Step 9 — review revision 2 (bookkeeping, post-ship)
+
+The implementation shipped and human review rejected on bookkeeping
+only — no re-measurement. Execute `revision-2.md` exactly:
+
+1. `docs/results.md`: month count 112 → 113 (verify with
+   `rg -c "^#{2,3} 2026-" docs/results/2026-12.md`) + prepend the
+   latest-entry bullet verbatim from the shard heading.
+2. Comment/doc hygiene: fix the `test_placement_vs_spef_sta_agree`
+   doc comment and the same-class stale claims enumerated in
+   revision-2.md item 2 (analysis/tests.rs + e3-sta.md Section 4
+   table). Numbers come from the `Tol` doc comments — nothing new is
+   measured.
+3. `pd_check_failed_nets`: restore pre-refactor counting semantics
+   per revision-2.md item 3 (dedicated pass-1 counting only driven
+   nets; shared tail + dispatch helpers; field doc updated).
+4. `Cargo.toml` patch bump 0.18.29 → 0.18.30 in the same commit
+   (`Cargo.lock` syncs).
+5. Verify lanes green; `git diff` shows only the revision-2.md
+   Files list — no golden, census, probe-harness, or shard-entry
+   churn.

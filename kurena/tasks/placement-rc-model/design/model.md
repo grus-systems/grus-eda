@@ -175,8 +175,15 @@ fn build_net_tree(design, tech, rc, net, work: &NetWork,
 ```
 
 `estimate_placement_parasitics` keeps its `pd_check_failed_nets`
-counter by wrapping F exactly as today — the wrapper now runs in
-pass 1.
+counter — **revision-2 correction:** the shipped wrapper counts
+`check_passed` failures for every ≥2-pin net, but pass 1 now invokes
+the PD builder for driverless nets too (the density field needs
+their wire), so the counter over-counts versus the pre-refactor
+semantics (F ran only after the `net_driver` gate, i.e. only for
+nets that produce a tree). Restore exact semantics with a dedicated
+pass-1 in `estimate_placement_parasitics` that calls
+`build_pd_tree_for_points` directly and counts only driven nets —
+full spec in `revision-2.md` item 3.
 
 For the equivalence tests (`parasitics.rs` `mod tests` is in-file, so
 private items are reachable): a small `pub(crate)` or module-private

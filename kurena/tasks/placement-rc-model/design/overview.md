@@ -104,10 +104,18 @@ Measure first, then branch:
   golden regeneration, re-pin policy, fail-proof, verify lanes.
 - `steps.md` — ordered work sequence with gates.
 - `docs.md` — documentation checklist.
+- `revision-2.md` — **authoritative for the post-review bookkeeping
+  revision**: the implementation shipped (v0.18.29) and human review
+  rejected on three bookkeeping items — `docs/results.md` index
+  update, stale pre-calibration comments, `pd_check_failed_nets`
+  counting semantics. No re-measurement; numbers/constants/goldens
+  stay as committed.
 
 ## Files
 
-Expected implementation touch set (repo-relative):
+Expected implementation touch set (repo-relative) — realized by the
+shipped commits; the remaining revision-2 bookkeeping touch set is
+in `revision-2.md` §Files:
 
 - `crates/grus-eda-core/src/sta/parasitics.rs` — estimator, model,
   density field, tests.

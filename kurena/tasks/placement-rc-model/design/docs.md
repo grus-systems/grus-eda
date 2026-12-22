@@ -4,7 +4,9 @@
 
 The E3.2 section documents the placement-RC rules and the status
 table. Add a dated subsection (mirror `docs/e4-guides.md` §10.1's
-shape) recording:
+shape) recording — shipped; revision-2.md item 2 also requires
+correcting the Section 4 status-table rows that still describe
+pre-calibration tolerances (`AES_PLACEMENT = AES_SPEF` etc.):
 
 - The calibrated model: `α` isolated-wire scaling + `κ`
   density-proportional coupling over the leave-one-out per-GCell PD
@@ -26,6 +28,14 @@ constants, failed calibration legs, before→after tables, goldens,
 determinism, fail-proof, acceptance verdicts, caveats) + index row.
 Negative result gets the same structure minus the model/golden
 sections.
+
+Index mechanics (the rule that was missed — see revision-2.md item
+1): the month-table entry count must equal
+`rg -c "^#{2,3} 2026-" docs/results/YYYY-MM.md`, and a latest-entry
+bullet for the new shard entry must be prepended in the **same
+commit** as the shard entry. Shipped state: shard entry at
+`docs/results/2026-12.md:14015` (2026-12-23), index still reads 112 —
+must become 113 with the bullet.
 
 ## `docs/status.md`
 
