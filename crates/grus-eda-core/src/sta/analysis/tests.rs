@@ -611,14 +611,13 @@ fn test_placement_vs_spef_sta_agree() {
         .expect("DEF");
         let sdc = load_sdc(&dir.join(format!("{design_name}.sdc"))).expect("SDC");
         let rc = crate::sta::WireRc::from_layer(&tech, "met2").expect("met2 RC");
-        let parasitics_p =
-            crate::sta::parasitics::estimate_placement_parasitics_with_tree_model(
-                &design,
-                &tech,
-                rc,
-                |pts| crate::congestion::pdr::build_pd_tree_for_points(pts).segments,
-                crate::sta::parasitics::PlacementCapModel::NEUTRAL,
-            );
+        let parasitics_p = crate::sta::parasitics::estimate_placement_parasitics_kind(
+            &design,
+            &tech,
+            rc,
+            crate::sta::parasitics::PlacementTreeKind::Pd,
+            crate::sta::parasitics::PlacementCapModel::NEUTRAL,
+        );
         // `*.routed.spef` is OpenROAD's `estimate_parasitics -placement`
         // output for these designs — a placement estimate, not a routed
         // extraction (tests/designs/README.md).
@@ -2768,8 +2767,9 @@ fn measure_gcd_placed_golden_against_routed_golden() {
 /// tables with `--nocapture`; the numbers are recorded by the maintainer, not asserted here.
 #[test]
 fn measure_gcd_estimators_against_routed_truth() {
-    use crate::congestion::rsmt::{build_precise_rsmt_points, build_rsmt_points};
-    use crate::sta::parasitics::estimate_placement_parasitics_with_tree;
+    use crate::sta::parasitics::{
+        PlacementCapModel, PlacementTreeKind, estimate_placement_parasitics_kind,
+    };
     use crate::sta::{WireRc, spef_parasitics};
 
     let lib_dir = sky130_hd();
@@ -2798,9 +2798,17 @@ fn measure_gcd_estimators_against_routed_truth() {
         spef_parasitics(&design, &spef).expect("SPEF parasitics")
     };
 
-    let greedy = estimate_placement_parasitics_with_tree(&design, &tech, rc, build_rsmt_points);
-    let exact =
-        estimate_placement_parasitics_with_tree(&design, &tech, rc, build_precise_rsmt_points);
+    let estimate = |kind| {
+        estimate_placement_parasitics_kind(
+            &design,
+            &tech,
+            rc,
+            kind,
+            PlacementCapModel::CALIBRATED,
+        )
+    };
+    let greedy = estimate(PlacementTreeKind::RsmtGreedy);
+    let exact = estimate(PlacementTreeKind::RsmtPrecise);
     let placed = load("gcd.routed.spef");
     let routed = load("gcd.rcx.spef");
     let ours_placed = sta(&placed);
@@ -2869,8 +2877,9 @@ fn picorv32_golden_pair() -> (Timing, Timing) {
 /// tables are printed with `--nocapture`; endpoint presence and count are the only assertions.
 #[test]
 fn measure_picorv32_estimators_against_routed_truth() {
-    use crate::congestion::rsmt::build_precise_rsmt_points;
-    use crate::sta::parasitics::estimate_placement_parasitics_with_tree;
+    use crate::sta::parasitics::{
+        PlacementCapModel, PlacementTreeKind, estimate_placement_parasitics_kind,
+    };
     use crate::sta::{WireRc, spef_parasitics};
 
     let lib_dir = sky130_hd();
@@ -2899,8 +2908,13 @@ fn measure_picorv32_estimators_against_routed_truth() {
         spef_parasitics(&design, &spef).expect("SPEF parasitics")
     };
 
-    let exact =
-        estimate_placement_parasitics_with_tree(&design, &tech, rc, build_precise_rsmt_points);
+    let exact = estimate_placement_parasitics_kind(
+        &design,
+        &tech,
+        rc,
+        PlacementTreeKind::RsmtPrecise,
+        PlacementCapModel::CALIBRATED,
+    );
     let placed = load("picorv32.routed.spef");
     let routed = load("picorv32.rcx.spef");
 
@@ -8201,4 +8215,298 @@ fn test_check_arcs_deferred_counts() {
     // `cell_driven_clock_nets`; that is the ideal model's count, not a
     // deferred check.
     assert_eq!(report.skipped.cell_driven_clock_nets, 1);
+}
+
+// ---------------------------------------------------------------------------
+// placement-tree-accuracy probe emitters
+// (kurena/tasks/placement-tree-accuracy — `#[ignore]`d measurement
+// instruments feeding tests/designs/emit_placement_tree_probe.py and
+// docs/results/2026-12.md; not verify-lane gates, but they fail loudly
+// on missing inputs per AGENTS.md §2)
+// ---------------------------------------------------------------------------
+
+/// `<name>.placed.def` + sky130 PDK + met2 RC for the placement-tree
+/// probe. `require`/`expect` panic on missing inputs — picorv32's
+/// gitignored artifacts regenerate via `tests/designs/picorv32/
+/// generate_ref.sh` (docs/e3-sta.md §6).
+fn placement_probe_design(
+    name: &str,
+) -> (crate::tech_db::TechDb, LibDb, DesignDb, crate::sta::WireRc) {
+    let lib_dir = sky130_hd();
+    let lib =
+        load_liberty(&lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib")).expect("Liberty");
+    let mut interner = StringInterner::new();
+    let tech = load_tech_db(
+        &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
+        &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
+        &mut interner,
+    )
+    .expect("LEF")
+    .0;
+    let db = parse_def(
+        &require(design_dir(name).join(format!("{name}.placed.def"))),
+        &tech,
+        Some(&lib),
+    )
+    .expect("DEF");
+    let rc = crate::sta::WireRc::from_layer(&tech, "met2").expect("met2 RC");
+    (tech, lib, db, rc)
+}
+
+/// placement-tree-accuracy Q1–Q4 dump: per-net, per-constructor
+/// `{wl_dbu, w_pf, c_pf}` plus per-ctor estimator wall time, for
+/// gcd / picorv32 / jpeg. Writes
+/// `tests/designs/<design>/runs/placement-tree-probe/estimate.<design>.jsonl`
+/// (one line per net with >= 2 pin points) and
+/// `estimate.<design>.meta.json`.
+///
+/// `wl_dbu` is the direct segment walk — independent of the cap path
+/// and covering driverless nets, which carry wire but no `*D_NET` cap
+/// (`w_pf`/`c_pf` are null for them). `w_pf`/`c_pf` are the α-free and
+/// κ-free components off `NetRcTree`, so `cap_net(α,κ) = α·w_pf +
+/// κ·c_pf` exactly; `emit_placement_tree_probe.py` sweeps (α, κ) over
+/// them without rerunning the estimator.
+///
+/// Run in release (the `est_ms` numbers are meaningless in dev):
+///
+/// ```text
+/// cargo test --release -p grus-eda-core placement_tree_probe_dump \
+///     -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "measurement probe — see doc comment for invocation"]
+fn placement_tree_probe_dump() {
+    use crate::congestion::pdr::build_pd_tree_for_points;
+    use crate::congestion::rsmt::{Pt, build_precise_rsmt_points, build_rsmt_points};
+    use crate::readers::unescape_spef_name;
+    use crate::sta::parasitics::{
+        NetWork, PlacementCapModel, PlacementTreeKind, estimate_placement_parasitics_kind,
+        placement_net_work,
+    };
+    use std::time::Instant;
+
+    const KINDS: [(PlacementTreeKind, &str); 3] = [
+        (PlacementTreeKind::Pd, "pd"),
+        (PlacementTreeKind::RsmtGreedy, "rsmt-greedy"),
+        (PlacementTreeKind::RsmtPrecise, "rsmt-precise"),
+    ];
+    for design_name in ["gcd", "picorv32", "jpeg"] {
+        let (tech, _lib, db, rc) = placement_probe_design(design_name);
+        let n_nets = db.num_nets();
+        // Per-ctor per-net segment works (wl_dbu) and cap trees (w/c),
+        // aligned on net index.
+        let mut wl_by_ctor: Vec<Vec<Option<NetWork>>> = Vec::with_capacity(KINDS.len());
+        let mut par_by_ctor = Vec::with_capacity(KINDS.len());
+        let mut est_ms: Vec<f64> = Vec::with_capacity(KINDS.len());
+        // Per-net pass-1 wall time (tree construction + segment walk —
+        // the ctor-dependent share of the estimator; pass 2's RC-tree
+        // assembly is shared). Q4 reports its distribution per design.
+        let mut pass1_ms: Vec<Vec<f64>> = Vec::with_capacity(KINDS.len());
+        for &(kind, _label) in &KINDS {
+            let t0 = Instant::now();
+            let par = estimate_placement_parasitics_kind(
+                &db,
+                &tech,
+                rc,
+                kind,
+                PlacementCapModel::CALIBRATED,
+            );
+            est_ms.push(t0.elapsed().as_secs_f64() * 1e3);
+            let timed: Vec<(Option<NetWork>, f64)> = (0..n_nets)
+                .into_par_iter()
+                .map(|i| {
+                    let net = NetId(i as u32);
+                    let t = Instant::now();
+                    let work = match kind {
+                        PlacementTreeKind::Pd => placement_net_work(
+                            &db,
+                            &tech,
+                            net,
+                            &|pts: &[Pt]| build_pd_tree_for_points(pts).segments,
+                        ),
+                        PlacementTreeKind::RsmtGreedy => {
+                            placement_net_work(&db, &tech, net, &build_rsmt_points)
+                        }
+                        PlacementTreeKind::RsmtPrecise => {
+                            placement_net_work(&db, &tech, net, &build_precise_rsmt_points)
+                        }
+                    };
+                    (work, t.elapsed().as_secs_f64() * 1e3)
+                })
+                .collect();
+            pass1_ms.push(timed.iter().map(|&(_, ms)| ms).collect());
+            wl_by_ctor.push(timed.into_iter().map(|(w, _)| w).collect());
+            par_by_ctor.push(par);
+        }
+
+        let mut lines = String::new();
+        let mut emitted = 0usize;
+        let mut skipped = 0usize;
+        for i in 0..n_nets {
+            let net = NetId(i as u32);
+            // A net is emittable when every ctor saw >= 2 pin points —
+            // the pin count is ctor-independent, so checking the first
+            // ctor's work item suffices.
+            let Some(first) = &wl_by_ctor[0][i] else {
+                skipped += 1;
+                continue;
+            };
+            let _ = first;
+            let name = unescape_spef_name(db.strings.resolve(db.net_names[i]));
+            let pins = db.net_pins(net).len();
+            let driverless = db.net_driver(net).is_none();
+            let mut ctors = serde_json::Map::new();
+            for (ci, &(_kind, label)) in KINDS.iter().enumerate() {
+                let wl_dbu: i64 = wl_by_ctor[ci][i]
+                    .as_ref()
+                    .map(|w| {
+                        w.segments
+                            .iter()
+                            .map(|&(a, b)| {
+                                (a.0.abs_diff(b.0) + a.1.abs_diff(b.1)) as i64
+                            })
+                            .sum()
+                    })
+                    .unwrap_or(0);
+                let (w_pf, c_pf) = match par_by_ctor[ci].net(net) {
+                    Some(t) => (
+                        serde_json::json!(t.wire_cap_coeff_pf),
+                        serde_json::json!(t.coupling_cap_coeff_pf),
+                    ),
+                    None => (serde_json::Value::Null, serde_json::Value::Null),
+                };
+                ctors.insert(
+                    label.to_string(),
+                    serde_json::json!({
+                        "wl_dbu": wl_dbu,
+                        "w_pf": w_pf,
+                        "c_pf": c_pf,
+                    }),
+                );
+            }
+            lines.push_str(
+                &serde_json::to_string(&serde_json::json!({
+                    "name": name,
+                    "pins": pins,
+                    "driverless": driverless,
+                    "ctors": ctors,
+                }))
+                .expect("serialize estimate record"),
+            );
+            lines.push('\n');
+            emitted += 1;
+        }
+
+        let out_dir = design_dir(design_name).join("runs/placement-tree-probe");
+        std::fs::create_dir_all(&out_dir).expect("create probe out dir");
+        let jsonl = out_dir.join(format!("estimate.{design_name}.jsonl"));
+        std::fs::write(&jsonl, lines).expect("write estimate jsonl");
+        let percentile = |vals: &[f64], q: f64| -> f64 {
+            let mut v = vals.to_vec();
+            v.sort_by(|a, b| a.total_cmp(b));
+            if v.is_empty() {
+                return 0.0;
+            }
+            let idx = ((v.len() - 1) as f64 * q).round() as usize;
+            v[idx.min(v.len() - 1)]
+        };
+        let meta = serde_json::json!({
+            "design": design_name,
+            "dbu_per_micron": db.dbu_per_micron,
+            "nets_emitted": emitted,
+            "nets_skipped_lt2_pins": skipped,
+            "ctors": KINDS.iter().enumerate().map(|(ci, &(_k, label))| {
+                let trees = (0..n_nets)
+                    .filter(|&i| par_by_ctor[ci].net(NetId(i as u32)).is_some())
+                    .count();
+                let p1 = &pass1_ms[ci];
+                let p1_total: f64 = p1.iter().sum();
+                (label.to_string(), serde_json::json!({
+                    "est_ms": est_ms[ci],
+                    "nets_with_tree": trees,
+                    "pass1_ms": {
+                        "total": p1_total,
+                        "mean": p1_total / p1.len().max(1) as f64,
+                        "p50": percentile(p1, 0.5),
+                        "p90": percentile(p1, 0.9),
+                        "p99": percentile(p1, 0.99),
+                    },
+                }))
+            }).collect::<serde_json::Map<_, _>>(),
+        });
+        let meta_path = out_dir.join(format!("estimate.{design_name}.meta.json"));
+        std::fs::write(
+            &meta_path,
+            serde_json::to_string_pretty(&meta).expect("serialize meta"),
+        )
+        .expect("write estimate meta");
+        eprintln!(
+            "dump {design_name}: {emitted} nets -> {} (+ meta)",
+            jsonl.display()
+        );
+    }
+}
+
+/// placement-tree-accuracy emit: per-constructor placement SPEFs at
+/// the fitted (α, κ) from
+/// `tests/designs/<design>/runs/placement-tree-probe/calibration.json`
+/// (written by `emit_placement_tree_probe.py calibrate` — regenerate
+/// it if missing; the emit fails loudly without it), plus `pd-shipped`
+/// at `PlacementCapModel::CALIBRATED` so the probe's `sta` phase can
+/// A/B SPEF-vs-SPEF and validate the emit path reproduces
+/// `--parasitics placement` semantics. Writes
+/// `runs/placement-tree-probe/<design>.<ctor>.placement.spef`.
+///
+/// Run in release:
+///
+/// ```text
+/// cargo test --release -p grus-eda-core placement_tree_probe_emit \
+///     -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "measurement probe — see doc comment for invocation"]
+fn placement_tree_probe_emit() {
+    use crate::sta::parasitics::{
+        PlacementCapModel, PlacementTreeKind, estimate_placement_parasitics_kind, write_spef,
+    };
+
+    const KINDS: [(PlacementTreeKind, &str); 3] = [
+        (PlacementTreeKind::Pd, "pd"),
+        (PlacementTreeKind::RsmtGreedy, "rsmt-greedy"),
+        (PlacementTreeKind::RsmtPrecise, "rsmt-precise"),
+    ];
+    for design_name in ["gcd", "picorv32", "jpeg"] {
+        let (tech, lib, db, rc) = placement_probe_design(design_name);
+        let cal_path = design_dir(design_name)
+            .join("runs/placement-tree-probe/calibration.json");
+        let cal_text = std::fs::read_to_string(&cal_path).unwrap_or_else(|e| {
+            panic!(
+                "missing {} ({e}) — run `python3 tests/designs/\
+                 emit_placement_tree_probe.py calibrate` first",
+                cal_path.display()
+            )
+        });
+        let cal: serde_json::Value =
+            serde_json::from_str(&cal_text).expect("calibration.json parse");
+        let fitted = |label: &str| -> PlacementCapModel {
+            let entry = &cal[label];
+            PlacementCapModel {
+                wire_cap_scale: entry["alpha"].as_f64().expect("alpha") as f32,
+                coupling_kappa: entry["kappa"].as_f64().expect("kappa") as f32,
+            }
+        };
+        let out_dir = design_dir(design_name).join("runs/placement-tree-probe");
+        std::fs::create_dir_all(&out_dir).expect("create probe out dir");
+        let emit_one = |label: &str, kind: PlacementTreeKind, model: PlacementCapModel| {
+            let par = estimate_placement_parasitics_kind(&db, &tech, rc, kind, model);
+            let spef = write_spef(&db, &lib, &par).expect("write_spef");
+            let out = out_dir.join(format!("{design_name}.{label}.placement.spef"));
+            std::fs::write(&out, spef).expect("write placement spef");
+            eprintln!("emit {design_name}/{label} -> {}", out.display());
+        };
+        for &(kind, label) in &KINDS {
+            emit_one(label, kind, fitted(label));
+        }
+        emit_one("pd-shipped", PlacementTreeKind::Pd, PlacementCapModel::CALIBRATED);
+    }
 }

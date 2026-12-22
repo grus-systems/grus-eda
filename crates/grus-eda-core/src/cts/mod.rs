@@ -3190,4 +3190,75 @@ mod tests {
         );
         assert_eq!(got, buffer_macro_id(&tech, "sky130_fd_sc_hd__clkbuf_16"));
     }
+
+    /// placement-tree-accuracy Q4: `run_cts` wall time and
+    /// `measure_root` call count per placement-parasitics tree
+    /// constructor, on gcd and picorv32 (jpeg excluded — its CTS
+    /// inputs are probe-derived). Writes
+    /// `tests/designs/<design>/runs/placement-tree-probe/cts.<design>.json`.
+    /// `#[ignore]`d measurement instrument — run in release:
+    ///
+    /// ```text
+    /// cargo test --release -p grus-eda-core placement_tree_probe_cts_runtime \
+    ///     -- --ignored --nocapture
+    /// ```
+    #[test]
+    #[ignore = "measurement probe — see doc comment for invocation"]
+    fn placement_tree_probe_cts_runtime() {
+        use crate::sta::parasitics::PlacementTreeKind;
+        use std::time::Instant;
+
+        const KINDS: [(PlacementTreeKind, &str); 3] = [
+            (PlacementTreeKind::Pd, "pd"),
+            (PlacementTreeKind::RsmtGreedy, "rsmt-greedy"),
+            (PlacementTreeKind::RsmtPrecise, "rsmt-precise"),
+        ];
+        for design_name in ["gcd", "picorv32"] {
+            let Design { tech, lib, db } =
+                load_design(design_name, &format!("{design_name}.placed.def"));
+            let sdc = load_sdc(
+                &design_dir(design_name).join(format!("{design_name}.cts.sdc")),
+            )
+            .expect("cts SDC");
+            let mut ctors = serde_json::Map::new();
+            for &(kind, label) in &KINDS {
+                let mut trial = db.clone();
+                let start = Instant::now();
+                let (report, calls) = super::tree::run_cts_with_tree(
+                    &mut trial,
+                    &tech,
+                    &lib,
+                    &sdc,
+                    &CtsConfig::default(),
+                    kind,
+                )
+                .unwrap_or_else(|e| panic!("{design_name} {label}: run_cts_with_tree: {e}"));
+                assert!(
+                    calls > 0,
+                    "{design_name} {label}: zero measure_root calls — vacuous probe"
+                );
+                ctors.insert(
+                    label.to_string(),
+                    serde_json::json!({
+                        "wall_s": start.elapsed().as_secs_f64(),
+                        "measure_root_calls": calls,
+                        "inserted_instances": report.inserted_instances,
+                    }),
+                );
+            }
+            let out_dir = design_dir(design_name).join("runs/placement-tree-probe");
+            std::fs::create_dir_all(&out_dir).expect("create probe out dir");
+            let out = out_dir.join(format!("cts.{design_name}.json"));
+            std::fs::write(
+                &out,
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "design": design_name,
+                    "ctors": ctors,
+                }))
+                .expect("serialize cts probe"),
+            )
+            .expect("write cts probe json");
+            eprintln!("wrote {}", out.display());
+        }
+    }
 }
