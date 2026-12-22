@@ -67,6 +67,13 @@ Zero-wire STA passes on all five designs. SPEF and placement-RC STA pass on `gcd
 ignored because the residual is the out-of-table extrapolation case confirmed upstream as
 OpenSTA #582; that is a named scope exclusion, not a pass on jpeg.
 
+2026-12-23 (`placement-tree-accuracy`, measurement-only): the placement-parasitics
+per-net cap-ratio spread was tested against RSMT-greedy and RSMT-precise tree
+constructors at per-constructor `(α, κ)` refits — Steiner topology is worse on every
+measured surface, so the residual is now *measured* irreducible by constructor choice
+at this modeling level (and the earlier "PD ≈1.44× routed wirelength" note was
+corrected to ≈1.02). PD stays shipped; details in `docs/results/2026-12.md`.
+
 ### N7 — Power estimation — **PARTIAL**
 
 Microbenchmark, SAIF/VCD, and gcd group-total evidence passes; picorv32 total power at the
