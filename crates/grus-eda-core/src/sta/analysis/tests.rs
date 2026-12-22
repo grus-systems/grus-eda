@@ -8298,6 +8298,10 @@ fn placement_tree_probe_dump() {
         let mut wl_by_ctor: Vec<Vec<Option<NetWork>>> = Vec::with_capacity(KINDS.len());
         let mut par_by_ctor = Vec::with_capacity(KINDS.len());
         let mut est_ms: Vec<f64> = Vec::with_capacity(KINDS.len());
+        // Per-net pass-1 wall time (tree construction + segment walk —
+        // the ctor-dependent share of the estimator; pass 2's RC-tree
+        // assembly is shared). Q4 reports its distribution per design.
+        let mut pass1_ms: Vec<Vec<f64>> = Vec::with_capacity(KINDS.len());
         for &(kind, _label) in &KINDS {
             let t0 = Instant::now();
             let par = estimate_placement_parasitics_kind(
@@ -8308,11 +8312,12 @@ fn placement_tree_probe_dump() {
                 PlacementCapModel::CALIBRATED,
             );
             est_ms.push(t0.elapsed().as_secs_f64() * 1e3);
-            let works: Vec<Option<NetWork>> = (0..n_nets)
+            let timed: Vec<(Option<NetWork>, f64)> = (0..n_nets)
                 .into_par_iter()
                 .map(|i| {
                     let net = NetId(i as u32);
-                    match kind {
+                    let t = Instant::now();
+                    let work = match kind {
                         PlacementTreeKind::Pd => placement_net_work(
                             &db,
                             &tech,
@@ -8325,10 +8330,12 @@ fn placement_tree_probe_dump() {
                         PlacementTreeKind::RsmtPrecise => {
                             placement_net_work(&db, &tech, net, &build_precise_rsmt_points)
                         }
-                    }
+                    };
+                    (work, t.elapsed().as_secs_f64() * 1e3)
                 })
                 .collect();
-            wl_by_ctor.push(works);
+            pass1_ms.push(timed.iter().map(|&(_, ms)| ms).collect());
+            wl_by_ctor.push(timed.into_iter().map(|(w, _)| w).collect());
             par_by_ctor.push(par);
         }
 
@@ -8394,6 +8401,15 @@ fn placement_tree_probe_dump() {
         std::fs::create_dir_all(&out_dir).expect("create probe out dir");
         let jsonl = out_dir.join(format!("estimate.{design_name}.jsonl"));
         std::fs::write(&jsonl, lines).expect("write estimate jsonl");
+        let percentile = |vals: &[f64], q: f64| -> f64 {
+            let mut v = vals.to_vec();
+            v.sort_by(|a, b| a.total_cmp(b));
+            if v.is_empty() {
+                return 0.0;
+            }
+            let idx = ((v.len() - 1) as f64 * q).round() as usize;
+            v[idx.min(v.len() - 1)]
+        };
         let meta = serde_json::json!({
             "design": design_name,
             "dbu_per_micron": db.dbu_per_micron,
@@ -8403,9 +8419,18 @@ fn placement_tree_probe_dump() {
                 let trees = (0..n_nets)
                     .filter(|&i| par_by_ctor[ci].net(NetId(i as u32)).is_some())
                     .count();
+                let p1 = &pass1_ms[ci];
+                let p1_total: f64 = p1.iter().sum();
                 (label.to_string(), serde_json::json!({
                     "est_ms": est_ms[ci],
                     "nets_with_tree": trees,
+                    "pass1_ms": {
+                        "total": p1_total,
+                        "mean": p1_total / p1.len().max(1) as f64,
+                        "p50": percentile(p1, 0.5),
+                        "p90": percentile(p1, 0.9),
+                        "p99": percentile(p1, 0.99),
+                    },
                 }))
             }).collect::<serde_json::Map<_, _>>(),
         });
