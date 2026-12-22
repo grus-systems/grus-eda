@@ -13,7 +13,7 @@ The chronological verification log is split by month so the index stays readable
 | month | entries | file |
 |---|---:|---|
 | 2026-11 | 169 | [`results/2026-11.md`](results/2026-11.md) |
-| 2026-12 | 112 | [`results/2026-12.md`](results/2026-12.md) |
+| 2026-12 | 113 | [`results/2026-12.md`](results/2026-12.md) |
 
 Rules for new entries:
 
@@ -27,6 +27,7 @@ Rules for new entries:
 
 ## Latest dated entries
 
+- 2026-12-23 — placement-rc-model: placement-parasitics cap model recalibrated to routed extraction — class-total cap ratio gcd 1.90→1.00, picorv32 2.17→1.13, jpeg-ours 1.95→1.05; STA slack delta gcd 151→9 ps, picorv32 1396→261 ps (v0.18.29) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-22 — guide-rc-model: guide-parasitics cap model recalibrated to routed extraction (α=0.36 wire scale + κ=1.15e-4 density coupling) — slack error jpeg 41.5→19.0 ns, picorv32 0.92→0.21 ns; clock cap ratio converges 1.31→1.03 while signal holds ~0.87 (v0.18.28) ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-08 — n7-activity-golden: first per-pin OpenSTA activity golden on picorv32 — divergence tracks `still_moving` (H3), measurement-only ([`results/2026-12.md`](results/2026-12.md))
 - 2026-12-08 — n7-cyclic-iterate: OpenSTA per-pin activity lies on our iterate trajectory — `iteration-semantics`, `CYCLIC_MAX_SWEEPS` 512→96 ships (v0.18.18) ([`results/2026-12.md`](results/2026-12.md))

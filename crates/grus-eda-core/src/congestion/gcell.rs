@@ -110,25 +110,7 @@ impl GCellGrid {
         gcell_tracks_override: Option<i32>,
     ) -> Self {
         let (origin_x_dbu, origin_y_dbu, gcell_w_dbu, gcell_h_dbu, nx, ny) =
-            if !design_db.gcell_grids.is_empty() && gcell_tracks_override.is_none() {
-                let gx = design_db.gcell_grids.iter().find(|g| g.is_x);
-                let gy = design_db.gcell_grids.iter().find(|g| !g.is_x);
-                if let (Some(x_grid), Some(y_grid)) = (gx, gy) {
-                    let ox = x_grid.start_dbu;
-                    let oy = y_grid.start_dbu;
-                    let gw = x_grid.step_dbu;
-                    let gh = y_grid.step_dbu;
-                    // `DO` is the column/row count in OpenROAD's
-                    // convention (`getGridX` has one entry per column).
-                    let num_x = x_grid.num_cells.max(1) as usize;
-                    let num_y = y_grid.num_cells.max(1) as usize;
-                    (ox, oy, gw, gh, num_x, num_y)
-                } else {
-                    Self::compute_default_grid(design_db, tech_db, gcell_tracks_override)
-                }
-            } else {
-                Self::compute_default_grid(design_db, tech_db, gcell_tracks_override)
-            };
+            grid_geometry(design_db, tech_db, gcell_tracks_override);
 
         let num_h_edges = ny * (nx.saturating_sub(1));
         let num_v_edges = (ny.saturating_sub(1)) * nx;
@@ -442,6 +424,37 @@ impl GCellGrid {
         let ny = (((design_db.die_area.yh - oy) / gcell_h_dbu).max(1)) as usize;
         (ox, oy, gcell_w_dbu, gcell_h_dbu, nx, ny)
     }
+}
+
+/// Grid geometry only — origin, step, and cell counts — without the
+/// congestion-capacity sweep `GCellGrid::build` pays for. DEF
+/// `GCELLGRID` rows win over `compute_default_grid` unless an override
+/// is set; single source so the two cannot drift. Callers that need
+/// per-cell `gcell_x`/`gcell_y` mapping (the placement cap-density
+/// field) use this instead of building a full `GCellGrid` inside hot
+/// loops like CTS `measure_root`.
+pub(crate) fn grid_geometry(
+    design_db: &DesignDb,
+    tech_db: &TechDb,
+    gcell_tracks_override: Option<i32>,
+) -> (i32, i32, i32, i32, usize, usize) {
+    if !design_db.gcell_grids.is_empty() && gcell_tracks_override.is_none() {
+        let gx = design_db.gcell_grids.iter().find(|g| g.is_x);
+        let gy = design_db.gcell_grids.iter().find(|g| !g.is_x);
+        if let (Some(x_grid), Some(y_grid)) = (gx, gy) {
+            // `DO` is the column/row count in OpenROAD's
+            // convention (`getGridX` has one entry per column).
+            return (
+                x_grid.start_dbu,
+                y_grid.start_dbu,
+                x_grid.step_dbu,
+                y_grid.step_dbu,
+                x_grid.num_cells.max(1) as usize,
+                y_grid.num_cells.max(1) as usize,
+            );
+        }
+    }
+    GCellGrid::compute_default_grid(design_db, tech_db, gcell_tracks_override)
 }
 
 #[cfg(test)]

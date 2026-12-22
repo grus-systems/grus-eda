@@ -24,6 +24,7 @@ tests/designs/picorv32/picorv32.rcx.spef
 tests/designs/picorv32/picorv32.guide.spef
 tests/designs/picorv32/picorv32.guide.ours.spef
 tests/designs/picorv32/picorv32.guide.sta.reference.json
+tests/designs/picorv32/picorv32.placement.ours.spef
 tests/designs/picorv32/picorv32.drc.rpt
 tests/designs/picorv32/picorv32.orient.def
 tests/designs/picorv32/picorv32.util65.def
