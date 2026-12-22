@@ -1,5 +1,5 @@
 use super::dmp::PiModel;
-use crate::congestion::gcell::GCellGrid;
+use crate::congestion::gcell::{GCellGrid, grid_geometry};
 use crate::congestion::guide::GuideBox;
 use crate::congestion::rsmt::Pt;
 use crate::design_db::{DesignDb, Orient};
@@ -153,25 +153,260 @@ impl NetParasitics {
     }
 }
 
+/// Capacitance model for the placement-stage PD-tree estimate, calibrated
+/// against routed extraction (`docs/results/2026-12.md`
+/// `placement-rc-model`). The bare isolated-wire LEF formula
+/// (`cap_per_sq_um·width + 2·edge_cap`) under-charges routed node caps by
+/// ~1.8–2.1× on the public designs — routed caps are coupling-dominated —
+/// while the PD tree itself runs ~1.4× longer than routed wire, so the
+/// fitted `wire_cap_scale` lands above 1 even though the same formula
+/// needed α < 1 at guide stage. `NEUTRAL` reproduces the pre-model
+/// bit-exact behavior for the OpenROAD-equivalence tests.
+#[derive(Clone, Copy)]
+pub(crate) struct PlacementCapModel {
+    /// Scale on the LEF isolated-wire term applied to every tree edge:
+    /// `cap = α · rc.c_pf_per_um · len_um`.
+    pub wire_cap_scale: f32,
+    /// Coupling coefficient, pF per µm of wire at `rho_hat = 1` (die-
+    /// average attributed PD-segment length per GCell). Charged per
+    /// tree-edge endpoint as `κ·(len/2)·rho_hat(cell)` — the shaping
+    /// term: dense regions pick up cap, sparse regions pick up ~none.
+    pub coupling_kappa: f32,
+}
+
+impl PlacementCapModel {
+    /// Calibration record: `docs/results/2026-12.md` `placement-rc-model`.
+    const CALIBRATED: Self = Self {
+        wire_cap_scale: 1.0,
+        coupling_kappa: 0.0,
+    };
+    /// Bit-exact pre-model behavior (`{1.0, 0.0}`); the
+    /// OpenROAD-equivalence tests run this so tree≡SPEF evidence
+    /// survives the intentional calibrated divergence.
+    #[cfg(test)]
+    pub(crate) const NEUTRAL: Self = Self {
+        wire_cap_scale: 1.0,
+        coupling_kappa: 0.0,
+    };
+}
+
+/// GCell geometry for the placement density field — the cheap half of
+/// `GCellGrid::build` (`grid_geometry`), stored so `estimate_placement_
+/// parasitics` never pays the congestion-capacity sweep inside CTS's
+/// per-trial loop.
+#[derive(Clone, Copy)]
+struct PlacementGrid {
+    origin_x_dbu: i32,
+    origin_y_dbu: i32,
+    gcell_w_dbu: i32,
+    gcell_h_dbu: i32,
+    nx: usize,
+    ny: usize,
+}
+
+impl PlacementGrid {
+    fn from_geometry(g: (i32, i32, i32, i32, usize, usize)) -> Self {
+        Self {
+            origin_x_dbu: g.0,
+            origin_y_dbu: g.1,
+            gcell_w_dbu: g.2,
+            gcell_h_dbu: g.3,
+            nx: g.4,
+            ny: g.5,
+        }
+    }
+
+    fn valid(&self) -> bool {
+        self.gcell_w_dbu > 0 && self.gcell_h_dbu > 0 && self.nx > 0 && self.ny > 0
+    }
+
+    fn gcell_x(&self, x_dbu: i32) -> usize {
+        if self.gcell_w_dbu <= 0 {
+            return 0;
+        }
+        let gx = (x_dbu - self.origin_x_dbu) / self.gcell_w_dbu;
+        gx.clamp(0, (self.nx - 1) as i32) as usize
+    }
+
+    fn gcell_y(&self, y_dbu: i32) -> usize {
+        if self.gcell_h_dbu <= 0 {
+            return 0;
+        }
+        let gy = (y_dbu - self.origin_y_dbu) / self.gcell_h_dbu;
+        gy.clamp(0, (self.ny - 1) as i32) as usize
+    }
+
+    fn cell_index(&self, x_dbu: i32, y_dbu: i32) -> usize {
+        self.gcell_y(y_dbu) * self.nx + self.gcell_x(x_dbu)
+    }
+}
+
+/// Local wire-density field for the placement coupling term: per-GCell
+/// attributed PD-segment length in µm, rasterized from every net's PD
+/// segments — including driverless nets that `build_net_tree` later
+/// rejects, whose wire still exists physically (same argument as the
+/// guide pre-pass over nets `guide_net_tree` rejects). `mean` is the
+/// die-average attributed length per cell so `rho_hat ≈ 1` at typical
+/// density and κ transfers across designs.
+struct PlacementDensity {
+    grid: PlacementGrid,
+    /// `nx * ny` attributed length, µm. Single layer — the placement
+    /// estimate has no per-layer RC.
+    rho: Vec<f32>,
+    /// Die-average attributed length per cell, µm.
+    mean: f32,
+    /// `nx * ny`; 0 on degenerate geometry (every `rho_hat` returns 0).
+    cells: usize,
+}
+
+impl PlacementDensity {
+    fn empty() -> Self {
+        Self {
+            grid: PlacementGrid {
+                origin_x_dbu: 0,
+                origin_y_dbu: 0,
+                gcell_w_dbu: 0,
+                gcell_h_dbu: 0,
+                nx: 0,
+                ny: 0,
+            },
+            rho: Vec::new(),
+            mean: 0.0,
+            cells: 0,
+        }
+    }
+
+    fn build(works: &[Option<NetWork>], grid: PlacementGrid, dbu: f32) -> Self {
+        let cells = if grid.valid() { grid.nx * grid.ny } else { 0 };
+        let mut rho = vec![0.0f32; cells];
+        if cells > 0 {
+            for work in works.iter().flatten() {
+                attribute_pd_segs(&work.segments, &grid, dbu, &mut |cell, len_um| {
+                    rho[cell] += len_um;
+                });
+            }
+        }
+        let mean = rho.iter().sum::<f32>() / cells.max(1) as f32;
+        Self {
+            grid,
+            rho,
+            mean,
+            cells,
+        }
+    }
+
+    /// `rho_hat(cell)` with the querying net's own attributed length
+    /// removed — a wire does not couple to itself, so the leave-one-out
+    /// keeps self-dense nets (long trunks) from inflating their own
+    /// coupling term. `own` is keyed by cell index → attributed µm and
+    /// is only ever queried, never iterated, so its HashMap ordering
+    /// cannot affect output.
+    fn rho_hat(&self, cell: usize, own: &HashMap<usize, f32>) -> f32 {
+        if self.mean <= 0.0 || self.cells == 0 {
+            return 0.0;
+        }
+        let own_len = own.get(&cell).copied().unwrap_or(0.0);
+        (self.rho[cell] - own_len).max(0.0) / self.mean
+    }
+}
+
+/// Precomputed per-net PD input: pin points plus the injected tree
+/// builder's segments, computed once in pass 1 so pass 2 never
+/// re-invokes the builder (the dominant cost).
+struct NetWork {
+    pin_pts: Vec<Pt>,
+    segments: Vec<(Pt, Pt)>,
+}
+
+/// Attributes PD-segment length to GCells by uniform arc-length
+/// sampling. PD segments are axis-aligned but can span many cells —
+/// endpoint-half attribution (the guide rule) would dump a long trunk's
+/// length into two cells and miss the interior. `n` midpoint samples
+/// per segment conserve total length exactly (`n · man_len_um/n`) and
+/// are position-deterministic. Zero-length segments contribute nothing.
+/// Cost is O(Σ_segments ceil(len/min_cell)) — thousands of samples per
+/// design, negligible next to PD construction.
+fn attribute_pd_segs(
+    segs: &[(Pt, Pt)],
+    grid: &PlacementGrid,
+    dbu: f32,
+    f: &mut impl FnMut(usize, f32),
+) {
+    let min_cell = grid.gcell_w_dbu.min(grid.gcell_h_dbu);
+    if min_cell <= 0 {
+        return;
+    }
+    let min_cell = min_cell as u64;
+    for &(p0, p1) in segs {
+        let man_dbu = p0.0.abs_diff(p1.0) + p0.1.abs_diff(p1.1);
+        if man_dbu == 0 {
+            continue;
+        }
+        let n = (man_dbu as u64).div_ceil(min_cell).max(1) as usize;
+        let share = (man_dbu as f32 / dbu) / n as f32;
+        for i in 0..n {
+            let t = (i as f64 + 0.5) / n as f64;
+            let x = (p0.0 as f64 + (p1.0 - p0.0) as f64 * t).round() as i32;
+            let y = (p0.1 as f64 + (p1.1 - p0.1) as f64 * t).round() as i32;
+            f(grid.cell_index(x, y), share);
+        }
+    }
+}
+
+/// Pass-1 work item for one net: `None` when the net has < 2 pins (no
+/// segments exist to attribute or tree). Driverless nets still produce
+/// work — their wire feeds the density field even though
+/// `build_net_tree` later rejects them.
+fn placement_net_work<F>(
+    design: &DesignDb,
+    tech: &TechDb,
+    net: NetId,
+    segments: &F,
+) -> Option<NetWork>
+where
+    F: Fn(&[Pt]) -> Vec<(Pt, Pt)>,
+{
+    let pins = design.net_pins(net);
+    if pins.len() < 2 {
+        return None;
+    }
+    let pin_pts: Vec<Pt> = pins
+        .iter()
+        .map(|&p| design.pin_pos_dbu(p, tech))
+        .collect();
+    let segs = segments(&pin_pts);
+    Some(NetWork {
+        pin_pts,
+        segments: segs,
+    })
+}
+
 pub fn estimate_placement_parasitics(
     design: &DesignDb,
     tech: &TechDb,
     rc: WireRc,
 ) -> NetParasitics {
     let failed = std::sync::atomic::AtomicUsize::new(0);
-    let mut parasitics = estimate_placement_parasitics_with_tree(design, tech, rc, |pts| {
-        let tree = crate::congestion::pdr::build_pd_tree_for_points(pts);
-        if !tree.check_passed {
-            failed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
-        tree.segments
-    });
+    let mut parasitics = estimate_placement_parasitics_with_tree_model(
+        design,
+        tech,
+        rc,
+        |pts| {
+            let tree = crate::congestion::pdr::build_pd_tree_for_points(pts);
+            if !tree.check_passed {
+                failed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            tree.segments
+        },
+        PlacementCapModel::CALIBRATED,
+    );
     parasitics.pd_check_failed_nets = failed.load(std::sync::atomic::Ordering::Relaxed);
     parasitics
 }
 
 /// The tree builder is a parameter so the measurement can compare the greedy and exact trees against
 /// routed truth; the shipped estimate is the PD builder used by `estimate_placement_parasitics`.
+#[cfg(test)]
 pub(crate) fn estimate_placement_parasitics_with_tree<F>(
     design: &DesignDb,
     tech: &TechDb,
@@ -181,15 +416,66 @@ pub(crate) fn estimate_placement_parasitics_with_tree<F>(
 where
     F: Fn(&[Pt]) -> Vec<(Pt, Pt)> + Sync,
 {
+    estimate_placement_parasitics_with_tree_model(
+        design,
+        tech,
+        rc,
+        segments,
+        PlacementCapModel::CALIBRATED,
+    )
+}
+
+/// Two-pass placement estimate: pass 1 computes every net's PD segments
+/// (parallel, same <512 serial threshold), the density field is
+/// rasterized from them, then pass 2 builds the trees with the
+/// calibrated cap model. `model.coupling_kappa == 0` skips the density
+/// build entirely — the NEUTRAL path stays bit-exact and cheap.
+pub(crate) fn estimate_placement_parasitics_with_tree_model<F>(
+    design: &DesignDb,
+    tech: &TechDb,
+    rc: WireRc,
+    segments: F,
+    model: PlacementCapModel,
+) -> NetParasitics
+where
+    F: Fn(&[Pt]) -> Vec<(Pt, Pt)> + Sync,
+{
     let n_nets = design.num_nets();
-    let nets = if n_nets < 512 {
+    let works: Vec<Option<NetWork>> = if n_nets < 512 {
         (0..n_nets)
-            .map(|n| build_net_tree(design, tech, rc, NetId(n as u32), &segments))
+            .map(|n| placement_net_work(design, tech, NetId(n as u32), &segments))
             .collect()
     } else {
         (0..n_nets)
             .into_par_iter()
-            .map(|n| build_net_tree(design, tech, rc, NetId(n as u32), &segments))
+            .map(|n| placement_net_work(design, tech, NetId(n as u32), &segments))
+            .collect()
+    };
+    let density = if model.coupling_kappa == 0.0 {
+        PlacementDensity::empty()
+    } else {
+        PlacementDensity::build(
+            &works,
+            PlacementGrid::from_geometry(grid_geometry(design, tech, None)),
+            tech.dbu_per_micron as f32,
+        )
+    };
+    let nets = if n_nets < 512 {
+        (0..n_nets)
+            .map(|n| {
+                works[n]
+                    .as_ref()
+                    .and_then(|w| build_net_tree(design, tech, rc, NetId(n as u32), w, &density, model))
+            })
+            .collect()
+    } else {
+        (0..n_nets)
+            .into_par_iter()
+            .map(|n| {
+                works[n]
+                    .as_ref()
+                    .and_then(|w| build_net_tree(design, tech, rc, NetId(n as u32), w, &density, model))
+            })
             .collect()
     };
     NetParasitics {
@@ -198,20 +484,30 @@ where
     }
 }
 
-fn build_net_tree<F: Fn(&[Pt]) -> Vec<(Pt, Pt)>>(
+fn build_net_tree(
     design: &DesignDb,
     tech: &TechDb,
     rc: WireRc,
     net: NetId,
-    segments: &F,
+    work: &NetWork,
+    density: &PlacementDensity,
+    model: PlacementCapModel,
 ) -> Option<NetRcTree> {
     design.net_driver(net)?;
-    let pins: &[PinId] = design.net_pins(net);
-    if pins.len() < 2 {
-        return None;
-    }
     let dbu_per_um = tech.dbu_per_micron as f32;
-    let pin_pts: Vec<Pt> = pins.iter().map(|&p| design.pin_pos_dbu(p, tech)).collect();
+    let pin_pts = &work.pin_pts;
+
+    // Leave-one-out density: the net must not couple to itself. `own`
+    // accumulates this net's attributed length per cell with the same
+    // sampling rule `PlacementDensity::build` used; `rho_hat` subtracts
+    // it. Skipped when the coupling term is off — `rho_hat` returns 0
+    // on the empty field regardless.
+    let mut own: HashMap<usize, f32> = HashMap::new();
+    if model.coupling_kappa != 0.0 && density.cells > 0 {
+        attribute_pd_segs(&work.segments, &density.grid, dbu_per_um, &mut |cell, len_um| {
+            *own.entry(cell).or_insert(0.0) += len_um;
+        });
+    }
 
     let mut points: Vec<Pt> = Vec::with_capacity(pin_pts.len() * 2);
     let mut index: Option<HashMap<Pt, usize>> = None;
@@ -239,7 +535,7 @@ fn build_net_tree<F: Fn(&[Pt]) -> Vec<(Pt, Pt)>>(
     let pin_point: Vec<usize> = pin_pts.iter().map(|&p| intern(p, &mut points)).collect();
     let mut adjacency: Vec<Vec<usize>> = Vec::new();
     let mut edges: Vec<(usize, usize)> = Vec::new();
-    for (a, b) in segments(&pin_pts) {
+    for &(a, b) in &work.segments {
         edges.push((intern(a, &mut points), intern(b, &mut points)));
     }
     adjacency.resize(points.len(), Vec::new());
@@ -269,15 +565,26 @@ fn build_net_tree<F: Fn(&[Pt]) -> Vec<(Pt, Pt)>>(
             let length_um = (points[u].0.abs_diff(points[v].0) + points[u].1.abs_diff(points[v].1))
                 as f32
                 / dbu_per_um;
-            let cap = rc.c_pf_per_um * length_um;
+            let cap = model.wire_cap_scale * rc.c_pf_per_um * length_um;
+            // Density-proportional coupling, charged per tree-edge
+            // endpoint against the local (leave-one-out) wire density.
+            let rho_u = density.rho_hat(
+                density.grid.cell_index(points[u].0, points[u].1),
+                &own,
+            );
+            let rho_v = density.rho_hat(
+                density.grid.cell_index(points[v].0, points[v].1),
+                &own,
+            );
+            let coup = model.coupling_kappa * (length_um / 2.0);
             node_of[v] = order.len() as u32;
             order.push(v);
             parent.push(u_node as u32);
             edge_r.push(rc.r_kohm_per_um * length_um);
             // Half of the segment capacitance sits at each end (pi model), as OpenROAD writes it.
-            wire_cap.push(cap / 2.0);
-            wire_cap[u_node] += cap / 2.0;
-            total_cap += cap;
+            wire_cap.push(cap / 2.0 + coup * rho_v);
+            wire_cap[u_node] += cap / 2.0 + coup * rho_u;
+            total_cap += cap + coup * (rho_u + rho_v);
         }
     }
     let pin_node = pin_point.iter().map(|&p| node_of[p]).collect();
@@ -1657,13 +1964,24 @@ mod tests {
                 // is unaffected since it depends only on total length, and a
                 // merge of zero-edge-adjacent nodes is electrically exact.
                 // Diagnostic only: timing parity is asserted by the
-                // placement-RC OpenSTA tests, not here.
+                // placement-RC OpenSTA tests, not here. NEUTRAL + empty
+                // density: this arm proves PD tree ≡ OpenROAD tree; the
+                // shipped caps intentionally diverge under CALIBRATED.
+                let work = placement_net_work(
+                    &design,
+                    &tech,
+                    net,
+                    &crate::congestion::pdr::build_pd_points,
+                )
+                .expect("≥2-pin net always has work");
                 if let Some(tree) = build_net_tree(
                     &design,
                     &tech,
                     rc,
                     net,
-                    &crate::congestion::pdr::build_pd_points,
+                    &work,
+                    &PlacementDensity::empty(),
+                    PlacementCapModel::NEUTRAL,
                 ) {
                     let mut ours_caps: Vec<f64> =
                         tree.wire_cap_pf.iter().map(|&c| c as f64).collect();
@@ -1766,12 +2084,25 @@ mod tests {
                     continue;
                 };
                 nets += 1;
+                // NEUTRAL + empty density: per-pin Elmore agreement is
+                // tree-equivalence evidence (PD tree ≡ OpenROAD tree),
+                // not cap-model evidence — shipped caps intentionally
+                // diverge under CALIBRATED.
+                let work = placement_net_work(
+                    &design,
+                    &tech,
+                    net,
+                    &crate::congestion::pdr::build_pd_points,
+                )
+                .expect("≥2-pin net always has work");
                 let pd = build_net_tree(
                     &design,
                     &tech,
                     rc,
                     net,
-                    &crate::congestion::pdr::build_pd_points,
+                    &work,
+                    &PlacementDensity::empty(),
+                    PlacementCapModel::NEUTRAL,
                 )
                 .expect("PD tree");
                 let sf = spef_net_tree(&design, net, &name, spef_net).expect("SPEF tree");

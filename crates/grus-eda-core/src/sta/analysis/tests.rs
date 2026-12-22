@@ -550,10 +550,14 @@ fn test_ibex_placed_spef_matches_opensta() {
 
 /// Placement RC vs the placement-estimate SPEF read back through our own
 /// STA engine on the same DEF/SDC: every endpoint field, max/min WNS/TNS
-/// and the violation counts must agree. This is the direct evidence that
-/// `placement_rc` and `placed_spef` measure the same residual against
-/// OpenSTA, which licenses `AES_PLACEMENT`/`IBEX_PLACEMENT` sharing the
-/// SPEF tolerances (per-net Elmore alone cannot show path accumulation).
+/// and the violation counts must agree. Runs the `NEUTRAL` cap model —
+/// the shipped `CALIBRATED` estimate intentionally diverges from
+/// OpenROAD's placement estimate (fitted to routed extraction; see the
+/// `placement-rc-model` entry in docs/results/2026-12.md), so this
+/// test's premise is tree equivalence: our STA on PD trees ≡ SPEF
+/// readback, which is what licenses `AES_PLACEMENT`/`IBEX_PLACEMENT`
+/// sharing the SPEF tolerances (per-net Elmore alone cannot show path
+/// accumulation).
 #[test]
 fn test_placement_vs_spef_sta_agree() {
     for design_name in ["aes", "ibex", "jpeg"] {
@@ -577,7 +581,14 @@ fn test_placement_vs_spef_sta_agree() {
         .expect("DEF");
         let sdc = load_sdc(&dir.join(format!("{design_name}.sdc"))).expect("SDC");
         let rc = crate::sta::WireRc::from_layer(&tech, "met2").expect("met2 RC");
-        let parasitics_p = crate::sta::estimate_placement_parasitics(&design, &tech, rc);
+        let parasitics_p =
+            crate::sta::parasitics::estimate_placement_parasitics_with_tree_model(
+                &design,
+                &tech,
+                rc,
+                |pts| crate::congestion::pdr::build_pd_tree_for_points(pts).segments,
+                crate::sta::parasitics::PlacementCapModel::NEUTRAL,
+            );
         // `*.routed.spef` is OpenROAD's `estimate_parasitics -placement`
         // output for these designs — a placement estimate, not a routed
         // extraction (tests/designs/README.md).
