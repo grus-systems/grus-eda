@@ -193,10 +193,11 @@ impl Tol {
     /// Placement trees are OpenROAD's Prim-Dijkstra output (edge-identical to its SPEF on all
     /// five designs), but the shipped cap model is calibrated to routed extraction, not to
     /// OpenROAD's placement estimate — the `placement_rc` golden intentionally diverges
-    /// (docs/results/2026-12.md `placement-rc-model`). Measured 2026-12-23 vs that golden:
-    /// max |arr| 0.318 ns, max |slack| 0.269 ns, max slew rel 0.39 — the bands below hold
-    /// those residuals; tree≡SPEF evidence lives in `test_pd_vs_spef_parasitics_agree`
-    /// under `NEUTRAL`.
+    /// (docs/results/2026-12.md `placement-rc-model`, constants re-fit by
+    /// `placement-rc-recalibrate`). Measured 2026-12-23 vs that golden under
+    /// `CALIBRATED = (1.04, 5.7e-5)`: max |arr| 0.364 ns, max |slack| 0.312 ns,
+    /// max slew rel 0.47 — the bands below hold those residuals; tree≡SPEF
+    /// evidence lives in `test_pd_vs_spef_parasitics_agree` under `NEUTRAL`.
     const GCD_PLACEMENT: Tol = Tol {
         arr_abs_ns: 0.4,
         slack_abs_ns: 0.35,
@@ -230,10 +231,11 @@ impl Tol {
     };
     /// picorv32 placement RC diverges from the `placement_rc` golden for the
     /// same reason as `GCD_PLACEMENT` — calibrated caps vs OpenROAD's
-    /// under-charging placement estimate. Measured 2026-12-23: max |arr|
-    /// 2.16 ns, max |slack| 2.12 ns, max slew rel 1.49, |TNS| diff 330 ns
-    /// (ours -422 vs ref -92 — OpenROAD's estimate is the optimistic one;
-    /// vs routed extraction our slack delta is ~0.26 ns median).
+    /// under-charging placement estimate. Measured 2026-12-23 under
+    /// `CALIBRATED = (1.04, 5.7e-5)` (`placement-rc-recalibrate`): max |arr|
+    /// 2.36 ns, max |slack| 2.32 ns, max slew rel 1.64, |TNS| diff 397 ns
+    /// (ours -489 vs ref -92 — OpenROAD's estimate is the optimistic one;
+    /// vs routed extraction our slack delta is 0.145 ns median).
     const PICORV32_PLACEMENT: Tol = Tol {
         arr_abs_ns: 2.8,
         slack_abs_ns: 2.8,
@@ -244,9 +246,10 @@ impl Tol {
     /// aes placement RC shares `AES_SPEF`'s tolerance no longer: the PD
     /// trees are edge-identical to OpenROAD's SPEF but the calibrated cap
     /// model intentionally diverges from its placement estimate
-    /// (placement-rc-model). Measured 2026-12-23 vs the `placement_rc`
-    /// golden: max |arr| 2.00 ns, max |slack| 2.01 ns, max slew rel 1.36,
-    /// |TNS| diff 276 ns.
+    /// (placement-rc-model, constants re-fit by `placement-rc-recalibrate`).
+    /// Measured 2026-12-23 under `CALIBRATED = (1.04, 5.7e-5)` vs the
+    /// `placement_rc` golden: max |arr| 2.17 ns, max |slack| 2.19 ns,
+    /// max slew rel 1.43, |TNS| diff 295 ns.
     const AES_PLACEMENT: Tol = Tol {
         arr_abs_ns: 2.6,
         slack_abs_ns: 2.6,
@@ -267,9 +270,10 @@ impl Tol {
     /// _10092_/Y fall at 4.3-5.2 ns input slew) and slews within 5.09%.
     /// ibex placement RC no longer shares the SPEF tolerance: calibrated
     /// caps vs OpenROAD's under-charging placement estimate. Measured
-    /// 2026-12-23 vs the `placement_rc` golden: max |arr| 6.11 ns, max
-    /// |slack| 6.08 ns, max slew rel 2.01, TNS rel diff 0.42 (|TNS| diff
-    /// 8850 ns on a -21,282 ns reference).
+    /// 2026-12-23 under `CALIBRATED = (1.04, 5.7e-5)`
+    /// (`placement-rc-recalibrate`) vs the `placement_rc` golden: max
+    /// |arr| 6.75 ns, max |slack| 6.71 ns, max slew rel 2.05, TNS rel
+    /// diff 0.46 (|TNS| diff 9772 ns on a -21,282 ns reference).
     const IBEX_PLACEMENT: Tol = Tol {
         arr_abs_ns: 8.0,
         slack_abs_ns: 8.0,
@@ -509,10 +513,12 @@ fn test_aes_zero_wire_matches_opensta() {
 }
 
 /// `AES_PLACEMENT` is an independent re-pin measured 2026-12-23 vs the
-/// `placement_rc` golden (max |arr| 2.00 ns, max |slack| 2.01 ns, max slew
-/// rel 1.36, |TNS| diff 276 ns): the PD trees are still edge-identical to
-/// OpenROAD's SPEF, but the shipped caps intentionally diverge from its
-/// placement estimate (placement-rc-model). See docs/results/2026-12.md.
+/// `placement_rc` golden under `CALIBRATED = (1.04, 5.7e-5)`
+/// (max |arr| 2.17 ns, max |slack| 2.19 ns, max slew rel 1.43, |TNS|
+/// diff 295 ns): the PD trees are still edge-identical to OpenROAD's
+/// SPEF, but the shipped caps intentionally diverge from its
+/// placement estimate (placement-rc-model, re-fit by
+/// placement-rc-recalibrate). See docs/results/2026-12.md.
 #[test]
 fn test_aes_placement_rc_matches_opensta() {
     compare_design_with_opensta("aes", "placement_rc", Rc::Placement, Tol::AES_PLACEMENT);
@@ -564,10 +570,11 @@ fn test_ibex_zero_wire_matches_opensta() {
 }
 
 /// `IBEX_PLACEMENT` is an independent re-pin measured 2026-12-23 vs the
-/// `placement_rc` golden (max |arr| 6.11 ns, max |slack| 6.08 ns, max slew
-/// rel 2.01, TNS rel diff 0.42): the shipped caps intentionally diverge
-/// from OpenROAD's placement estimate (placement-rc-model). See
-/// docs/results/2026-12.md.
+/// `placement_rc` golden under `CALIBRATED = (1.04, 5.7e-5)`
+/// (max |arr| 6.75 ns, max |slack| 6.71 ns, max slew rel 2.05, TNS rel
+/// diff 0.46): the shipped caps intentionally diverge from OpenROAD's
+/// placement estimate (placement-rc-model, re-fit by
+/// placement-rc-recalibrate). See docs/results/2026-12.md.
 #[test]
 fn test_ibex_placement_rc_matches_opensta() {
     compare_design_with_opensta("ibex", "placement_rc", Rc::Placement, Tol::IBEX_PLACEMENT);
