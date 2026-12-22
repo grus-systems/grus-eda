@@ -142,8 +142,12 @@ pub struct NetParasitics {
     nets: Vec<Option<NetRcTree>>,
     /// Nets whose placement PD tree failed OpenROAD's `checkTree`: OpenROAD would
     /// build those with FLUTE, we still use the PD tree, so our estimate diverges
-    /// from `estimate_parasitics -placement` on them. Always 0 for SPEF parasitics
-    /// and for the A/B tree builders; 0 on all five public designs.
+    /// from `estimate_parasitics -placement` on them. The count covers only nets
+    /// that produce a tree — driverless nets' PD segments still feed the density
+    /// field, but their check status is not counted because no tree is used.
+    /// Always 0 for SPEF parasitics and for the A/B tree builders, whose injected
+    /// segment builders do not surface `check_passed`; 0 on all five public
+    /// designs.
     pub pd_check_failed_nets: usize,
 }
 
@@ -353,10 +357,36 @@ fn attribute_pd_segs(
     }
 }
 
+/// Pin points for one net, or `None` when it has < 2 pins (no segments
+/// exist to attribute or tree).
+fn net_pin_pts(design: &DesignDb, tech: &TechDb, net: NetId) -> Option<Vec<Pt>> {
+    let pins = design.net_pins(net);
+    (pins.len() >= 2).then(|| {
+        pins.iter()
+            .map(|&p| design.pin_pos_dbu(p, tech))
+            .collect()
+    })
+}
+
+/// `<512` nets run serially; larger designs dispatch over rayon. Indexed
+/// order is preserved either way.
+fn map_net_indices<T, F>(n_nets: usize, f: F) -> Vec<T>
+where
+    F: Fn(usize) -> T + Sync + Send,
+    T: Send,
+{
+    if n_nets < 512 {
+        (0..n_nets).map(f).collect()
+    } else {
+        (0..n_nets).into_par_iter().map(f).collect()
+    }
+}
+
 /// Pass-1 work item for one net: `None` when the net has < 2 pins (no
 /// segments exist to attribute or tree). Driverless nets still produce
 /// work — their wire feeds the density field even though
 /// `build_net_tree` later rejects them.
+#[cfg(test)]
 fn placement_net_work<F>(
     design: &DesignDb,
     tech: &TechDb,
@@ -366,18 +396,34 @@ fn placement_net_work<F>(
 where
     F: Fn(&[Pt]) -> Vec<(Pt, Pt)>,
 {
-    let pins = design.net_pins(net);
-    if pins.len() < 2 {
-        return None;
-    }
-    let pin_pts: Vec<Pt> = pins
-        .iter()
-        .map(|&p| design.pin_pos_dbu(p, tech))
-        .collect();
+    let pin_pts = net_pin_pts(design, tech, net)?;
     let segs = segments(&pin_pts);
     Some(NetWork {
         pin_pts,
         segments: segs,
+    })
+}
+
+/// Shipped-path pass-1 work item: calls the PD builder directly because
+/// the `Fn(&[Pt]) -> Vec<(Pt, Pt)>` boundary does not surface
+/// `check_passed`. Failures are counted only for nets that produce a
+/// tree — the pre-two-pass semantics, where the builder ran inside
+/// `build_net_tree` after the `net_driver` gate. Driverless nets still
+/// contribute their segments to the density field.
+fn placement_net_work_pd(
+    design: &DesignDb,
+    tech: &TechDb,
+    net: NetId,
+    failed: &std::sync::atomic::AtomicUsize,
+) -> Option<NetWork> {
+    let pin_pts = net_pin_pts(design, tech, net)?;
+    let tree = crate::congestion::pdr::build_pd_tree_for_points(&pin_pts);
+    if design.net_driver(net).is_some() && !tree.check_passed {
+        failed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    Some(NetWork {
+        pin_pts,
+        segments: tree.segments,
     })
 }
 
@@ -387,19 +433,11 @@ pub fn estimate_placement_parasitics(
     rc: WireRc,
 ) -> NetParasitics {
     let failed = std::sync::atomic::AtomicUsize::new(0);
-    let mut parasitics = estimate_placement_parasitics_with_tree_model(
-        design,
-        tech,
-        rc,
-        |pts| {
-            let tree = crate::congestion::pdr::build_pd_tree_for_points(pts);
-            if !tree.check_passed {
-                failed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-            tree.segments
-        },
-        PlacementCapModel::CALIBRATED,
-    );
+    let works = map_net_indices(design.num_nets(), |n| {
+        placement_net_work_pd(design, tech, NetId(n as u32), &failed)
+    });
+    let mut parasitics =
+        placement_parasitics_from_works(design, tech, rc, &works, PlacementCapModel::CALIBRATED);
     parasitics.pd_check_failed_nets = failed.load(std::sync::atomic::Ordering::Relaxed);
     parasitics
 }
@@ -430,6 +468,7 @@ where
 /// rasterized from them, then pass 2 builds the trees with the
 /// calibrated cap model. `model.coupling_kappa == 0` skips the density
 /// build entirely — the NEUTRAL path stays bit-exact and cheap.
+#[cfg(test)]
 pub(crate) fn estimate_placement_parasitics_with_tree_model<F>(
     design: &DesignDb,
     tech: &TechDb,
@@ -440,44 +479,38 @@ pub(crate) fn estimate_placement_parasitics_with_tree_model<F>(
 where
     F: Fn(&[Pt]) -> Vec<(Pt, Pt)> + Sync,
 {
-    let n_nets = design.num_nets();
-    let works: Vec<Option<NetWork>> = if n_nets < 512 {
-        (0..n_nets)
-            .map(|n| placement_net_work(design, tech, NetId(n as u32), &segments))
-            .collect()
-    } else {
-        (0..n_nets)
-            .into_par_iter()
-            .map(|n| placement_net_work(design, tech, NetId(n as u32), &segments))
-            .collect()
-    };
+    let works: Vec<Option<NetWork>> = map_net_indices(design.num_nets(), |n| {
+        placement_net_work(design, tech, NetId(n as u32), &segments)
+    });
+    placement_parasitics_from_works(design, tech, rc, &works, model)
+}
+
+/// Shared tail of the placement estimate: rasterize the density field
+/// from pass-1 `works` (skipped when `model.coupling_kappa == 0`), then
+/// build every net's tree in pass 2. `pd_check_failed_nets` stays 0 —
+/// the generic pass-1 builder does not surface `check_passed`; the
+/// shipped path counts it in `estimate_placement_parasitics`.
+fn placement_parasitics_from_works(
+    design: &DesignDb,
+    tech: &TechDb,
+    rc: WireRc,
+    works: &[Option<NetWork>],
+    model: PlacementCapModel,
+) -> NetParasitics {
     let density = if model.coupling_kappa == 0.0 {
         PlacementDensity::empty()
     } else {
         PlacementDensity::build(
-            &works,
+            works,
             PlacementGrid::from_geometry(grid_geometry(design, tech, None)),
             tech.dbu_per_micron as f32,
         )
     };
-    let nets = if n_nets < 512 {
-        (0..n_nets)
-            .map(|n| {
-                works[n]
-                    .as_ref()
-                    .and_then(|w| build_net_tree(design, tech, rc, NetId(n as u32), w, &density, model))
-            })
-            .collect()
-    } else {
-        (0..n_nets)
-            .into_par_iter()
-            .map(|n| {
-                works[n]
-                    .as_ref()
-                    .and_then(|w| build_net_tree(design, tech, rc, NetId(n as u32), w, &density, model))
-            })
-            .collect()
-    };
+    let nets = map_net_indices(works.len(), |n| {
+        works[n]
+            .as_ref()
+            .and_then(|w| build_net_tree(design, tech, rc, NetId(n as u32), w, &density, model))
+    });
     NetParasitics {
         nets,
         pd_check_failed_nets: 0,
