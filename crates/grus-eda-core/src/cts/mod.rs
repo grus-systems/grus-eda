@@ -834,10 +834,17 @@ mod tests {
         /// slew 0.122 ns. Same named-divergence class as the
         /// `*_PLACEMENT` re-pin in sta/analysis/tests.rs; the tree itself
         /// is unchanged (`test_gcd_cts_ours_def_deterministic` green).
+        /// Re-measured 2026-12-23 after the placement-rc-recalibrate
+        /// constant flip: same intentional-divergence class — measured
+        /// max |diff| arr 0.398 / req 0.084 / slack 0.325 / slew 0.134 ns,
+        /// so `slack_abs_ns` re-pins 0.3 → 0.34 on `resp_val.max_slack_ns`
+        /// (the other two fields stay under it); every other field stays
+        /// inside its floor (`arr_abs_ns` 0.4 holds at 0.398) and the DEF
+        /// is unchanged (`test_gcd_cts_ours_def_deterministic` green).
         const GCD_CTS: CtsTol = CtsTol {
             arr_rel: 0.01,
             arr_abs_ns: 0.4,
-            slack_abs_ns: 0.3,
+            slack_abs_ns: 0.34,
             slew_rel: 0.05,
             slew_abs_ns: 0.15,
             tns_rel: 0.01,
@@ -902,12 +909,19 @@ mod tests {
         /// delay intentionally — measured max |diff| arr 2.16 / req 0.16 /
         /// slack 2.05 / slew 0.28 ns, |TNS| diff 130 ns (ours -226 vs
         /// ref -96), wns_min diff 0.095 ns.
+        /// Re-measured 2026-12-23 after the placement-rc-recalibrate
+        /// constant flip: same intentional-divergence class — measured
+        /// max |diff| arr 2.36 / req 0.18 / slack 2.25 / slew 0.34 ns,
+        /// |TNS| diff 156 ns (ours -252 vs ref -96), so `slew_abs_ns`
+        /// re-pins 0.3 → 0.36 on `pcpi_rs1[0].max_slew_ns`; every other
+        /// field stays inside its floor and the DEF is unchanged
+        /// (`test_picorv32_cts_def_deterministic` green).
         const PICORV32_CTS: CtsTol = CtsTol {
             arr_rel: 0.01,
             arr_abs_ns: 2.8,
             slack_abs_ns: 2.8,
             slew_rel: 0.10,
-            slew_abs_ns: 0.3,
+            slew_abs_ns: 0.36,
             tns_rel: 0.025,
             tns_abs_ns: 170.0,
         };

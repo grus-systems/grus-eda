@@ -92,7 +92,7 @@ CTOR_LABELS = ["pd", "rsmt-greedy", "rsmt-precise"]
 # `ours` surface — the prior probe's default; `ref` reports the same
 # count cross-checked, not gated.
 JOIN_ANCHORS = {"gcd": 269, "picorv32": 6744, "jpeg": 46568}
-CALIBRATED = {"alpha": 1.4, "kappa": 3e-5}   # PlacementCapModel::CALIBRATED
+CALIBRATED = {"alpha": 1.04, "kappa": 5.7e-5}  # PlacementCapModel::CALIBRATED
 
 # Routed-DEF discovery for jpeg mirrors rcprobe.default_routed's
 # sibling-worktree glob: this worktree first, then siblings sorted.

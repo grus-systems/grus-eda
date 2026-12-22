@@ -169,13 +169,15 @@ impl NetParasitics {
 
 /// Capacitance model for the placement-stage PD-tree estimate, calibrated
 /// against routed extraction (`docs/results/2026-12.md`
-/// `placement-rc-model`). The bare isolated-wire LEF formula
+/// `placement-rc-model`, recalibrated by `placement-rc-recalibrate`).
+/// The bare isolated-wire LEF formula
 /// (`cap_per_sq_um·width + 2·edge_cap`) under-charges routed node caps by
-/// ~1.8–2.1× on the public designs — routed caps are coupling-dominated —
-/// while the PD tree itself runs ~1.4× longer than routed wire, so the
-/// fitted `wire_cap_scale` lands above 1 even though the same formula
-/// needed α < 1 at guide stage. `NEUTRAL` reproduces the pre-model
-/// bit-exact behavior for the OpenROAD-equivalence tests.
+/// ~1.8–2.1× on the public designs — routed caps are coupling-dominated.
+/// The refined sweep lands `wire_cap_scale` near 1 (1.04) with
+/// `coupling_kappa` roughly doubled: the density-coupling term now carries
+/// ~45–49% of the estimated cap on the joined population. `NEUTRAL`
+/// reproduces the pre-model bit-exact behavior for the
+/// OpenROAD-equivalence tests.
 #[derive(Clone, Copy)]
 pub(crate) struct PlacementCapModel {
     /// Scale on the LEF isolated-wire term applied to every tree edge:
@@ -189,11 +191,13 @@ pub(crate) struct PlacementCapModel {
 }
 
 impl PlacementCapModel {
-    /// Calibration record: `docs/results/2026-12.md` `placement-rc-model`
-    /// (fitted on PD-tree lengths — `PlacementTreeKind::SHIPPED`).
+    /// Calibration record: `docs/results/2026-12.md`
+    /// `placement-rc-recalibrate` — the refined-sweep winner over the
+    /// `placement-rc-model` valley (fitted on PD-tree lengths —
+    /// `PlacementTreeKind::SHIPPED`).
     pub(crate) const CALIBRATED: Self = Self {
-        wire_cap_scale: 1.4,
-        coupling_kappa: 3e-5,
+        wire_cap_scale: 1.04,
+        coupling_kappa: 5.7e-5,
     };
     /// Bit-exact pre-model behavior (`{1.0, 0.0}`); the
     /// OpenROAD-equivalence tests run this so tree≡SPEF evidence
@@ -3685,8 +3689,8 @@ mod tests {
         // Routed-reality guard: aggregate routed/placement cap ratio vs
         // the committed OpenRCX extraction. Bounds are deliberately
         // loose — they catch a reverted or broken cap model, not
-        // per-net error. Measured 2026-12-23 (α=1.4, κ=3e-5): gcd
-        // median 0.94 / total 1.00, picorv32 median 1.09 / total 1.13.
+        // per-net error. Measured 2026-12-23 (α=1.04, κ=5.7e-5): gcd
+        // median 0.93 / total 0.95, picorv32 median 1.04 / total 1.07.
         let routed = spef_dnet_caps(&crate::test_support::require(
             dir.join(format!("{design_name}.rcx.spef")),
         ));
