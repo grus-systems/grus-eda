@@ -155,10 +155,9 @@ pub struct NetParasitics {
     /// from `estimate_parasitics -placement` on them. The count covers only nets
     /// that produce a tree — driverless nets' PD segments still feed the density
     /// field, but their check status is not counted because no tree is used.
-    /// Always 0 for SPEF parasitics, for the RSMT tree kinds (the counter is
-    /// PD-constructor-specific — `check_passed` exists only on `PdTree`), and
-    /// for the A/B tree builders, whose injected segment builders do not
-    /// surface `check_passed`; 0 on all five public designs.
+    /// Always 0 for SPEF parasitics and for the RSMT tree kinds (the counter
+    /// is PD-constructor-specific — `check_passed` exists only on `PdTree`);
+    /// 0 on all five public designs.
     pub pd_check_failed_nets: usize,
 }
 
@@ -441,12 +440,12 @@ fn placement_net_work_pd(
 
 /// Tree constructor used by the placement-parasitics estimate. Added for
 /// the placement-tree-accuracy measurement
-/// (`docs/results/2026-12.md`): the PD tree runs ~1.4× longer than
-/// routed wire, so the per-net cap-ratio spread was tested against the
-/// Steiner-family constructors before any switch shipped.
-/// `RsmtGreedy`/`RsmtPrecise` are constructed only by `#[cfg(test)]`
-/// emitters until `SHIPPED` flips — `allow(dead_code)` keeps the
-/// non-test build clean meanwhile.
+/// (`docs/results/2026-12.md`, 2026-12-23 entry): the per-net
+/// cap-ratio spread was tested against the Steiner-family constructors
+/// at per-constructor `(α, κ)` refits — measured negative, `Pd` stays
+/// shipped. `RsmtGreedy`/`RsmtPrecise` are constructed only by
+/// `#[cfg(test)]` emitters — `allow(dead_code)` keeps the non-test
+/// build clean meanwhile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)]
 pub(crate) enum PlacementTreeKind {
