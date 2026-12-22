@@ -177,8 +177,8 @@ pub(crate) struct PlacementCapModel {
 impl PlacementCapModel {
     /// Calibration record: `docs/results/2026-12.md` `placement-rc-model`.
     const CALIBRATED: Self = Self {
-        wire_cap_scale: 1.0,
-        coupling_kappa: 0.0,
+        wire_cap_scale: 1.4,
+        coupling_kappa: 3e-5,
     };
     /// Bit-exact pre-model behavior (`{1.0, 0.0}`); the
     /// OpenROAD-equivalence tests run this so tree≡SPEF evidence
@@ -3288,5 +3288,347 @@ mod tests {
                 "net {n} differs between runs"
             );
         }
+    }
+
+    /// Loads gcd's placed DEF + sky130 tech/RC for the placement cap-model
+    /// unit tests — committed inputs, small enough for every lane.
+    fn placement_gcd() -> (DesignDb, TechDb, WireRc) {
+        let lib_dir = sky130_hd();
+        let dir = design_dir("gcd");
+        let lib =
+            load_liberty(&lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib")).expect("Liberty");
+        let mut interner = StringInterner::new();
+        let tech = load_tech_db(
+            &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
+            &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
+            &mut interner,
+        )
+        .expect("LEF")
+        .0;
+        let design = parse_def(&dir.join("gcd.placed.def"), &tech, Some(&lib)).expect("DEF");
+        let rc = WireRc::from_layer(&tech, "met2").expect("met2 RC");
+        (design, tech, rc)
+    }
+
+    /// `wire_cap_scale` multiplies the isolated-wire term exactly: with
+    /// the coupling term off, doubling α doubles every net's total wire
+    /// cap. The injected segment closure collapses each net to a single
+    /// trunk so no analytic length is needed — the ratio is the assert.
+    #[test]
+    fn test_placement_wire_cap_scale() {
+        fn trunk(pts: &[Pt]) -> Vec<(Pt, Pt)> {
+            vec![(pts[0], *pts.last().unwrap())]
+        }
+        let (design, tech, rc) = placement_gcd();
+        let model = |wire_cap_scale| PlacementCapModel {
+            wire_cap_scale,
+            coupling_kappa: 0.0,
+        };
+        let base = estimate_placement_parasitics_with_tree_model(
+            &design,
+            &tech,
+            rc,
+            trunk,
+            model(1.0),
+        );
+        let doubled = estimate_placement_parasitics_with_tree_model(
+            &design,
+            &tech,
+            rc,
+            trunk,
+            model(2.0),
+        );
+        let (mut nets, mut worst) = (0usize, 0.0f64);
+        for n in 0..design.num_nets() {
+            let net = NetId(n as u32);
+            let (a, b) = (base.net(net), doubled.net(net));
+            assert_eq!(a.is_some(), b.is_some(), "net {n} presence differs");
+            let (Some(a), Some(b)) = (a, b) else { continue };
+            if a.total_wire_cap_pf <= 0.0 {
+                continue;
+            }
+            nets += 1;
+            let ratio = b.total_wire_cap_pf as f64 / a.total_wire_cap_pf as f64;
+            worst = worst.max((ratio - 2.0).abs());
+        }
+        println!("{nets} nonzero-cap nets, worst |ratio-2| {worst:.3e}");
+        assert!(nets > 0, "no nets carried cap — fixture is vacuous");
+        assert!(
+            worst < 1e-6,
+            "wire_cap_scale must scale total cap exactly, worst {worst}"
+        );
+    }
+
+    /// Coupling term on fabricated `NetWork`s over a synthetic 8x2 GCell
+    /// grid: a neighbor's segments raise the local density so the target
+    /// net's caps grow; leave-one-out keeps every net at zero coupling to
+    /// itself; the increment is linear in κ; and a segment through a
+    /// dense cell couples more than an equal one through sparse cells —
+    /// shaping, not uniform inflation. Coordinates are DBU; `pin_pts`
+    /// are the segment endpoints so each work forms one tree edge.
+    #[test]
+    fn test_placement_coupling_density() {
+        let (design, tech, rc) = placement_gcd();
+        let grid = PlacementGrid {
+            origin_x_dbu: 0,
+            origin_y_dbu: 0,
+            gcell_w_dbu: 2000,
+            gcell_h_dbu: 2000,
+            nx: 8,
+            ny: 2,
+        };
+        let dbu = tech.dbu_per_micron as f32;
+        // Two driver-bearing nets; works are fabricated, not PD-built —
+        // `build_net_tree` only gates on `net_driver`, the points and
+        // segments are the fixture.
+        let mut driven = (0..design.num_nets())
+            .map(|n| NetId(n as u32))
+            .filter(|&n| design.net_driver(n).is_some());
+        let (target, far) = (
+            driven.next().expect("driven net"),
+            driven.next().expect("driven net"),
+        );
+        let work = |a: Pt, b: Pt| NetWork {
+            pin_pts: vec![a, b],
+            segments: vec![(a, b)],
+        };
+        // target: cells (0,0)-(1,0); neighbor concentrates in (1,0);
+        // far: cells (4,0)-(5,0), which stay sparse.
+        let works = [
+            Some(work((100, 1000), (3900, 1000))),
+            Some(work((2100, 500), (3900, 500))),
+            Some(work((8100, 1000), (11900, 1000))),
+        ];
+        let density = PlacementDensity::build(&works, grid, dbu);
+        let empty = PlacementDensity::empty();
+        let cap = |work: &NetWork, density: &PlacementDensity, model: PlacementCapModel| {
+            build_net_tree(&design, &tech, rc, target, work, density, model)
+                .expect("target tree")
+                .total_wire_cap_pf
+        };
+        let cap_far = |work: &NetWork, density: &PlacementDensity, model: PlacementCapModel| {
+            build_net_tree(&design, &tech, rc, far, work, density, model)
+                .expect("far tree")
+                .total_wire_cap_pf
+        };
+        let off = PlacementCapModel {
+            coupling_kappa: 0.0,
+            ..PlacementCapModel::CALIBRATED
+        };
+        let cal = PlacementCapModel::CALIBRATED;
+        let dbl = PlacementCapModel {
+            coupling_kappa: 2.0 * cal.coupling_kappa,
+            ..cal
+        };
+
+        // Lone net: leave-one-out removes its own density, so the
+        // calibrated model reduces to the wire-scale-only result.
+        let lone = [Some(work((100, 1000), (3900, 1000)))];
+        let lone_density = PlacementDensity::build(&lone, grid, dbu);
+        let target_work = work((100, 1000), (3900, 1000));
+        let far_work = work((8100, 1000), (11900, 1000));
+        let (lone_cal, lone_off) = (
+            cap(&target_work, &lone_density, cal),
+            cap(&target_work, &lone_density, off),
+        );
+        assert!(
+            (lone_cal - lone_off).abs() < 1e-12,
+            "lone net must not self-couple: {lone_cal} vs {lone_off}"
+        );
+
+        // With the neighbor present the shared cell picks up coupling.
+        let (both_off, both_cal, both_dbl) = (
+            cap(&target_work, &empty, off),
+            cap(&target_work, &density, cal),
+            cap(&target_work, &density, dbl),
+        );
+        assert!(
+            both_cal > both_off,
+            "coupling must add cap: {both_cal} vs {both_off}"
+        );
+        let (d1, d2) = (both_cal - both_off, both_dbl - both_off);
+        assert!(
+            (d2 - 2.0 * d1).abs() < 1e-9 * d1.max(1.0),
+            "kappa linearity: {d1} vs {d2}"
+        );
+
+        // Shaping: the same-length far net sits only in sparse cells, so
+        // its coupling increment is ~0 while the dense-routed target's
+        // is not — the term follows local density, not net size.
+        let far_cal = cap_far(&far_work, &density, cal);
+        let far_base = cap_far(&far_work, &empty, cal);
+        assert!(
+            (far_cal - far_base).abs() < 1e-9,
+            "sparse-only net must see ~no coupling: {} vs {}",
+            far_cal,
+            far_base
+        );
+        assert!(
+            both_cal - both_off > 10.0 * (far_cal - far_base).abs(),
+            "dense cell must couple more than sparse: {} vs {}",
+            both_cal - both_off,
+            far_cal - far_base
+        );
+    }
+
+    /// The builder is deterministic: two runs produce bit-identical
+    /// per-net totals (ordering/HashMap nondeterminism guard).
+    #[test]
+    fn test_placement_parasitics_deterministic() {
+        let (design, tech, rc) = placement_gcd();
+        let a = estimate_placement_parasitics(&design, &tech, rc);
+        let b = estimate_placement_parasitics(&design, &tech, rc);
+        for n in 0..design.num_nets() {
+            let net = NetId(n as u32);
+            assert_eq!(
+                a.net(net).map(|t| t.total_wire_cap_pf),
+                b.net(net).map(|t| t.total_wire_cap_pf),
+                "net {n} differs between runs"
+            );
+        }
+    }
+
+    /// Per-net caps of the committed cap-model golden
+    /// (`<design>.placement.model.caps.txt` — `estimate_placement_
+    /// parasitics` caps extracted from the SPEF by
+    /// tests/designs/guide_caps.py; regenerate via
+    /// tests/designs/generate_placement_ours_spef.sh) must match
+    /// `estimate_placement_parasitics` — the golden pins the calibrated
+    /// cap model (placement-rc-model; calibration record in
+    /// docs/results/2026-12.md). The same join reports the aggregate
+    /// routed/placement cap ratio against the committed OpenRCX
+    /// extraction (`<design>.rcx.spef`): the model is fitted to routed
+    /// reality, not to OpenROAD's placement estimate
+    /// (`<design>.routed.spef`), so per-net equality with the reference
+    /// caps no longer holds by design — the ratio guard keeps the
+    /// calibration honest.
+    fn placement_caps_match(design_name: &str) {
+        let lib_dir = sky130_hd();
+        let dir = design_dir(design_name);
+        let lib =
+            load_liberty(&lib_dir.join("lib/sky130_fd_sc_hd__tt_025C_1v80.lib")).expect("Liberty");
+        let mut interner = StringInterner::new();
+        let tech = load_tech_db(
+            &lib_dir.join("techlef/sky130_fd_sc_hd__nom.tlef"),
+            &lib_dir.join("lef/sky130_fd_sc_hd.lef"),
+            &mut interner,
+        )
+        .expect("LEF")
+        .0;
+        let design = parse_def(
+            &crate::test_support::require(dir.join(format!("{design_name}.placed.def"))),
+            &tech,
+            Some(&lib),
+        )
+        .expect("DEF");
+        let rc = WireRc::from_layer(&tech, "met2").expect("met2 RC");
+        let parasitics = estimate_placement_parasitics(&design, &tech, rc);
+        // our name -> cap, unescaped like the caps-file join key.
+        let mut ours: BTreeMap<String, f32> = BTreeMap::new();
+        for n in 0..design.num_nets() {
+            let net = NetId(n as u32);
+            if let Some(t) = parasitics.net(net) {
+                let name = unescape_spef_name(design.strings.resolve(design.net_names[n]));
+                ours.insert(name, t.total_wire_cap_pf);
+            }
+        }
+        let caps_text = std::fs::read_to_string(crate::test_support::require(
+            dir.join(format!("{design_name}.placement.model.caps.txt")),
+        ))
+        .unwrap();
+        let mut refs: BTreeMap<String, f64> = BTreeMap::new();
+        for line in caps_text.lines() {
+            let (name, cap) = line.split_once('\t').expect("caps line");
+            refs.insert(unescape_spef_name(name), cap.parse().unwrap());
+        }
+
+        let (mut compared, mut inside, mut missing) = (0usize, 0usize, 0usize);
+        let mut worst: Vec<(String, f64, f64, f64)> = Vec::new();
+        for (name, &ref_cap) in &refs {
+            compared += 1;
+            let Some(&our_cap) = ours.get(name) else {
+                missing += 1;
+                worst.push((name.clone(), f64::INFINITY, ref_cap, 0.0));
+                continue;
+            };
+            let diff = (our_cap as f64 - ref_cap).abs();
+            // SPEF writes the f32 via shortest-roundtrip Display, so the
+            // parsed value matches to float precision; 1e-6 relative
+            // leaves room for decimal formatting only.
+            if diff <= 1e-6 * ref_cap.abs().max(1e-12) {
+                inside += 1;
+            }
+            worst.push((
+                name.clone(),
+                diff / ref_cap.abs().max(1e-12),
+                ref_cap,
+                our_cap as f64,
+            ));
+        }
+        worst.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+        println!(
+            "{design_name}: {compared} golden caps nets, {missing} missing on our side, \
+             {inside}/{compared} within 1e-6 relative"
+        );
+        println!("  worst 5:");
+        for (name, rel, rc, oc) in worst.iter().take(5) {
+            println!("    {name}: ours {oc:.6} golden {rc:.6} rel {rel:.2e}");
+        }
+        assert_eq!(missing, 0, "{design_name}: golden nets with no tree");
+        assert_eq!(
+            inside, compared,
+            "{design_name}: {} nets differ from placement.model.caps.txt golden \
+             (regenerate via tests/designs/generate_placement_ours_spef.sh)",
+            compared - inside
+        );
+
+        // Routed-reality guard: aggregate routed/placement cap ratio vs
+        // the committed OpenRCX extraction. Bounds are deliberately
+        // loose — they catch a reverted or broken cap model, not
+        // per-net error. Measured 2026-12-23 (α=1.4, κ=3e-5): gcd
+        // median 0.94 / total 1.00, picorv32 median 1.09 / total 1.13.
+        let routed = spef_dnet_caps(&crate::test_support::require(
+            dir.join(format!("{design_name}.rcx.spef")),
+        ));
+        let mut ratios: Vec<f64> = Vec::new();
+        let (mut sum_ours, mut sum_routed) = (0.0f64, 0.0f64);
+        for (name, &routed_cap) in &routed {
+            let Some(&our_cap) = ours.get(name) else {
+                continue;
+            };
+            if our_cap <= 0.0 {
+                continue;
+            }
+            ratios.push(routed_cap / our_cap as f64);
+            sum_ours += our_cap as f64;
+            sum_routed += routed_cap;
+        }
+        ratios.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let n = ratios.len();
+        assert!(n > 0, "{design_name}: no nets joined against rcx.spef");
+        let median = ratios[n / 2];
+        let total = sum_routed / sum_ours;
+        println!(
+            "{design_name}: routed/placement cap ratio vs rcx.spef — \
+             median {median:.4}, total {total:.4} ({n} nets)"
+        );
+        assert!(
+            (0.8..=1.3).contains(&total),
+            "{design_name}: routed/placement total cap ratio {total} outside [0.8, 1.3]"
+        );
+        assert!(
+            (0.8..=1.25).contains(&median),
+            "{design_name}: routed/placement median cap ratio {median} outside [0.8, 1.25]"
+        );
+    }
+
+    #[test]
+    fn test_gcd_placement_parasitics_match_model_caps() {
+        placement_caps_match("gcd");
+    }
+
+    #[test]
+    fn test_picorv32_placement_parasitics_match_model_caps() {
+        placement_caps_match("picorv32");
     }
 }
