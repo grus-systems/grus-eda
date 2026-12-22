@@ -69,6 +69,16 @@ pub struct NetRcTree {
     /// Tree node of each pin of the net, in `DesignDb::net_pins` order.
     pin_node: Vec<u32>,
     pub total_wire_cap_pf: f32,
+    /// The α-free/κ-free components behind `total_wire_cap_pf` under
+    /// `PlacementCapModel`: `total = α·wire_cap_coeff_pf +
+    /// κ·coupling_cap_coeff_pf` (`wire = c_pf_per_um·Σ len_um`,
+    /// `coupling = Σ (len_um/2)·(ρ̂_u + ρ̂_v)`). The
+    /// placement-tree-accuracy probe sweeps (α, κ) per tree constructor
+    /// over these coefficients without rerunning the estimator
+    /// (`tests/designs/emit_placement_tree_probe.py`). SPEF and guide
+    /// trees have no `PlacementCapModel` decomposition — 0.
+    pub wire_cap_coeff_pf: f32,
+    pub coupling_cap_coeff_pf: f32,
 }
 
 impl NetRcTree {
@@ -145,9 +155,9 @@ pub struct NetParasitics {
     /// from `estimate_parasitics -placement` on them. The count covers only nets
     /// that produce a tree — driverless nets' PD segments still feed the density
     /// field, but their check status is not counted because no tree is used.
-    /// Always 0 for SPEF parasitics and for the A/B tree builders, whose injected
-    /// segment builders do not surface `check_passed`; 0 on all five public
-    /// designs.
+    /// Always 0 for SPEF parasitics and for the RSMT tree kinds (the counter
+    /// is PD-constructor-specific — `check_passed` exists only on `PdTree`);
+    /// 0 on all five public designs.
     pub pd_check_failed_nets: usize,
 }
 
@@ -159,13 +169,15 @@ impl NetParasitics {
 
 /// Capacitance model for the placement-stage PD-tree estimate, calibrated
 /// against routed extraction (`docs/results/2026-12.md`
-/// `placement-rc-model`). The bare isolated-wire LEF formula
+/// `placement-rc-model`, recalibrated by `placement-rc-recalibrate`).
+/// The bare isolated-wire LEF formula
 /// (`cap_per_sq_um·width + 2·edge_cap`) under-charges routed node caps by
-/// ~1.8–2.1× on the public designs — routed caps are coupling-dominated —
-/// while the PD tree itself runs ~1.4× longer than routed wire, so the
-/// fitted `wire_cap_scale` lands above 1 even though the same formula
-/// needed α < 1 at guide stage. `NEUTRAL` reproduces the pre-model
-/// bit-exact behavior for the OpenROAD-equivalence tests.
+/// ~1.8–2.1× on the public designs — routed caps are coupling-dominated.
+/// The refined sweep lands `wire_cap_scale` near 1 (1.04) with
+/// `coupling_kappa` roughly doubled: the density-coupling term now carries
+/// ~45–49% of the estimated cap on the joined population. `NEUTRAL`
+/// reproduces the pre-model bit-exact behavior for the
+/// OpenROAD-equivalence tests.
 #[derive(Clone, Copy)]
 pub(crate) struct PlacementCapModel {
     /// Scale on the LEF isolated-wire term applied to every tree edge:
@@ -179,10 +191,13 @@ pub(crate) struct PlacementCapModel {
 }
 
 impl PlacementCapModel {
-    /// Calibration record: `docs/results/2026-12.md` `placement-rc-model`.
-    const CALIBRATED: Self = Self {
-        wire_cap_scale: 1.4,
-        coupling_kappa: 3e-5,
+    /// Calibration record: `docs/results/2026-12.md`
+    /// `placement-rc-recalibrate` — the refined-sweep winner over the
+    /// `placement-rc-model` valley (fitted on PD-tree lengths —
+    /// `PlacementTreeKind::SHIPPED`).
+    pub(crate) const CALIBRATED: Self = Self {
+        wire_cap_scale: 1.04,
+        coupling_kappa: 5.7e-5,
     };
     /// Bit-exact pre-model behavior (`{1.0, 0.0}`); the
     /// OpenROAD-equivalence tests run this so tree≡SPEF evidence
@@ -314,12 +329,13 @@ impl PlacementDensity {
     }
 }
 
-/// Precomputed per-net PD input: pin points plus the injected tree
-/// builder's segments, computed once in pass 1 so pass 2 never
-/// re-invokes the builder (the dominant cost).
-struct NetWork {
-    pin_pts: Vec<Pt>,
-    segments: Vec<(Pt, Pt)>,
+/// Precomputed per-net tree input: pin points plus the constructor's
+/// segments, computed once in pass 1 so pass 2 never re-invokes the
+/// builder (the dominant cost). `pub(crate)` for the placement-tree
+/// probe dump, which walks `segments` for per-net `wl_dbu`.
+pub(crate) struct NetWork {
+    pub(crate) pin_pts: Vec<Pt>,
+    pub(crate) segments: Vec<(Pt, Pt)>,
 }
 
 /// Attributes PD-segment length to GCells by uniform arc-length
@@ -386,8 +402,7 @@ where
 /// segments exist to attribute or tree). Driverless nets still produce
 /// work — their wire feeds the density field even though
 /// `build_net_tree` later rejects them.
-#[cfg(test)]
-fn placement_net_work<F>(
+pub(crate) fn placement_net_work<F>(
     design: &DesignDb,
     tech: &TechDb,
     net: NetId,
@@ -427,49 +442,94 @@ fn placement_net_work_pd(
     })
 }
 
+/// Tree constructor used by the placement-parasitics estimate. Added for
+/// the placement-tree-accuracy measurement
+/// (`docs/results/2026-12.md`, 2026-12-23 entry): the per-net
+/// cap-ratio spread was tested against the Steiner-family constructors
+/// at per-constructor `(α, κ)` refits — measured negative, `Pd` stays
+/// shipped. `RsmtGreedy`/`RsmtPrecise` are constructed only by
+/// `#[cfg(test)]` emitters — `allow(dead_code)` keeps the non-test
+/// build clean meanwhile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+pub(crate) enum PlacementTreeKind {
+    /// `pdr::build_pd_tree_for_points` — the shipped constructor.
+    Pd,
+    /// `rsmt::build_rsmt_points` — optimal closed form for ≤3 distinct
+    /// points, greedy Prim-MST + L-flip above.
+    RsmtGreedy,
+    /// `rsmt::build_precise_rsmt_points` — exact RSMT for 4..=9 distinct
+    /// points (`EXACT_MAX_DEGREE`), delegates to the greedy builder
+    /// otherwise (already optimal for ≤3 points — the constructors only
+    /// diverge on 4..=9).
+    RsmtPrecise,
+}
+
+impl PlacementTreeKind {
+    /// The constructor `estimate_placement_parasitics` ships.
+    pub(crate) const SHIPPED: Self = Self::Pd;
+}
+
 pub fn estimate_placement_parasitics(
     design: &DesignDb,
     tech: &TechDb,
     rc: WireRc,
 ) -> NetParasitics {
-    let failed = std::sync::atomic::AtomicUsize::new(0);
-    let works = map_net_indices(design.num_nets(), |n| {
-        placement_net_work_pd(design, tech, NetId(n as u32), &failed)
-    });
-    let mut parasitics =
-        placement_parasitics_from_works(design, tech, rc, &works, PlacementCapModel::CALIBRATED);
-    parasitics.pd_check_failed_nets = failed.load(std::sync::atomic::Ordering::Relaxed);
-    parasitics
-}
-
-/// The tree builder is a parameter so the measurement can compare the greedy and exact trees against
-/// routed truth; the shipped estimate is the PD builder used by `estimate_placement_parasitics`.
-#[cfg(test)]
-pub(crate) fn estimate_placement_parasitics_with_tree<F>(
-    design: &DesignDb,
-    tech: &TechDb,
-    rc: WireRc,
-    segments: F,
-) -> NetParasitics
-where
-    F: Fn(&[Pt]) -> Vec<(Pt, Pt)> + Sync,
-{
-    estimate_placement_parasitics_with_tree_model(
+    estimate_placement_parasitics_kind(
         design,
         tech,
         rc,
-        segments,
+        PlacementTreeKind::SHIPPED,
         PlacementCapModel::CALIBRATED,
     )
 }
 
-/// Two-pass placement estimate: pass 1 computes every net's PD segments
-/// (parallel, same <512 serial threshold), the density field is
-/// rasterized from them, then pass 2 builds the trees with the
-/// calibrated cap model. `model.coupling_kappa == 0` skips the density
-/// build entirely — the NEUTRAL path stays bit-exact and cheap.
-#[cfg(test)]
-pub(crate) fn estimate_placement_parasitics_with_tree_model<F>(
+/// Kind-parameterized placement estimate: pass 1 builds every net's
+/// segments with `kind`'s constructor, the density field rasterizes
+/// from those same segments, pass 2 prices edges under `model`.
+/// `kind == Pd` reproduces `estimate_placement_parasitics` bit-for-bit
+/// at `CALIBRATED`, including the `pd_check_failed_nets` count; the
+/// RSMT kinds leave it 0 (the counter is PD-constructor-specific).
+pub(crate) fn estimate_placement_parasitics_kind(
+    design: &DesignDb,
+    tech: &TechDb,
+    rc: WireRc,
+    kind: PlacementTreeKind,
+    model: PlacementCapModel,
+) -> NetParasitics {
+    match kind {
+        PlacementTreeKind::Pd => {
+            let failed = std::sync::atomic::AtomicUsize::new(0);
+            let works = map_net_indices(design.num_nets(), |n| {
+                placement_net_work_pd(design, tech, NetId(n as u32), &failed)
+            });
+            let mut parasitics =
+                placement_parasitics_from_works(design, tech, rc, &works, model);
+            parasitics.pd_check_failed_nets =
+                failed.load(std::sync::atomic::Ordering::Relaxed);
+            parasitics
+        }
+        PlacementTreeKind::RsmtGreedy => estimate_placement_parasitics_segments(
+            design,
+            tech,
+            rc,
+            crate::congestion::rsmt::build_rsmt_points,
+            model,
+        ),
+        PlacementTreeKind::RsmtPrecise => estimate_placement_parasitics_segments(
+            design,
+            tech,
+            rc,
+            crate::congestion::rsmt::build_precise_rsmt_points,
+            model,
+        ),
+    }
+}
+
+/// Segment-builder variant of the kind engine for the RSMT
+/// constructors: no `check_passed` surface exists on `Vec<(Pt,Pt)>`
+/// output, so `pd_check_failed_nets` stays 0.
+fn estimate_placement_parasitics_segments<F>(
     design: &DesignDb,
     tech: &TechDb,
     rc: WireRc,
@@ -586,6 +646,12 @@ fn build_net_tree(
     let mut edge_r = vec![0.0f32];
     let mut wire_cap = vec![0.0f32];
     let mut total_cap = 0.0f32;
+    // α-free/κ-free components of `total_cap` for the
+    // placement-tree-accuracy (α,κ) sweep — accumulated in the same
+    // loop so `α·wire_coeff + κ·coupling_coeff` reproduces the shipped
+    // total up to reassociation.
+    let mut wire_coeff = 0.0f32;
+    let mut coupling_coeff = 0.0f32;
     let mut head = 0;
     while head < order.len() {
         let u = order[head];
@@ -618,6 +684,8 @@ fn build_net_tree(
             wire_cap.push(cap / 2.0 + coup * rho_v);
             wire_cap[u_node] += cap / 2.0 + coup * rho_u;
             total_cap += cap + coup * (rho_u + rho_v);
+            wire_coeff += rc.c_pf_per_um * length_um;
+            coupling_coeff += (length_um / 2.0) * (rho_u + rho_v);
         }
     }
     let pin_node = pin_point.iter().map(|&p| node_of[p]).collect();
@@ -631,6 +699,8 @@ fn build_net_tree(
         wire_cap_pf: wire_cap,
         pin_node,
         total_wire_cap_pf: total_cap,
+        wire_cap_coeff_pf: wire_coeff,
+        coupling_cap_coeff_pf: coupling_coeff,
     })
 }
 
@@ -787,6 +857,8 @@ fn spef_net_tree(
         dead_wire_cap_pf,
         pin_node,
         total_wire_cap_pf: total,
+        wire_cap_coeff_pf: 0.0,
+        coupling_cap_coeff_pf: 0.0,
     })
 }
 
@@ -1603,6 +1675,8 @@ fn guide_net_tree(
         dead_wire_cap_pf,
         pin_node,
         total_wire_cap_pf: g.cap.iter().sum(),
+        wire_cap_coeff_pf: 0.0,
+        coupling_cap_coeff_pf: 0.0,
     })
 }
 
@@ -3345,30 +3419,27 @@ mod tests {
 
     /// `wire_cap_scale` multiplies the isolated-wire term exactly: with
     /// the coupling term off, doubling α doubles every net's total wire
-    /// cap. The injected segment closure collapses each net to a single
-    /// trunk so no analytic length is needed — the ratio is the assert.
+    /// cap. The ratio is the assert — `total = α·W` holds for any tree
+    /// topology because `W` is α-free.
     #[test]
     fn test_placement_wire_cap_scale() {
-        fn trunk(pts: &[Pt]) -> Vec<(Pt, Pt)> {
-            vec![(pts[0], *pts.last().unwrap())]
-        }
         let (design, tech, rc) = placement_gcd();
         let model = |wire_cap_scale| PlacementCapModel {
             wire_cap_scale,
             coupling_kappa: 0.0,
         };
-        let base = estimate_placement_parasitics_with_tree_model(
+        let base = estimate_placement_parasitics_kind(
             &design,
             &tech,
             rc,
-            trunk,
+            PlacementTreeKind::Pd,
             model(1.0),
         );
-        let doubled = estimate_placement_parasitics_with_tree_model(
+        let doubled = estimate_placement_parasitics_kind(
             &design,
             &tech,
             rc,
-            trunk,
+            PlacementTreeKind::Pd,
             model(2.0),
         );
         let (mut nets, mut worst) = (0usize, 0.0f64);
@@ -3618,8 +3689,8 @@ mod tests {
         // Routed-reality guard: aggregate routed/placement cap ratio vs
         // the committed OpenRCX extraction. Bounds are deliberately
         // loose — they catch a reverted or broken cap model, not
-        // per-net error. Measured 2026-12-23 (α=1.4, κ=3e-5): gcd
-        // median 0.94 / total 1.00, picorv32 median 1.09 / total 1.13.
+        // per-net error. Measured 2026-12-23 (α=1.04, κ=5.7e-5): gcd
+        // median 0.93 / total 0.95, picorv32 median 1.04 / total 1.07.
         let routed = spef_dnet_caps(&crate::test_support::require(
             dir.join(format!("{design_name}.rcx.spef")),
         ));

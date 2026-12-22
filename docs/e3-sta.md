@@ -410,15 +410,27 @@ cap_edge  = α · c0 · len_um                       (split half/half, pi)
           + κ · (len_um / 2) · ρ̂(cell(endpoint))  per endpoint node
 ```
 
-- `α = wire_cap_scale = 1.4`, `κ = coupling_kappa = 3e-5` pF/µm at
-  `ρ̂ = 1` — fitted by an in-process `(α, κ)` sweep over the
+- `α = wire_cap_scale = 1.04`, `κ = coupling_kappa = 5.7e-5` pF/µm
+  at `ρ̂ = 1` — fitted by an in-process `(α, κ)` sweep over the
   name-joined per-net cap ratios on gcd, picorv32 and both jpeg
   surfaces (46,568 joined nets; score = mean |ln median| +
-  |ln total|; optimum 0.1468 vs 0.1493 for the runner-up). The
-  calibration record is `docs/results/2026-12.md` `placement-rc-model`.
+  |ln total|). Re-fit by `placement-rc-recalibrate` (v0.18.31) on the
+  committed probe harness: the refined grid's strict argmin
+  (1.076, 5.9e-5, score 0.1383233) and the shipped box-grid winner
+  (1.04, 5.7e-5, score 0.1383255) tie to 2e-6 on the mean; the
+  shipped point wins the worst-case per-case term (0.161 vs 0.205 /
+  0.229) and lands picorv32 STA slack delta on the pre-registered
+  0.145 ns level. Original fit (placement-rc-model, v0.18.29):
+  (1.4, 3e-5), score 0.1468. The calibration record is
+  `docs/results/2026-12.md` `placement-rc-recalibrate` (supersedes
+  `placement-rc-model`).
   Note `α > 1` inverts the guide-stage direction (α = 0.36 there):
-  PD trees run ~1.4× *longer* than routed wire while still
-  under-charging, so the fitted wire term lands above the LEF value.
+  routed node caps are coupling-dominated, so the fitted wire term
+  lands above the LEF value. (An earlier note here claimed PD trees
+  run ~1.4× longer than routed wire — placement-tree-accuracy
+  measured that wrong: PD segment length ≈ routed DEF path length,
+  routed/est ≈ 1.02 on gcd/picorv32; see the 2026-12-23 shard
+  entry.)
 - `ρ̂(cell)` is the leave-one-out local density: `PlacementDensity`
   rasterizes every net's PD segments (all nets with ≥ 2 pins,
   including driverless nets whose wire is still routed) onto the
@@ -455,6 +467,29 @@ relative) emitted by `tests/designs/generate_placement_ours_spef.sh`,
 plus a routed-reality guard vs `<design>.rcx.spef` (aggregate total
 ratio and median bands). Resistors, tree topology, and pin-attach
 semantics cannot move under this model.
+
+**Tree constructor measured, not switched (placement-tree-accuracy,
+2026-12-23).** `estimate_placement_parasitics` now runs through
+`estimate_placement_parasitics_kind` with `PlacementTreeKind::
+SHIPPED = Pd`; the RSMT variants (`rsmt-greedy` = Prim-MST + L-flip,
+`rsmt-precise` = exact ≤ 9-point degree) exist for measurement only.
+`W` and `C` in `α·W + κ·C` are per-constructor quantities — `NetRcTree`
+carries the α-free/κ-free components `wire_cap_coeff_pf` /
+`coupling_cap_coeff_pf`, and `PlacementDensity` is built over the
+same constructor's emitted segments. The pre-registered gate asked
+whether Steiner topology closes the per-net cap-ratio spread that
+placement-rc-model attributed to PD-length error. Measured on all
+three constructors × gcd/picorv32/jpeg(ours+ref) at per-constructor
+`(α, κ)` refits: **it does not** — RSMT `p90/median` spread is
+2.6–12% *worse* than `pd @ own fit` on every surface, STA deltas
+are mixed-to-worse at fair constants, and `rsmt-precise` costs
+4–16× PD per-net construction (4.25× inside CTS on picorv32).
+The residual is therefore evidenced — not assumed — as *not*
+reducible by constructor choice at this modeling level; the "PD
+length error" attribution itself was also corrected (PD segment
+length ≈ routed path length, routed/est ≈ 1.02, not ~1.44×). Full
+tables and the gate evaluation: `docs/results/2026-12.md`
+`placement-tree-accuracy`.
 
 ---
 

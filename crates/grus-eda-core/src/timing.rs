@@ -1,11 +1,15 @@
 //! Env-gated phase timers for the heavy commands (`sta`, `power`, `place`,
 //! `congestion`), off by default and stderr-only when on. Scopes sit at
-//! whole-pass boundaries only — never inside a `par_iter` body or a
-//! per-iteration loop — so all drops land on the thread that opened them and
-//! the accumulator needs no lock. The gate lives here (not in the CLI) so
-//! `run_sta`, `estimate_power` and `legalize_placement` keep their
-//! signatures: `GRUS_PHASE_TIMING` set to anything but `0`/`""` enables
-//! timing under `cargo test`, benches, and the binary alike.
+//! whole-pass boundaries only — never inside a `par_iter` body, where drops
+//! land on worker threads the report never drains — so all drops land on the
+//! thread that opened them and the accumulator needs no lock. Per-trial
+//! scopes on the calling thread are permitted (e.g.
+//! `cts.measure_root.parasitics`, opened once per balance/repair trial):
+//! they repeat a bounded number of times and still drain on the caller.
+//! The gate lives here (not in the CLI) so `run_sta`, `estimate_power` and
+//! `legalize_placement` keep their signatures: `GRUS_PHASE_TIMING` set to
+//! anything but `0`/`""` enables timing under `cargo test`, benches, and the
+//! binary alike.
 
 use std::cell::RefCell;
 use std::sync::OnceLock;
